@@ -1,0 +1,1701 @@
+# Classic -> Forever recipe sources. added 936, removed 244, changed 519
+# tag	spell	recipe	old how [vendors]	->	new how [vendors]
+CHANGED	2158	Fine Leather Boots	trainer	->	drop item 2406
+CHANGED	2163	White Leather Jerkin	trainer	->	drop item 2407
+CHANGED	2164	Fine Leather Gloves	trainer	->	drop item 2408
+CHANGED	2169	Dark Leather Tunic	trainer	->	drop item 2409
+REMOVED	2330	?	trainer	->	-
+CHANGED	2333	Elixir of Lesser Agility	trainer	->	drop item 3396
+CHANGED	2335	Swiftness Potion	trainer	->	drop item 2555
+REMOVED	2337	?	trainer	->	-
+ADDED	2365	Draught of Tongues	-	->	trainer
+CHANGED	2389	Red Linen Robe	trainer	->	drop item 2598
+CHANGED	2403	Gray Woolen Robe	trainer	->	drop item 2601
+CHANGED	2667	Runed Copper Breastplate	trainer	->	drop item 2881
+CHANGED	2673	Silvered Bronze Breastplate	trainer	->	drop item 5578
+CHANGED	3172	Minor Magic Resistance Potion	trainer	->	drop item 3393
+CHANGED	3174	Potion of Poison Cleansing	trainer	->	unknown item 3394
+CHANGED	3175	Limited Invulnerability Potion	trainer	->	drop item 3395
+CHANGED	3188	Elixir of Ogre Strength	trainer	->	drop
+CHANGED	3230	Elixir of Minor Agility	trainer	->	drop item 2553
+CHANGED	3295	Deadly Bronze Poniard	trainer	->	drop item 2883
+CHANGED	3297	Mighty Iron Hammer	trainer	->	drop item 3608
+CHANGED	3321	Copper Chain Vest	trainer	->	quest item 3609
+CHANGED	3325	Gemmed Copper Gauntlets	trainer	->	drop item 3610
+CHANGED	3330	Silvered Bronze Shoulders	trainer	->	drop item 2882
+CHANGED	3334	Green Iron Boots	trainer	->	drop item 3611
+CHANGED	3336	Green Iron Gauntlets	trainer	->	drop item 3612
+CHANGED	3399	Tasty Lion Steak	trainer	->	quest item 3736
+CHANGED	3400	Soothing Turtle Bisque	trainer	->	quest item 3737
+REMOVED	3447	?	trainer	->	-
+CHANGED	3450	Elixir of Lesser Fortitude	trainer	->	trainer item 3830
+CHANGED	3451	Troll's Blood Elixir	trainer	->	drop item 3831
+CHANGED	3453	Draught of Detect Lesser Invisibility	trainer	->	drop
+CHANGED	3493	Jade Serpentblade	trainer	->	drop item 3866
+CHANGED	3495	Golden Iron Destroyer	trainer	->	drop item 3867
+CHANGED	3496	Moonsteel Broadsword	trainer	->	vendor item 12163 0 []
+CHANGED	3497	Frost Tiger Blade	trainer	->	drop item 3868
+CHANGED	3500	Shadow Crescent Axe	trainer	->	drop item 3869
+CHANGED	3503	Golden Scale Coif	trainer	->	vendor item 6047 0 []
+CHANGED	3504	Green Iron Shoulders	trainer	->	drop item 3870
+CHANGED	3505	Golden Scale Shoulders	trainer	->	drop item 3871
+CHANGED	3507	Golden Scale Leggings	trainer	->	drop item 3872
+CHANGED	3511	Golden Scale Cuirass	trainer	->	drop item 3873
+CHANGED	3513	Polished Steel Boots	trainer	->	drop item 3874
+CHANGED	3515	Golden Scale Boots	trainer	->	drop item 3875
+CHANGED	3758	Green Woolen Bag	trainer	->	drop item 4292
+CHANGED	3762	Hillman's Leather Vest	trainer	->	drop item 4293
+CHANGED	3765	Dark Leather Gloves	trainer	->	drop item 7360
+CHANGED	3767	Hillman's Belt	trainer	->	drop item 4294
+CHANGED	3769	Dark Leather Shoulders	trainer	->	drop item 4296
+CHANGED	3771	Barbaric Gloves	trainer	->	drop item 4297
+CHANGED	3773	Guardian Armor	trainer	->	drop item 4299
+CHANGED	3775	Guardian Belt	trainer	->	drop item 4298
+CHANGED	3777	Guardian Leather Bracers	trainer	->	drop item 4300
+CHANGED	3779	Barbaric Belt	trainer	->	drop item 4301
+CHANGED	3844	Heavy Woolen Cloak	trainer	->	drop item 4346
+CHANGED	3847	Red Woolen Boots	trainer	->	drop item 4345
+CHANGED	3849	Reinforced Woolen Shoulders	trainer	->	drop item 4347
+CHANGED	3851	Phoenix Pants	trainer	->	drop item 4349
+CHANGED	3856	Spider Silk Slippers	trainer	->	drop item 4350
+CHANGED	3857	Enchanter's Cowl	trainer	->	vendor item 14630 0 []
+CHANGED	3858	Shadow Hood	trainer	->	drop item 4351
+CHANGED	3860	Boots of the Enchanter	trainer	->	drop item 4352
+CHANGED	3863	Spider Belt	trainer	->	drop item 4353
+CHANGED	3864	Star Belt	trainer	->	drop item 4356
+CHANGED	3868	Phoenix Gloves	trainer	->	drop item 4348
+CHANGED	3872	Rich Purple Silk Shirt	trainer	->	drop item 4354
+CHANGED	3928	Mechanical Squirrel	trainer	->	drop item 4408
+CHANGED	3933	Small Seaforium Charge	trainer	->	drop item 4409
+CHANGED	3940	Shadow Goggles	trainer	->	drop item 4410
+CHANGED	3944	Flame Deflector	trainer	->	drop item 4411
+CHANGED	3954	Moonsight Rifle	trainer	->	drop item 4412
+CHANGED	3959	Discombobulator Ray	trainer	->	drop item 4413
+CHANGED	3960	Portable Bronze Mortar	trainer	->	drop item 4414
+CHANGED	3966	Craftsman's Monocle	trainer	->	drop item 4415
+CHANGED	3968	Goblin Land Mine	trainer	->	drop item 4416
+CHANGED	3972	Large Seaforium Charge	trainer	->	drop item 4417
+CHANGED	4094	Barbecued Buzzard Wing	vendor item 4609 1052 [Narj Deepslice (Arathi Highlands), Super-Seller 680 (Desolace)]	->	trainer item 4609
+CHANGED	4508	Minor Discolored Healing Potion	trainer	->	trainer item 4597
+CHANGED	4942	Lesser Stoneshield Potion	trainer	->	quest item 4624
+CHANGED	5244	Kodo Hide Bag	trainer	->	quest item 5083
+CHANGED	6412	Kaldorei Spider Kabob	trainer	->	quest item 5482
+CHANGED	6417	Dig Rat Stew	trainer	->	quest item 5487
+CHANGED	6518	Iridescent Hammer	trainer	->	drop item 5543
+CHANGED	6692	Robes of Arcana	trainer	->	drop item 5773
+CHANGED	6693	Green Silk Pack	trainer	->	drop item 5774
+CHANGED	6695	Black Silk Pack	trainer	->	drop item 5775
+CHANGED	7133	Fine Leather Pants	trainer	->	drop item 5972
+CHANGED	7153	Guardian Cloak	trainer	->	drop item 5974
+REMOVED	7181	?	trainer	->	-
+CHANGED	7221	Iron Shield Spike	trainer	->	drop item 6044
+CHANGED	7222	Iron Counterweight	trainer	->	drop item 6045
+CHANGED	7224	Steel Weapon Chain	trainer	->	drop item 6046
+CHANGED	7629	Red Linen Vest	trainer	->	drop item 6271
+CHANGED	7766	?	trainer	->	drop item 6344
+CHANGED	7776	?	vendor item 6346 400 [Kithas (Orgrimmar), Lilly (Silverpine Forest)]	->	drop item 6346
+CHANGED	7782	?	trainer	->	drop item 6347
+CHANGED	7786	?	trainer	->	drop item 6348
+CHANGED	7859	?	trainer	->	drop item 6375
+CHANGED	7863	?	trainer	->	trainer item 6376
+CHANGED	7892	Stylish Blue Shirt	trainer	->	drop item 6390
+CHANGED	7893	Stylish Green Shirt	trainer	->	drop item 6391
+CHANGED	7935	Strong Anti-Venom	trainer	->	drop item 6454
+CHANGED	7955	Deviate Scale Belt	trainer	->	quest item 6476
+CHANGED	8238	Savory Deviate Delight	trainer	->	drop item 6661
+CHANGED	8240	Elixir of Giant Growth	trainer	->	drop item 6663
+CHANGED	8243	Flash Bomb	trainer	->	quest item 6672
+CHANGED	8322	Moonglow Vest	trainer	->	quest item 6710
+CHANGED	8339	EZ-Thro Dynamite	trainer	->	drop item 6716
+CHANGED	8367	Ironforge Breastplate	trainer	->	quest item 6735
+CHANGED	8780	Hands of Darkness	trainer	->	drop item 7092
+CHANGED	8782	Truefaith Gloves	trainer	->	drop item 7091
+CHANGED	8784	Green Silk Armor	trainer	->	drop item 7090
+CHANGED	8793	Crimson Silk Shoulders	trainer	->	drop item 7084
+CHANGED	8795	Azure Shoulders	trainer	->	drop item 7085
+CHANGED	8797	Earthen Silk Belt	trainer	->	drop item 7086
+CHANGED	8802	Crimson Silk Robe	trainer	->	vendor item 7088 0 []
+CHANGED	8895	Goblin Rocket Boots	vendor item 221339 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer item 7192
+CHANGED	9064	Rugged Leather Pants	trainer	->	drop item 7288
+CHANGED	9148	Pilferer's Gloves	trainer	->	drop item 7363
+CHANGED	9149	Heavy Earthen Gloves	trainer	->	drop item 7364
+CHANGED	9195	Dusky Leather Leggings	trainer	->	drop item 7449
+CHANGED	9197	Green Whelp Armor	trainer	->	drop item 7450
+CHANGED	9207	Dusky Boots	trainer	->	drop item 7452
+CHANGED	9208	Swift Boots	trainer	->	drop item 7453
+CHANGED	9811	Barbaric Iron Shoulders	trainer	->	quest item 7978
+CHANGED	9813	Barbaric Iron Breastplate	trainer	->	quest item 7979
+CHANGED	9814	Barbaric Iron Helm	trainer	->	quest item 7980
+CHANGED	9818	Barbaric Iron Boots	trainer	->	quest item 7981
+CHANGED	9820	Barbaric Iron Gloves	trainer	->	quest item 7982
+CHANGED	9933	Heavy Mithril Pants	trainer	->	drop item 7975
+CHANGED	9939	Mithril Shield Spike	trainer	->	drop item 7976
+CHANGED	9945	Ornate Mithril Pants	trainer	->	quest item 7983
+CHANGED	9950	Ornate Mithril Gloves	trainer	->	quest item 7984
+CHANGED	9952	Ornate Mithril Shoulders	trainer	->	quest item 7985
+CHANGED	9957	Orcish War Leggings	trainer	->	vendor item 7994 0 []
+CHANGED	9964	Mithril Spurs	trainer	->	drop item 7989
+CHANGED	9966	Mithril Plate Shoulders	trainer	->	drop item 7991
+CHANGED	9970	Heavy Mithril Helm	trainer	->	drop item 7990
+CHANGED	9972	Ornate Mithril Breastplate	trainer	->	quest
+CHANGED	9979	Ornate Mithril Boots	trainer	->	quest
+CHANGED	9980	Ornate Mithril Helm	trainer	->	quest
+CHANGED	9995	Blue Glittering Axe	trainer	->	drop item 7992
+CHANGED	9997	Wicked Mithril Blade	trainer	->	drop item 8029
+CHANGED	10005	Dazzling Mithril Rapier	trainer	->	drop item 7993
+CHANGED	10009	Runed Mithril Hammer	trainer	->	drop item 8028
+CHANGED	10490	Comfortable Leather Hat	trainer	->	drop item 8384
+CHANGED	10509	Turtle Scale Gloves	trainer	->	vendor item 8385 0 []
+CHANGED	10520	Big Voodoo Robe	trainer	->	drop item 8386
+CHANGED	10525	Tough Scorpid Breastplate	trainer	->	drop item 8395
+CHANGED	10529	Wild Leather Shoulders	trainer	->	quest item 8403
+CHANGED	10531	Big Voodoo Mask	trainer	->	drop item 8387
+CHANGED	10533	Tough Scorpid Bracers	trainer	->	drop item 8397
+CHANGED	10542	Tough Scorpid Gloves	trainer	->	drop item 8398
+CHANGED	10544	Wild Leather Vest	trainer	->	quest item 8404
+CHANGED	10546	Wild Leather Helmet	trainer	->	quest item 8405
+ADDED	10550	Nightscape Cloak	-	->	drop item 8388
+CHANGED	10554	Tough Scorpid Boots	trainer	->	drop item 8399
+CHANGED	10560	Big Voodoo Pants	trainer	->	drop item 8389
+CHANGED	10562	Big Voodoo Cloak	trainer	->	drop item 8390
+CHANGED	10564	Tough Scorpid Shoulders	trainer	->	drop item 8400
+CHANGED	10566	Wild Leather Boots	trainer	->	quest item 8406
+CHANGED	10568	Tough Scorpid Leggings	trainer	->	drop item 8401
+CHANGED	10570	Tough Scorpid Helm	trainer	->	drop item 8402
+CHANGED	10572	Wild Leather Leggings	trainer	->	quest item 8407
+CHANGED	10574	Wild Leather Cloak	trainer	->	quest item 8408
+ADDED	11447	Draught of Water Walking	-	->	fishing item 288206
+CHANGED	11453	Magic Resistance Potion	trainer	->	drop item 9293
+CHANGED	11454	Inlaid Mithril Cylinder	trainer	->	crafted item 10713
+CHANGED	11456	Goblin Rocket Fuel	trainer	->	crafted item 10644
+REMOVED	11457	?	trainer	->	-
+CHANGED	11458	Wildvine Potion	trainer	->	drop item 9294
+CHANGED	11459	Philosopher's Stone	trainer	->	vendor item 9303 0 []
+CHANGED	11464	Invisibility Potion	trainer	->	drop item 9295
+CHANGED	11466	Gift of Arthas	trainer	->	drop item 9296
+CHANGED	11468	Draught of Dream Vision	trainer	->	drop item 9297
+CHANGED	11472	Elixir of Greater Strength	trainer	->	drop
+CHANGED	11643	Golden Scale Gauntlets	trainer	->	quest item 9367
+CHANGED	12047	Colorful Kilt	trainer	->	drop item 10316
+CHANGED	12056	Red Mageweave Vest	trainer	->	drop item 10300
+CHANGED	12059	White Bandit Mask	trainer	->	drop item 10301
+CHANGED	12060	Red Mageweave Pants	trainer	->	drop item 10302
+ADDED	12062	Stormcloth Pants	-	->	drop item 254681
+ADDED	12063	Stormcloth Gloves	-	->	vendor item 254682 0 []
+CHANGED	12066	Red Mageweave Gloves	trainer	->	drop item 10312
+ADDED	12068	Stormcloth Vest	-	->	unknown item 254683
+CHANGED	12078	Red Mageweave Shoulders	trainer	->	drop item 10315
+ADDED	12083	Stormcloth Headband	-	->	drop item 254684
+CHANGED	12084	Red Mageweave Headband	trainer	->	drop item 10320
+CHANGED	12086	Shadoweave Mask	trainer	->	quest item 10463
+ADDED	12087	Stormcloth Shoulders	-	->	drop item 254685
+ADDED	12090	Stormcloth Boots	-	->	drop item 254686
+CHANGED	12259	Silvered Bronze Leggings	trainer	->	drop item 10424
+CHANGED	12587	Bright-Eye Goggles	trainer	->	drop item 10601
+CHANGED	12607	Catseye Ultra Goggles	trainer	->	drop item 10603
+CHANGED	12614	Mithril Heavy-bore Rifle	trainer	->	drop item 10604
+CHANGED	12615	Spellpower Goggles Xtreme	trainer	->	drop item 10605
+CHANGED	12616	Parachute Cloak	trainer	->	drop item 10606
+CHANGED	12620	Sniper Scope	trainer	->	drop item 10608
+CHANGED	12716	Goblin Mortar	vendor item 221337 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer
+CHANGED	12717	Goblin Mining Helmet	vendor item 221336 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer item 221336
+CHANGED	12718	Goblin Construction Helmet	vendor item 221335 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer
+CHANGED	12755	Goblin Bomb Dispenser	vendor item 221340 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer
+CHANGED	12758	Goblin Rocket Helmet	vendor item 221343 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer
+CHANGED	12759	Gnomish Death Ray	vendor item 221334 0 [Fizzbizz Coppercoil (Thousand Needles)]	->	trainer
+CHANGED	12760	Goblin Sapper Charge	vendor item 221338 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer
+CHANGED	12897	Gnomish Goggles	vendor item 221328 0 [Fizzbizz Coppercoil (Thousand Needles)]	->	trainer
+CHANGED	12899	Gnomish Shrink Ray	vendor item 221327 0 [Fizzbizz Coppercoil (Thousand Needles)]	->	trainer
+CHANGED	12903	Gnomish Harm Prevention Belt	vendor item 221330 0 [Fizzbizz Coppercoil (Thousand Needles)]	->	trainer
+CHANGED	12905	Gnomish Rocket Boots	vendor item 221331 0 [Fizzbizz Coppercoil (Thousand Needles)]	->	trainer
+CHANGED	12906	Gnomish Battle Chicken	vendor item 221332 0 [Fizzbizz Coppercoil (Thousand Needles)]	->	trainer
+CHANGED	12907	Gnomish Mind Control Cap	vendor item 221333 0 [Fizzbizz Coppercoil (Thousand Needles)]	->	trainer
+CHANGED	12908	Goblin Dragon Gun	vendor item 221342 0 [Maximillian "The Greaser" (Thousand Needles)]	->	trainer
+CHANGED	13380	?	trainer	->	drop item 11038
+CHANGED	13464	?	trainer	->	drop item 11081
+CHANGED	13522	?	trainer	->	drop item 11098
+CHANGED	13612	?	trainer	->	drop item 11150
+CHANGED	13617	?	trainer	->	drop item 11151
+CHANGED	13620	?	trainer	->	drop item 11152
+CHANGED	13653	?	trainer	->	drop item 11164
+CHANGED	13655	?	trainer	->	drop item 11165
+CHANGED	13687	?	trainer	->	drop item 11167
+CHANGED	13689	?	trainer	->	drop item 11168
+CHANGED	13698	?	trainer	->	drop item 11166
+CHANGED	13817	?	trainer	->	drop item 11202
+CHANGED	13841	?	trainer	->	drop item 11203
+CHANGED	13846	?	trainer	->	drop item 11204
+CHANGED	13868	?	trainer	->	drop item 11205
+CHANGED	13882	?	trainer	->	drop item 11206
+CHANGED	13898	?	trainer	->	drop item 11207
+CHANGED	13915	?	trainer	->	drop item 11208
+CHANGED	13933	?	trainer	->	drop item 11224
+CHANGED	13945	?	trainer	->	drop item 11225
+CHANGED	13947	?	trainer	->	drop item 11226
+CHANGED	15292	Dark Iron Pulverizer	trainer	->	drop item 11610
+CHANGED	15293	Dark Iron Mail	trainer	->	unknown item 11614
+CHANGED	15294	Dark Iron Sunderer	trainer	->	drop item 11611
+CHANGED	15295	Dark Iron Shoulders	trainer	->	unknown item 11615
+CHANGED	15296	Dark Iron Plate	trainer	->	drop item 11612
+CHANGED	15596	Smoking Heart of the Mountain	trainer	->	drop item 11813
+CHANGED	15628	Pet Bombling	trainer	->	unknown item 11828
+CHANGED	15633	Lil' Smoky	trainer	->	unknown item 11827
+CHANGED	15973	Searing Golden Blade	trainer	->	drop item 12261
+CHANGED	16642	Thorium Armor	trainer	->	drop item 12682
+CHANGED	16643	Thorium Belt	trainer	->	drop item 12683
+CHANGED	16644	Thorium Bracers	trainer	->	drop item 12684
+CHANGED	16645	Radiant Belt	trainer	->	drop item 12685
+CHANGED	16646	Imperial Plate Shoulders	trainer	->	quest item 12687
+CHANGED	16647	Imperial Plate Belt	trainer	->	quest item 12688
+CHANGED	16648	Radiant Breastplate	trainer	->	drop item 12689
+CHANGED	16649	Imperial Plate Bracers	trainer	->	quest item 12690
+CHANGED	16650	Wildthorn Mail	trainer	->	drop item 12691
+CHANGED	16651	Thorium Shield Spike	trainer	->	drop item 12692
+CHANGED	16652	Thorium Boots	trainer	->	drop item 12693
+CHANGED	16653	Thorium Helm	trainer	->	drop item 12694
+CHANGED	16654	Radiant Gloves	trainer	->	drop item 12695
+CHANGED	16655	Fiery Plate Gauntlets	trainer	->	quest item 12699
+CHANGED	16656	Radiant Boots	trainer	->	drop item 12697
+CHANGED	16657	Imperial Plate Boots	trainer	->	quest item 12700
+CHANGED	16658	Imperial Plate Helm	trainer	->	quest item 12701
+CHANGED	16659	Radiant Circlet	trainer	->	drop item 12702
+CHANGED	16662	Thorium Leggings	trainer	->	drop item 12704
+CHANGED	16663	Imperial Plate Chest	trainer	->	quest item 12705
+CHANGED	16664	Runic Plate Shoulders	trainer	->	unknown item 12706
+CHANGED	16665	Runic Plate Boots	trainer	->	unknown item 12707
+CHANGED	16667	Demon Forged Breastplate	trainer	->	quest item 12696
+CHANGED	16724	Whitesoul Helm	trainer	->	drop item 12711
+CHANGED	16725	Radiant Leggings	trainer	->	drop item 12713
+CHANGED	16726	Runic Plate Helm	trainer	->	unknown item 12714
+CHANGED	16728	Helm of the Great Chief	trainer	->	drop item 12716
+CHANGED	16729	Lionheart Helm	trainer	->	drop item 12717
+CHANGED	16730	Imperial Plate Leggings	trainer	->	quest item 12715
+CHANGED	16731	Runic Breastplate	trainer	->	drop item 12718
+CHANGED	16732	Runic Plate Leggings	trainer	->	drop item 12719
+CHANGED	16741	Stronghold Gauntlets	trainer	->	drop item 12720
+CHANGED	16742	Enchanted Thorium Helm	trainer	->	quest item 12725
+CHANGED	16744	Enchanted Thorium Leggings	trainer	->	quest item 12726
+CHANGED	16745	Enchanted Thorium Breastplate	trainer	->	quest item 12727
+CHANGED	16746	Invulnerable Mail	trainer	->	drop item 12728
+CHANGED	16970	Dawn's Edge	trainer	->	quest item 12821
+CHANGED	16973	Enchanted Battlehammer	trainer	->	quest item 12824
+CHANGED	16978	Blazing Rapier	trainer	->	quest item 12825
+CHANGED	16983	Serenity	trainer	->	drop item 12827
+CHANGED	16984	Volcanic Hammer	trainer	->	drop item 12828
+CHANGED	16985	Corruption	trainer	->	drop item 12830
+CHANGED	16988	Hammer of the Titans	trainer	->	drop item 12833
+CHANGED	16990	Arcanite Champion	trainer	->	drop item 12834
+CHANGED	16991	Annihilator	trainer	->	drop item 12835
+CHANGED	16992	Frostguard	trainer	->	drop item 12836
+CHANGED	16993	Masterwork Stormhammer	trainer	->	drop item 12837
+CHANGED	16994	Arcanite Reaper	trainer	->	drop item 12838
+CHANGED	16995	Heartseeker	trainer	->	drop item 12839
+CHANGED	17187	Transmute: Arcanite	trainer	->	vendor 0 []
+CHANGED	17552	Mighty Rage Potion	trainer	->	drop item 13476
+CHANGED	17555	Elixir of the Sages	trainer	->	drop item 13479
+REMOVED	17556	?	vendor item 13480 15789 [Evie Whirlbrew (Winterspring)]	->	-
+CHANGED	17557	Elixir of Brute Force	trainer	->	drop item 13481
+CHANGED	17559	Transmute: Air to Fire	trainer	->	vendor 0 []
+CHANGED	17560	Transmute: Fire to Earth	trainer	->	vendor 0 []
+CHANGED	17561	Transmute: Earth to Water	trainer	->	vendor 0 []
+CHANGED	17562	Transmute: Water to Air	trainer	->	vendor 0 []
+CHANGED	17563	Transmute: Undeath to Water	trainer	->	drop
+CHANGED	17564	Transmute: Water to Undeath	trainer	->	drop
+CHANGED	17565	Transmute: Life to Earth	trainer	->	drop
+CHANGED	17566	Transmute: Earth to Life	trainer	->	drop
+CHANGED	17570	Greater Stoneshield Potion	trainer	->	drop item 13490
+CHANGED	17571	Elixir of the Mongoose	trainer	->	drop item 13491
+CHANGED	17572	Purification Potion	trainer	->	unknown item 13492
+CHANGED	17573	Greater Arcane Elixir	trainer	->	drop item 13493
+CHANGED	17574	Greater Fire Protection Potion	trainer	->	drop item 13494
+CHANGED	17575	Greater Frost Protection Potion	trainer	->	drop item 13495
+CHANGED	17576	Greater Nature Protection Potion	trainer	->	drop item 13496
+CHANGED	17577	Greater Arcane Protection Potion	trainer	->	drop item 13497
+CHANGED	17578	Greater Shadow Protection Potion	trainer	->	drop item 13499
+ADDED	17579	Greater Holy Protection Potion	-	->	unknown item 13500
+CHANGED	17632	Alchemist's Stone	trainer	->	vendor item 13517 0 []
+CHANGED	18403	Frostweave Tunic	trainer	->	drop item 14466
+CHANGED	18404	Frostweave Robe	trainer	->	drop item 14467
+CHANGED	18407	Runecloth Tunic	trainer	->	drop item 14470
+CHANGED	18408	Cindercloth Vest	trainer	->	drop item 14471
+CHANGED	18410	Ghostweave Belt	trainer	->	drop item 14473
+CHANGED	18411	Frostweave Gloves	trainer	->	drop item 14474
+CHANGED	18412	Cindercloth Gloves	trainer	->	drop item 14476
+CHANGED	18413	Ghostweave Gloves	trainer	->	drop item 14477
+CHANGED	18414	Brightcloth Robe	trainer	->	drop item 14478
+CHANGED	18415	Brightcloth Gloves	trainer	->	drop item 14479
+CHANGED	18416	Ghostweave Vest	trainer	->	drop item 14480
+CHANGED	18418	Cindercloth Cloak	trainer	->	unknown item 14482
+CHANGED	18420	Brightcloth Cloak	trainer	->	drop item 14484
+CHANGED	18421	Wizardweave Leggings	trainer	->	drop item 14485
+CHANGED	18422	Cloak of Fire	trainer	->	drop item 14486
+CHANGED	18424	Frostweave Pants	trainer	->	drop item 14489
+CHANGED	18434	Cindercloth Pants	trainer	->	drop item 14490
+CHANGED	18436	Robe of Winter Night	trainer	->	drop item 14493
+CHANGED	18437	Felcloth Boots	trainer	->	drop item 14492
+CHANGED	18438	Runecloth Pants	trainer	->	drop item 14491
+CHANGED	18439	Brightcloth Pants	trainer	->	drop item 14494
+CHANGED	18440	Mooncloth Leggings	trainer	->	drop item 14497
+CHANGED	18441	Ghostweave Pants	trainer	->	drop item 14495
+CHANGED	18442	Felcloth Hood	trainer	->	drop item 14496
+CHANGED	18444	Runecloth Headband	trainer	->	drop item 14498
+CHANGED	18445	Mooncloth Bag	trainer	->	drop item 14499
+CHANGED	18446	Wizardweave Robe	trainer	->	unknown item 14500
+CHANGED	18447	Mooncloth Vest	trainer	->	drop item 14501
+CHANGED	18448	Mooncloth Shoulders	trainer	->	drop item 14507
+CHANGED	18449	Runecloth Shoulders	trainer	->	drop item 14504
+CHANGED	18450	Wizardweave Turban	trainer	->	drop item 14505
+CHANGED	18451	Felcloth Robe	trainer	->	drop item 14506
+CHANGED	18452	Mooncloth Circlet	trainer	->	drop item 14509
+CHANGED	18453	Felcloth Shoulders	trainer	->	drop item 14508
+CHANGED	18454	Gloves of Spell Mastery	trainer	->	drop item 14511
+CHANGED	18455	Bottomless Bag	trainer	->	drop item 14510
+CHANGED	18456	Truefaith Vestments	trainer	->	drop item 14512
+CHANGED	18457	Robe of the Archmage	trainer	->	drop item 14513
+CHANGED	18458	Robe of the Void	trainer	->	drop item 14514
+CHANGED	19051	Heavy Scorpid Vest	trainer	->	drop item 15727
+CHANGED	19052	Wicked Leather Bracers	trainer	->	drop item 15728
+CHANGED	19054	Red Dragonscale Breastplate	trainer	->	drop item 15730
+CHANGED	19055	Runic Leather Gauntlets	trainer	->	drop item 15731
+CHANGED	19059	Volcanic Leggings	trainer	->	drop item 15732
+CHANGED	19060	Green Dragonscale Leggings	trainer	->	drop item 15733
+CHANGED	19063	Chimeric Boots	trainer	->	drop item 15737
+CHANGED	19064	Heavy Scorpid Gauntlets	trainer	->	drop item 15738
+CHANGED	19065	Runic Leather Bracers	trainer	->	drop item 15739
+CHANGED	19070	Heavy Scorpid Belt	trainer	->	drop item 15743
+CHANGED	19071	Wicked Leather Headband	trainer	->	drop item 15744
+CHANGED	19072	Runic Leather Belt	trainer	->	drop item 15745
+CHANGED	19073	Chimeric Leggings	trainer	->	drop item 15746
+CHANGED	19074	Frostsaber Leggings	trainer	->	drop item 15747
+CHANGED	19075	Heavy Scorpid Leggings	trainer	->	drop item 15748
+CHANGED	19076	Volcanic Breastplate	trainer	->	drop item 15749
+CHANGED	19078	Living Leggings	trainer	->	drop item 15752
+CHANGED	19079	Stormshroud Armor	trainer	->	drop item 15753
+CHANGED	19081	Chimeric Vest	trainer	->	drop item 15755
+CHANGED	19083	Wicked Leather Pants	trainer	->	drop item 15757
+CHANGED	19086	Ironfeather Breastplate	trainer	->	drop item 15760
+CHANGED	19087	Frostsaber Gloves	trainer	->	drop item 15761
+CHANGED	19089	Blue Dragonscale Shoulders	trainer	->	drop item 15763
+CHANGED	19090	Stormshroud Shoulders	trainer	->	unknown item 15764
+CHANGED	19091	Runic Leather Pants	trainer	->	drop item 15765
+CHANGED	19092	Wicked Leather Belt	trainer	->	drop item 15768
+CHANGED	19094	Black Dragonscale Shoulders	trainer	->	drop item 15770
+CHANGED	19095	Living Breastplate	trainer	->	unknown item 15771
+CHANGED	19097	Devilsaur Leggings	trainer	->	drop item 15772
+CHANGED	19098	Wicked Leather Armor	trainer	->	drop item 15773
+CHANGED	19100	Heavy Scorpid Shoulders	trainer	->	drop item 15774
+CHANGED	19101	Volcanic Shoulders	trainer	->	drop item 15775
+CHANGED	19102	Runic Leather Armor	trainer	->	drop item 15776
+CHANGED	19103	Runic Leather Shoulders	trainer	->	drop item 15777
+CHANGED	19104	Frostsaber Tunic	trainer	->	drop item 15779
+CHANGED	19107	Black Dragonscale Leggings	trainer	->	drop item 15781
+CHANGED	19792	Thorium Rifle	trainer	->	drop item 16043
+CHANGED	19793	Lifelike Mechanical Toad	trainer	->	drop item 16044
+CHANGED	19794	Spellpower Goggles Xtreme Plus	trainer	->	drop item 16045
+CHANGED	19796	Dark Iron Rifle	trainer	->	drop item 16048
+CHANGED	19799	Dark Iron Bomb	trainer	->	drop item 16049
+CHANGED	19800	Thorium Shells	trainer	->	drop item 16051
+CHANGED	19819	Voice Amplification Modulator	trainer	->	drop item 16052
+CHANGED	19825	Master Engineer's Goggles	trainer	->	drop item 16053
+CHANGED	19830	Arcanite Dragonling	trainer	->	drop item 16054
+CHANGED	19831	Arcane Bomb	trainer	->	drop item 16055
+CHANGED	19833	Flawless Arcanite Rifle	trainer	->	drop item 16056
+CHANGED	20008	?	trainer	->	drop item 16214
+CHANGED	20009	?	trainer	->	drop item 16218
+CHANGED	20010	?	trainer	->	drop item 16246
+CHANGED	20011	?	trainer	->	drop item 16251
+CHANGED	20012	?	trainer	->	drop item 16219
+CHANGED	20013	?	trainer	->	drop item 16244
+CHANGED	20014	?	trainer	->	drop item 16216
+CHANGED	20016	?	trainer	->	drop item 16222
+CHANGED	20020	?	trainer	->	drop item 16215
+CHANGED	20023	?	trainer	->	drop item 16245
+CHANGED	20024	?	trainer	->	drop item 16220
+CHANGED	20025	?	trainer	->	drop item 16253
+CHANGED	20028	?	trainer	->	drop item 16242
+CHANGED	20029	?	trainer	->	drop item 16223
+CHANGED	20030	?	trainer	->	drop item 16247
+CHANGED	20031	?	trainer	->	drop item 16250
+CHANGED	20032	?	trainer	->	drop item 16254
+CHANGED	20033	?	trainer	->	drop item 16248
+CHANGED	20034	?	trainer	->	drop item 16252
+CHANGED	20035	?	trainer	->	drop item 16255
+CHANGED	20036	?	trainer	->	drop item 16249
+CHANGED	20916	Mithril Headed Trout	trainer	->	vendor 0 []
+CHANGED	21161	Sulfuron Hammer	trainer	->	quest item 18592
+CHANGED	21913	Edge of Winter	trainer	->	unknown item 17706
+CHANGED	21923	Elixir of Frost Power	trainer	->	unknown item 17709
+CHANGED	21931	?	trainer	->	unknown item 17725
+CHANGED	21940	Snowmaster 9000	trainer	->	unknown item 17720
+CHANGED	21943	Gloves of the Greatfather	trainer	->	unknown item 17722
+CHANGED	21945	Green Holiday Shirt	trainer	->	unknown item 17724
+CHANGED	22704	Field Repair Bot 74A	trainer	->	unknown item 18235
+CHANGED	22727	Core Armor Kit	trainer	->	drop item 18252
+CHANGED	22732	Major Rejuvenation Potion	trainer	->	drop item 18257
+CHANGED	22749	?	trainer	->	unknown item 18259
+CHANGED	22750	?	trainer	->	drop item 18260
+CHANGED	22757	Elemental Sharpening Stone	trainer	->	drop item 18264
+CHANGED	22759	Flarecore Wraps	trainer	->	unknown item 18265
+CHANGED	22761	Runn Tum Tuber Surprise	trainer	->	drop item 18267
+CHANGED	22793	Biznicks 247x128 Accurascope	trainer	->	unknown item 18290
+CHANGED	22795	Core Marksman Rifle	trainer	->	unknown item 18292
+CHANGED	22797	Force Reactive Disk	trainer	->	unknown item 18291
+CHANGED	22866	Belt of the Archmage	trainer	->	drop item 18414
+CHANGED	22867	Felcloth Gloves	trainer	->	drop item 18415
+CHANGED	22868	Inferno Gloves	trainer	->	drop item 18416
+CHANGED	22869	Mooncloth Gloves	trainer	->	drop item 18417
+CHANGED	22870	Cloak of Warding	trainer	->	drop item 18418
+CHANGED	22921	Girdle of Insight	trainer	->	drop item 18514
+CHANGED	22922	Mongoose Boots	trainer	->	drop item 18515
+CHANGED	22923	Swift Flight Bracers	trainer	->	drop item 18516
+CHANGED	22926	Chromatic Cloak	trainer	->	drop item 18517
+CHANGED	22927	Hide of the Wild	trainer	->	drop item 18518
+CHANGED	22928	Shifting Cloak	trainer	->	drop item 18519
+CHANGED	23078	Goblin Jumper Cables XL	trainer	->	drop item 18653
+CHANGED	23079	Major Recombobulator	trainer	->	drop item 18655
+CHANGED	23081	Hyper-Radiant Flame Reflector	trainer	->	drop item 18657
+CHANGED	23082	Ultra-Flash Shadow Reflector	trainer	->	drop item 18658
+CHANGED	23096	Alarm-O-Bot	trainer	->	drop
+CHANGED	23129	World Enlarger	trainer	->	drop item 18661
+CHANGED	23802	?	trainer	->	vendor 0 []
+CHANGED	24366	Greater Dreamless Sleep Potion	trainer	->	vendor 0 []
+CHANGED	24801	Smoked Desert Dumplings	trainer	->	quest
+CHANGED	24901	Runed Stygian Leggings	trainer	->	unknown item 20546
+CHANGED	24902	Runed Stygian Belt	trainer	->	drop item 20548
+CHANGED	24903	Runed Stygian Boots	trainer	->	unknown item 20547
+CHANGED	24912	Darkrune Gauntlets	trainer	->	unknown item 20553
+CHANGED	24913	Darkrune Helm	trainer	->	drop item 20555
+CHANGED	24914	Darkrune Breastplate	trainer	->	unknown item 20554
+CHANGED	25072	?	trainer	->	unknown item 20726
+CHANGED	25073	?	trainer	->	drop item 20727
+CHANGED	25074	?	trainer	->	drop item 20728
+CHANGED	25078	?	trainer	->	drop item 20729
+CHANGED	25079	?	trainer	->	drop item 20730
+CHANGED	25080	?	trainer	->	drop item 20731
+CHANGED	25083	?	trainer	->	drop item 20734
+CHANGED	25084	?	trainer	->	unknown item 20735
+CHANGED	25086	?	trainer	->	drop item 20736
+CHANGED	25146	Transmute: Elemental Fire	trainer	->	vendor 0 []
+CHANGED	25659	Dirge's Kickin' Chimaerok Chops	trainer	->	quest item 21025
+CHANGED	26011	Tranquil Mechanical Yeti	trainer	->	quest
+CHANGED	26087	Core Felcloth Bag	trainer	->	unknown item 21371
+CHANGED	26277	Elixir of Holy Power	trainer	->	drop item 21547
+CHANGED	26279	Stormshroud Gloves	trainer	->	drop item 21548
+CHANGED	26403	Festival Dress	trainer	->	quest item 21722
+CHANGED	26407	Festival Suit	trainer	->	quest item 21723
+CHANGED	26416	Small Blue Rocket	trainer	->	unknown item 21724
+CHANGED	26417	Small Green Rocket	trainer	->	unknown item 21725
+CHANGED	26418	Small Red Rocket	trainer	->	unknown item 21726
+CHANGED	26420	Large Blue Rocket	trainer	->	unknown item 21727
+CHANGED	26421	Large Green Rocket	trainer	->	unknown item 21728
+CHANGED	26422	Large Red Rocket	trainer	->	unknown item 21729
+CHANGED	26423	Blue Rocket Cluster	trainer	->	unknown item 21730
+CHANGED	26424	Green Rocket Cluster	trainer	->	unknown item 21731
+CHANGED	26425	Red Rocket Cluster	trainer	->	unknown item 21732
+CHANGED	26426	Large Blue Rocket Cluster	trainer	->	unknown item 21733
+CHANGED	26427	Large Green Rocket Cluster	trainer	->	unknown item 21734
+CHANGED	26428	Large Red Rocket Cluster	trainer	->	unknown item 21735
+CHANGED	26442	Firework Launcher	trainer	->	quest item 21738
+CHANGED	26443	Firework Cluster Launcher	trainer	->	quest
+CHANGED	27586	Jagged Obsidian Shield	trainer	->	vendor item 22219 0 []
+CHANGED	27587	Thick Obsidian Breastplate	trainer	->	drop item 22222
+CHANGED	27589	Black Grasp of the Destroyer	trainer	->	drop item 22220
+CHANGED	27590	Obsidian Mail Tunic	trainer	->	vendor item 22221 0 []
+CHANGED	27660	Big Bag of Enchantment	trainer	->	drop item 22309
+CHANGED	27829	Titanic Leggings	trainer	->	unknown item 22388
+CHANGED	27830	Persuader	trainer	->	drop item 22390
+CHANGED	27832	Sageblade	trainer	->	drop item 22389
+CHANGED	28242	Icebane Breastplate	trainer	->	unknown item 22703
+CHANGED	28243	Icebane Gauntlets	trainer	->	unknown item 22704
+CHANGED	28244	Icebane Bracers	trainer	->	unknown item 22705
+CHANGED	28327	Steam Tonk Controller	trainer	->	vendor item 22729 0 []
+CHANGED	28480	Sylvan Vest	trainer	->	vendor item 22774 0 []
+CHANGED	28481	Sylvan Crown	trainer	->	vendor item 22773 0 []
+CHANGED	28482	Sylvan Shoulders	trainer	->	vendor item 22772 0 []
+ADDED	44950	Green Winter Clothes	-	->	unknown item 34261
+ADDED	44953	Winter Boots	-	->	unknown item 34262
+ADDED	44958	Red Winter Clothes	-	->	unknown item 34319
+REMOVED	426607	Elixir of Coalesced Regret	vendor item 210709 100 [Kzixx (Duskwood), Zixil (Hillsbrad Foothills)]	->	-
+REMOVED	427061	Mantle of the Second War	vendor item 210779 79411 [Elaine Compton (Stormwind City), Jornah (Orgrimmar), Dokimi (Thunder Bluff), Gishah (Undercity) +2]	->	-
+REMOVED	428424	Phoenix Bindings	vendor item 211247 79411 [Elaine Compton (Stormwind City), Jornah (Orgrimmar), Dokimi (Thunder Bluff), Gishah (Undercity) +2]	->	-
+REMOVED	429351	Extraplanar Spidersilk Boots	trainer	->	-
+REMOVED	429354	Void-Touched Leather Gloves	trainer	->	-
+REMOVED	429869	Void-Touched Leather Gauntlets	trainer	->	-
+REMOVED	430397	Blackfathom Sharpening Stone	trainer	->	-
+REMOVED	430409	Blackfathom Mana Oil	trainer	->	-
+REMOVED	431362	Soul Vessel	vendor item 212230 21176 [Elaine Compton (Stormwind City), Jornah (Orgrimmar), Dokimi (Thunder Bluff), Gishah (Undercity) +2]	->	-
+REMOVED	435481	?	vendor item 215129 50000 [Ziri "The Wrench" Littlesprocket (?)]	->	-
+REMOVED	435819	Faintly Glowing Leather	vendor item 215367 25000 [Ziri "The Wrench" Littlesprocket (?)]	->	-
+REMOVED	435841	Invoker's Cord	vendor item 215369 736 [Borya (Orgrimmar), Elynna (Darnassus)]	->	-
+REMOVED	435848	Invoker's Mantle	vendor item 215370 736 [Borya (Orgrimmar), Elynna (Darnassus)]	->	-
+REMOVED	435903	?	vendor item 215138 50000 [Ziri "The Wrench" Littlesprocket (?)]	->	-
+REMOVED	435904	Glowing Gneuro-Linked Cowl	vendor item 215152 50000 [Ziri "The Wrench" Littlesprocket (?)]	->	-
+CHANGED	435908	Tempered Interference-Negating Helmet	trainer	->	vendor item 215155 0 []
+REMOVED	435949	Glowing Hyperconductive Scale Coif	vendor item 215422 50000 [Ziri "The Wrench" Littlesprocket (?)]	->	-
+REMOVED	435951	Gneuro-Conductive Channeler's Hood	vendor item 215423 50000 [Ziri "The Wrench" Littlesprocket (?)]	->	-
+REMOVED	435953	Rad-Resistant Scale Hood	vendor item 215424 50000 [Ziri "The Wrench" Littlesprocket (?)]	->	-
+CHANGED	435960	Hyperconductive Goldwap	trainer	->	vendor 0 []
+CHANGED	435971	Mildly Irradiated Rejuvenation Potion	trainer	->	vendor 0 []
+REMOVED	439085	Crimson Silk Robe	vendor item 217244 5000 [Vizzklick (Tanaris)]	->	-
+REMOVED	439086	Black Mageweave Vest	trainer	->	-
+REMOVED	439088	Black Mageweave Leggings	trainer	->	-
+REMOVED	439091	Earthen Silk Belt	trainer	->	-
+REMOVED	439093	Crimson Silk Shoulders	trainer	->	-
+REMOVED	439094	Long Silken Cloak	trainer	->	-
+REMOVED	439097	Boots of the Enchanter	trainer	->	-
+REMOVED	439098	Crimson Silk Belt	trainer	->	-
+REMOVED	439100	Earthen Vest	trainer	->	-
+REMOVED	439102	Enchanter's Cowl	vendor item 217258 1000 [Xizk Goodstitch (Stranglethorn Vale), Super-Seller 680 (Desolace)]	->	-
+REMOVED	439105	Big Voodoo Mask	trainer	->	-
+REMOVED	439108	Big Voodoo Robe	trainer	->	-
+REMOVED	439110	Guardian Leather Bracers	trainer	->	-
+REMOVED	439112	Guardian Belt	trainer	->	-
+REMOVED	439114	Guardian Pants	trainer	->	-
+REMOVED	439116	Turtle Scale Breastplate	trainer	->	-
+REMOVED	439118	Turtle Scale Gloves	vendor item 217271 3684 [Pratt McGrubben (Feralas), Jangdor Swiftstrider (Feralas)]	->	-
+REMOVED	439120	Golden Scale Gauntlets	trainer	->	-
+REMOVED	439122	Golden Scale Boots	trainer	->	-
+REMOVED	439124	Golden Scale Cuirass	trainer	->	-
+REMOVED	439126	Golden Scale Coif	vendor item 217280 4631 [Krinkle Goodsteel (Tanaris)]	->	-
+REMOVED	439128	Moonsteel Broadsword	vendor item 217282 4400 [Zarena Cromwind (Stranglethorn Vale)]	->	-
+REMOVED	439130	Golden Scale Shoulders	trainer	->	-
+REMOVED	439132	Golden Scale Leggings	trainer	->	-
+REMOVED	439134	Greater Mystic Wand	trainer	->	-
+REMOVED	439156	Sigil of Innovation	trainer	->	-
+REMOVED	439960	Lesser Arcane Elixir	vendor item 217399 21176 [Elaine Compton (Stormwind City), Jornah (Orgrimmar), Dokimi (Thunder Bluff), Gishah (Undercity) +2]	->	-
+REMOVED	446183	Paranoia Mantle	trainer	->	-
+REMOVED	446185	Shrieking Spaulders	trainer	->	-
+REMOVED	446186	Cacophonous Chain Shoulderguards	trainer	->	-
+REMOVED	446189	Shoulderpads of Obsession	trainer	->	-
+REMOVED	446190	Wailing Chain Mantle	trainer	->	-
+REMOVED	446192	Membrane of Dark Neurosis	trainer	->	-
+REMOVED	451706	Screaming Chain Pauldrons	trainer	->	-
+REMOVED	460460	Sulfuron Hammer	trainer	->	-
+REMOVED	461645	Honed Blue Dragonscale Shoulders	trainer	->	-
+REMOVED	461647	Skyrider's Masterwork Stormhammer	trainer	->	-
+REMOVED	461649	Living Green Dragonscale Leggings	trainer	->	-
+REMOVED	461651	Fiery Plate Gauntlets of the Hidden Technique	trainer	->	-
+REMOVED	461653	Brilliant Chromatic Cloak	trainer	->	-
+REMOVED	461655	Hardened Black Dragonscale Breastplate	vendor item 227902 22000 [Plugger Spazzring (?)]	->	-
+REMOVED	461657	Hardened Black Dragonscale Leggings	trainer	->	-
+REMOVED	461659	Hardened Black Dragonscale Shoulders	trainer	->	-
+REMOVED	461661	Masterwork Volcanic Breastplate	trainer	->	-
+REMOVED	461663	Masterwork Volcanic Shoulders	trainer	->	-
+REMOVED	461665	Masterwork Volcanic Leggings	trainer	->	-
+REMOVED	461667	Tempered Dark Iron Plate	trainer	->	-
+REMOVED	461669	Refined Arcanite Champion	trainer	->	-
+CHANGED	461671	Stronger-hold Gauntlets	trainer	->	unknown item 228118
+REMOVED	461673	Honed Blue Dragonscale Breastplate	vendor item 227898 20000 [Blimo Gadgetspring (Azshara)]	->	-
+REMOVED	461675	Refined Arcanite Reaper	trainer	->	-
+REMOVED	461677	Living Green Dragonscale Gauntlets	trainer	->	-
+REMOVED	461690	Mastercrafted Shifting Cloak	trainer	->	-
+REMOVED	461692	Synthetic Gordok Ogre Suit	trainer	->	-
+REMOVED	461706	Swift Flight Vambraces	trainer	->	-
+REMOVED	461708	Incandescent Mooncloth Robe	vendor item 228303 40000 [Shen'dralar Provisioner (?)]	->	-
+REMOVED	461710	Fiery Core Sharpshooter Rifle	trainer	->	-
+REMOVED	461712	Refined Hammer of the Titans	trainer	->	-
+REMOVED	461714	Desecration	trainer	->	-
+REMOVED	461716	Deadly Heartseeker	trainer	->	-
+REMOVED	461718	Tranquility	trainer	->	-
+REMOVED	461720	Living Green Dragonscale Breastplate	vendor item 228309 12000 [Masat T'andr (Swamp of Sorrows)]	->	-
+REMOVED	461722	Devilcore Gauntlets	trainer	->	-
+REMOVED	461724	Devilcore Leggings	trainer	->	-
+REMOVED	461727	Leather-Reinforced Runecloth Bag	vendor item 228121 0 [Pix Xizzix (Stranglethorn Vale)]	->	-
+REMOVED	461730	Hardened Frostguard	trainer	->	-
+REMOVED	461733	Finely-Enchanted Battlehammer	trainer	->	-
+REMOVED	461735	Invincible Mail	trainer	->	-
+REMOVED	461737	Tempest Gauntlets	vendor item 228313 40000 [Magnus Frostwake (Western Plaguelands)]	->	-
+REMOVED	461739	Warcrest of the Great Chief	trainer	->	-
+REMOVED	461743	Sageblade of the Archmagus	trainer	->	-
+REMOVED	461747	Incandescent Mooncloth Vest	trainer	->	-
+REMOVED	461750	Incandescent Mooncloth Circlet	trainer	->	-
+REMOVED	461752	Incandescent Mooncloth Leggings	trainer	->	-
+REMOVED	461754	Girdle of Arcane Insight	trainer	->	-
+REMOVED	462227	Honed Blue Dragonscale Leggings	trainer	->	-
+REMOVED	462282	Embroidered Belt of the Archmage	trainer	->	-
+REMOVED	463866	Sigil of Flowing Waters	trainer	->	-
+REMOVED	463869	Conductive Shield Coating	vendor item 228981 22500 [Lokhtos Darkbargainer (?)]	->	-
+REMOVED	463871	?	vendor item 228982 112500 [Meilosh (Felwood)]	->	-
+REMOVED	463972	Bottomless Bag	trainer	->	-
+REMOVED	470349	Dense Runecloth Bandage	vendor item 232434 115789 [Chief Expeditionary Requisitioner Enkles (Silithus), Apothecary Quinard (Silithus)]	->	-
+REMOVED	470359	Darkclaw Bisque	vendor item 232437 21052 [Chief Expeditionary Requisitioner Enkles (Silithus), Apothecary Quinard (Silithus)]	->	-
+REMOVED	470370	Smoked Redgill	vendor item 232443 16842 [Chief Expeditionary Requisitioner Enkles (Silithus), Apothecary Quinard (Silithus)]	->	-
+REMOVED	471400	Magnificent Trollshine	vendor item 232610 42352 [Rin'wosho the Trader (Stranglethorn Vale)]	->	-
+REMOVED	1213481	Razorspike Headcage	trainer	->	-
+REMOVED	1213484	Razorspike Shoulderplate	trainer	->	-
+REMOVED	1213490	Razorspike Battleplate	trainer	->	-
+REMOVED	1213492	Obsidian Reaver	trainer	->	-
+REMOVED	1213498	Obsidian Champion	trainer	->	-
+REMOVED	1213500	Obsidian Destroyer	trainer	->	-
+REMOVED	1213502	Obsidian Stormhammer	trainer	->	-
+REMOVED	1213504	Obsidian Sageblade	trainer	->	-
+REMOVED	1213506	Obsidian Defender	trainer	->	-
+REMOVED	1213513	Glowing Chitin Armor Kit	trainer	->	-
+REMOVED	1213519	Sharpened Chitin Armor Kit	trainer	->	-
+REMOVED	1213521	Razorbramble Cowl	trainer	->	-
+REMOVED	1213523	Razorbramble Shoulderpads	trainer	->	-
+REMOVED	1213525	Razorbramble Leathers	trainer	->	-
+REMOVED	1213527	Vampiric Cowl	trainer	->	-
+REMOVED	1213530	Vampiric Shawl	trainer	->	-
+REMOVED	1213532	Vampiric Robe	trainer	->	-
+REMOVED	1213534	Qiraji Silk Scarf	trainer	->	-
+REMOVED	1213536	Qiraji Silk Cape	trainer	->	-
+REMOVED	1213538	Qiraji Silk Cloak	trainer	->	-
+REMOVED	1213540	Qiraji Silk Drape	trainer	->	-
+REMOVED	1213544	Flask of Unyielding Sorrow	trainer	->	-
+REMOVED	1213546	Flask of Ancient Knowledge	trainer	->	-
+REMOVED	1213548	Flask of the Old Gods	trainer	->	-
+REMOVED	1213552	Flask of Madness	trainer	->	-
+REMOVED	1213559	Elixir of the Honey Badger	vendor item 234257 52941 [Khur Hornstriker (Silithus)]	->	-
+REMOVED	1213563	Elixir of the Mage-Lord	vendor item 234258 52941 [Khur Hornstriker (Silithus)]	->	-
+REMOVED	1213565	Elixir of the Ironside	vendor item 234259 52941 [Khur Hornstriker (Silithus)]	->	-
+REMOVED	1213571	Elixir of Alacrity	vendor item 234260 52941 [Khur Hornstriker (Silithus)]	->	-
+REMOVED	1213573	Arcane Megabomb	vendor item 234261 100000 [Mishta (Silithus)]	->	-
+REMOVED	1213576	The Fumigator	vendor item 234262 100000 [Mishta (Silithus)]	->	-
+REMOVED	1213578	Obsidian Bomb	vendor item 234263 50000 [Mishta (Silithus)]	->	-
+REMOVED	1213586	G00 DV-1B3 Generator	trainer	->	-
+REMOVED	1213588	Tuned Force Reactive Disk	trainer	->	-
+REMOVED	1213593	Speedstone	trainer	->	-
+REMOVED	1213595	Tear of the Dreamer	trainer	->	-
+REMOVED	1213598	Lodestone of Retaliation	trainer	->	-
+REMOVED	1213600	Enchanted Stopwatch	trainer	->	-
+REMOVED	1213603	Ruby-Encrusted Broach	trainer	->	-
+REMOVED	1213616	?	trainer	->	-
+CHANGED	1213622	?	trainer	->	vendor item 249536 0 []
+CHANGED	1213626	?	trainer	->	vendor item 249534 0 []
+REMOVED	1213628	Enchanted Prayer Tome	trainer	->	-
+REMOVED	1213633	Enchanted Totem	trainer	->	-
+REMOVED	1213635	Enchanted Mushroom	trainer	->	-
+REMOVED	1213638	Smelt Obsidian-Infused Thorium Bar	vendor item 234278 56250 [Vargus (Silithus)]	->	-
+REMOVED	1213643	Obsidian Grinding Stone	vendor item 234279 56250 [Vargus (Silithus)]	->	-
+REMOVED	1213646	Obsidian Blasting Powder	vendor item 234280 56250 [Vargus (Silithus)]	->	-
+REMOVED	1213709	Ironvine Belt	vendor item 234289 52631 [Vargus (Silithus)]	->	-
+REMOVED	1213711	Ironvine Gloves	vendor item 234291 52631 [Vargus (Silithus)]	->	-
+REMOVED	1213715	Ironvine Breastplate	vendor item 234293 52631 [Vargus (Silithus)]	->	-
+REMOVED	1213717	Sandstalker Bracers	vendor item 234295 40000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213720	Sandstalker Gauntlets	vendor item 234297 40000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213723	Sandstalker Breastplate	vendor item 234299 40000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213726	Spitfire Bracers	vendor item 234301 40000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213728	Spitfire Gauntlets	vendor item 234303 40000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213731	Spitfire Breastplate	vendor item 234305 40000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213734	Bramblewood Belt	vendor item 234307 50000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213736	Bramblewood Boots	vendor item 234309 50000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213738	Bramblewood Helm	vendor item 234311 50000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1213740	Sylvan Shoulders	vendor item 234314 50000 [Mishta (Silithus)]	->	-
+REMOVED	1213742	Sylvan Crown	vendor item 234316 50000 [Mishta (Silithus)]	->	-
+REMOVED	1213744	Sylvan Vest	vendor item 234318 50000 [Mishta (Silithus)]	->	-
+REMOVED	1213746	Heavy Obsidian Belt	vendor item 234320 56250 [Vargus (Silithus)]	->	-
+REMOVED	1213748	Light Obsidian Belt	vendor item 234322 56250 [Vargus (Silithus)]	->	-
+REMOVED	1213751	Dreamscale Breastplate	vendor item 234325 60000 [Aendel Windspear (Silithus)]	->	-
+REMOVED	1214137	Obsidian Heartseeker	trainer	->	-
+REMOVED	1214145	Obsidian Shotgun	trainer	->	-
+REMOVED	1214173	Bolt of Qiraji Silk	vendor item 234445 50000 [Mishta (Silithus)]	->	-
+REMOVED	1214257	Black Grasp of the Destroyer	trainer	->	-
+REMOVED	1214270	Jagged Obsidian Shield	vendor item 234458 52631 [Lieutenant General Andorov (?)]	->	-
+REMOVED	1214274	Obsidian Mail Tunic	vendor item 234461 84210 [Lieutenant General Andorov (?)]	->	-
+REMOVED	1214303	Dreamscale Kilt	trainer	->	-
+REMOVED	1214306	Dreamscale Bracers	trainer	->	-
+REMOVED	1214307	Dreamscale Mitts	trainer	->	-
+REMOVED	1214309	Dreamscale Visor	trainer	->	-
+REMOVED	1215507	Thick Obsidian Breastplate	trainer	->	-
+REMOVED	1216005	Libram of Righteousness	trainer	->	-
+REMOVED	1216007	Libram of the Exorcist	trainer	->	-
+REMOVED	1216010	Libram of Sanctity	trainer	->	-
+REMOVED	1216014	Totem of Pyroclastic Thunder	trainer	->	-
+REMOVED	1216016	Totem of Thunderous Strikes	trainer	->	-
+REMOVED	1216018	Totem of Flowing Magma	trainer	->	-
+REMOVED	1216020	Idol of Sidereal Wrath	trainer	->	-
+REMOVED	1216022	Idol of Feline Ferocity	trainer	->	-
+REMOVED	1216024	Idol of Ursin Power	trainer	->	-
+REMOVED	1217203	?	drop item 235528	->	-
+REMOVED	1217207	Obsidian Scope	drop item 235530	->	-
+CHANGED	1219579	?	trainer	->	vendor 0 []
+CHANGED	1219580	?	trainer	->	vendor item 274394 0 []
+CHANGED	1219581	?	trainer	->	unknown item 274395
+REMOVED	1219586	?	trainer	->	-
+CHANGED	1219587	?	trainer	->	vendor item 274399 0 []
+CHANGED	1220623	?	trainer	->	unknown item 274400
+CHANGED	1220624	?	trainer	->	vendor item 274401 0 []
+REMOVED	1221012	Creepy Censor Sensors	trainer	->	-
+REMOVED	1223760	Glacial Vest	trainer	->	-
+REMOVED	1223762	Glacial Cloak	trainer	->	-
+REMOVED	1223764	Glacial Gloves	trainer	->	-
+REMOVED	1223766	Glacial Wrists	trainer	->	-
+REMOVED	1223768	Frosty Vest	trainer	->	-
+REMOVED	1223770	Frosty Gloves	trainer	->	-
+REMOVED	1223772	Frosty Wrists	trainer	->	-
+REMOVED	1223774	Icy Scale Breastplate	trainer	->	-
+REMOVED	1223776	Icy Scale Gauntlets	trainer	->	-
+REMOVED	1223778	Icy Scale Bracers	trainer	->	-
+REMOVED	1223780	Polar Tunic	trainer	->	-
+REMOVED	1223782	Polar Gloves	trainer	->	-
+REMOVED	1223784	Polar Bracers	trainer	->	-
+REMOVED	1223787	Icebane Breastplate	trainer	->	-
+REMOVED	1223789	Icebane Gauntlets	trainer	->	-
+REMOVED	1223791	Icebane Bracers	trainer	->	-
+REMOVED	1224607	Scarlet Augur's Hood	drop item 238298	->	-
+REMOVED	1224608	Scarlet Augur's Mantle	drop item 238299	->	-
+REMOVED	1224610	Scarlet Augur's Cuffs	drop item 238301	->	-
+REMOVED	1224611	Scarlet Augur's Mitts	drop item 238302	->	-
+REMOVED	1224612	Scarlet Augur's Strap	drop item 238303	->	-
+REMOVED	1224613	Scarlet Augur's Leggings	drop item 238304	->	-
+REMOVED	1224614	Scarlet Augur's Soles	drop item 238305	->	-
+REMOVED	1224615	Scarlet Infiltrator's Bandana	drop item 238306	->	-
+REMOVED	1224616	Scarlet Infiltrator's Shoulderpads	drop item 238307	->	-
+REMOVED	1224617	Scarlet Infiltrator's Vest	drop item 238308	->	-
+REMOVED	1224618	Scarlet Infiltrator's Bracers	drop item 238309	->	-
+REMOVED	1224619	Scarlet Infiltrator's Gloves	drop item 238310	->	-
+REMOVED	1224620	Scarlet Infiltrator's Belt	drop item 238311	->	-
+REMOVED	1224621	Scarlet Infiltrator's Trousers	drop item 238312	->	-
+REMOVED	1224622	Scarlet Infiltrator's Shoes	drop item 238313	->	-
+REMOVED	1224623	Scarlet Huntsman's Coif	drop item 238314	->	-
+REMOVED	1224624	Scarlet Huntsman's Pauldrons	drop item 238315	->	-
+REMOVED	1224625	Scarlet Huntsman's Chain	drop item 238316	->	-
+REMOVED	1224626	Scarlet Huntsman's Wristguards	drop item 238317	->	-
+REMOVED	1224627	Scarlet Huntsman's Handguards	drop item 238318	->	-
+REMOVED	1224628	Scarlet Huntsman's Clasp	drop item 238319	->	-
+REMOVED	1224629	Scarlet Huntsman's Legguards	drop item 238320	->	-
+REMOVED	1224630	Scarlet Huntsman's Boots	drop item 238321	->	-
+REMOVED	1224631	Scarlet Soldier's Helmet	drop item 238322	->	-
+REMOVED	1224632	Scarlet Soldier's Spaulders	drop item 238323	->	-
+REMOVED	1224633	Scarlet Soldier's Chestplate	drop item 238324	->	-
+REMOVED	1224635	Scarlet Soldier's Protectors	drop item 238325	->	-
+CHANGED	1225758	Prowler Steak	quest	->	quest item 238645
+CHANGED	1225759	Filet o' Flank	quest	->	quest item 238646
+CHANGED	1225760	Sunrise Omelette	quest	->	quest item 238647
+CHANGED	1225762	Specklefin Feast	trainer	->	unknown item 238649
+CHANGED	1225763	Grand Lobster Banquet	trainer	->	unknown item 238650
+CHANGED	1226213	Semisafe Transporter: New Avalon	quest	->	quest item 238789
+REMOVED	1226689	Scarlet Quiver	quest	->	-
+REMOVED	1226690	Scarlet Ammo Pouch	quest	->	-
+CHANGED	1227723	Crusader's Knapsack	quest	->	quest item 239149
+CHANGED	1227724	Crimson Dawnwoven Bag	quest	->	quest item 239150
+CHANGED	1228088	Pop-Up Shrub	quest	->	quest item 239222
+ADDED	1229432	Camp Tent	-	->	trainer
+ADDED	1229504	Faction Banner	-	->	trainer
+ADDED	1229737	Basic Campfire	-	->	trainer
+ADDED	1230117	First Aid Kit	-	->	trainer
+ADDED	1230161	Lodestone	-	->	trainer
+ADDED	1230171	Sharpening Wheel	-	->	trainer
+ADDED	1230564	Mana Well	-	->	trainer
+ADDED	1230643	Enchanted Lute	-	->	trainer
+ADDED	1230656	Reagent Bot	-	->	trainer
+REMOVED	1231128	?	trainer	->	-
+REMOVED	1231139	?	trainer	->	-
+CHANGED	1231164	?	trainer	->	unknown item 241201
+CHANGED	1231583	Major Discolored Healing Potion	quest	->	trainer item 241651
+REMOVED	1232172	?	trainer	->	-
+ADDED	1235230	?	-	->	trainer
+ADDED	1235244	?	-	->	trainer
+ADDED	1244421	Distilled Firewater	-	->	quest item 236754
+ADDED	1244431	Minor Healing Potion	-	->	trainer
+ADDED	1244432	Lesser Healing Potion	-	->	trainer
+ADDED	1244433	Healing Potion	-	->	trainer
+ADDED	1244434	Greater Healing Potion	-	->	drop item 255723
+ADDED	1244435	Superior Healing Potion	-	->	drop item 255725
+ADDED	1244436	Major Healing Potion	-	->	vendor item 255729 0 []
+ADDED	1244645	Lesser Discolored Healing Potion	-	->	trainer
+ADDED	1244646	Discolored Healing Potion	-	->	trainer
+ADDED	1244647	Greater Discolored Healing Potion	-	->	trainer
+ADDED	1244648	Superior Discolored Healing Potion	-	->	trainer
+ADDED	1245246	Minor Arcane Elixir	-	->	trainer
+ADDED	1245250	Elixir of Minor Force	-	->	trainer
+ADDED	1245287	Copper Rod	-	->	trainer
+ADDED	1245320	Dust to Motes	-	->	trainer
+ADDED	1245321	Novice's Practice Wand	-	->	trainer
+ADDED	1247741	Spinefin Halibut	-	->	trainer
+ADDED	1248458	?	-	->	drop item 249474
+ADDED	1248459	?	-	->	drop item 249475
+ADDED	1248460	?	-	->	vendor item 249486 0 []
+ADDED	1248461	Twisted Nether Wand	-	->	drop item 249487
+ADDED	1248497	?	-	->	drop item 249488
+ADDED	1248498	?	-	->	vendor item 249489 0 []
+ADDED	1248500	?	-	->	drop item 249514
+ADDED	1248505	Lesser Eternal Wand	-	->	drop item 249515
+ADDED	1248509	Dreambough Wand	-	->	drop item 249512
+ADDED	1248510	?	-	->	drop item 249511
+ADDED	1248511	?	-	->	drop item 249513
+ADDED	1248515	Greater Eternal Wand	-	->	drop item 249522
+ADDED	1248528	?	-	->	drop item 249516
+ADDED	1248599	?	-	->	drop item 249524
+ADDED	1248607	?	-	->	vendor item 249525 0 []
+ADDED	1248636	?	-	->	vendor item 249526 0 []
+ADDED	1248640	?	-	->	vendor item 274398 0 []
+ADDED	1248645	?	-	->	vendor item 249535 0 []
+ADDED	1248650	Brilliant Wand	-	->	vendor item 249537 0 []
+ADDED	1248661	?	-	->	vendor item 249538 0 []
+ADDED	1248665	?	-	->	vendor item 249539 0 []
+ADDED	1248668	?	-	->	drop item 249523
+ADDED	1248703	Glimmering Staff	-	->	vendor item 249482 0 []
+ADDED	1248739	Soulstaff	-	->	vendor item 249483 0 []
+ADDED	1248745	Orb of Mystic Insight	-	->	vendor item 249484 0 []
+ADDED	1248748	Orb of Souls	-	->	vendor item 249485 0 []
+ADDED	1248752	Mystic Mushroom	-	->	vendor item 249476 0 []
+ADDED	1248754	Tenets of the Silver Hand	-	->	vendor item 249477 0 []
+ADDED	1248755	Polished Driftwood Icon	-	->	vendor item 249478 0 []
+ADDED	1248757	?	-	->	vendor item 249479 0 []
+ADDED	1248760	?	-	->	vendor item 249480 0 []
+ADDED	1248805	?	-	->	vendor item 249481 0 []
+ADDED	1248974	Talons of Wrath	-	->	vendor item 249493 0 []
+ADDED	1249006	Libram of Invocation	-	->	vendor item 249494 0 []
+ADDED	1249015	Totem of Ancestral Protection	-	->	vendor item 249495 0 []
+ADDED	1249019	?	-	->	vendor item 249496 0 []
+ADDED	1249057	?	-	->	vendor item 249502 0 []
+ADDED	1249058	?	-	->	vendor item 249503 0 []
+ADDED	1249059	?	-	->	vendor item 249504 0 []
+ADDED	1249060	?	-	->	vendor item 249505 0 []
+ADDED	1249061	Radiant Staff	-	->	vendor item 249506 0 []
+ADDED	1249064	Dreamstaff	-	->	vendor item 249507 0 []
+ADDED	1249069	Truesilver Conduit	-	->	vendor item 249508 0 []
+ADDED	1249070	Twisting Essence Jar	-	->	vendor item 249509 0 []
+ADDED	1249071	?	-	->	vendor item 249510 0 []
+ADDED	1249107	Frozen Heart of the Mountain	-	->	drop item 249519
+ADDED	1249112	Molten Heart of the Mountain	-	->	drop item 249520
+ADDED	1249114	Dormant Heart of the Mountain	-	->	drop item 249521
+ADDED	1249128	Idol of the Dream	-	->	vendor item 249529 0 []
+ADDED	1249152	Libram of Holy Alacrity	-	->	vendor item 249530 0 []
+ADDED	1249154	Totem of Thunder	-	->	vendor item 249532 0 []
+ADDED	1249630	Cerulean Dye	-	->	trainer
+ADDED	1249631	Magenta Dye	-	->	trainer
+ADDED	1249632	Viridian Dye	-	->	trainer
+ADDED	1249633	Sulfuric Acid	-	->	trainer
+ADDED	1249634	Sandpaper	-	->	trainer
+ADDED	1249637	Smelt Azerothium	-	->	trainer
+ADDED	1249957	Peace Tea	-	->	drop item 249879
+ADDED	1249958	Royal Tea	-	->	drop item 249880
+ADDED	1249959	Root Tea	-	->	drop item 249881
+ADDED	1249960	Triage Tea	-	->	drop item 249882
+ADDED	1249961	Sunny Tea	-	->	drop item 249883
+ADDED	1249962	Sage's Tea	-	->	drop item 249884
+ADDED	1249963	Venomous Smoothie	-	->	vendor item 249885 0 []
+ADDED	1249964	Slimy Smoothie	-	->	vendor item 249886 0 []
+ADDED	1249965	Mrrggl Smrrthle	-	->	vendor item 249887 0 []
+ADDED	1249966	Calcified Smoothie	-	->	vendor item 249888 0 []
+ADDED	1249967	Spicy Smoothie	-	->	vendor item 249889 0 []
+ADDED	1249968	Wicked Smoothie	-	->	vendor item 249890 0 []
+ADDED	1250142	Savory Stag Sliders	-	->	vendor item 250173 0 []
+ADDED	1250143	Soaring Pamplona	-	->	unknown item 250174
+ADDED	1250144	Bat Hachee	-	->	drop item 250175
+ADDED	1250145	Savory Turtle Stew	-	->	drop item 250176
+ADDED	1250146	Flank au Poivre	-	->	drop item 250177
+ADDED	1250147	Bear Bruscitti	-	->	drop item 250178
+ADDED	1250148	Steaming Stag Steak	-	->	quest item 250179
+ADDED	1250149	Swiftstrike Steak	-	->	drop item 250180
+ADDED	1250150	Raging Raptor Ribs	-	->	drop item 250181
+ADDED	1250151	Bear Brisket	-	->	drop item 250182
+ADDED	1250152	Prehistoric Pulled Raptor	-	->	drop item 250183
+ADDED	1250153	Raptor Rouladen	-	->	drop item 250184
+ADDED	1250154	Twice-Spiced Raptor Slice	-	->	quest item 250185
+ADDED	1250155	Giant Scrambled Eggs	-	->	drop item 250186
+ADDED	1250156	Tasty Raptor Bites	-	->	drop item 250187
+ADDED	1250157	Breakfast Omelette	-	->	drop item 250188
+ADDED	1250158	Clam Linguine	-	->	drop item 250189
+ADDED	1250775	Revealing Draught	-	->	trainer
+ADDED	1250776	Potion of Predatory Senses	-	->	drop item 250363
+ADDED	1250777	Elixir of Cunning	-	->	vendor item 250364 0 []
+ADDED	1250778	Elixir of the Phalanx	-	->	vendor item 250365 0 []
+ADDED	1250779	Minor Cleric's Elixir	-	->	drop item 250366
+ADDED	1250780	Lesser Cleric's Elixir	-	->	vendor item 250367 0 []
+ADDED	1250781	Cleric's Elixir	-	->	drop item 250368
+ADDED	1250782	Greater Cleric's Elixir	-	->	vendor item 250369 0 []
+ADDED	1250783	Elixir of Fortitude	-	->	drop item 250370
+ADDED	1250784	Elixir of Greater Fortitude	-	->	vendor item 250371 0 []
+ADDED	1250785	Elixir of Wicked Regeneration	-	->	vendor item 250372 0 []
+ADDED	1250786	Elixir of the Owl	-	->	vendor item 250373 0 []
+ADDED	1250787	Elixir of Sages	-	->	vendor item 250374 0 []
+ADDED	1250788	Minor Mageblood Elixir	-	->	drop item 250375
+ADDED	1250789	Lesser Mageblood Elixir	-	->	vendor item 250376 0 []
+ADDED	1250790	Greater Mageblood Elixir	-	->	vendor item 250377 0 []
+ADDED	1250791	Lesser Arcane Elixir	-	->	vendor item 250378 0 []
+ADDED	1250792	Elixir of Nature Power	-	->	vendor item 250379 0 []
+ADDED	1250793	Elixir of Minor Spirit	-	->	drop item 250380
+ADDED	1250794	Elixir of Lesser Spirit	-	->	vendor item 250381 0 []
+ADDED	1250795	Elixir of Spirit	-	->	drop item 250382
+ADDED	1250796	Elixir of Greater Spirit	-	->	vendor item 250383 0 []
+ADDED	1250797	Elixir of the Whale	-	->	vendor item 250384 0 []
+ADDED	1250798	Elixir of Strength	-	->	drop item 250385
+ADDED	1250799	Elixir of Ferocity	-	->	vendor item 250386 0 []
+ADDED	1250800	Elixir of the Grizzly	-	->	vendor item 250387 0 []
+ADDED	1250801	Elixir of Lesser Intellect	-	->	vendor item 250388 0 []
+ADDED	1250802	Elixir of Intellect	-	->	drop item 250389
+ADDED	1251729	Minor Spellblasting Potion	-	->	drop item 250976
+ADDED	1251730	Lesser Spellblasting Potion	-	->	drop item 250977
+ADDED	1251731	Spellblasting Potion	-	->	vendor item 250978 0 []
+ADDED	1251732	Greater Spellblasting Potion	-	->	vendor item 250979 0 []
+ADDED	1251733	Superior Spellblasting Potion	-	->	drop item 250980
+ADDED	1251734	Major Spellblasting Potion	-	->	vendor item 250981 0 []
+ADDED	1251735	Minor Frenzy Potion	-	->	drop item 250982
+ADDED	1251736	Lesser Frenzy Potion	-	->	drop item 250983
+ADDED	1251737	Frenzy Potion	-	->	vendor item 250984 0 []
+ADDED	1251738	Greater Frenzy Potion	-	->	vendor item 250985 0 []
+ADDED	1251739	Superior Frenzy Potion	-	->	drop item 250986
+ADDED	1251740	Major Frenzy Potion	-	->	vendor item 250987 0 []
+ADDED	1251741	Minor Mender's Potion	-	->	drop item 250988
+ADDED	1251742	Lesser Mender's Potion	-	->	drop item 250989
+ADDED	1251743	Mender's Potion	-	->	vendor item 250990 0 []
+ADDED	1251744	Greater Mender's Potion	-	->	quest item 250991
+ADDED	1251745	Superior Mender's Potion	-	->	drop item 250992
+ADDED	1251747	Major Mender's Potion	-	->	vendor item 250993 0 []
+ADDED	1251748	Potion of Venomous Blood	-	->	vendor item 250994 0 []
+ADDED	1251749	Caustic Smog Potion	-	->	vendor item 250995 0 []
+ADDED	1251751	Dragonfire Potion	-	->	vendor item 250997 0 []
+ADDED	1251752	Potion of Elemental Purging	-	->	vendor item 250998 0 []
+ADDED	1251753	Potion of Beast Slaying	-	->	vendor item 250999 0 []
+ADDED	1252229	Gemmed Copper Boots	-	->	trainer item 251332
+ADDED	1252230	Strange Copper Boots	-	->	trainer item 251333
+ADDED	1252231	Glowing Copper Boots	-	->	trainer item 251334
+ADDED	1252232	Sterling Silver Boots	-	->	drop item 251335
+ADDED	1252233	Sterling Silver Leggings	-	->	drop item 251336
+ADDED	1252234	Sterling Silver Gauntlet	-	->	drop item 251337
+ADDED	1252235	Sterling Silver Shoulders	-	->	drop item 251338
+ADDED	1252236	Sterling Silver Breastplate	-	->	drop item 251339
+ADDED	1252237	Veteran's Chain Shirt	-	->	drop item 251340
+ADDED	1252238	Guard's Chain Shirt	-	->	drop item 251341
+ADDED	1252239	Protector's Chain Shirt	-	->	drop item 251342
+ADDED	1252240	Acolyte's Chain Shirt	-	->	drop item 251343
+ADDED	1252241	Crusader's Chain Shirt	-	->	drop item 251344
+ADDED	1252242	Veteran's Chain Leggings	-	->	drop item 251345
+ADDED	1252243	Guard's Chain Leggings	-	->	drop item 251346
+ADDED	1252244	Protector's Chain Leggings	-	->	drop item 251347
+ADDED	1252245	Acolyte's Chain Leggings	-	->	drop item 251348
+ADDED	1252246	Crusader's Chain Leggings	-	->	drop item 251349
+ADDED	1252247	Veteran's Chain Helm	-	->	drop item 251350
+ADDED	1252248	Guard's Chain Helm	-	->	drop item 251351
+ADDED	1252249	Protector's Chain Helm	-	->	drop item 251352
+ADDED	1252250	Acolyte's Chain Helm	-	->	drop item 251353
+ADDED	1252251	Crusader's Chain Helm	-	->	drop item 251354
+ADDED	1252252	Veteran's Boots	-	->	vendor item 251355 0 []
+ADDED	1252253	Guard's Boots	-	->	vendor item 251356 0 []
+ADDED	1252254	Protector's Boots	-	->	vendor item 251357 0 []
+ADDED	1252255	Acolyte's Boots	-	->	vendor item 251358 0 []
+ADDED	1252256	Crusader's Boots	-	->	vendor item 251359 0 []
+ADDED	1252257	Veteran's Gloves	-	->	vendor item 251360 0 []
+ADDED	1252258	Guard's Gloves	-	->	vendor item 251361 0 []
+ADDED	1252259	Protector's Gloves	-	->	vendor item 251362 0 []
+ADDED	1252260	Acolyte's Gloves	-	->	vendor item 251363 0 []
+ADDED	1252261	Crusader's Gloves	-	->	vendor item 251364 0 []
+ADDED	1252262	Veteran's Chain Belt	-	->	vendor item 251365 0 []
+ADDED	1252263	Guard's Chain Belt	-	->	vendor item 251366 0 []
+ADDED	1252264	Protector's Chain Belt	-	->	vendor item 251367 0 []
+ADDED	1252265	Acolyte's Chain Belt	-	->	vendor item 251368 0 []
+ADDED	1252266	Crusader's Chain Belt	-	->	vendor item 251369 0 []
+ADDED	1252267	Veteran's Silvered Chain Shirt	-	->	vendor item 251370 0 []
+ADDED	1252268	Guard's Silvered Chain Shirt	-	->	vendor item 251371 0 []
+ADDED	1252269	Protector's Silvered Chain Shirt	-	->	vendor item 251372 0 []
+ADDED	1252270	Acolyte's Silvered Chain Shirt	-	->	vendor item 251373 0 []
+ADDED	1252271	Crusader's Silvered Chain Shirt	-	->	vendor item 251374 0 []
+ADDED	1252272	Veteran's Silvered Chain Leggings	-	->	vendor item 251375 0 []
+ADDED	1252273	Guard's Silvered Chain Leggings	-	->	vendor item 251376 0 []
+ADDED	1252274	Protector's Silvered Chain Leggings	-	->	vendor item 251377 0 []
+ADDED	1252275	Acolyte's Silvered Chain Leggings	-	->	vendor item 251378 0 []
+ADDED	1252276	Crusader's Silvered Chain Leggings	-	->	vendor item 251379 0 []
+ADDED	1252277	Veteran's Silvered Chain Helm	-	->	vendor item 251380 0 []
+ADDED	1252278	Guard's Silvered Chain Helm	-	->	vendor item 251381 0 []
+ADDED	1252279	Protector's Silvered Chain Helm	-	->	vendor item 251382 0 []
+ADDED	1252280	Acolyte's Silvered Chain Helm	-	->	vendor item 251383 0 []
+ADDED	1252281	Crusader's Silvered Chain Helm	-	->	vendor item 251384 0 []
+ADDED	1252282	Hard Gold Cuirass	-	->	drop item 251385
+ADDED	1252283	Hard Gold Boots	-	->	drop item 251386
+ADDED	1252284	Hard Gold Bracers	-	->	drop item 251387
+ADDED	1252285	Hard Gold Leggings	-	->	drop item 251388
+ADDED	1252286	Hard Gold Coif	-	->	drop item 251389
+ADDED	1252287	Hard Gold Gauntlet	-	->	vendor item 251390 0 []
+ADDED	1252288	Hard Gold Pauldrons	-	->	drop item 251391
+ADDED	1252289	Shining Mithril Breastplate	-	->	drop item 251392
+ADDED	1252290	Shining Mithril Pauldrons	-	->	drop item 251393
+ADDED	1252291	Shining Mithril Boots	-	->	drop item 251394
+ADDED	1252292	Shining Mithril Helm	-	->	drop item 251395
+ADDED	1252293	Shining Mithril Pants	-	->	drop item 251396
+ADDED	1252294	Shining Mithril Gauntlet	-	->	drop item 251397
+ADDED	1252295	Officer's Boots	-	->	drop item 251398
+ADDED	1252296	Sentinel's Boots	-	->	drop item 251399
+ADDED	1252297	Warder's Boots	-	->	drop item 251400
+ADDED	1252298	Prefect's Boots	-	->	drop item 251401
+ADDED	1252299	Justicar's Boots	-	->	drop item 251402
+ADDED	1252300	Officer's Gloves	-	->	drop item 251403
+ADDED	1252301	Sentinel's Gloves	-	->	drop item 251404
+ADDED	1252302	Warder's Gloves	-	->	drop item 251405
+ADDED	1252303	Prefect's Gloves	-	->	drop item 251406
+ADDED	1252304	Justicar's Gloves	-	->	drop item 251407
+ADDED	1252305	Officer's Belt	-	->	trainer item 251408
+ADDED	1252306	Sentinel's Belt	-	->	trainer item 251409
+ADDED	1252307	Warder's Belt	-	->	trainer item 251410
+ADDED	1252308	Prefect's Belt	-	->	trainer item 251411
+ADDED	1252309	Justicar's Belt	-	->	trainer item 251412
+ADDED	1252310	Officer's Sabatons	-	->	vendor item 251413 0 []
+ADDED	1252311	Sentinel's Sabatons	-	->	vendor item 251414 0 []
+ADDED	1252312	Warder's Sabatons	-	->	vendor item 251415 0 []
+ADDED	1252313	Prefect's Sabatons	-	->	vendor item 251416 0 []
+ADDED	1252314	Justicar's Sabatons	-	->	vendor item 251417 0 []
+ADDED	1252315	Officer's Gauntlet	-	->	vendor item 251418 0 []
+ADDED	1252316	Sentinel's Gauntlet	-	->	vendor item 251419 0 []
+ADDED	1252317	Warder's Gauntlet	-	->	vendor item 251420 0 []
+ADDED	1252318	Prefect's Gauntlet	-	->	vendor item 251421 0 []
+ADDED	1252319	Justicar's Gauntlet	-	->	vendor item 251422 0 []
+ADDED	1252320	Officer's Waistguard	-	->	vendor item 251423 0 []
+ADDED	1252321	Sentinel's Waistguard	-	->	vendor item 251424 0 []
+ADDED	1252322	Warder's Waistguard	-	->	vendor item 251425 0 []
+ADDED	1252323	Prefect's Waistguard	-	->	vendor item 251426 0 []
+ADDED	1252324	Justicar's Waistguard	-	->	vendor item 251427 0 []
+ADDED	1252325	Officer's Pauldrons	-	->	vendor item 251428 0 []
+ADDED	1252326	Sentinel's Pauldrons	-	->	vendor item 251429 0 []
+ADDED	1252327	Warder's Pauldrons	-	->	vendor item 251430 0 []
+ADDED	1252328	Prefect's Pauldrons	-	->	vendor item 251431 0 []
+ADDED	1252329	Justicar's Pauldrons	-	->	vendor item 251432 0 []
+ADDED	1252330	Officer's Wristguards	-	->	vendor 0 []
+ADDED	1252331	Sentinel's Wristguards	-	->	vendor 0 []
+ADDED	1252332	Warder's Wristguards	-	->	vendor 0 []
+ADDED	1252333	Prefect's Wristguards	-	->	vendor 0 []
+ADDED	1252334	Justicar's Wristguards	-	->	vendor item 251437 0 []
+ADDED	1252335	Blessed Plate Pauldrons	-	->	drop item 251438
+ADDED	1252336	Blessed Plate Boots	-	->	drop item 251439
+ADDED	1252337	Blessed Plate Gauntlet	-	->	drop item 251440
+ADDED	1252338	Imperial Plate Gauntlets	-	->	drop item 251441
+ADDED	1252339	Blessed Plate Bracers	-	->	drop item 251442
+ADDED	1252340	Blessed Plate Leggings	-	->	drop item 251443
+ADDED	1252341	Blessed Plate Belt	-	->	drop item 251444
+ADDED	1252342	Blessed Plate Helm	-	->	drop item 251445
+ADDED	1252343	Blessed Plate Chest	-	->	drop item 251446
+ADDED	1252344	Enriched Thorium Breastplate	-	->	vendor item 251447 0 []
+ADDED	1252345	Enriched Thorium Leggings	-	->	vendor item 251448 0 []
+ADDED	1252346	Enriched Thorium Helm	-	->	vendor item 251449 0 []
+ADDED	1252347	Champion's Legplates	-	->	unknown item 251450
+ADDED	1252348	Stalwart Helm	-	->	drop item 251451
+ADDED	1252349	Martyr's Legplates	-	->	drop item 251452
+ADDED	1252350	Breastplate of Salvation	-	->	drop item 251453
+ADDED	1252351	Brass Knuckles	-	->	drop item 251454
+ADDED	1252352	Bronze Dory	-	->	drop item 251455
+ADDED	1252353	Iron Fists	-	->	drop item 251456
+ADDED	1252354	Steel Spear	-	->	drop item 251457
+ADDED	1252355	Iron Morningstar	-	->	vendor item 251458 0 []
+ADDED	1252356	Mithril Shortsword	-	->	drop item 251459
+ADDED	1252357	Mithril Warhammer	-	->	vendor item 251460 0 []
+ADDED	1252358	Mithril Claws	-	->	drop item 251461
+ADDED	1252359	Mithril Claymore	-	->	drop item 251462
+ADDED	1252360	Mithril Stiletto	-	->	drop item 251463
+ADDED	1252361	Charged Mithril Battleaxe	-	->	drop item 251464
+ADDED	1252362	Thorium Greatmace	-	->	vendor item 251465 0 []
+ADDED	1252363	Thorium Cestus	-	->	vendor item 251466 0 []
+ADDED	1252364	Thorium Poleaxe	-	->	drop item 251467
+ADDED	1252365	Bold Dirk	-	->	vendor item 251468 0 []
+ADDED	1252366	Stormcarver	-	->	vendor item 251469 0 []
+ADDED	1252367	Bagh Nakh	-	->	vendor item 251470 0 []
+ADDED	1252368	Legionite Glaive	-	->	vendor item 251471 0 []
+ADDED	1252566	Savory Whimsyfin Delight	-	->	drop item 251526
+ADDED	1254965	Forceful Rugged Armor Kit	-	->	vendor item 252942 0 []
+ADDED	1254966	Mystic Rugged Armor Kit	-	->	vendor item 252941 0 []
+ADDED	1254967	Pristine Scorpid Leggings	-	->	drop item 252940
+ADDED	1254968	Black Dragonscale Helm	-	->	drop item 252939
+ADDED	1254969	Blue Dragonscale Helm	-	->	drop item 252938
+ADDED	1254970	Red Dragonscale Leggings	-	->	drop item 252937
+ADDED	1254971	Charged Scorpid Boots	-	->	drop item 252936
+ADDED	1254972	Supple Scorpid Sabatons	-	->	drop item 252935
+ADDED	1254973	Charged Scorpid Leggings	-	->	drop item 252934
+ADDED	1254974	Supple Scorpid Vest	-	->	vendor item 252933 0 []
+ADDED	1254975	Charged Scorpid Vest	-	->	drop item 252932
+ADDED	1254976	Supple Scorpid Helm	-	->	drop item 252931
+ADDED	1254977	Charged Scorpid Gauntlets	-	->	drop item 252930
+ADDED	1254978	Supple Scorpid Belt	-	->	drop item 252929
+ADDED	1254979	Heavy Scorpid Boots	-	->	drop item 252928
+ADDED	1254980	Charged Scorpid Bracers	-	->	drop item 252927
+ADDED	1254981	Supple Scorpid Shoulders	-	->	drop item 252926
+ADDED	1254982	Mender's Mail Belt	-	->	vendor item 252925 0 []
+ADDED	1254983	Skirmisher's Mail Belt	-	->	vendor item 252924 0 []
+ADDED	1254984	Skycaller's Mail Belt	-	->	vendor item 252923 0 []
+ADDED	1254985	Stalker's Mail Belt	-	->	vendor item 252922 0 []
+ADDED	1254986	Mender's Mail Gauntlets	-	->	drop item 252921
+ADDED	1254987	Skirmisher's Mail Gauntlets	-	->	drop item 252920
+ADDED	1254988	Skycaller's Mail Gauntlets	-	->	drop item 252919
+ADDED	1254989	Stalker's Mail Gauntlets	-	->	drop item 252918
+ADDED	1254990	Charged Scorpid Shoulders	-	->	drop item 252917
+ADDED	1254991	Supple Scorpid Bracers	-	->	drop item 252916
+ADDED	1254992	Charged Scorpid Helm	-	->	drop item 252915
+ADDED	1254993	Supple Scorpid Leggings	-	->	drop item 252914
+ADDED	1254994	Mender's Mail Sabatons	-	->	vendor item 252913 0 []
+ADDED	1254995	Skirmisher's Mail Sabatons	-	->	vendor item 252912 0 []
+ADDED	1254996	Skycaller's Mail Sabatons	-	->	vendor item 252911 0 []
+ADDED	1254997	Stalker's Mail Sabatons	-	->	vendor item 252910 0 []
+ADDED	1254998	Charged Scorpid Belt	-	->	drop item 252909
+ADDED	1254999	Supple Scorpid Boots	-	->	drop item 252908
+ADDED	1255000	Mender's Mail Bracers	-	->	vendor item 252907 0 []
+ADDED	1255001	Skirmisher's Mail Bracers	-	->	vendor item 252906 0 []
+ADDED	1255002	Skycaller's Mail Bracers	-	->	vendor item 252905 0 []
+ADDED	1255003	Stalker's Mail Bracers	-	->	vendor item 252904 0 []
+ADDED	1255004	Mender's Mail Shoulders	-	->	vendor item 252903 0 []
+ADDED	1255005	Skirmisher's Mail Shoulders	-	->	vendor item 252902 0 []
+ADDED	1255006	Skycaller's Mail Shoulders	-	->	vendor item 252901 0 []
+ADDED	1255007	Stalker's Mail Shoulders	-	->	vendor item 252900 0 []
+ADDED	1255008	Mender's Mail Boots	-	->	drop item 252899
+ADDED	1255009	Skirmisher's Mail Boots	-	->	drop item 252898
+ADDED	1255010	Skycaller's Mail Boots	-	->	drop item 252897
+ADDED	1255011	Stalker's Mail Boots	-	->	drop item 252896
+ADDED	1255012	Ironfeather Leggings	-	->	drop item 252895
+ADDED	1255013	Warbear Helm	-	->	drop item 252894
+ADDED	1255014	Timbermaw Tunic	-	->	drop item 252893
+ADDED	1255015	Dawn Armor	-	->	drop item 252892
+ADDED	1255016	Living Crown	-	->	drop item 252891
+ADDED	1255017	Blue Suede Hat	-	->	drop item 252890
+ADDED	1255018	Tooled Leather Pants	-	->	drop item 252889
+ADDED	1255019	Blue Suede Bracers	-	->	drop item 252888
+ADDED	1255020	Tooled Leather Epaulets	-	->	drop item 252887
+ADDED	1255021	Blue Suede Belt	-	->	drop item 252886
+ADDED	1255022	Tooled Leather Bracers	-	->	drop item 252885
+ADDED	1255023	Wicked Leather Shoulders	-	->	unknown item 252884
+ADDED	1255024	Blue Suede Armor	-	->	quest item 252883
+ADDED	1255025	Tooled Leather Crown	-	->	drop item 252882
+ADDED	1255026	Blue Suede Shoulders	-	->	drop item 252881
+ADDED	1255027	Tooled Leather Gauntlets	-	->	drop item 252880
+ADDED	1255028	Wicked Leather Boots	-	->	drop item 252879
+ADDED	1255029	Blue Suede Pants	-	->	drop item 252878
+ADDED	1255030	Tooled Leather Armor	-	->	vendor item 252877 0 []
+ADDED	1255031	Mender's Leather Waistguard	-	->	vendor item 252876 0 []
+ADDED	1255032	Skycaller's Leather Waistguard	-	->	vendor item 252875 0 []
+ADDED	1255033	Warden's Leather Waistguard	-	->	vendor item 252874 0 []
+ADDED	1255034	Skulker's Leather Waistguard	-	->	vendor item 252873 0 []
+ADDED	1255035	Prowler's Leather Waistguard	-	->	vendor item 252872 0 []
+ADDED	1255036	Mender's Leather Gauntlets	-	->	drop item 252871
+ADDED	1255037	Skycaller's Leather Gauntlets	-	->	drop item 252870
+ADDED	1255038	Warden's Leather Gauntlets	-	->	drop item 252869
+ADDED	1255039	Skulker's Leather Gauntlets	-	->	drop item 252868
+ADDED	1255040	Prowler's Leather Gauntlets	-	->	drop item 252867
+ADDED	1255041	Blue Suede Gloves	-	->	drop item 252866
+ADDED	1255042	Tooled Leather Boots	-	->	drop item 252865
+ADDED	1255043	Mender's Leather Boots	-	->	vendor item 252864 0 []
+ADDED	1255044	Skycaller's Leather Boots	-	->	vendor item 252863 0 []
+ADDED	1255045	Warden's Leather Boots	-	->	vendor item 252862 0 []
+ADDED	1255046	Skulker's Leather Boots	-	->	vendor item 252861 0 []
+ADDED	1255047	Prowler's Leather Boots	-	->	vendor item 252860 0 []
+ADDED	1255048	Blue Suede Shoes	-	->	drop item 252859
+ADDED	1255049	Tooled Leather Belt	-	->	drop item 252858
+ADDED	1255050	Mender's Leather Bracers	-	->	vendor item 252857 0 []
+ADDED	1255051	Skycaller's Leather Bracers	-	->	vendor item 252856 0 []
+ADDED	1255052	Warden's Leather Bracers	-	->	vendor item 252855 0 []
+ADDED	1255053	Skulker's Leather Bracers	-	->	vendor item 252854 0 []
+ADDED	1255054	Prowler's Leather Bracers	-	->	vendor item 252853 0 []
+ADDED	1255055	Mender's Leather Shoulders	-	->	vendor item 252852 0 []
+ADDED	1255056	Skycaller's Leather Shoulders	-	->	vendor item 252851 0 []
+ADDED	1255057	Warden's Leather Shoulders	-	->	vendor item 252850 0 []
+ADDED	1255058	Skulker's Leather Shoulders	-	->	vendor 0 []
+ADDED	1255059	Prowler's Leather Shoulders	-	->	vendor item 252848 0 []
+ADDED	1255060	Mender's Leather Shoes	-	->	drop item 252847
+ADDED	1255061	Skycaller's Leather Shoes	-	->	drop item 252846
+ADDED	1255062	Warden's Leather Shoes	-	->	drop item 252845
+ADDED	1255063	Skulker's Leather Shoes	-	->	drop item 252844
+ADDED	1255064	Prowler's Leather Shoes	-	->	drop item 252843
+ADDED	1255065	Mender's Leather Gloves	-	->	vendor item 252842 0 []
+ADDED	1255066	Skycaller's Leather Gloves	-	->	vendor item 252841 0 []
+ADDED	1255067	Skirmisher's Leather Gloves	-	->	vendor item 252840 0 []
+ADDED	1255068	Warden's Leather Gloves	-	->	vendor item 252839 0 []
+ADDED	1255069	Stalker's Leather Gloves	-	->	vendor item 252838 0 []
+ADDED	1255070	Skulker's Leather Gloves	-	->	vendor item 252837 0 []
+ADDED	1255071	Prowler's Leather Gloves	-	->	vendor item 252836 0 []
+ADDED	1255073	Forceful Thick Armor Kit	-	->	vendor item 252834 0 []
+ADDED	1255074	Mystic Thick Armor Kit	-	->	vendor item 252833 0 []
+ADDED	1255075	Mender's Leather Belt	-	->	trainer item 252832
+ADDED	1255076	Skycaller's Leather Belt	-	->	trainer item 252831
+ADDED	1255077	Skirmisher's Leather Belt	-	->	trainer item 252830
+ADDED	1255078	Warden's Leather Belt	-	->	trainer item 252829
+ADDED	1255079	Stalker's Leather Belt	-	->	trainer item 252828
+ADDED	1255080	Skulker's Leather Belt	-	->	trainer item 252827
+ADDED	1255081	Prowler's Leather Belt	-	->	trainer item 252826
+ADDED	1255082	Wisdom's Leather Leggings	-	->	vendor item 252825 0 []
+ADDED	1255083	Stormrider's Leather Kilt	-	->	vendor item 252824 0 []
+ADDED	1255084	Totemic Leather Leggings	-	->	vendor item 252823 0 []
+ADDED	1255085	Defender's Leather Kilt	-	->	vendor item 252822 0 []
+ADDED	1255086	Trapper's Leather Legguards	-	->	vendor item 252821 0 []
+ADDED	1255087	Brawler's Leather Legguards	-	->	vendor item 252820 0 []
+ADDED	1255088	Wisdom's Leather Helm	-	->	drop item 252819
+ADDED	1255089	Stormrider's Leather Helm	-	->	drop item 252818
+ADDED	1255090	Totemic Leather Helm	-	->	drop item 252817
+ADDED	1255091	Defender's Leather Helm	-	->	drop item 252816
+ADDED	1255092	Trapper's Leather Helm	-	->	drop item 252815
+ADDED	1255093	Brawler's Leather Helm	-	->	drop item 252814
+ADDED	1255095	Forceful Heavy Armor Kit	-	->	vendor item 252812 0 []
+ADDED	1255096	Mystic Heavy Armor Kit	-	->	vendor item 252811 0 []
+ADDED	1255097	Wisdom's Leather Tunic	-	->	vendor item 252810 0 []
+ADDED	1255098	Stormrider's Leather Tunic	-	->	vendor item 252809 0 []
+ADDED	1255099	Totemic Leather Tunic	-	->	vendor item 252808 0 []
+ADDED	1255100	Defender's Leather Tunic	-	->	vendor item 252807 0 []
+ADDED	1255101	Trapper's Leather Tunic	-	->	vendor item 252806 0 []
+ADDED	1255102	Brawler's Leather Tunic	-	->	vendor item 252805 0 []
+ADDED	1255103	Hillman's Leather Boots	-	->	drop item 252804
+ADDED	1255104	Wisdom's Leather Hood	-	->	vendor item 252803 0 []
+ADDED	1255105	Stormrider's Leather Hood	-	->	vendor item 252802 0 []
+ADDED	1255106	Totemic Leather Hood	-	->	vendor item 252801 0 []
+ADDED	1255107	Defender's Leather Hood	-	->	vendor item 252800 0 []
+ADDED	1255108	Trapper's Leather Hood	-	->	vendor item 252799 0 []
+ADDED	1255109	Brawler's Leather Hood	-	->	vendor item 252798 0 []
+ADDED	1255110	Wisdom's Leather Pants	-	->	drop item 252797
+ADDED	1255111	Stormrider's Leather Pants	-	->	drop item 252796
+ADDED	1255112	Totemic Leather Pants	-	->	drop item 252795
+ADDED	1255113	Defender's Leather Pants	-	->	drop item 252794
+ADDED	1255114	Trapper's Leather Pants	-	->	drop item 252793
+ADDED	1255115	Brawler's Leather Pants	-	->	drop item 252792
+ADDED	1255116	Wisdom's Leather Boots	-	->	vendor item 252791 0 []
+ADDED	1255117	Stormrider's Leather Boots	-	->	vendor item 252790 0 []
+ADDED	1255118	Totemic Leather Boots	-	->	vendor item 252789 0 []
+ADDED	1255119	Defender's Leather Boots	-	->	vendor item 252788 0 []
+ADDED	1255120	Trapper's Leather Boots	-	->	vendor item 252787 0 []
+ADDED	1255121	Brawler's Leather Boots	-	->	vendor item 252786 0 []
+ADDED	1255123	Forceful Medium Armor Kit	-	->	vendor item 252784 0 []
+ADDED	1255124	Mystic Medium Armor Kit	-	->	vendor item 252783 0 []
+ADDED	1255125	Wisdom's Leather Gloves	-	->	vendor item 252782 0 []
+ADDED	1255126	Stormrider's Leather Gloves	-	->	vendor item 252781 0 []
+ADDED	1255127	Totemic Leather Gloves	-	->	vendor item 252780 0 []
+ADDED	1255128	Defender's Leather Gloves	-	->	vendor item 252779 0 []
+ADDED	1255129	Trapper's Leather Gloves	-	->	vendor item 252778 0 []
+ADDED	1255130	Brawler's Leather Gloves	-	->	vendor item 252777 0 []
+ADDED	1255131	Wisdom's Leather Armor	-	->	drop item 252776
+ADDED	1255132	Stormrider's Leather Armor	-	->	drop item 252775
+ADDED	1255133	Totemic Leather Armor	-	->	drop item 252774
+ADDED	1255134	Defender's Leather Armor	-	->	drop item 252773
+ADDED	1255135	Trapper's Leather Armor	-	->	drop item 252772
+ADDED	1255136	Brawler's Leather Armor	-	->	drop item 252771
+ADDED	1255137	Wisdom's Leather Belt	-	->	vendor item 252770 0 []
+ADDED	1255138	Stormrider's Leather Belt	-	->	vendor item 252769 0 []
+ADDED	1255139	Totemic Leather Belt	-	->	vendor item 252768 0 []
+ADDED	1255140	Defender's Leather Belt	-	->	vendor item 252767 0 []
+ADDED	1255141	Trapper's Leather Belt	-	->	vendor item 252766 0 []
+ADDED	1255142	Brawler's Leather Belt	-	->	vendor item 252765 0 []
+ADDED	1255143	Moonglow Boots	-	->	trainer item 252764
+ADDED	1255144	Murloc Scale Shoes	-	->	trainer item 252763
+ADDED	1255145	Dark Leather Boots	-	->	trainer item 252762
+ADDED	1255146	Black Whelp Slippers	-	->	trainer item 252761
+ADDED	1257013	Linen Reagent Bag	-	->	vendor item 253665 0 []
+ADDED	1257017	Woolen Reagent Bag	-	->	vendor item 253668 0 []
+ADDED	1257368	Novice Arcanist's Sash	-	->	trainer item 253886
+ADDED	1257369	Novice Ardent's Sash	-	->	trainer item 253888
+ADDED	1257370	Pristine Boots	-	->	vendor item 253890 0 []
+ADDED	1257371	Silky Boots	-	->	vendor item 253892 0 []
+ADDED	1257372	Flame Boots	-	->	vendor item 253894 0 []
+ADDED	1257373	Shadow Boots	-	->	vendor item 253896 0 []
+ADDED	1257374	Pearly Boots	-	->	vendor item 253898 0 []
+ADDED	1257375	Shining Boots	-	->	vendor item 253900 0 []
+ADDED	1257376	Filigreed Pristine Gown	-	->	drop item 253902
+ADDED	1257377	Filigreed Silky Gown	-	->	drop item 253904
+ADDED	1257378	Filigreed Flame Gown	-	->	drop item 253906
+ADDED	1257379	Filigreed Shadow Gown	-	->	drop item 253908
+ADDED	1257380	Filigreed Pearly Gown	-	->	drop item 253910
+ADDED	1257381	Filigreed Shining Gown	-	->	drop item 253912
+ADDED	1257382	Pristine Gloves	-	->	vendor item 253914 0 []
+ADDED	1257383	Silky Gloves	-	->	vendor item 253916 0 []
+ADDED	1257384	Flame Gloves	-	->	vendor item 253918 0 []
+ADDED	1257385	Shadow Gloves	-	->	vendor item 253920 0 []
+ADDED	1257386	Pearly Gloves	-	->	vendor item 253922 0 []
+ADDED	1257387	Shining Gloves	-	->	vendor item 253924 0 []
+ADDED	1257388	Pristine Sash	-	->	vendor item 253926 0 []
+ADDED	1257389	Silky Sash	-	->	vendor item 253928 0 []
+ADDED	1257390	Flame Sash	-	->	vendor item 253930 0 []
+ADDED	1257391	Shadow Sash	-	->	vendor item 253932 0 []
+ADDED	1257392	Pearly Sash	-	->	vendor item 253934 0 []
+ADDED	1257393	Shining Sash	-	->	vendor item 253936 0 []
+ADDED	1257394	Filigreed Pristine Leggings	-	->	drop item 253938
+ADDED	1257395	Filigreed Silky Leggings	-	->	drop item 253940
+ADDED	1257396	Filigreed Flame Leggings	-	->	drop item 253942
+ADDED	1257397	Filigreed Shadow Leggings	-	->	drop item 253944
+ADDED	1257398	Filigreed Pearly Leggings	-	->	drop item 253946
+ADDED	1257399	Filigreed Shining Leggings	-	->	drop item 253948
+ADDED	1257400	Pristine Circlet	-	->	vendor item 253950 0 []
+ADDED	1257401	Silky Circlet	-	->	vendor item 253952 0 []
+ADDED	1257402	Flame Circlet	-	->	vendor item 253954 0 []
+ADDED	1257403	Shadow Circlet	-	->	vendor item 253956 0 []
+ADDED	1257404	Pearly Circlet	-	->	vendor item 253958 0 []
+ADDED	1257405	Shining Circlet	-	->	vendor item 253960 0 []
+ADDED	1257406	Pristine Gown	-	->	vendor item 253962 0 []
+ADDED	1257407	Silky Gown	-	->	vendor item 253964 0 []
+ADDED	1257408	Flame Gown	-	->	vendor item 253966 0 []
+ADDED	1257409	Shadow Gown	-	->	vendor item 253968 0 []
+ADDED	1257410	Pearly Gown	-	->	vendor item 253970 0 []
+ADDED	1257411	Shining Gown	-	->	vendor item 253972 0 []
+ADDED	1257412	Silk Reagent Bag	-	->	vendor item 253974 0 []
+ADDED	1257413	Filigreed Pristine Circlet	-	->	drop item 253976
+ADDED	1257414	Filigreed Silky Circlet	-	->	drop item 253978
+ADDED	1257415	Filigreed Flame Circlet	-	->	drop item 253980
+ADDED	1257416	Filigreed Shadow Circlet	-	->	drop item 253982
+ADDED	1257417	Filigreed Pearly Circlet	-	->	drop item 253984
+ADDED	1257418	Filigreed Shining Circlet	-	->	drop item 253986
+ADDED	1257419	Pristine Leggings	-	->	vendor item 253988 0 []
+ADDED	1257420	Silky Leggings	-	->	vendor item 253990 0 []
+ADDED	1257421	Flame Leggings	-	->	vendor item 253992 0 []
+ADDED	1257422	Shadow Leggings	-	->	vendor item 253994 0 []
+ADDED	1257423	Pearly Leggings	-	->	vendor item 253996 0 []
+ADDED	1257424	Shining Leggings	-	->	vendor item 253998 0 []
+ADDED	1257425	Earthen Leggings	-	->	drop item 254000
+ADDED	1257426	Gilded Slippers	-	->	trainer item 254002
+ADDED	1257427	Frothing Slippers	-	->	trainer item 254004
+ADDED	1257428	Fiery Slippers	-	->	trainer item 254006
+ADDED	1257429	Black Slippers	-	->	trainer item 254008
+ADDED	1257430	Golden Slippers	-	->	trainer item 254010
+ADDED	1257431	Radiant Slippers	-	->	trainer item 254012
+ADDED	1257432	Earthen Silk Slippers	-	->	drop item 254014
+ADDED	1257433	Earthen Silk Hood	-	->	drop item 254016
+ADDED	1257434	Earthen Silk Gloves	-	->	drop item 254018
+ADDED	1257435	Earthen Silk Cuffs	-	->	drop item 254020
+ADDED	1257436	Gilded Handwraps	-	->	drop item 254022
+ADDED	1257437	Frothing Handwraps	-	->	vendor item 254024 0 []
+ADDED	1257438	Fiery Handwraps	-	->	vendor item 254026 0 []
+ADDED	1257439	Black Handwraps	-	->	vendor item 254028 0 []
+ADDED	1257440	Golden Handwraps	-	->	vendor item 254030 0 []
+ADDED	1257441	Radiant Handwraps	-	->	vendor item 254032 0 []
+ADDED	1257442	Earthen Silk Shoulders	-	->	drop item 254034
+ADDED	1257443	Mageweave Reagent Bag	-	->	vendor item 254036 0 []
+ADDED	1257444	Gilded Cord	-	->	drop item 254038
+ADDED	1257445	Frothing Cord	-	->	drop item 254040
+ADDED	1257446	Fiery Cord	-	->	drop item 254042
+ADDED	1257447	Black Cord	-	->	drop item 254044
+ADDED	1257448	Golden Cord	-	->	drop item 254046
+ADDED	1257449	Radiant Cord	-	->	drop item 254048
+ADDED	1257450	Nethergeld Shoulders	-	->	vendor item 254050 0 []
+ADDED	1257451	Netherfroth Shoulders	-	->	vendor item 254052 0 []
+ADDED	1257452	Netherflame Shoulders	-	->	vendor item 254054 0 []
+ADDED	1257453	Netherpearl Shoulders	-	->	vendor item 254056 0 []
+ADDED	1257454	Nethershine Shoulders	-	->	vendor item 254058 0 []
+ADDED	1257455	Netherlight Shoulders	-	->	vendor item 254060 0 []
+ADDED	1257456	Nethergeld Cuffs	-	->	vendor item 254062 0 []
+ADDED	1257457	Netherfroth Cuffs	-	->	vendor item 254064 0 []
+ADDED	1257458	Netherflame Cuffs	-	->	vendor item 254066 0 []
+ADDED	1257459	Netherpearl Cuffs	-	->	vendor item 254068 0 []
+ADDED	1257460	Nethershine Cuffs	-	->	vendor item 254070 0 []
+ADDED	1257461	Netherlight Cuffs	-	->	vendor item 254072 0 []
+ADDED	1257462	Ghostweave Cord	-	->	drop item 254074
+ADDED	1257463	Earthenweave Gloves	-	->	drop item 254076
+ADDED	1257464	Earthenweave Cord	-	->	drop item 254078
+ADDED	1257465	Runecloth Reagent Bag	-	->	vendor item 254080 0 []
+ADDED	1257466	Gilded Waistcord	-	->	vendor item 254082 0 []
+ADDED	1257467	Frothing Waistcord	-	->	vendor item 254084 0 []
+ADDED	1257468	Fiery Waistcord	-	->	vendor item 254086 0 []
+ADDED	1257469	Black Waistcord	-	->	vendor item 254088 0 []
+ADDED	1257470	Golden Waistcord	-	->	vendor item 254090 0 []
+ADDED	1257471	Radiant Waistcord	-	->	vendor item 254092 0 []
+ADDED	1257472	Earthenweave Boots	-	->	drop item 254094
+ADDED	1257473	Gilded Gloves	-	->	drop item 254096
+ADDED	1257474	Frothing Gloves	-	->	drop item 254098
+ADDED	1257475	Fiery Gloves	-	->	drop item 254100
+ADDED	1257476	Black Gloves	-	->	drop item 254102
+ADDED	1257477	Golden Gloves	-	->	drop item 254104
+ADDED	1257478	Radiant Gloves	-	->	drop item 254106
+ADDED	1257479	Gilded Sandals	-	->	vendor item 254108 0 []
+ADDED	1257480	Frothing Sandals	-	->	vendor item 254110 0 []
+ADDED	1257481	Fiery Sandals	-	->	vendor item 254112 0 []
+ADDED	1257482	Black Sandals	-	->	vendor item 254114 0 []
+ADDED	1257483	Golden Sandals	-	->	vendor item 254116 0 []
+ADDED	1257484	Radiant Sandals	-	->	vendor item 254118 0 []
+ADDED	1257485	Earthenweave Mantle	-	->	drop item 254120
+ADDED	1257486	Earthenweave Vest	-	->	drop item 254122
+ADDED	1257487	Runecloth Cuffs	-	->	vendor item 254124 0 []
+ADDED	1257488	Earthenweave Leggings	-	->	drop item 254126
+ADDED	1257489	Ghostweave Mantle	-	->	unknown item 254128
+ADDED	1257490	Ghostweave Boots	-	->	unknown item 254130
+ADDED	1257491	Earthenweave Cuffs	-	->	drop item 254132
+ADDED	1257492	Mooncloth Reagent Bag	-	->	vendor item 254134 0 []
+ADDED	1257493	Ghostweave Hood	-	->	drop item 254136
+ADDED	1257494	Earthenweave Crown	-	->	drop item 254138
+ADDED	1257495	Bottomless Reagent Bag	-	->	drop item 254140
+ADDED	1259341	Potent Anti-Venom	-	->	drop item 255728
+ADDED	1259342	Simple Poultice	-	->	trainer
+ADDED	1259343	Clever Poultice	-	->	drop item 255724
+ADDED	1259344	Superior Poultice	-	->	drop item 255727
+ADDED	1259345	Powerful Poultice	-	->	quest item 255731
+ADDED	1259347	Woolen Tourniquet	-	->	trainer
+ADDED	1259348	Leather Tourniquet	-	->	drop item 255726
+ADDED	1259349	Surgical Tourniquet	-	->	drop item 255730
+ADDED	1262975	Rock Garden	-	->	drop
+ADDED	1262978	Cookie's Feast	-	->	drop item 273102
+ADDED	1262996	Toxin Study	-	->	drop item 273105
+ADDED	1263001	Plague Doctor's Laboratory	-	->	drop item 273118
+ADDED	1263005	Fermenter	-	->	drop item 273085
+ADDED	1263031	Tanning Rack	-	->	drop item 273096
+ADDED	1263032	Spinning Wheel	-	->	drop item 273099
+ADDED	1263034	Repair Bot	-	->	drop item 273092
+ADDED	1263041	Anvil	-	->	drop item 273086
+ADDED	1263056	Arcane Salvager	-	->	drop item 273103
+ADDED	1263067	Iron Oven	-	->	drop item 273115
+ADDED	1263071	Molten Foundry	-	->	drop
+ADDED	1263073	Master Forge	-	->	drop item 273113
+ADDED	1263078	Alchemy Laboratory	-	->	drop item 273112
+ADDED	1263079	Sewing Machine	-	->	drop item 273121
+ADDED	1263080	Loom	-	->	drop item 273124
+ADDED	1263082	Arcane Forge	-	->	drop item 273116
+ADDED	1263083	Anarchist's Workbench	-	->	drop item 273117
+ADDED	1263425	Faction Banner	-	->	trainer
+ADDED	1266893	SAF-T Tabs	-	->	vendor item 264201 0 []
+ADDED	1266905	SAF-T Dynamite	-	->	vendor item 264202 0 []
+ADDED	1266906	SAF-T Copper Bomb	-	->	vendor item 264203 0 []
+ADDED	1266907	EZ-Thro Wrap	-	->	vendor item 264204 0 []
+ADDED	1266908	EZ-Thro Copper Bomb XL	-	->	vendor item 264205 0 []
+ADDED	1266909	No Slip SAF-T Padding	-	->	vendor item 264206 0 []
+ADDED	1266910	SAF-T Bronze Bomb	-	->	drop item 264207
+ADDED	1266911	SAF-T Jumbo Dynamite	-	->	drop item 264208
+ADDED	1266912	SAF-T Bell	-	->	vendor item 264209 0 []
+ADDED	1266913	Shafety Sheep	-	->	drop item 264210
+ADDED	1266914	EZ-Thro Fireproof Fuse	-	->	vendor item 264211 0 []
+ADDED	1266915	EZ-Thro Bronze Mortar	-	->	drop item 264212
+ADDED	1266916	EZ-Thro Grenade	-	->	drop item 264213
+ADDED	1266917	SAF-T Casing	-	->	drop item 264214
+ADDED	1266918	SAF-T Bomb	-	->	drop item 264215
+ADDED	1266919	Emergency Field Cloak	-	->	vendor item 264216 0 []
+ADDED	1266920	Compact Critter Carrier	-	->	vendor item 264217 0 []
+ADDED	1266921	EZ-Thro Tru-Trigger	-	->	drop item 264218
+ADDED	1266922	Tru-Trigger Frag Bomb	-	->	drop item 264219
+ADDED	1266923	SAF-T Disposable Parachute	-	->	vendor item 264220 0 []
+ADDED	1266924	Gnomish Army Knife	-	->	vendor item 264221 0 []
+ADDED	1266925	Loot-A-Rang	-	->	vendor item 264222 0 []
+ADDED	1266926	SAF-T Tube	-	->	drop item 264223
+ADDED	1266927	SAF-T Clever Dynamite	-	->	drop item 264224
+ADDED	1266928	EZ-Thro Shell	-	->	drop item 264225
+ADDED	1266929	EZ-Thro Thorium Grenade	-	->	drop item 264226
+ADDED	1266930	EZ-Thro Dark Bomb	-	->	drop item 264227
+ADDED	1266931	EZ-Thro Mana Bomb	-	->	drop item 264228
+ADDED	1266932	EZ-Thro Field Transporter: Gadgetzan	-	->	drop item 264229
+ADDED	1266933	SAF-T Emergency Ripper: Everlook	-	->	drop item 264230
+ADDED	1266934	EZ and SAF Field Transporter: Mt. Hyjal	-	->	drop item 264231
+ADDED	1266935	Ultrasafe Rechargeable Battery	-	->	vendor item 264232 0 []
+ADDED	1266936	Dimensional Transporter - Mt. Hyjal	-	->	vendor 0 []
+ADDED	1266937	Gnomish Poultryizer	-	->	vendor item 264234 0 []
+ADDED	1266938	Ultralight Goblin Glider	-	->	vendor item 264235 0 []
+ADDED	1266939	Gnomish Weather Machine	-	->	unknown item 264236
+ADDED	1266940	Stealthman 52	-	->	vendor item 264237 0 []
+ADDED	1266941	SAF-T Nitro Boosts	-	->	unknown item 264238
+ADDED	1266942	EZ-Thro Magnetic Displacer	-	->	unknown item 264239
+ADDED	1266943	SAF-T Teleport	-	->	unknown item 264240
+ADDED	1270632	Critter Cookie	-	->	trainer
+ADDED	1270633	Skywall Souffle	-	->	quest item 263511
+ADDED	1270635	Pincer Bites	-	->	quest item 263513
+ADDED	1283400	Journeyman Campfire	-	->	drop item 273087
+ADDED	1286792	Centaur Banner Deployment Device	-	->	vendor item 269901 0 []
+ADDED	1286796	Hoof-Shaped Foot Pedal	-	->	vendor item 269903 0 []
+ADDED	1291341	Expert Campfire	-	->	drop item 273101
+ADDED	1292920	Grovekeeper Trousers	-	->	vendor item 273952 0 []
+ADDED	1292921	Grovekeeper Grips	-	->	vendor item 273953 0 []
+ADDED	1292923	Grovekeeper Shoulderpads	-	->	vendor item 273954 0 []
+ADDED	1292924	Grovekeeper Stompers	-	->	vendor item 273955 0 []
+ADDED	1292925	Grovekeeper Kilt	-	->	vendor item 273956 0 []
+ADDED	1292926	Grovekeeper Mitts	-	->	vendor item 273957 0 []
+ADDED	1292927	Grovekeeper Mantle	-	->	vendor item 273958 0 []
+ADDED	1292928	Grovekeeper Sandals	-	->	vendor item 273959 0 []
+ADDED	1292929	Grovekeeper Legguards	-	->	vendor item 273960 0 []
+ADDED	1292930	Grovekeeper Handguards	-	->	vendor item 273961 0 []
+ADDED	1292931	Grovekeeper Pauldrons	-	->	vendor item 273962 0 []
+ADDED	1292932	Grovekeeper Boots	-	->	vendor item 273963 0 []
+ADDED	1292933	Grovekeeper Leggings	-	->	vendor item 273964 0 []
+ADDED	1292934	Grovekeeper Gauntlets	-	->	vendor item 273965 0 []
+ADDED	1292935	Grovekeeper Spaulders	-	->	vendor item 273966 0 []
+ADDED	1292936	Grovekeeper Treads	-	->	vendor item 273967 0 []
+ADDED	1292937	Wildstalker's Legguards	-	->	vendor item 273968 0 []
+ADDED	1292938	Wildstalker's Gauntlets	-	->	vendor item 273969 0 []
+ADDED	1292939	Wildstalker's Spaulders	-	->	vendor item 273970 0 []
+ADDED	1292940	Wildstalker's Greaves	-	->	vendor item 273971 0 []
+ADDED	1292941	Manaflare Pants	-	->	vendor item 273972 0 []
+ADDED	1292942	Manaflare Gloves	-	->	vendor item 273973 0 []
+ADDED	1292943	Manaflare Mantle	-	->	vendor item 273974 0 []
+ADDED	1292944	Manaflare Boots	-	->	vendor item 273975 0 []
+ADDED	1292945	Justice Leggings	-	->	vendor item 273976 0 []
+ADDED	1292946	Justice Gauntlets	-	->	vendor item 273977 0 []
+ADDED	1292947	Justice Spaulders	-	->	vendor item 273978 0 []
+ADDED	1292948	Justice Greaves	-	->	vendor item 273979 0 []
+ADDED	1292949	Justice Legplates	-	->	vendor item 273980 0 []
+ADDED	1292950	Justice Gloves	-	->	vendor item 273981 0 []
+ADDED	1292951	Justice Epaulets	-	->	vendor item 273982 0 []
+ADDED	1292952	Justice Treads	-	->	vendor item 273983 0 []
+ADDED	1292953	Justice Legguards	-	->	vendor item 273984 0 []
+ADDED	1292954	Justice Handguards	-	->	vendor item 273985 0 []
+ADDED	1292955	Justice Pauldrons	-	->	vendor item 273986 0 []
+ADDED	1292956	Justice Sabatons	-	->	vendor item 273987 0 []
+ADDED	1292957	Pants of Conviction	-	->	vendor item 273988 0 []
+ADDED	1292958	Gloves of Conviction	-	->	vendor item 273989 0 []
+ADDED	1292959	Mantle of Conviction	-	->	vendor item 273990 0 []
+ADDED	1292960	Treads of Conviction	-	->	vendor item 273991 0 []
+ADDED	1292961	Leggings of Conviction	-	->	vendor item 273992 0 []
+ADDED	1292962	Handguards of Conviction	-	->	vendor item 273993 0 []
+ADDED	1292963	Pauldrons of Conviction	-	->	vendor item 273994 0 []
+ADDED	1292964	Boots of Conviction	-	->	vendor item 273995 0 []
+ADDED	1292965	Grimstitch Pants	-	->	vendor item 273996 0 []
+ADDED	1292966	Grimstitch Gloves	-	->	vendor item 273997 0 []
+ADDED	1292967	Grimstitch Spaulders	-	->	vendor item 273998 0 []
+ADDED	1292968	Grimstitch Boots	-	->	vendor item 273999 0 []
+ADDED	1292969	Spiritcaller Leggings	-	->	vendor item 274000 0 []
+ADDED	1292970	Spiritcaller Grips	-	->	vendor item 274001 0 []
+ADDED	1292971	Spiritcaller Spaulders	-	->	vendor item 274002 0 []
+ADDED	1292972	Spiritcaller Treads	-	->	vendor item 274003 0 []
+ADDED	1292973	Spiritcaller Pants	-	->	vendor item 274004 0 []
+ADDED	1292974	Spiritcaller Gauntlets	-	->	vendor item 274005 0 []
+ADDED	1292975	Spiritcaller Epaulets	-	->	vendor item 274006 0 []
+ADDED	1292976	Spiritcaller Greaves	-	->	vendor item 274007 0 []
+ADDED	1292977	Demonheart Leggings	-	->	vendor item 274008 0 []
+ADDED	1292978	Demonheart Gloves	-	->	vendor item 274009 0 []
+ADDED	1292979	Demonheart Spaulders	-	->	vendor item 274010 0 []
+ADDED	1292980	Demonheart Boots	-	->	vendor item 274011 0 []
+ADDED	1292981	Legplates of Glory	-	->	vendor item 274012 0 []
+ADDED	1292982	Gauntlets of Glory	-	->	vendor item 274013 0 []
+ADDED	1292983	Shoulders of Glory	-	->	vendor item 274014 0 []
+ADDED	1292984	Greaves of Glory	-	->	vendor item 274015 0 []
+ADDED	1292985	Legguards of Glory	-	->	vendor item 274016 0 []
+ADDED	1292986	Handguards of Glory	-	->	vendor item 274017 0 []
+ADDED	1292987	Pauldrons of Glory	-	->	vendor item 274018 0 []
+ADDED	1292988	Sabatons of Glory	-	->	vendor item 274019 0 []
+ADDED	1293088	9-60 Battery Pack	-	->	drop item 274049
+ADDED	1293559	Flask of Natural Accuracy	-	->	unknown item 274277
+ADDED	1293560	Flask of Natural Aggression	-	->	unknown item 274278
+ADDED	1293561	Flask of Natural Precision	-	->	unknown item 274279
+ADDED	1293562	Flask of Natural Swiftness	-	->	unknown item 274280
+ADDED	1293849	Swiftfeather Arrow	-	->	unknown item 274389
+ADDED	1293850	Swiftstrike Shot	-	->	unknown item 274390
+ADDED	1294014	Sweetpaw Jam	-	->	vendor item 274415 0 []
+ADDED	1294054	?	-	->	vendor item 274424 0 []
+ADDED	1295805	Briny Seafood Stew	-	->	vendor item 274972 0 []
+ADDED	1295834	Plain Ol' Paletusk	-	->	vendor item 274977 0 []
+ADDED	1297120	Venomspew Gloves	-	->	vendor item 275580 0 []
+ADDED	1297121	Venomspew Cord	-	->	vendor item 275581 0 []
+ADDED	1297122	Venomspew Footpads	-	->	vendor item 275582 0 []
+ADDED	1297123	Swarmtender's Gloves	-	->	vendor item 275583 0 []
+ADDED	1297124	Swarmtender's Cord	-	->	vendor item 275584 0 []
+ADDED	1297125	Swarmtender's Footpads	-	->	vendor item 275585 0 []
+ADDED	1297126	Bileblister Claws	-	->	vendor item 275586 0 []
+ADDED	1297127	Bileblister Girdle	-	->	vendor item 275587 0 []
+ADDED	1297128	Bileblister Boots	-	->	vendor item 275588 0 []
+ADDED	1297129	Hivethrasher's Claws	-	->	vendor item 275589 0 []
+ADDED	1297130	Hivethrasher's Girdle	-	->	vendor item 275590 0 []
+ADDED	1297131	Hivethrasher's Boots	-	->	vendor item 275591 0 []
+ADDED	1297132	Scalegut Clenchers	-	->	vendor item 275592 0 []
+ADDED	1297133	Scalegut Belt	-	->	vendor item 275593 0 []
+ADDED	1297134	Scalegut Treaders	-	->	vendor item 275594 0 []
+ADDED	1297135	Broodwatcher's Clenchers	-	->	vendor item 275595 0 []
+ADDED	1297136	Broodwatcher's Belt	-	->	vendor item 275596 0 []
+ADDED	1297137	Broodwatcher's Treaders	-	->	vendor item 275597 0 []
+ADDED	1297138	Goregasher Grips	-	->	vendor item 275598 0 []
+ADDED	1297139	Goregasher Support	-	->	vendor item 275599 0 []
+ADDED	1297140	Goregasher Stompers	-	->	vendor item 275600 0 []
+ADDED	1297141	Clutchlord's Grips	-	->	vendor item 275601 0 []
+ADDED	1297142	Clutchlord's Support	-	->	vendor item 275602 0 []
+ADDED	1297143	Clutchlord's Stompers	-	->	vendor item 275603 0 []
+ADDED	1299914	Spiritcaller Kilt	-	->	vendor item 276542 0 []
+ADDED	1299915	Spiritcaller Gloves	-	->	vendor item 276543 0 []
+ADDED	1299916	Spiritcaller Mantle	-	->	vendor item 276544 0 []
+ADDED	1299917	Spiritcaller Boots	-	->	vendor item 276545 0 []
+ADDED	1301421	Cloudy Skyforged Chainmail	-	->	vendor item 276928 0 []
+ADDED	1301422	Cloudy Skyforged Wristguards	-	->	vendor item 276929 0 []
+ADDED	1301423	Cloudy Skyforged Gauntlets	-	->	vendor item 276930 0 []
+ADDED	1301424	Cloudy Skyforged Chain	-	->	vendor item 276931 0 []
+ADDED	1301425	Cloudy Skyforged Legguards	-	->	vendor item 276932 0 []
+ADDED	1301426	Cloudy Skyforged Greaves	-	->	vendor item 276933 0 []
+ADDED	1301427	Cloudy Gustwoven Harness	-	->	vendor item 276934 0 []
+ADDED	1301428	Cloudy Gustwoven Bracers	-	->	vendor item 276935 0 []
+ADDED	1301429	Cloudy Gustwoven Gloves	-	->	vendor item 276936 0 []
+ADDED	1301430	Cloudy Gustwoven Belt	-	->	vendor item 276937 0 []
+ADDED	1301431	Cloudy Gustwoven Trousers	-	->	vendor item 276938 0 []
+ADDED	1301432	Cloudy Gustwoven Boots	-	->	vendor item 276939 0 []
+ADDED	1301433	Cloudy Windraveled Jerkin	-	->	vendor item 276940 0 []
+ADDED	1301434	Cloudy Windraveled Armguards	-	->	vendor item 276941 0 []
+ADDED	1301435	Cloudy Windraveled Mitts	-	->	vendor item 276942 0 []
+ADDED	1301436	Cloudy Windraveled Strap	-	->	vendor item 276943 0 []
+ADDED	1301437	Cloudy Windraveled Pants	-	->	vendor item 276944 0 []
+ADDED	1301438	Cloudy Windraveled Footwraps	-	->	vendor item 276945 0 []
+ADDED	1301439	Cloudy Stormsewn Vest	-	->	vendor item 276946 0 []
+ADDED	1301440	Cloudy Stormsewn Cuffs	-	->	vendor item 276947 0 []
+ADDED	1301441	Cloudy Stormsewn Handwraps	-	->	vendor item 276948 0 []
+ADDED	1301442	Cloudy Stormsewn Cord	-	->	vendor item 276949 0 []
+ADDED	1301443	Cloudy Stormsewn Leggings	-	->	vendor item 276950 0 []
+ADDED	1301444	Cloudy Stormsewn Shoes	-	->	vendor item 276951 0 []
+ADDED	1301445	Azure Skyforged Chainmail	-	->	vendor item 276952 0 []
+ADDED	1301446	Azure Skyforged Wristguards	-	->	vendor item 276953 0 []
+ADDED	1301447	Azure Skyforged Gauntlets	-	->	vendor item 276954 0 []
+ADDED	1301448	Azure Skyforged Chain	-	->	vendor item 276955 0 []
+ADDED	1301449	Azure Skyforged Legguards	-	->	vendor item 276956 0 []
+ADDED	1301450	Azure Skyforged Greaves	-	->	vendor item 276957 0 []
+ADDED	1301451	Azure Gustwoven Harness	-	->	vendor item 276958 0 []
+ADDED	1301452	Azure Gustwoven Bracers	-	->	vendor item 276959 0 []
+ADDED	1301453	Azure Gustwoven Gloves	-	->	vendor item 276960 0 []
+ADDED	1301454	Azure Gustwoven Belt	-	->	vendor item 276961 0 []
+ADDED	1301455	Azure Gustwoven Trousers	-	->	vendor item 276962 0 []
+ADDED	1301456	Azure Gustwoven Boots	-	->	vendor item 276963 0 []
+ADDED	1301457	Azure Windraveled Jerkin	-	->	vendor item 276964 0 []
+ADDED	1301458	Azure Windraveled Armguards	-	->	vendor item 276965 0 []
+ADDED	1301459	Azure Windraveled Mitts	-	->	vendor item 276966 0 []
+ADDED	1301460	Azure Windraveled Strap	-	->	vendor item 276967 0 []
+ADDED	1301461	Azure Windraveled Pants	-	->	vendor item 276968 0 []
+ADDED	1301462	Azure Windraveled Footwraps	-	->	vendor item 276969 0 []
+ADDED	1301463	Azure Stormsewn Vest	-	->	vendor item 276970 0 []
+ADDED	1301464	Azure Stormsewn Cuffs	-	->	vendor item 276971 0 []
+ADDED	1301465	Azure Stormsewn Handwraps	-	->	vendor item 276972 0 []
+ADDED	1301466	Azure Stormsewn Cord	-	->	vendor item 276973 0 []
+ADDED	1301468	Azure Stormsewn Leggings	-	->	vendor item 276974 0 []
+ADDED	1301469	Azure Stormsewn Shoes	-	->	vendor item 276975 0 []
+ADDED	1301526	Cloudy Skyforged Helm	-	->	vendor item 276976 0 []
+ADDED	1301527	Cloudy Skyforged Pauldrons	-	->	vendor item 276977 0 []
+ADDED	1301528	Cloudy Gustwoven Hood	-	->	vendor item 276978 0 []
+ADDED	1301529	Cloudy Gustwoven Spaulders	-	->	vendor item 276979 0 []
+ADDED	1301530	Cloudy Windraveled Cover	-	->	vendor item 276980 0 []
+ADDED	1301531	Cloudy Windraveled Drapes	-	->	vendor item 276981 0 []
+ADDED	1301532	Cloudy Stormsewn Cowl	-	->	vendor item 276982 0 []
+ADDED	1301533	Cloudy Stormsewn Epaulets	-	->	vendor item 276983 0 []
+ADDED	1301534	Azure Skyforged Helm	-	->	vendor item 276984 0 []
+ADDED	1301535	Azure Skyforged Pauldrons	-	->	vendor item 276985 0 []
+ADDED	1301536	Azure Gustwoven Hood	-	->	vendor item 276986 0 []
+ADDED	1301537	Azure Gustwoven Spaulders	-	->	vendor item 276987 0 []
+ADDED	1301538	Azure Windraveled Cover	-	->	vendor item 276988 0 []
+ADDED	1301539	Azure Windraveled Drapes	-	->	vendor item 276989 0 []
+ADDED	1301540	Azure Stormsewn Cowl	-	->	vendor item 276990 0 []
+ADDED	1301541	Azure Stormsewn Epaulets	-	->	vendor item 276991 0 []
+ADDED	1302161	Harvester Override Signalcaster	-	->	quest item 277470
+ADDED	1302598	Rough Copper Chain Boots	-	->	quest item 277673
+ADDED	1302604	Light Leather Reagent Bag	-	->	vendor item 277716 0 []
+ADDED	1306126	Smelt Heavy Thorium	-	->	trainer
+ADDED	1306520	Torch of Light	-	->	unknown item 279295
+ADDED	1306521	Steadfast Libram	-	->	unknown item 279296
+ADDED	1306522	Libram of Infusion	-	->	unknown item 279297
+ADDED	1306523	Totem of Urgency	-	->	unknown item 279298
+ADDED	1306524	Idol of Swiftness	-	->	unknown item 279299
+ADDED	1306525	Idol of the Ursine Twins	-	->	unknown item 279300
+ADDED	1306526	Elderwild Waistcord	-	->	unknown item 279301
+ADDED	1306527	Outlaw's Collar	-	->	unknown item 279302
+ADDED	1306528	Elderwild Pants	-	->	unknown item 279303
+ADDED	1306529	Eternity Pauldrons	-	->	unknown item 279304
+ADDED	1306530	Tranquil Wristguards	-	->	unknown item 279305
+ADDED	1306531	Mourning Handguards	-	->	unknown item 279306
+ADDED	1306532	Wild Leather Armor Kit	-	->	unknown item 279307
+ADDED	1306533	Ironwood Blade	-	->	unknown item 279308
+ADDED	1306534	Forest Defender's Axe	-	->	unknown item 279309
+ADDED	1306535	Greenhammer	-	->	unknown item 279310
+ADDED	1306536	Evergreen Shield	-	->	unknown item 279311
+ADDED	1306537	Depleted Thorium Sabatons	-	->	unknown item 279312
+ADDED	1306538	Heavy Thorium Gauntlets	-	->	unknown item 279313
+ADDED	1306539	Azerothium Legplates	-	->	unknown item 279314
+ADDED	1306540	Robes of Fiery Devastation	-	->	unknown item 279315
+ADDED	1306541	Mana-infused Cord	-	->	unknown item 279316
+ADDED	1306542	Rime-encrusted Boots	-	->	unknown item 279317
+ADDED	1306543	Fel Cape	-	->	unknown item 279318
+ADDED	1306544	Cloak of Earth and Sky	-	->	unknown item 279319
+ADDED	1306545	Felblood Soul Bag	-	->	unknown item 279320
+ADDED	1306546	SAF-T Ultra Precision Scope	-	->	unknown item 279321
+ADDED	1306547	Hyper Deluxe Sniper Rifle Mk XVII	-	->	unknown item 279322
+ADDED	1308178	Whimsical Waistwrap	-	->	vendor item 280321 0 []
+ADDED	1308179	Gizmo Girdle	-	->	vendor item 280322 0 []
+ADDED	1308180	Clanking Cord	-	->	vendor item 280323 0 []
+ADDED	1308182	Serrated Strap	-	->	unknown item 280324
+ADDED	1308183	Floppy Goggles	-	->	vendor item 280325 0 []
+ADDED	1308184	Bent Goggles	-	->	vendor item 280326 0 []
+ADDED	1308185	Stuckbutton Goggles	-	->	vendor item 280327 0 []
+ADDED	1308186	Dented Goggles	-	->	vendor item 280328 0 []
+ADDED	1317270	Unsanctified Grenade	-	->	drop item 284870
+ADDED	1317279	Transmute: Legionite	-	->	drop
+ADDED	1317958	Satchel of Copper Bombs	-	->	vendor item 285285 0 []
+ADDED	1317959	Satchel of Bronze Bombs	-	->	vendor item 285286 0 []
+ADDED	1317960	Satchel of Iron Bombs	-	->	vendor item 285287 0 []
+ADDED	1317961	Satchel of Dark Iron Bombs	-	->	vendor item 285288 0 []
+ADDED	1317962	Cracked Blacksmith Hammer	-	->	vendor item 285289 0 []
+ADDED	1317963	Mithril Blacksmith Hammer	-	->	vendor item 285290 0 []
+ADDED	1317964	Arcanite Blacksmith Hammer	-	->	vendor item 285291 0 []
+ADDED	1319154	Small Purple Rocket	-	->	unknown item 286076
+ADDED	1319155	Small White Rocket	-	->	unknown item 286077
+ADDED	1319156	Small Yellow Rocket	-	->	unknown item 286078
+ADDED	1319157	Large Purple Rocket	-	->	unknown item 286079
+ADDED	1319158	Large White Rocket	-	->	unknown item 286080
+ADDED	1319159	Large Yellow Rocket	-	->	unknown item 286081
+ADDED	1319160	Purple Rocket Cluster	-	->	unknown item 286082
+ADDED	1319161	White Rocket Cluster	-	->	unknown item 286083
+ADDED	1319162	Yellow Rocket Cluster	-	->	unknown item 286084
+ADDED	1319163	Large Purple Rocket Cluster	-	->	unknown item 286085
+ADDED	1319164	Large White Rocket Cluster	-	->	unknown item 286086
+ADDED	1319165	Large Yellow Rocket Cluster	-	->	unknown item 286087
+ADDED	1319313	Plated Armorfish	-	->	drop item 286153
+ADDED	1328948	?	-	->	vendor item 289560 0 []

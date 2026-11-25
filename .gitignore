@@ -1,0 +1,8 @@
+﻿data/
+__pycache__/
+tools/db2cache/
+tools/whcache/
+*.bak
+app/*.exe
+*.lnk
+*~

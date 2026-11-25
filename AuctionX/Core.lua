@@ -1,0 +1,387 @@
+-- AuctionX core: saved data, ladders, history pruning, the import plan.
+-- Read-only by design: nothing in this addon buys, posts or cancels.
+local ADDON, AX = ...
+
+local DAY = 86400
+AX.KEEP = 30 * DAY          -- history kept at all
+AX.RECENT = DAY             -- every scan younger than this is kept as is
+AX.DETAIL = 3 * DAY         -- full ladders kept this long, then reduced to a daily summary
+AX.BUCKET = 6 * 3600        -- between RECENT and DETAIL: one full scan per bucket
+AX.MAX_DETAILED_FULL = 40   -- hard cap on full scans with complete ladders, per house
+
+-- Events: several modules may listen to one event.
+local frame = CreateFrame("Frame")
+local handlers = {}
+function AX.On(event, fn)
+  if not handlers[event] then
+    handlers[event] = {}
+    pcall(frame.RegisterEvent, frame, event) -- an event this client lacks is skipped, not an error
+  end
+  table.insert(handlers[event], fn)
+end
+frame:SetScript("OnEvent", function(_, event, ...)
+  for _, fn in ipairs(handlers[event]) do fn(...) end
+end)
+
+function AX.Print(msg)
+  DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffAuctionX|r: " .. msg)
+end
+
+-- Plain-text money, e.g. 1g 02s 05c / 1s 19c / 40c.
+function AX.Money(c)
+  if not c then return "?" end
+  c = math.floor(c + 0.5)
+  local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+  if g > 0 then return ("%dg %02ds %02dc"):format(g, s, cc) end
+  if s > 0 then return ("%ds %02dc"):format(s, cc) end
+  return cc .. "c"
+end
+
+function AX.Ago(t)
+  local d = time() - (t or 0)
+  if d < 90 then return "just now" end
+  if d < 5400 then return math.floor(d / 60) .. "m ago" end
+  if d < 2 * DAY then return math.floor(d / 3600) .. "h ago" end
+  return math.floor(d / DAY) .. "d ago"
+end
+
+---------------------------------------------------------------------------
+-- Ladders. A ladder is a string "unit:qty[:own],unit:qty,..." sorted by unit
+-- price ascending (copper per item). own = units of that tier that are the
+-- player's, only written when known and > 0. A summary (old scans) is
+-- "S<min>:<qty>:<median>:<tiers>".
+---------------------------------------------------------------------------
+function AX.Encode(tiers, own)
+  local prices = {}
+  for p in pairs(tiers) do prices[#prices + 1] = p end
+  table.sort(prices)
+  local parts = {}
+  for i, p in ipairs(prices) do
+    local o = own and own[p]
+    parts[i] = (o and o > 0) and (p .. ":" .. tiers[p] .. ":" .. o) or (p .. ":" .. tiers[p])
+  end
+  return table.concat(parts, ",")
+end
+
+-- Returns array of { price, qty, own } (empty for a summary).
+function AX.Decode(s)
+  local out = {}
+  if not s or s:sub(1, 1) == "S" then return out end
+  for tier in s:gmatch("[^,]+") do
+    local p, q, o = tier:match("^(%d+):(%d+):?(%d*)$")
+    if p then out[#out + 1] = { tonumber(p), tonumber(q), tonumber(o) or 0 } end
+  end
+  return out
+end
+
+-- min, total qty, unit-weighted median, tier count for a ladder or summary.
+function AX.Stats(s)
+  if not s or s == "" then return nil end
+  if s:sub(1, 1) == "S" then
+    local mn, q, md, n = s:match("^S(%d+):(%d+):(%d+):(%d+)")
+    return tonumber(mn), tonumber(q), tonumber(md), tonumber(n)
+  end
+  local tiers = AX.Decode(s)
+  if #tiers == 0 then return nil end
+  local total = 0
+  for _, t in ipairs(tiers) do total = total + t[2] end
+  local half, run, median = total / 2, 0, tiers[#tiers][1]
+  for _, t in ipairs(tiers) do
+    run = run + t[2]
+    if run >= half then median = t[1]; break end
+  end
+  return tiers[1][1], total, median, #tiers
+end
+
+function AX.Summarize(s)
+  local mn, q, md, n = AX.Stats(s)
+  if not mn then return nil end
+  return ("S%d:%d:%d:%d"):format(mn, q, md, n)
+end
+
+-- What to post at, from a ladder: undercut the lowest tier by 1c, but skip a
+-- tiny lowest tier (<= 3 units, not the whole board) sitting >20% below the
+-- next one: that is a mistake or about to be bought, not the market.
+function AX.PostPrice(s)
+  local tiers = AX.Decode(s)
+  if #tiers == 0 then
+    local mn = AX.Stats(s)
+    return mn and math.max(1, mn - 1)
+  end
+  local skipped = 0
+  for i = 1, #tiers - 1 do
+    skipped = skipped + tiers[i][2]
+    if skipped > 3 then break end
+    if tiers[i + 1][1] > tiers[i][1] * 1.2 then
+      return math.max(1, tiers[i + 1][1] - 1)
+    end
+  end
+  return math.max(1, tiers[1][1] - 1)
+end
+
+-- Units and total cost to buy everything at or below maxUnit, and the next ask after that.
+function AX.BuyUpTo(s, maxUnit)
+  local qty, cost = 0, 0
+  for _, t in ipairs(AX.Decode(s)) do
+    if t[1] > maxUnit then return qty, cost, t[1] end
+    qty, cost = qty + t[2], cost + t[1] * t[2]
+  end
+  return qty, cost, nil
+end
+
+---------------------------------------------------------------------------
+-- Saved data
+---------------------------------------------------------------------------
+-- The auction house of the character: faction plus, on Forever, the rule set
+-- (game mode record), which is what separates the markets. Same key as AuctionMaster.
+function AX.HouseKey()
+  local faction = UnitFactionGroup("player") or "Neutral"
+  local mode = C_GameRules and C_GameRules.GetCurrentGameModeRecordID and C_GameRules.GetCurrentGameModeRecordID()
+  if mode and mode ~= 0 then return faction .. "-" .. mode end
+  return faction .. "-" .. (GetRealmName() or "?")
+end
+
+function AX.House()
+  local key = AX.HouseKey()
+  local h = AX.db.houses[key]
+  if not h then
+    h = { scans = {} }
+    AX.db.houses[key] = h
+  end
+  return h, key
+end
+
+-- Characters are keyed by name: this client's realm name comes back empty at
+-- times, which split one character into "Name-" and "Name-Realm" entries.
+-- ponytail: assumes one realm per game mode (true on WoW Forever); key by realm again if that changes.
+function AX.CharKey()
+  return UnitName("player") or "?"
+end
+
+-- Fold "Name-Realm" / "Name-" entries into one per name; newer data wins field by field.
+function AX.MergeChars(chars)
+  local groups = {}
+  for key, c in pairs(chars) do
+    local name = key:match("^(.-)%-") or key
+    groups[name] = groups[name] or {}
+    table.insert(groups[name], c)
+    if key ~= name then chars[key] = nil end
+  end
+  for name, list in pairs(groups) do
+    if #list > 1 or not chars[name] then
+      table.sort(list, function(a, b) return (a.t or 0) < (b.t or 0) end)
+      local merged = {}
+      for _, c in ipairs(list) do for k, v in pairs(c) do merged[k] = v end end
+      chars[name] = merged
+    end
+  end
+end
+
+function AX.Char()
+  local key = AX.CharKey()
+  local c = AX.db.chars[key]
+  if not c then
+    c = {}
+    AX.db.chars[key] = c
+  end
+  return c
+end
+
+function AX.NoteItem(id, name, quality)
+  if not id then return end
+  local it = AX.db.items[id]
+  if not it then
+    it = {}
+    AX.db.items[id] = it
+  end
+  if name and name ~= "" then it.n = name end
+  if quality then it.q = quality end
+end
+
+-- Vendor sell price (copper), which the auction deposit is based on. Cached in
+-- the item table (v) so the parser has it too.
+function AX.SellPrice(id)
+  local it = AX.db.items[id]
+  if it and it.v then return it.v end
+  local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local v = info and select(11, info(id))
+  if v then
+    AX.NoteItem(id)
+    AX.db.items[id].v = v
+  end
+  return v
+end
+
+function AX.ItemName(id)
+  local it = AX.db.items[id]
+  if it and it.n then return it.n end
+  local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+  if name then AX.NoteItem(id, name) end
+  return name or ("item " .. id)
+end
+
+-- Latest ladder per item for the current house: id -> { t, s }.
+AX.latest = {}
+function AX.RebuildLatest()
+  wipe(AX.latest)
+  local house = AX.House()
+  table.sort(house.scans, function(a, b) return a.t < b.t end)
+  for _, scan in ipairs(house.scans) do
+    for id, s in pairs(scan.items) do
+      AX.latest[id] = { t = scan.t, s = s }
+    end
+  end
+end
+
+-- Adds a finished scan record { t, kind, items = { [id] = ladder } }.
+function AX.StoreScan(rec)
+  local house = AX.House()
+  table.insert(house.scans, rec)
+  for id, s in pairs(rec.items) do
+    AX.latest[id] = { t = rec.t, s = s }
+  end
+  AX.Prune()
+  if AX.PricesChanged then AX.PricesChanged() end
+  if AX.Refresh then AX.Refresh() end
+end
+
+-- Thins history so /reload stays fast. The parser copies every scan it sees
+-- into SQLite, so thinned scans are only lost if the parser never ran in between.
+function AX.Prune(now)
+  now = now or time()
+  for _, house in pairs(AX.db.houses) do
+    table.sort(house.scans, function(a, b) return a.t > b.t end) -- newest first
+    local kept, buckets, detailedFull = {}, {}, 0
+    for _, scan in ipairs(house.scans) do
+      local age = now - scan.t
+      if age <= AX.KEEP then
+        local bucket
+        if age > AX.DETAIL then
+          bucket = scan.kind .. ":d" .. math.floor(scan.t / DAY)
+        elseif age > AX.RECENT and scan.kind == "full" then
+          bucket = "full:b" .. math.floor(scan.t / AX.BUCKET)
+        end
+        local into = bucket and buckets[bucket]
+        if into then
+          -- watch/browse records of one bucket merge (newest ladder per item wins);
+          -- a full scan is dropped for the newer one of its bucket.
+          if scan.kind ~= "full" then
+            for id, s in pairs(scan.items) do
+              if not into.items[id] then into.items[id] = s end
+            end
+          end
+        else
+          if bucket then buckets[bucket] = scan end
+          if scan.kind == "full" and not scan.summary then
+            detailedFull = detailedFull + 1
+          end
+          if not scan.summary and (age > AX.DETAIL or (scan.kind == "full" and detailedFull > AX.MAX_DETAILED_FULL)) then
+            for id, s in pairs(scan.items) do
+              scan.items[id] = AX.Summarize(s)
+            end
+            scan.summary = true
+          end
+          kept[#kept + 1] = scan
+        end
+      end
+    end
+    -- merged records may now hold detail older than DETAIL
+    for _, scan in ipairs(kept) do
+      if scan.summary then
+        for id, s in pairs(scan.items) do
+          if s:sub(1, 1) ~= "S" then scan.items[id] = AX.Summarize(s) end
+        end
+      end
+    end
+    table.sort(kept, function(a, b) return a.t < b.t end)
+    house.scans = kept
+  end
+end
+
+---------------------------------------------------------------------------
+-- Import plan. Claude writes a line like
+--   AX1;B:2771:119:95;S:4593:140:20;W:2589
+-- B = buy up to qty at or below unit price, S = post qty at unit price,
+-- W = just watch. Prices in copper per item.
+---------------------------------------------------------------------------
+function AX.ParsePlan(text)
+  text = (text or ""):gsub("%s+", "")
+  local parts = {}
+  for p in text:gmatch("[^;]+") do parts[#parts + 1] = p end
+  if parts[1] ~= "AX1" then return nil, "it must start with AX1;" end
+  local list = {}
+  for i = 2, #parts do
+    local a, id, price, qty = parts[i]:match("^([BSW]):(%d+):?(%d*):?(%d*)$")
+    if not a then return nil, "can't read entry " .. (i - 1) .. ": " .. parts[i] end
+    list[#list + 1] = { a = a, id = tonumber(id), p = tonumber(price), q = tonumber(qty) }
+  end
+  return list
+end
+
+function AX.SetPlan(text)
+  local list, err = AX.ParsePlan(text)
+  if not list then return false, err end
+  AX.db.plan = { t = time(), raw = text, list = list }
+  return true, #list
+end
+
+function AX.PlanFor(id)
+  local plan = AX.db and AX.db.plan
+  if not plan then return nil end
+  for _, e in ipairs(plan.list) do
+    if e.id == id then return e end
+  end
+end
+
+AX.On("ADDON_LOADED", function(name)
+  if name ~= ADDON then return end
+  AuctionXDB = AuctionXDB or {}
+  local db = AuctionXDB
+  db.version = 1
+  db.houses = db.houses or {}
+  db.chars = db.chars or {}
+  AX.MergeChars(db.chars)
+  db.items = db.items or {}
+  db.watch = db.watch or {}
+  db.settings = db.settings or {}
+  if db.settings.watchRecipes == nil then db.settings.watchRecipes = true end
+  AX.db = db
+end)
+
+-- One-time notice when the optional price sources are missing. AuctionX works
+-- without them, but TSM adds market values and sale rates, and BootyBay Broker's
+-- full scans feed the desktop app.
+local function MissingDeps()
+  local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  if not loaded then return {} end
+  local missing = {}
+  if not (loaded("TradeSkillMaster") or TSM_API) then missing[#missing + 1] = "TradeSkillMaster (with its desktop app)" end
+  if not loaded("BootyBayBroker") then missing[#missing + 1] = "BootyBay Broker" end
+  return missing
+end
+
+AX.On("PLAYER_ENTERING_WORLD", function()
+  AX.Prune()
+  AX.RebuildLatest()
+  local s = AX.db and AX.db.settings
+  if not s or s.depsNoticed or not StaticPopup_Show then return end
+  local missing = MissingDeps()
+  if #missing == 0 then return end
+  StaticPopupDialogs.AUCTIONX_DEPS = {
+    text = "AuctionX works on its own, but these optional addons make its prices better:\n\n"
+      .. table.concat(missing, "\n") .. "\n\nInstall them for TSM market values, sale rates and BootyBay full scans.",
+    button1 = OKAY, timeout = 0, whileDead = true, hideOnEscape = true,
+    OnAccept = function() s.depsNoticed = true end,
+    OnCancel = function() s.depsNoticed = true end,
+  }
+  StaticPopup_Show("AUCTIONX_DEPS")
+end)
+
+AX.On("PLAYER_LOGOUT", function()
+  AX.Prune()
+end)
+
+function AX.Owned(id)
+  local count = (C_Item and C_Item.GetItemCount or GetItemCount)(id, true)
+  return (count or 0) > 0
+end

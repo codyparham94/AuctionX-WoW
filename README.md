@@ -1,0 +1,159 @@
+# AuctionX
+
+Read-only WoW: Forever (interface 16001) crafting profit finder: it scans the auction house, prices every
+profession recipe (materials vs sale) and ranks them by profit. A local parser hands the same data to Claude.
+It never buys, posts or cancels; every scan starts from a click.
+
+## Install
+
+1. Copy the `AuctionX` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+2. Optional, for the desktop window: download `AuctionX.exe` from the
+   [latest release](https://github.com/codyparham94/AuctionX-WoW/releases/latest) (see `app/README.md`).
+
+Optional addons that improve prices: **TradeSkillMaster** (with the TSM desktop app syncing AuctionDB) adds
+market values and region sale rates, and **BootyBay Broker** adds full auction house scans the desktop app
+reads. Neither is required. If either is missing, the addon shows a one-time popup on login and the desktop
+app shows a one-time notice on first start; the header also reads "not found" for whichever is missing.
+
+## Crafts window (`/ax`)
+
+Opens from `/ax` or the **AuctionX** button on a
+profession window (which also selects that profession). Escape closes it. Gold is shown next to the title.
+
+- `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
+  game's own tables).
+- Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
+  material to search it), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
+  more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
+- Click any column header (in the craft list or Deals) to sort: highest first, click again for lowest
+  first, a third time back to the default (best profit). Names sort A-Z first.
+- **Sold/d**: units sold per day (TSM region rate when TSM is installed, else from consecutive full scans).
+  **Level**: the skill at which the recipe turns yellow. The game data has no required skill, so this is the
+  closest number; it is orange while your skill is below it, yellow until the recipe turns grey, then grey.
+- Signal: **Buy** = profitable and materials at or under their usual cost; **Fair** = profitable, materials a
+  bit high; **Wait** = no profit, a spiked sale price, materials 20%+ over usual, or not enough listed.
+- Profit = sale after the 5% cut - materials - expected deposit loss. The 24 h deposit is 60% of the item's
+  vendor sell price per unit (2 h is 1/12 of that); it is refunded when the auction sells, so the cost is the
+  deposit times the chance it doesn't sell (TSM region sale rate, else 50%).
+- Sale price = the post price (1c under the lowest real tier), but over 1.5x the 7-day usual it is a spike
+  (`!`) and the usual price is used instead.
+- `?` says where the recipe comes from: whether you or an alt know it, the recipe item if one was seen in
+  your scans (and its AH price), otherwise most likely a trainer. Click it for a Wowhead link to copy.
+- The heart adds a craft to the **Favorites** tab (per profession). `x` hides a craft. **Clear** brings hidden
+  crafts back and resets tracking and quantities (favorites stay).
+- **Scan** searches this profession's reagents and products, stalest first (same pacing and 150-item cap
+  as Watch Scan; click again for the rest). **Expand all**, **Track crafts** (show only ticked crafts),
+  **Known only**, **Profitable** (only crafts with a real profit) and the search box filter the list.
+  An expanded craft also shows the last 10 public sales of it, estimated from your scans (the game does not
+  report other players' purchases): units gone from the cheapest tiers between two scans count as bought.
+  Hover it for each sale's time; click it for price history. The **Last sold** column shows how long ago
+  the latest of those sales was. The small **back**/**front** button by the close button sends the window
+  behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
+- Tabs: **Crafts**, and **Restock**: ticked, profitable crafts you have nothing listed of.
+- **Gold** tab: gold across all your characters (from each one's last login), the change since yesterday and
+  over 7 days (the addon logs the account total once a day), and the game's gold and auction statistics for
+  the logged-in character, where this client provides them.
+- **Stock up** adds buy entries for the ticked crafts' AH materials and sell entries for the products to the
+  plan, and lists vendor materials in chat.
+- **TradeSkillMaster**: when TSM is installed (with its desktop app syncing AuctionDB), AuctionX reads it
+  through `TSM_API`: TSM market value is the usual price (then our own 7-day median, then TSM region
+  market), TSM region sold per day is the sales rate, and TSM min buyout prices any item we have not
+  searched in the last 2 hours (shown as `TSM` on material lines). A fresh search always wins, because it
+  has the whole ladder. The parser reads the same TSM data from `TradeSkillMaster_AppHelper\AppData.lua`
+  into `latest.json` (`tsm` per item) and uses it the same way in the craft ranking.
+- **Deals** (bottom): this profession's reagents now 20%+ under their usual price over the last **1**, **3**
+  or **7 days** (buttons on the Deals bar; median of the lowest ask per scan, TSM market value if never scanned), with the saving per unit, units at that price and their total cost, how many crafts use it
+  and how many are listed. `T` marks a TSM min-buyout price (no ladder, so units show `?`). Click to search.
+- Vendor prices: a few threads and spices are built in; any merchant window you open records its
+  unlimited-stock reagent prices.
+- **Other tabs**. On any table, left click searches the auction house and right click opens the item's
+  price history. Nothing on them buys, posts or cancels.
+  - **Gold**: every character's gold, change over 1 and 7 days, and the game's gold statistics.
+  - **Shopping**: materials for the ticked crafts (times their quantity), minus what every character on this
+    auction house holds in bags, bank and mail, with the estimated cost and where to buy it.
+  - **Auctions**: your listings (all characters, as of each one's last Auctions tab visit) against the
+    cheapest listing of someone else in your latest search: undercut by, units ahead, time left and a
+    suggested repost price.
+  - **Ledger**: sales, purchases, expiries and cancels over 7, 30 or 90 days, read from auction house mail
+    whenever you open a mailbox (sales after the 5% cut). Kept 90 days.
+  - **Inventory**: every item across characters (bags, bank, mail, on the AH), valued at the usual price,
+    with gold, items, auctions and net worth.
+  - **History**: one item's lowest ask per scan over 7 or 30 days, by hour of day, low/high/median/trend and
+    TSM numbers. Type a name and press Enter, or right click an item anywhere.
+  - **Finds**: listings below what a vendor pays for them.
+  - **Skill Up**: the cheapest way from your current skill to a target (75/150/225/300, default your cap),
+    re-planned at current prices on every refresh. Each point goes to the recipe with the lowest expected
+    cost (materials / chance to skill up, plus the recipe's price spread over the points it can still give).
+    Trainer and vendor recipes are always available (vendor recipes show who sells them); drop recipes only
+    when listed on the AH. Click a step to open its materials (count, price each, total, where to buy);
+    a vendor recipe also shows its vendor, zone, coordinates and price, and clicking that line sets a map pin
+    (and a TomTom arrow when TomTom is loaded). **Shop all** ticks the plan's crafts with their counts and adds
+    every material you are short of (after what all characters hold) to the plan as buy entries, so they list
+    on Shopping and tint in the AH browse list; buy each by hand, one purchase per item.
+    Time-gated recipes (transmutes, Mooncloth; cooldowns from the game tables) are skipped by default;
+    **Cooldowns: 1 day / 3 days / 1 week** lets the plan use as many as fit (one now, one per cooldown), and
+    **Wait** shows how long a step takes. Learn levels, colours and sources come from `Sources.lua`, built by
+    `python tools/gen_sources.py` from Wowhead Classic (with vendor locations from each vendor's page); WoW Forever-only recipes count once you know them.
+  - **Raid**: 50 raid consumables (flasks, elixirs, potions, runes, food, scrolls, stones, class reagents; from Razmosis's
+    raid prep list) as craft flips (craft cost, sale after the cut, profit) and timed flips: the lowest ask
+    against its 7-day median (**Buy** 15%+ under, **Sell** 15%+ over) and the cheapest and dearest hour of day
+    in your scans. Click a craft (`+`) for its materials and, for a vendor recipe, its vendor, zone and
+    coordinates (click for a map pin). Pick **x1/x5/x10/x20** and **Shop open** adds the materials of every open
+    craft you are short of to the plan and the Shopping tab. The list is `RAID` in `Panels.lua`.
+- Run `python tools/gen_recipes.py` after a game patch to rebuild `Recipes.lua` (delete `tools\db2cache` first).
+
+## Scanning and other commands
+
+The title bar shows when the next full scan is allowed and what the current scan is doing.
+
+- **Full Scan** (Crafts window, or `/ax scan`): one `ReplicateItems` call. The server allows one per 15 minutes per account, shared with
+  AuctionMaster and BootyBay Broker, so the button reads their last-scan stamps and refuses while any is
+  inside the window. A full scan another addon makes is captured for free.
+- **Scan profession** (Crafts window) and `/ax watchscan` search items one by one. `/ax watchscan` searches each watchlist item for its full ladder. Watchlist = `/ax watch add <link|id>`
+  + the import plan's items + reagents and products of known recipes (`/ax watch recipes` toggles that).
+  Pacing: one search at least every 2 s, only when the client says its message system is ready; if the
+  server drops a message the gap doubles (up to 20 s) and after 3 drops the scan stops. At most 150 items
+  per click. Nothing ever repeats on a timer by itself: each scan needs a click and ends.
+- Item names missing after a full scan load at 10 per second.
+- Any search you do by hand is recorded too (hourly "browse" record).
+- Also recorded: gold, skills, known recipes (open each profession window once), bag counts, bank counts
+  (open the bank), your own auctions.
+- Tooltips: lowest ask, units listed, age; on items you own, a post price (1c under the lowest real tier).
+- `/ax import`: paste a plan string from Claude; plan items get tinted in the browse list and show in tooltips.
+
+Data reaches disk on `/reload`, logout or exit (WoW only writes SavedVariables then).
+
+History: everything from the last 24 h; one full scan per 6 h for days 2-3; one summary per day per kind
+for days 4-30; at most 40 detailed full scans. The parser keeps everything it ever saw in SQLite.
+
+## Plan string (what Claude writes)
+
+```
+AX1;B:<itemId>:<maxUnitCopper>:<qty>;S:<itemId>:<postUnitCopper>:<qty>;W:<itemId>
+```
+`B` buy up to qty at or below the price, `S` post qty at the price, `W` just watch. Example:
+`AX1;B:2771:125:95;S:3576:140:20;W:2589`
+
+Plans are advice only. Buy by hand in Blizzard's UI: one purchase per item (commodities buy the whole
+quantity in one click), never a rapid series of small buys.
+
+## Parser
+
+```
+python axparse.py            # once
+python axparse.py --watch    # keep running, re-parse on every /reload
+```
+Reads `WTF\Account\*\SavedVariables\AuctionX.lua`, writes `data\auctionx.db` (SQLite: items, scans,
+ladders, chars, plan) and `data\latest.json` (newest ladder per item with min, qty, median, tiers,
+`gone_per_day` from consecutive full scans, which counts cancels and expiries too, so it reads high), plus
+`crafts`: per profession, every recipe priced with the same maths as the Crafts window, best profit first.
+
+Ladders are `unit:qty[:own],...` in copper per item, ascending; `S<min>:<qty>:<median>:<tiers>` is a summary.
+`axparse.ladder / stats / buy_up_to / gone_units / load_sv / load_recipes / craft_ranking` are importable (for a later MCP server).
+
+## Tests
+
+```
+python tests/test_parser.py
+pip install lupa && python tests/run_lua_tests.py   # addon logic against a mocked game API
+```
