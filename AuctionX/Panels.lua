@@ -1,0 +1,1101 @@
+-- AuctionX tabs beyond Crafts/Restock/Gold: Shopping, Auctions, Ledger,
+-- Inventory, History, Finds. All read-only: rows search the auction house
+-- (left click) or open the item's price history (right click), nothing else.
+local _, AX = ...
+local U = AX.UI
+local DAY = 86400
+local ROW = 20
+local TOP = -110
+local RW = U.W - 2 * U.PAD
+
+local function M(v) return v and AX.Money(math.floor(v + 0.5)) or "|cff555555-|r" end
+local function N(v) return v and v ~= 0 and tostring(math.floor(v + 0.5)) or "|cff555555-|r" end
+local function Pct(v) return v and ("%d%%"):format(v * 100 + 0.5) or "|cff555555-|r" end
+
+---------------------------------------------------------------------------
+-- Layout helpers
+---------------------------------------------------------------------------
+local function Panel(parent)
+  local p = CreateFrame("Frame", nil, parent)
+  p:SetAllPoints()
+  p:Hide()
+  return p
+end
+
+local function Title(p, y, text)
+  local fs = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  fs:SetPoint("TOPLEFT", U.PAD, y)
+  fs:SetText(text or "")
+  return fs
+end
+
+local function Foot(p, y, text)
+  local fs = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  fs:SetPoint("TOPLEFT", U.PAD, y)
+  fs:SetWidth(RW)
+  fs:SetJustifyH("LEFT")
+  fs:SetText(text or "")
+  return fs
+end
+
+local function Boxes(p, y, labels)
+  local out, w = {}, math.floor((RW - 8 * (#labels - 1)) / #labels)
+  for i, l in ipairs(labels) do out[i] = U.Box(p, U.PAD + (i - 1) * (w + 8), y, w, l) end
+  return out
+end
+
+local function DayButtons(p, y, list, set)
+  p.dayBtns = {}
+  for i, d in ipairs(list) do
+    local b = U.Button(p, d .. " day", 52, function() set(d); AX.RefreshCrafts() end, 20)
+    b:SetPoint("TOPRIGHT", -U.PAD - (#list - i) * 56, y)
+    b.days = d
+    p.dayBtns[i] = b
+  end
+end
+
+local function MarkDays(p, cur)
+  for _, b in ipairs(p.dayBtns) do
+    local on, A = b.days == cur, U.ACCENT
+    b:SetBackdropBorderColor(unpack(on and A or U.EDGE))
+    b:GetFontString():SetTextColor(on and A[1] or 1, on and A[2] or 1, on and A[3] or 1)
+  end
+end
+
+-- Sortable table: cols as in Crafts.lua ({ title, width, justify, sort key });
+-- the first column shows the row's item icon when the row has an id.
+local function Table(p, y, cols, n)
+  local t = { s = {}, offset = 0, rows = {}, list = {} }
+  t.header = U.Header(p, y, cols, t.s)
+  for i = 1, n do
+    local row = CreateFrame("Button", nil, p)
+    row:SetSize(RW, ROW)
+    row:SetPoint("TOPLEFT", U.PAD, y - 22 - (i - 1) * ROW)
+    if i % 2 == 0 then U.Tex(row, { 1, 1, 1, 0.025 }):SetAllPoints() end
+    row.tint = U.Tex(row, { 0, 0, 0, 0 }, "BORDER") -- open parent / child row background
+    row.tint:SetAllPoints()
+    row.guide = U.Tex(row, { 1, 0.78, 0.2, 0.7 }, "ARTWORK") -- tree line beside child rows
+    row.guide:SetWidth(2)
+    row.guide:SetPoint("TOPLEFT", 11, 0)
+    row.guide:SetPoint("BOTTOMLEFT", 11, 0)
+    U.Tex(row, { 1, 0.8, 0.3, 0.08 }, "HIGHLIGHT"):SetAllPoints()
+    local line = U.Tex(row, U.LINE, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    row.cells = U.Cells(row, cols)
+    row.firstW = cols[1][2]
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(14, 14)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- "?": where to get the recipe for this row's item (shown when it has one)
+    row.cells[#cols]:SetWidth(cols[#cols][2] - 8 - 16)
+    row.info = CreateFrame("Button", nil, row)
+    row.info:SetSize(16, 16)
+    row.info:SetPoint("RIGHT", -2, 0)
+    row.info:SetNormalFontObject("GameFontNormal")
+    row.info:SetHighlightFontObject("GameFontHighlight")
+    row.info:SetText("?")
+    row.info:SetScript("OnClick", function(self) AX.ShowRecipeInfo(self.spell) end)
+    row.info:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Where to get this recipe")
+      GameTooltip:AddLine("Vendors for your faction, trainers and the auction house.", 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    row.info:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetScript("OnClick", function(self, button)
+      if t.click and self.e and t.click(self.e, button) then return end
+      local id = self.e and self.e.id
+      if not id then return end
+      if button == "RightButton" then AX.ShowHistory(id) else U.SearchAH(id) end
+    end)
+    row:SetScript("OnEnter", function(self)
+      if not (self.e and self.e.id) then return end
+      U.ItemTip(self, self.e.id)
+      GameTooltip:AddLine("Left click: search the auction house. Right click: price history.", 0.6, 0.6, 0.6, true)
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    t.rows[i] = row
+  end
+  return t
+end
+
+local INDENT = 18
+local OPEN_TINT, CHILD_TINT, NO_TINT = { 1, 0.78, 0.2, 0.13 }, { 0.25, 0.5, 1, 0.12 }, { 0, 0, 0, 0 }
+local function Fill(t, list, draw, keepOrder)
+  t.list = keepOrder and list or AX.SortRows(list, t.s)
+  t.offset = math.max(0, math.min(t.offset, #t.list - #t.rows))
+  for i, row in ipairs(t.rows) do
+    local e = t.list[i + t.offset]
+    row.e = e
+    row:SetShown(e ~= nil)
+    if e then
+      -- e.child: a line under an expanded row, indented with a tinted background;
+      -- e.open: the expanded row itself, tinted gold so it heads its children.
+      local ind = e.child and INDENT or 0
+      row.icon:ClearAllPoints()
+      row.icon:SetPoint("LEFT", 5 + ind, 0)
+      row.cells[1]:ClearAllPoints()
+      row.cells[1]:SetPoint("LEFT", 24 + ind, 0)
+      row.cells[1]:SetWidth(row.firstW - 28 - ind)
+      local c = e.child and CHILD_TINT or e.open and OPEN_TINT or NO_TINT
+      row.tint:SetColorTexture(c[1], c[2], c[3], c[4])
+      row.guide:SetShown(e.child and true or false)
+      row.info.spell = AX.RowSpell and AX.RowSpell(e)
+      row.info:SetShown(row.info.spell ~= nil)
+      row.icon:SetShown(e.id ~= nil)
+      if e.id then row.icon:SetTexture(U.Icon(e.id)) end
+      local values = draw(e)
+      for j, fs in ipairs(row.cells) do fs:SetText(values[j] or "") end
+    end
+  end
+  U.DrawArrows(t.header, t.s)
+end
+
+local function Scrolls(p, t)
+  p.Scroll = function(_, delta) t.offset = t.offset - delta * 3 end
+end
+
+local function Name(e) return e.name or AX.ItemName(e.id) end
+
+-- Item counts of every character of this auction house.
+local function Holdings()
+  local items = {}
+  local function add(id, where, n)
+    local h = items[id] or { id = id, bags = 0, bank = 0, mail = 0, ah = 0 }
+    items[id] = h
+    h[where] = h[where] + n
+  end
+  for _, e in ipairs(AX.HouseChars()) do
+    local c = e.c
+    for id, n in pairs(c.bags or {}) do add(id, "bags", n) end
+    for id, n in pairs(c.bank or {}) do add(id, "bank", n) end
+    for id, n in pairs(c.mail or {}) do add(id, "mail", n) end
+    for _, a in ipairs(c.auctions or {}) do if not a.sold then add(a.id, "ah", a.q or 1) end end
+  end
+  return items
+end
+AX.Holdings = Holdings
+
+local function Value(id)
+  local l = AX.latest[id]
+  return AX.Usual(id) or AX.TSM("dbminbuyout", id) or (l and AX.Stats(l.s)) or AX.SellPrice(id)
+end
+
+---------------------------------------------------------------------------
+-- Shopping: materials for the tracked crafts (times their quantities),
+-- minus what every character of this house already holds.
+---------------------------------------------------------------------------
+function AX.ShoppingList()
+  local p = U.Prefs()
+  local need, crafts = {}, 0
+  for _, prof in pairs(AX.RECIPES) do
+    for spell, rec in pairs(prof.recipes) do
+      if p.tracked[spell] then
+        crafts = crafts + 1
+        local n = p.qty[spell] or 1
+        for id, q in rec[4]:gmatch("(%d+):(%d+)") do
+          id = tonumber(id)
+          need[id] = (need[id] or 0) + tonumber(q) * n
+        end
+      end
+    end
+  end
+  local held, rows, total = Holdings(), {}, 0
+  for id, n in pairs(need) do
+    local h = held[id]
+    local have = h and (h.bags + h.bank + h.mail) or 0
+    local short = math.max(0, n - have)
+    local r = { id = id, need = n, have = have, short = short }
+    if short > 0 then
+      local cost, top, left = AX.UnitCost(id, short)
+      local _, src = AX.Current(id)
+      r.cost, r.top = cost, top or AX.VendorPrice(id)
+      r.src = left > 0 and "|cffff6666not enough listed|r" or AX.VendorPrice(id) and "vendor"
+        or src == "TSM" and "AH (TSM price)" or "AH"
+      total = total + cost
+    else
+      r.src = "|cff66ff66have enough|r"
+    end
+    rows[#rows + 1] = r
+  end
+  table.sort(rows, function(a, b) return (a.cost or 0) > (b.cost or 0) end)
+  return rows, crafts, total
+end
+
+local SHOP = { { "Material", 250, "LEFT", "name" }, { "Need", 70, nil, "need" }, { "Have", 70, nil, "have" },
+  { "Short", 70, nil, "short" }, { "Max price", 100, nil, "top" }, { "Est. cost", 110, nil, "cost" },
+  { "Source", 150, "CENTER", "src" } }
+
+local function CreateShopping(parent, top)
+  local p = Panel(parent)
+  p.boxes = Boxes(p, top, { "Tracked crafts", "Materials to buy", "Estimated cost" })
+  p.title = Title(p, top - 70, "")
+  p.tbl = Table(p, top - 92, SHOP, 18)
+  Scrolls(p, p.tbl)
+  Foot(p, top - 92 - 22 - 18 * ROW - 8, "Have = bags, bank and mail of every character on this auction house. "
+    .. "Tick crafts and set their quantity on the Crafts tab. Buy by hand.")
+  return p
+end
+
+local function RefreshShopping(p)
+  local rows, crafts, total = AX.ShoppingList()
+  local short = 0
+  for _, r in ipairs(rows) do if r.short > 0 then short = short + 1 end end
+  p.boxes[1].value:SetText(crafts)
+  p.boxes[2].value:SetText(short .. " of " .. #rows)
+  p.boxes[3].value:SetText(M(total))
+  p.title:SetText(crafts == 0 and "Shopping list  |cff999999tick crafts on the Crafts tab to fill it|r" or "Shopping list")
+  Fill(p.tbl, rows, function(e)
+    return { Name(e), N(e.need), N(e.have), N(e.short), M(e.top), M(e.cost), e.src }
+  end)
+end
+
+---------------------------------------------------------------------------
+-- My auctions: each listing against the cheapest one of someone else.
+---------------------------------------------------------------------------
+function AX.MyAuctions(now)
+  now = now or time()
+  local rows = {}
+  for _, ch in ipairs(AX.HouseChars()) do
+    local c = ch.c
+    for _, a in ipairs(c.auctions or {}) do
+      local unit = a.u or a.b
+      local r = { id = a.id, char = ch.key:match("^[^-]+"), q = a.q or 1, u = unit, sold = a.sold }
+      if a.left and c.auctionsAt then r.left = math.max(0, a.left - (now - c.auctionsAt)) end
+      local l = AX.latest[a.id]
+      for _, t in ipairs(l and AX.Decode(l.s) or {}) do
+        local others = t[2] - (t[3] or 0)
+        if others > 0 then
+          r.other = r.other or t[1]
+          if unit and t[1] < unit then r.ahead = (r.ahead or 0) + others end
+        end
+      end
+      if not r.other then r.other, r.tsm = AX.TSM("dbminbuyout", a.id), true end
+      if r.other and unit and r.other < unit and not a.sold then
+        r.by, r.repost = unit - r.other, math.max(1, r.other - 1)
+      end
+      rows[#rows + 1] = r
+    end
+  end
+  table.sort(rows, function(a, b) return (a.by or -1) > (b.by or -1) end)
+  return rows
+end
+
+local AUCT = { { "Item", 220, "LEFT", "name" }, { "Character", 90, "LEFT", "char" }, { "Qty", 50, nil, "q" },
+  { "Your price", 90, nil, "u" }, { "Lowest other", 90, nil, "other" }, { "Undercut by", 90, nil, "by" },
+  { "Ahead", 50, nil, "ahead" }, { "Time left", 60, nil, "left" }, { "Repost at", 80, nil, "repost" } }
+
+local function CreateAuctions(parent, top)
+  local p = Panel(parent)
+  p.boxes = Boxes(p, top, { "Listings", "Value listed", "Undercut", "Last read" })
+  p.title = Title(p, top - 70, "Your auctions")
+  p.tbl = Table(p, top - 92, AUCT, 18)
+  Scrolls(p, p.tbl)
+  Foot(p, top - 92 - 22 - 18 * ROW - 8, "Read when you open the auction house's Auctions tab. Lowest other comes from your "
+    .. "latest search (T = TSM, may include yours). Repost at is a suggestion: cancel and post by hand.")
+  return p
+end
+
+local function Hours(s)
+  if not s then return "|cff555555-|r" end
+  if s < 3600 then return ("%dm"):format(s / 60) end
+  return ("%dh"):format(s / 3600 + 0.5)
+end
+
+local function RefreshAuctions(p)
+  local rows = AX.MyAuctions()
+  local value, under, newest = 0, 0, nil
+  for _, r in ipairs(rows) do
+    if not r.sold then value = value + (r.u or 0) * r.q end
+    if r.by then under = under + 1 end
+  end
+  for _, ch in ipairs(AX.HouseChars()) do
+    if ch.c.auctionsAt and (not newest or ch.c.auctionsAt > newest) then newest = ch.c.auctionsAt end
+  end
+  p.boxes[1].value:SetText(#rows)
+  p.boxes[2].value:SetText(M(value))
+  p.boxes[3].value:SetText(under > 0 and ("|cffff6666" .. under .. "|r") or "|cff66ff660|r")
+  p.boxes[4].value:SetText(newest and AX.Ago(newest) or "never")
+  Fill(p.tbl, rows, function(e)
+    local by = e.sold and "|cff66ff66sold|r" or e.by and ("|cffff6666" .. AX.Money(e.by) .. "|r")
+      or e.other and "|cff66ff66lowest|r" or "|cff555555-|r"
+    return { Name(e), e.char, N(e.q), M(e.u), e.other and (M(e.other) .. (e.tsm and " |cff999999T|r" or "")) or M(nil),
+      by, N(e.ahead), e.sold and "" or Hours(e.left), e.repost and M(e.repost) or "" }
+  end)
+end
+
+---------------------------------------------------------------------------
+-- Ledger: auction mail of the last 7/30/90 days, per item.
+---------------------------------------------------------------------------
+local LEDG = { { "Item", 220, "LEFT", "name" }, { "Sold", 60, nil, "sold" }, { "Revenue", 100, nil, "revenue" },
+  { "Bought", 60, nil, "bought" }, { "Spent", 100, nil, "spent" }, { "Net", 100, nil, "net" },
+  { "Expired", 60, nil, "expired" }, { "Cancelled", 60, nil, "cancelled" }, { "Expire %", 60, nil, "expirePct" } }
+local ledgerDays = 7
+
+local function CreateLedger(parent, top)
+  local p = Panel(parent)
+  p.boxes = Boxes(p, top, { "Revenue", "Spent", "Net", "Expired" })
+  p.title = Title(p, top - 70, "")
+  DayButtons(p, top - 68, { 7, 30, 90 }, function(d) ledgerDays = d end)
+  p.tbl = Table(p, top - 92, LEDG, 18)
+  Scrolls(p, p.tbl)
+  Foot(p, top - 92 - 22 - 18 * ROW - 8, "Read from auction house mail each time you open a mailbox (sales after the 5% cut). "
+    .. "Mail you never open in-game is not counted.")
+  return p
+end
+
+local function RefreshLedger(p)
+  local rows, t = AX.LedgerSummary(ledgerDays)
+  p.boxes[1].value:SetText(M(t.revenue))
+  p.boxes[1].note:SetText(t.sold .. " sold")
+  p.boxes[2].value:SetText(M(t.spent))
+  p.boxes[2].note:SetText(t.bought .. " bought")
+  p.boxes[3].value:SetText(U.Color(t.net, (t.net < 0 and "-" or "") .. AX.Money(math.abs(t.net))))
+  p.boxes[4].value:SetText(Pct(t.expirePct))
+  p.boxes[4].note:SetText(t.expired .. " expired, " .. t.cancelled .. " cancelled")
+  p.title:SetText(("Ledger  |cff999999last %d days, %d items|r"):format(ledgerDays, #rows))
+  MarkDays(p, ledgerDays)
+  Fill(p.tbl, rows, function(e)
+    return { Name(e), N(e.sold), M(e.revenue > 0 and e.revenue or nil), N(e.bought), M(e.spent > 0 and e.spent or nil),
+      U.Color(e.net, M(e.net)), N(e.expired), N(e.cancelled), Pct(e.expirePct) }
+  end)
+end
+
+---------------------------------------------------------------------------
+-- Inventory: what every character of this house holds, valued.
+---------------------------------------------------------------------------
+local INV = { { "Item", 250, "LEFT", "name" }, { "Bags", 70, nil, "bags" }, { "Bank", 70, nil, "bank" },
+  { "Mail", 70, nil, "mail" }, { "On AH", 70, nil, "ah" }, { "Total", 70, nil, "total" },
+  { "Unit value", 110, nil, "unit" }, { "Value", 110, nil, "value" } }
+
+function AX.Inventory()
+  local rows, items, ah = {}, 0, 0
+  for id, h in pairs(Holdings()) do
+    h.total = h.bags + h.bank + h.mail + h.ah
+    h.unit = Value(id)
+    h.value = h.unit and h.unit * h.total
+    if h.unit then
+      items = items + h.unit * (h.total - h.ah)
+      ah = ah + h.unit * h.ah
+    end
+    rows[#rows + 1] = h
+  end
+  table.sort(rows, function(a, b) return (a.value or 0) > (b.value or 0) end)
+  local gold = 0
+  for _, e in ipairs(AX.HouseChars()) do gold = gold + (e.c.gold or 0) end
+  return rows, gold, items, ah
+end
+
+local function CreateInventory(parent, top)
+  local p = Panel(parent)
+  p.boxes = Boxes(p, top, { "Gold", "Items", "On auction", "Net worth" })
+  p.title = Title(p, top - 70, "Inventory")
+  p.tbl = Table(p, top - 92, INV, 18)
+  Scrolls(p, p.tbl)
+  Foot(p, top - 92 - 22 - 18 * ROW - 8, "Every character on this auction house, as of its last login (bank: last visit, "
+    .. "mail: last mailbox). Valued at usual price (TSM market first), else the lowest listing, else vendor price.")
+  return p
+end
+
+local function RefreshInventory(p)
+  local rows, gold, items, ah = AX.Inventory()
+  p.boxes[1].value:SetText(M(gold))
+  p.boxes[2].value:SetText(M(items))
+  p.boxes[3].value:SetText(M(ah))
+  p.boxes[4].value:SetText(M(gold + items + ah))
+  p.title:SetText(("Inventory  |cff999999%d items|r"):format(#rows))
+  Fill(p.tbl, rows, function(e)
+    return { Name(e), N(e.bags), N(e.bank), N(e.mail), N(e.ah), N(e.total), M(e.unit), M(e.value) }
+  end)
+end
+
+---------------------------------------------------------------------------
+-- Price history of one item: the lowest ask of every scan.
+---------------------------------------------------------------------------
+-- Median lowest ask per hour of day: hours [1..24] = price, lowest, highest,
+-- cheapest and dearest hour (1-based).
+local function HourStats(pts)
+  local byHour = {}
+  for _, e in ipairs(pts) do
+    local hr = tonumber(date("%H", e[1])) + 1
+    byHour[hr] = byHour[hr] or {}
+    table.insert(byHour[hr], e[2])
+  end
+  local hours, lo, hi, cheap, dear = {}, nil, nil, nil, nil
+  for hr, list in pairs(byHour) do
+    table.sort(list)
+    local v = list[math.floor((#list + 1) / 2)]
+    hours[hr] = v
+    if not lo or v < lo then lo, cheap = v, hr end
+    if not hi or v > hi then hi, dear = v, hr end
+  end
+  return hours, lo, hi, cheap, dear
+end
+
+local historyDays = 7
+local BARS = { [7] = 42, [30] = 30 }
+local CH, HH = 150, 70
+
+function AX.PriceHistory(id, days, now)
+  now = now or time()
+  local pts = {}
+  for _, scan in ipairs(AX.House().scans) do
+    local s = scan.items[id]
+    if s and now - scan.t <= days * DAY then
+      local mn, q = AX.Stats(s)
+      if mn then pts[#pts + 1] = { scan.t, mn, q } end
+    end
+  end
+  table.sort(pts, function(a, b) return a[1] < b[1] end)
+  local mins = {}
+  for i, e in ipairs(pts) do mins[i] = e[2] end
+  table.sort(mins)
+  local st = { n = #pts, low = mins[1], high = mins[#mins], median = mins[math.floor((#mins + 1) / 2)] }
+  if #pts >= 6 then
+    local third = math.floor(#pts / 3)
+    local function med(a, b)
+      local l = {}
+      for i = a, b do l[#l + 1] = pts[i][2] end
+      table.sort(l)
+      return l[math.floor((#l + 1) / 2)]
+    end
+    local first, last = med(1, third), med(#pts - third + 1, #pts)
+    st.trend = first > 0 and last / first - 1 or nil
+  end
+  return pts, st
+end
+
+function AX.ShowHistory(id)
+  AX.historyItem = id
+  AX.OpenTab("history")
+end
+
+local function FindItem(text)
+  text = (text or ""):lower()
+  if text == "" then return nil end
+  local exact = AX.IdByName and AX.IdByName(text)
+  local best
+  for id, it in pairs(AX.db.items) do
+    local n = (it.n or ""):lower()
+    if n == text then return id end
+    if n:find(text, 1, true) and AX.latest[id] and (not best or #n < #(AX.db.items[best].n or "")) then best = id end
+  end
+  return best or exact
+end
+
+local function Bars(p, y, n, h)
+  local bars, w = {}, RW / n
+  local frame = CreateFrame("Frame", nil, p)
+  frame:SetSize(RW, h)
+  frame:SetPoint("TOPLEFT", U.PAD, y)
+  U.Tex(frame, { 0, 0, 0, 0.3 }):SetAllPoints()
+  for i = 1, n do
+    local b = U.Tex(frame, { U.ACCENT[1], U.ACCENT[2], U.ACCENT[3], 0.7 }, "ARTWORK")
+    b:SetWidth(math.max(1, w - 2))
+    b:SetPoint("BOTTOMLEFT", (i - 1) * w + 1, 0)
+    bars[i] = b
+  end
+  frame.bars = bars
+  return frame
+end
+
+local function DrawBars(frame, values, low, high, h)
+  for i, b in ipairs(frame.bars) do
+    local v = values[i]
+    b:SetShown(v ~= nil)
+    if v then b:SetHeight(4 + (high > low and (v - low) / (high - low) or 0.5) * (h - 8)) end
+  end
+end
+
+local function CreateHistory(parent, top)
+  local p = Panel(parent)
+  local sbox = CreateFrame("Frame", nil, p, "BackdropTemplate")
+  sbox:SetSize(220, 22)
+  sbox:SetPoint("TOPLEFT", U.PAD, top)
+  U.Flat(sbox, { 0, 0, 0, 0.6 }, U.EDGE)
+  local edit = CreateFrame("EditBox", nil, sbox)
+  edit:SetPoint("TOPLEFT", 8, 0)
+  edit:SetPoint("BOTTOMRIGHT", -8, 0)
+  edit:SetFontObject("ChatFontNormal")
+  edit:SetAutoFocus(false)
+  edit:SetScript("OnEnterPressed", function(self)
+    local id = FindItem(self:GetText())
+    if id then AX.historyItem = id else AX.Print("no scanned item matches that name.") end
+    self:ClearFocus()
+    AX.RefreshCrafts()
+  end)
+  edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  local hint = sbox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  hint:SetPoint("LEFT", 8, 0)
+  hint:SetText("Item name, Enter")
+  edit:SetScript("OnTextChanged", function(self) hint:SetShown((self:GetText() or "") == "") end)
+  p.item = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  p.item:SetPoint("LEFT", sbox, "RIGHT", 14, 0)
+  DayButtons(p, top - 1, { 7, 30 }, function(d) historyDays = d end)
+  p.boxes = Boxes(p, top - 32, { "Now", "Low", "High", "Median", "Trend" })
+  p.chartTitle = Title(p, top - 100, "")
+  p.chart = {}
+  for d, n in pairs(BARS) do p.chart[d] = Bars(p, top - 118, n, CH) end
+  p.high = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.high:SetPoint("TOPRIGHT", -U.PAD - 4, top - 120)
+  p.low = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.low:SetPoint("TOPRIGHT", -U.PAD - 4, top - 118 - CH + 14)
+  p.ago = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.ago:SetPoint("TOPLEFT", U.PAD, top - 118 - CH - 4)
+  local nowL = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  nowL:SetPoint("TOPRIGHT", -U.PAD, top - 118 - CH - 4)
+  nowL:SetText("now")
+  local hy = top - 118 - CH - 28
+  p.hourTitle = Title(p, hy, "")
+  p.hours = Bars(p, hy - 18, 24, HH)
+  for _, hr in ipairs({ 0, 6, 12, 18 }) do
+    local l = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    l:SetPoint("TOPLEFT", U.PAD + hr * RW / 24, hy - 18 - HH - 4)
+    l:SetText(("%02d:00"):format(hr))
+  end
+  p.tsm = Foot(p, hy - 18 - HH - 24, "")
+  return p
+end
+
+local function RefreshHistory(p)
+  local id = AX.historyItem
+  MarkDays(p, historyDays)
+  for d, f in pairs(p.chart) do f:SetShown(d == historyDays) end
+  if not id then
+    p.item:SetText("|cff999999Right click an item on any tab, or type a name.|r")
+    for _, b in ipairs(p.boxes) do b.value:SetText("") end
+    DrawBars(p.chart[historyDays], {}, 0, 0, CH)
+    DrawBars(p.hours, {}, 0, 0, HH)
+    p.chartTitle:SetText(""); p.hourTitle:SetText(""); p.tsm:SetText(""); p.high:SetText(""); p.low:SetText(""); p.ago:SetText("")
+    return
+  end
+  local now = time()
+  local pts, st = AX.PriceHistory(id, historyDays, now)
+  p.item:SetText(AX.ItemName(id))
+  local l = AX.latest[id]
+  p.boxes[1].value:SetText(M(l and AX.Stats(l.s)))
+  p.boxes[1].note:SetText(l and AX.Ago(l.t) or "")
+  p.boxes[2].value:SetText(M(st.low))
+  p.boxes[3].value:SetText(M(st.high))
+  p.boxes[4].value:SetText(M(st.median))
+  p.boxes[4].note:SetText(st.n .. " scans")
+  p.boxes[5].value:SetText(st.trend and U.Color(-st.trend, ("%+d%%"):format(st.trend * 100)) or "|cff777777need 6+ scans|r")
+  -- lowest ask per time slice
+  local n = BARS[historyDays]
+  local span = historyDays * DAY / n
+  local slices = {}
+  for _, e in ipairs(pts) do
+    local i = n - math.floor((now - e[1]) / span)
+    if i >= 1 and i <= n then slices[i] = math.min(slices[i] or math.huge, e[2]) end
+  end
+  DrawBars(p.chart[historyDays], slices, st.low or 0, st.high or 0, CH)
+  p.chartTitle:SetText(("Lowest price, last %d days  |cff999999one bar per %s|r"):format(historyDays,
+    historyDays == 7 and "4 hours" or "day"))
+  p.high:SetText(st.high and M(st.high) or "")
+  p.low:SetText(st.low and M(st.low) or "")
+  p.ago:SetText(historyDays .. " days ago")
+  -- by hour of day: median lowest ask
+  local hours, lo, hi, cheap, dear = HourStats(pts)
+  DrawBars(p.hours, hours, lo or 0, hi or 0, HH)
+  p.hourTitle:SetText(cheap and ("By hour of day  |cff999999cheapest around %02d:00, dearest around %02d:00 (your clock)|r")
+    :format(cheap - 1, dear - 1) or "By hour of day  |cff999999no scans yet|r")
+  local market, region, sold = AX.TSM("dbmarket", id), AX.TSM("dbregionmarketavg", id), AX.GonePerDay(id)
+  p.tsm:SetText(("TSM market %s, region average %s, sold per day %s. Bars are the lowest ask of each scan in the slice; "
+    .. "scans older than 3 days are kept as daily summaries."):format(M(market), M(region), sold and ("%.1f"):format(sold) or "-"))
+end
+
+---------------------------------------------------------------------------
+-- Finds: listings under vendor price.
+---------------------------------------------------------------------------
+function AX.VendorFlips()
+  local rows = {}
+  for id, l in pairs(AX.latest) do
+    local v = AX.SellPrice(id)
+    if v and v > 1 then
+      local n, cost = AX.BuyUpTo(l.s, v - 1)
+      if n > 0 then
+        rows[#rows + 1] = { id = id, now = AX.Stats(l.s), vendor = v, n = n, cost = cost, profit = n * v - cost, seen = l.t }
+      end
+    end
+  end
+  table.sort(rows, function(a, b) return a.profit > b.profit end)
+  return rows
+end
+
+local FLIP = { { "Item", 300, "LEFT", "name" }, { "Lowest ask", 110, nil, "now" }, { "Vendor pays", 110, nil, "vendor" },
+  { "Units", 80, nil, "n" }, { "Cost", 110, nil, "cost" }, { "Profit", 110, nil, "profit" }, { "Seen", 90, nil, "seen" } }
+
+local function CreateFinds(parent, top)
+  local p = Panel(parent)
+  p.flipTitle = Title(p, top - 4, "")
+  p.flips = Table(p, top - 22, FLIP, 22)
+  Scrolls(p, p.flips)
+  Foot(p, top - 22 - 22 - 22 * ROW - 8, "Listings priced below what a vendor pays for the item, from your latest scans. "
+    .. "Buy by hand and sell to any vendor.")
+  return p
+end
+
+local function RefreshFinds(p)
+  local flips = AX.VendorFlips()
+  local sum = 0
+  for _, f in ipairs(flips) do sum = sum + f.profit end
+  p.flipTitle:SetText(("Vendor flips  |cff999999listings below what a vendor pays: %d, %s if you buy them all|r")
+    :format(#flips, M(sum)))
+  Fill(p.flips, flips, function(e)
+    return { Name(e), M(e.now), M(e.vendor), N(e.n), M(e.cost), "|cff66ff66" .. M(e.profit) .. "|r", AX.Ago(e.seen) }
+  end)
+end
+
+-- Skill-up thresholds of a recipe: learn level, yellow, grey. From
+-- Sources.lua (Wowhead Classic) when we have it, else estimated.
+-- ponytail: Forever-only recipes guess learn = 2*yellow - grey; real levels need a source for them.
+local function Thresholds(spell, r)
+  local s = AX.SOURCES and AX.SOURCES[spell]
+  if s then
+    local learn = math.max(1, s[1])
+    local yellow = math.max(s[3], learn)
+    return learn, yellow, math.max(s[5], yellow + 1), s
+  end
+  if r.yellow and r.grey and r.grey > r.yellow then return math.max(1, 2 * r.yellow - r.grey), r.yellow, r.grey end
+end
+
+-- What learning a recipe costs and how: known (0), trainer / vendor (their
+-- price), a drop or quest recipe only when its recipe item is on the AH.
+local function Acquire(r, s)
+  if r.known == "me" then return 0, "known" end
+  if not s then return nil end
+  if s[6] == "trainer" then return s[7], "trainer" end
+  if s[6] == "vendor" then -- price 0 and no cost item = price not known yet: leave it out rather than call it free
+    if s[7] == 0 and not s[11] then return nil end
+    return AX.RecipePrice(s), "vendor", s[9]
+  end
+  local item = s[8] or U.RecipeItem(r.name)
+  local tiers = item and AX.Current(item)
+  if tiers and tiers[1] then return tiers[1][1], "AH", nil, item end
+end
+
+-- Greedy cheapest path from `rank` to `target`: each point goes to the recipe
+-- with the lowest expected cost for it: materials / chance, plus the recipe's
+-- price spread over the points it can still give. Trainer and vendor recipes
+-- are always available; drops only when their recipe is listed. Chance is 100%
+-- below yellow and falls linearly to 0 at grey.
+-- Time-gated recipes (AX.COOLDOWN) get as many crafts as fit in `wait`
+-- seconds (one now, one per cooldown after it); none when wait is nil.
+-- ponytail: greedy per point, not a global optimum; good enough while recipes are few per bracket.
+function AX.SkillPlan(skill, rank, target, knownOnly, wait)
+  local cands = {}
+  for _, r in ipairs(AX.RankProfession(skill, 1, knownOnly)) do
+    if not r.missing and r.cost > 0 then
+      local learn, yellow, grey, s = Thresholds(r.spell, r)
+      local acquire, how, npc, item = Acquire(r, s)
+      if learn and acquire then
+        local cd = AX.COOLDOWN and AX.COOLDOWN[r.spell]
+        cands[#cands + 1] = { r = r, learn = learn, yellow = yellow, grey = grey, acquire = acquire, how = how, npc = npc, item = item,
+          vendors = s and s[10], costItem = s and s[11], cd = cd, left = cd and (wait and math.floor(wait / cd) + 1 or 0) }
+      end
+    end
+  end
+  local plan, mats, recipes, cur = {}, 0, 0, nil
+  for at = rank, target - 1 do
+    local best, bestScore, bestChance
+    for _, c in ipairs(cands) do
+      local chance = at < c.yellow and 1 or (c.grey - at) / (c.grey - c.yellow)
+      if at >= c.learn and at < c.grey and (not c.left or c.left >= 1 / chance) then
+        local score = c.r.cost / chance + (c.bought and 0 or c.acquire / math.max(1, math.min(c.grey, target) - at))
+        if not bestScore or score < bestScore then best, bestScore, bestChance = c, score, chance end
+      end
+    end
+    if not best then break end
+    local cost = best.r.cost / bestChance
+    if best.left then best.left = best.left - 1 / bestChance end
+    if cur and cur.c == best then
+      cur.to, cur.crafts, cur.cost, cur.chanceEnd = at + 1, cur.crafts + 1 / bestChance, cur.cost + cost, bestChance
+    else
+      cur = { c = best, id = best.r.out, name = best.r.name, from = at, to = at + 1, crafts = 1 / bestChance,
+        chance = bestChance, each = best.r.cost, cost = cost, how = best.how, npc = best.npc, learn = best.learn,
+        acquire = not best.bought and best.acquire or 0, spell = best.r.spell, mats = best.r.mats, vendors = best.vendors, costItem = best.costItem, cd = best.cd }
+      plan[#plan + 1] = cur
+      if not best.bought then recipes = recipes + best.acquire end
+      best.bought = true
+    end
+    mats = mats + cost
+  end
+  return plan, mats, recipes
+end
+
+---------------------------------------------------------------------------
+-- Skill Up tab
+---------------------------------------------------------------------------
+-- Materials the whole plan needs (each step's crafts rounded up), minus what
+-- every character on this house holds; priced up the real listings.
+function AX.PlanMaterials(plan)
+  local need, order = {}, {}
+  for _, e in ipairs(plan) do
+    for _, m in ipairs(e.mats or {}) do
+      if not need[m.id] then order[#order + 1] = m.id end
+      need[m.id] = (need[m.id] or 0) + m.qty * math.ceil(e.crafts)
+    end
+  end
+  local held, out = AX.Holdings(), {}
+  for _, id in ipairs(order) do
+    local h = held[id]
+    local have = h and (h.bags + h.bank + h.mail) or 0
+    local short = math.max(0, need[id] - have)
+    local cost, top, left, ah = AX.UnitCost(id, short)
+    out[#out + 1] = { id = id, qty = short, need = need[id], have = have, cost = cost, top = top, missing = left, ah = ah,
+      vendor = AX.VendorPrice(id) }
+  end
+  return out
+end
+
+-- What a vendor recipe costs: its gold price plus any item it is paid with, at
+-- that item's usual price (unknown when it is not on the AH).
+function AX.RecipePrice(s)
+  local item = s[11]
+  return s[7] + (item and (AX.Usual(item[1]) or 0) * item[2] or 0)
+end
+
+-- The vendor of a recipe for the player's faction: friendly first, then neutral.
+function AX.RecipeVendor(ids)
+  if not (ids and AX.VENDORS) then return end
+  local side = UnitFactionGroup and UnitFactionGroup("player") == "Horde" and 7 or 6
+  local best
+  for _, id in ipairs(ids) do
+    local v = AX.VENDORS[id]
+    if v and v[side] == 1 then return v end
+    if v and v[side] == 0 and not best then best = v end
+  end
+  return best or AX.VENDORS[ids[1]]
+end
+
+-- Map pin on the vendor (and a TomTom arrow when TomTom is loaded).
+local function PinVendor(v, price, item)
+  local where = v[2] and ("%s %.1f, %.1f"):format(v[3], v[4], v[5]) or "location unknown"
+  local cost = AX.Money(price or 0) .. (item and (" + %dx %s"):format(item[2], AX.ItemName(item[1])) or "")
+  AX.Print(("%s sells the recipe for %s: %s."):format(v[1], cost, where))
+  if not v[2] then return end
+  if C_Map and C_Map.SetUserWaypoint and UiMapPoint then
+    pcall(function()
+      C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(v[2], v[4] / 100, v[5] / 100))
+      if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    end)
+    AX.Print("map pin set; open the map to see it.")
+  end
+  if TomTom and TomTom.AddWaypoint then pcall(TomTom.AddWaypoint, TomTom, v[2], v[4] / 100, v[5] / 100, { title = v[1] }) end
+end
+
+-- "vendor  Name, Zone" for a plan step's recipe.
+local function VendorText(e)
+  local v = AX.RecipeVendor(e.vendors)
+  local who = v and (v[1] .. (v[3] and (", " .. v[3]) or "")) or e.npc
+  return "|cff66ccffvendor|r" .. (who and (" |cffffd100" .. who .. "|r") or " |cff999999(unknown)|r")
+end
+
+AX.PinVendor = PinVendor
+local skillTarget
+local CD_STEPS = { { nil, "Cooldowns: skip" }, { 86400, "Cooldowns: 1 day" }, { 3 * 86400, "Cooldowns: 3 days" },
+  { 7 * 86400, "Cooldowns: 1 week" } }
+local cdStep = 1
+local function CdTime(sec)
+  if sec < 3600 then return ("%dm"):format(sec / 60) end
+  if sec < 2 * 86400 then return ("%dh"):format(sec / 3600 + 0.5) end
+  return ("%.1fd"):format(sec / 86400)
+end
+local skillOpen = {}
+AX.skillOpen = skillOpen -- expanded plan steps (tests open one)
+local PLAN = { { "Craft", 200, "LEFT", "name" }, { "Skill", 70, "CENTER", "from" }, { "Crafts", 56, nil, "crafts" },
+  { "Chance", 56, nil, "chance" }, { "Mats each", 90, nil, "each" }, { "Step cost", 96, nil, "cost" },
+  { "Recipe from", 160, "LEFT", "how" }, { "Recipe cost", 90, nil, "acquire" }, { "Learn", 40, nil, "learn" }, { "Wait", 50, nil, "waitT" } }
+
+local function SkillState()
+  local skill = U.Skill()
+  local prof = AX.RECIPES[skill].name
+  local sk = (AX.Char().skills or {})[prof]
+  local rank, cap = sk and sk.r or 1, sk and sk.m or 300
+  if cap <= rank then cap = 300 end
+  return skill, prof, math.max(1, rank), cap
+end
+
+local function CreateSkillUp(parent, top)
+  local p = Panel(parent)
+  p.boxes = Boxes(p, top, { "Skill", "Materials", "Recipes to learn", "Total" })
+  p.title = Title(p, top - 70, "")
+  p.targets = {}
+  for i, t in ipairs({ 75, 150, 225, 300 }) do
+    local b = U.Button(p, "to " .. t, 52, function() skillTarget = t; AX.RefreshCrafts() end, 20)
+    b:SetPoint("TOPRIGHT", -U.PAD - 112 - (4 - i) * 56, top - 68)
+    b.days = t
+    p.targets[i] = b
+  end
+  p.cdBtn = U.Button(p, CD_STEPS[1][2], 120, function()
+    cdStep = cdStep % #CD_STEPS + 1
+    AX.RefreshCrafts()
+  end, 20)
+  p.cdBtn:SetPoint("TOPRIGHT", -U.PAD - 112 - 4 * 56 - 4, top - 68)
+  p.cdBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Time-gated recipes")
+    GameTooltip:AddLine("Transmutes and the like have a cooldown. Skip leaves them out; a time lets the plan use as many "
+      .. "crafts as fit (one now, then one per cooldown). Wait shows how long a step takes.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  p.cdBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  p.dayBtns = p.targets
+  local track = U.Button(p, "Shop all", 100, function()
+    if not (p.plan and p.plan[1]) then return AX.Print("no plan yet: scan this profession's materials first.") end
+    local pr = U.Prefs()
+    for _, e in ipairs(p.plan) do
+      pr.tracked[e.spell] = true
+      pr.qty[e.spell] = math.ceil(e.crafts) > 1 and math.ceil(e.crafts) or nil
+    end
+    AX.StockUp({ { name = "the skill-up plan", mats = AX.PlanMaterials(p.plan) } }, true)
+    AX.OpenTab("shopping")
+  end, 20)
+  track:SetPoint("TOPRIGHT", -U.PAD, top - 68)
+  p.tbl = Table(p, top - 92, PLAN, 18)
+  p.tbl.click = function(e, button)
+    if button ~= "LeftButton" then return end
+    if e.pin then PinVendor(e.pin, e.price, e.item); return true end
+    if e.step then skillOpen[e.spell] = not skillOpen[e.spell]; AX.RefreshCrafts(); return true end
+  end
+  Scrolls(p, p.tbl)
+  Foot(p, top - 92 - 22 - 18 * ROW - 8, "Click a step for its materials (and where to buy a vendor recipe; click that line for a map pin). Shop all ticks "
+    .. "the plan's crafts and adds every material you are short of to the plan, so they show on Shopping and tint in the AH. "
+    .. "Cheapest expected cost per skill point at current prices (fresh scans, else TSM). "
+    .. "Trainer and vendor recipes always count; drop recipes only when listed on the AH. Learn levels from Wowhead Classic; "
+    .. "WoW Forever-only recipes count only once you know them.")
+  return p
+end
+
+local function RefreshSkillUp(p)
+  local skill, prof, rank, cap = SkillState()
+  local target = math.min(skillTarget or cap, 300)
+  if target <= rank then target = math.min(300, cap > rank and cap or 300) end
+  local plan, mats, recipes = AX.SkillPlan(skill, rank, target, U.KnownOnly(), CD_STEPS[cdStep][1])
+  p.cdBtn:SetText(CD_STEPS[cdStep][2])
+  for _, e in ipairs(plan) do e.waitT = e.cd and (math.ceil(e.crafts) - 1) * e.cd or 0 end
+  p.plan = plan
+  local reach = plan[#plan] and plan[#plan].to or rank
+  p.boxes[1].value:SetText(("%s %d"):format(prof, rank))
+  p.boxes[1].note:SetText("cap " .. cap)
+  p.boxes[2].value:SetText(M(mats))
+  p.boxes[3].value:SetText(M(recipes))
+  p.boxes[4].value:SetText(M(mats + recipes))
+  p.title:SetText(("Skill Up  |cff999999%d to %d%s|r"):format(rank, reach,
+    reach < target and ("  (no priced recipe past " .. reach .. "; scan its materials)") or ""))
+  MarkDays(p, skillTarget or 0)
+  local list = {}
+  for _, e in ipairs(AX.SortRows(plan, p.tbl.s)) do
+    e.step, e.open = true, skillOpen[e.spell] or nil
+    list[#list + 1] = e
+    if skillOpen[e.spell] then
+      local n = math.ceil(e.crafts)
+      for _, m in ipairs(e.mats or {}) do
+        local need = m.qty * n
+        local cost = AX.UnitCost(m.id, need)
+        list[#list + 1] = { id = m.id, mat = true, child = true, need = need, cost = cost, src = m.vendor and "vendor" or m.src }
+      end
+      local v = e.how == "vendor" and AX.RecipeVendor(e.vendors)
+      if v then list[#list + 1] = { pin = v, child = true, price = e.acquire, item = e.costItem } end
+    end
+  end
+  Fill(p.tbl, list, function(e)
+    if e.mat then
+      return { Name(e), "", N(e.need), "", M(e.need > 0 and e.cost / e.need or nil), M(e.cost),
+        e.src == "vendor" and "|cff66ccffvendor|r" or e.src == "TSM" and "AH (TSM price)" or "AH", "", "" }
+    end
+    if e.pin then
+      local v = e.pin
+      return { "|cff66ccffRecipe from " .. v[1] .. "|r", "", "", "", "", "",
+        v[2] and ("|cffffd100%s %.0f,%.0f|r (pin)"):format(v[3], v[4], v[5]) or "|cff999999location unknown|r",
+        M(e.price), "" }
+    end
+    local how = e.how == "known" and "|cff66ff66known|r" or e.how == "trainer" and "trainer"
+      or e.how == "vendor" and VendorText(e)
+      or "|cffffd100AH|r"
+    return { (skillOpen[e.spell] and "|cffffd100-|r " or "|cffffd100+|r ") .. Name(e), e.from .. "-" .. e.to,
+      N(math.ceil(e.crafts)), (e.chanceEnd and Pct(e.chanceEnd) ~= Pct(e.chance)) and (Pct(e.chance):gsub("%%", "") .. "-" .. Pct(e.chanceEnd)) or Pct(e.chance), M(e.each), M(e.cost), how, e.acquire > 0 and M(e.acquire) or "", tostring(e.learn),
+      e.cd and ("|cffff9933" .. (e.waitT > 0 and CdTime(e.waitT) or "cd") .. "|r") or "" }
+  end, true)
+end
+
+---------------------------------------------------------------------------
+-- Raid: consumables raiders buy (Razmosis's WoW Forever raid prep list),
+-- as craft flips (materials vs sale) and timed flips (buy under the usual
+-- price, sell over it; cheapest / dearest hour of day from your scans).
+---------------------------------------------------------------------------
+local RAID = {
+  { "Flask", 17635, 13510 }, { "Flask", 17636, 13511 }, { "Flask", 17637, 13512 },
+  { "Flask", 1293560, 274274 }, { "Flask", 1293559, 274273 }, { "Flask", 1293562, 274276 }, { "Flask", 1293561, 274275 },
+  { "Elixir", 17571, 13452 }, { "Elixir", 1250777, 250328 }, { "Elixir", 1250782, 250333 }, { "Elixir", 1250786, 250337 },
+  { "Elixir", 1250790, 250341 }, { "Elixir", 1250797, 250348 }, { "Elixir", 1250778, 250329 }, { "Elixir", 1250800, 250351 },
+  { "Elixir", 26277, 21546 }, { "Elixir", 17557, 13453 }, { "Elixir", 1250792, 250343 }, { "Elixir", 17573, 13454 },
+  { "Elixir", 11476, 9264 }, { "Elixir", nil, 12820 },
+  { "Potion", 17580, 13444 }, { "Potion", 1251747, 250949 }, { "Potion", 17570, 13455 }, { "Potion", 1251740, 250943 },
+  { "Potion", 17552, 13442 }, { "Potion", 1251734, 250937 }, { "Potion", 17574, 13457 }, { "Potion", 1244436, 13446 },
+  { "Potion", 1231583, 241650 }, { "Potion", 6624, 5634 },
+  { "Rune", nil, 20520 }, { "Rune", nil, 12662 },
+  { "Food", 1250146, 250069 }, { "Food", 1249962, 249870 }, { "Food", 1250145, 250068 }, { "Food", 24801, 20452 },
+  { "Food", 18245, 13933 },
+  { "Other", nil, 18042 }, { "Other", nil, 10309 }, { "Other", nil, 10310 }, { "Other", 9513, 7676 },
+  { "Other", 11343, 8928 }, { "Other", 22757, 18262 },
+  { "Reagent", nil, 21177 }, { "Reagent", nil, 17030 }, { "Reagent", nil, 17020 }, { "Reagent", nil, 17026 },
+  { "Reagent", nil, 17029 }, { "Reagent", nil, 18297 },
+}
+local FLIP_PCT = 0.15
+
+local spellRec
+local function RecipeBySpell(spell)
+  if not spellRec then
+    spellRec = {}
+    for _, prof in pairs(AX.RECIPES) do
+      for sid, rec in pairs(prof.recipes) do spellRec[sid] = rec end
+    end
+  end
+  return spellRec[spell]
+end
+
+function AX.RaidRows(now)
+  local rows = {}
+  for _, it in ipairs(RAID) do
+    local cat, spell, id = it[1], it[2], it[3]
+    local e = { id = id, cat = cat }
+    local rec = spell and RecipeBySpell(spell)
+    local r = rec and AX.PriceRecipe(rec, 1)
+    if r and not r.missing then e.cost, e.sale, e.profit = r.cost, r.sale, r.profit end
+    if r then e.spell, e.mats = spell, r.mats end
+    local src = spell and AX.SOURCES and AX.SOURCES[spell]
+    if src and src[6] == "vendor" then e.vendors, e.recipeCost, e.costItem = src[10], AX.RecipePrice(src), src[11] end
+    local tiers = AX.Current(id)
+    e.now = tiers[1] and tiers[1][1]
+    local pts, st = AX.PriceHistory(id, 7, now)
+    e.usual = st.n >= 3 and st.median or AX.Usual(id)
+    if e.now and e.usual and e.usual > 0 then
+      e.vs = e.now / e.usual - 1
+      e.flip = e.vs <= -FLIP_PCT and "Buy" or e.vs >= FLIP_PCT and "Sell" or "Hold"
+    end
+    local _, _, _, cheap, dear = HourStats(pts)
+    if cheap ~= dear then e.buyhr, e.sellhr = cheap, dear end
+    e.sold = AX.GonePerDay(id)
+    rows[#rows + 1] = e
+  end
+  return rows
+end
+
+local RAIDC = { { "Item", 200, "LEFT", "name" }, { "Type", 60, "LEFT", "cat" }, { "Craft cost", 80, nil, "cost" },
+  { "Sells for", 80, nil, "sale" }, { "Craft profit", 80, nil, "profit" }, { "Now", 76, nil, "now" },
+  { "Usual", 76, nil, "usual" }, { "vs", 54, nil, "vs" }, { "Buy hr", 56, nil, "buyhr" }, { "Sell hr", 56, nil, "sellhr" },
+  { "Sold/d", 46, nil, "sold" }, { "Flip", 46, nil, "flip" } }
+local FLIPC = { Buy = "|cff66ff66Buy|r", Sell = "|cffffd100Sell|r", Hold = "|cff999999Hold|r" }
+local DASH = "|cff555555-|r"
+
+local function Hr(h) return h and ("%02d:00"):format(h - 1) or DASH end
+
+local raidOpen, raidQty = {}, 5
+AX.raidOpen = raidOpen -- expanded crafts (tests open one)
+
+local function CreateRaid(parent, top)
+  local p = Panel(parent)
+  p.boxes = Boxes(p, top, { "Profitable crafts", "Best craft", "Buy now", "Sell now" })
+  p.title = Title(p, top - 70, "")
+  p.dayBtns = {}
+  for i, n in ipairs({ 1, 5, 10, 20 }) do
+    local b = U.Button(p, "x" .. n, 40, function() raidQty = n; AX.RefreshCrafts() end, 20)
+    b:SetPoint("TOPRIGHT", -U.PAD - 112 - (4 - i) * 44, top - 68)
+    b.days = n
+    p.dayBtns[i] = b
+  end
+  local shop = U.Button(p, "Shop open", 100, function()
+    local plan = {}
+    for _, e in ipairs(p.rows or {}) do
+      if raidOpen[e.id] and e.mats then plan[#plan + 1] = { mats = e.mats, crafts = raidQty, spell = e.spell } end
+    end
+    if #plan == 0 then return AX.Print("open the crafts you want (click them), pick how many, then Shop open.") end
+    local pr = U.Prefs()
+    for _, e in ipairs(plan) do
+      pr.tracked[e.spell] = true
+      pr.qty[e.spell] = raidQty > 1 and raidQty or nil
+    end
+    AX.StockUp({ { name = ("%d raid crafts x%d"):format(#plan, raidQty), mats = AX.PlanMaterials(plan) } }, true)
+    AX.OpenTab("shopping")
+  end, 20)
+  shop:SetPoint("TOPRIGHT", -U.PAD, top - 68)
+  p.tbl = Table(p, top - 92, RAIDC, 18)
+  p.tbl.click = function(e, button)
+    if button ~= "LeftButton" then return end
+    if e.pin then PinVendor(e.pin, e.price, e.item); return true end
+    if e.top and (e.mats or e.vendors) then raidOpen[e.id] = not raidOpen[e.id]; AX.RefreshCrafts(); return true end
+  end
+  Scrolls(p, p.tbl)
+  Foot(p, top - 92 - 22 - 18 * ROW - 8, "Click a craft (+) for its materials and, for a vendor recipe, where to buy it (click that line for a map pin). "
+    .. "Shop open adds the materials of every open craft, times x1/x5/x10/x20, to the plan and the Shopping tab. "
+    .. "Craft flip: materials now vs the post price after the 5% cut. "
+    .. "Timed flip: Buy when the lowest ask is 15%+ under the 7-day median, Sell when 15%+ over; buy and sell hours are the "
+    .. "cheapest and dearest hour of day in your scans (your clock). Stock up before raid nights, sell on them.")
+  return p
+end
+
+local function RefreshRaid(p)
+  local rows = AX.RaidRows()
+  p.rows = rows
+  MarkDays(p, raidQty)
+  local crafts, best, buy, sell = 0, nil, 0, 0
+  for _, e in ipairs(rows) do
+    if e.profit and e.profit > 0 then
+      crafts = crafts + 1
+      if not best or e.profit > best.profit then best = e end
+    end
+    if e.flip == "Buy" then buy = buy + 1 elseif e.flip == "Sell" then sell = sell + 1 end
+  end
+  p.boxes[1].value:SetText(tostring(crafts))
+  p.boxes[2].value:SetText(best and M(best.profit) or "-")
+  p.boxes[2].note:SetText(best and AX.ItemName(best.id) or "")
+  p.boxes[3].value:SetText(tostring(buy))
+  p.boxes[4].value:SetText(tostring(sell))
+  p.title:SetText(("Raid consumables  |cff999999%d items: craft flips and timed flips|r"):format(#rows))
+  local list = {}
+  for _, e in ipairs(AX.SortRows(rows, p.tbl.s)) do
+    e.top, e.open = true, raidOpen[e.id] or nil
+    list[#list + 1] = e
+    if raidOpen[e.id] then
+      for _, m in ipairs(e.mats or {}) do
+        local need = m.qty * raidQty
+        list[#list + 1] = { id = m.id, mat = true, child = true, need = need, cost = (AX.UnitCost(m.id, need)), src = m.vendor and "vendor" or m.src }
+      end
+      local v = AX.RecipeVendor(e.vendors)
+      if v then list[#list + 1] = { pin = v, child = true, price = e.recipeCost, item = e.costItem } end
+    end
+  end
+  Fill(p.tbl, list, function(e)
+    if e.mat then
+      return { Name(e), N(e.need), M(e.cost), M(e.need > 0 and e.cost / e.need or nil), "",
+        e.src == "vendor" and "|cff66ccffvendor|r" or e.src == "TSM" and "AH (TSM)" or "AH" }
+    end
+    if e.pin then
+      local v = e.pin
+      return { "|cff66ccffRecipe: " .. v[1] .. "|r", "", M(e.price), "", "",
+        v[2] and ("|cffffd100" .. v[3] .. "|r") or "|cff999999unknown|r",
+        v[2] and ("|cffffd100%.0f,%.0f|r"):format(v[4], v[5]) or "", "", "", "", "", v[2] and "|cffffd100pin|r" or "" }
+    end
+    local mark = (e.mats or e.vendors) and (raidOpen[e.id] and "|cffffd100-|r " or "|cffffd100+|r ") or "  "
+    return { mark .. Name(e), e.cat, M(e.cost), M(e.sale), e.profit and U.Color(e.profit, M(e.profit)) or DASH, M(e.now),
+      M(e.usual), e.vs and U.Color(-e.vs, ("%+d%%"):format(e.vs * 100)) or DASH, Hr(e.buyhr), Hr(e.sellhr),
+      e.sold and ("%.1f"):format(e.sold) or DASH, FLIPC[e.flip] or DASH }
+  end, true)
+end
+
+---------------------------------------------------------------------------
+for _, def in ipairs({
+  { key = "shopping", label = "Shopping", create = CreateShopping, refresh = RefreshShopping },
+  { key = "auctions", label = "Auctions", create = CreateAuctions, refresh = RefreshAuctions },
+  { key = "ledger", label = "Ledger", create = CreateLedger, refresh = RefreshLedger },
+  { key = "inventory", label = "Inventory", create = CreateInventory, refresh = RefreshInventory },
+  { key = "history", label = "History", create = CreateHistory, refresh = RefreshHistory },
+  { key = "finds", label = "Finds", create = CreateFinds, refresh = RefreshFinds },
+  { key = "skillup", label = "Skill Up", create = CreateSkillUp, refresh = RefreshSkillUp },
+  { key = "raid", label = "Raid", create = CreateRaid, refresh = RefreshRaid },
+}) do AX.PANELS[#AX.PANELS + 1] = def end
