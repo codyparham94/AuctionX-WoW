@@ -86,7 +86,7 @@ C_Container = {
 }
 
 local AX = {}
-for _, file in ipairs({ "Core.lua", "Scan.lua", "Character.lua", "UI.lua", "Recipes.lua", "Sources.lua", "Crafts.lua", "Ledger.lua", "Panels.lua" }) do
+for _, file in ipairs({ "Core.lua", "Scan.lua", "Character.lua", "UI.lua", "Recipes.lua", "Sources.lua", "Crafts.lua", "Ledger.lua", "Panels.lua", "Crates.lua" }) do
   local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
   chunk("AuctionX", AX)
 end
@@ -272,6 +272,14 @@ AX.db.vendor = nil
 
 for skill in pairs(AX.RECIPES) do AX.RankProfession(skill, 1, false); AX.Deals(skill) end
 eq(AX.RECIPES[165].recipes[2149][5], 40, "recipe yellow skill")
+-- Learn column: the real skill to learn, capped at the 300 skill cap
+local function learn(sp) return AX.LearnSkill(sp, AX.RECIPES[171].recipes[sp]) end
+eq(learn(17635), 300, "Flask of the Titans learned at 300, not its yellow 315")
+eq(learn(17580), 295, "Major Mana Potion learned at 295")
+eq(learn(1293559), 300, "Flask of Natural Accuracy learned at 300, not 320")
+eq(learn(24266), 300, "Wowhead's 315 is capped at 300")
+local est, isEst = AX.LearnSkill(1, { "x", 1, 1, "", 320, 340, 0 })
+eq(est, 300, "unknown: yellow, capped"); eq(isEst, true, "unknown is marked estimated")
 -- an old summary still prices materials (not 0c)
 AX.latest[2771] = { t = now - 5 * 86400, s = "S130:50:140:3" }
 local total, _, short = AX.UnitCost(2771, 4)
@@ -427,6 +435,38 @@ AX.Snapshot()
 -- recipe tooltip uses the Wowhead sources: Flask of the Titans is sold by Pix Xizzix for 50x an item
 eq(AX.SOURCES[17635][6], "vendor", "flask recipe from a vendor"); eq(AX.RecipeVendor(AX.SOURCES[17635][10])[1], "Pix Xizzix", "flask vendor")
 
+-- Crates: cheapest fill of Apprentice Ingots, buying vs crafting with known smelting
+do
+  local saved = {}
+  for _, id in ipairs({ 248703, 2840, 3576, 2841, 2770, 2771 }) do saved[id] = AX.latest[id] end
+  AX.latest[248703] = { t = now, s = "1000:2,1500:1" }
+  AX.latest[2840], AX.latest[2841] = nil, nil -- no Copper or Bronze Bars listed
+  AX.latest[3576] = { t = now, s = "30:40" }    -- Tin Bars 30 each
+  AX.latest[2770] = { t = now, s = "5:100" }    -- Copper Ore 5
+  AX.latest[2771] = { t = now, s = "10:100" }   -- Tin Ore 10
+  local c = AX.Char()
+  c.recipes = c.recipes or {}
+  c.recipes.Mining = { [2657] = { name = "Smelt Copper" }, [3304] = { name = "Smelt Tin" }, [2659] = { name = "Smelt Bronze" } }
+  local f = AX.CheapestFill(3576, 20)
+  eq(f.how, "craft", "tin bars: smelting beats buying"); eq(f.cost, 200, "20 tin ore")
+  eq(f.buy.cost, 600, "buy price still shown")
+  local row
+  for _, e in ipairs(AX.CrateRows()) do if e.id == 248703 then row = e end end
+  eq(row.now, 1000, "crate lowest ask"); eq(row.listed, 3, "crates listed")
+  eq(row.best.id, 2841, "bronze bars are the cheapest bundle"); eq(row.fill, 75, "5 copper + 5 tin bars smelted from ore")
+  eq(row.total, 1075, "crate + fill"); eq(row.favor, 10, "green apprentice crate Favor"); eq(row.perFavor, 107.5, "per Favor")
+  c.recipes.Mining = nil
+  eq(AX.CheapestFill(2840, 20).ok, false, "unlisted, no known recipe: no fill")
+  eq(AX.CheapestFill(2840, 20).learn.cost, 100, "names the recipe to learn")
+  c.recipes.Mining = { [2657] = { name = "Smelt Copper" } }
+  AX.crateOpen[248703] = true
+  MOCK_SHOWN = true; AX.OpenTab("crates"); MOCK_SHOWN = false
+  AX.crateOpen[248703] = nil
+  c.recipes.Mining = nil
+  for _, id in ipairs({ 248703, 2840, 3576, 2841, 2770, 2771 }) do AX.latest[id] = saved[id] end
+end
+eq(#AX.TAB_ORDER, 11, "tab order"); eq(AX.TAB_ORDER[2], "raid", "Raid Items second"); eq(AX.TAB_ORDER[3], "finds", "Vendor third")
+
 -- every tab draws
 MOCK_SHOWN = true
 AX.ToggleCrafts(); AX.ToggleCrafts()
@@ -437,8 +477,8 @@ local realPlan = AX.SkillPlan
 AX.SkillPlan = function() return plan, planCost, recipeCost end -- draw the expanded steps
 AX.OpenTab("skillup")
 AX.SkillPlan = realPlan
-for _, key in ipairs({ "shopping", "auctions", "ledger", "inventory", "history", "finds", "skillup", "raid", "gold", "crafts" }) do AX.OpenTab(key) end
-AX.ShowHistory(2771)
+for _, key in ipairs({ "shopping", "auctions", "ledger", "inventory", "finds", "skillup", "raid", "gold", "crates", "crafts" }) do AX.OpenTab(key) end
+assert(AX.ShowHistory == nil, "history tab removed")
 MOCK_SHOWN = false
 
 -- recipe "?" box: Forever sources, never a guessed trainer/vendor
@@ -455,5 +495,8 @@ AX.RECIPES[171].recipes[999999] = { "Made Up Elixir", 1, 1, "", 10, 20 }
 local unk = boxText(999999)
 assert(unk:find("Source unknown") and not unk:find("Trainer") and not unk:find("Vendors"), unk)
 AX.RECIPES[171].recipes[999999] = nil
+local mf = boxText(1250784)
+assert(mf:find("120 Merchant's Favor", 1, true) and mf:find("Nina Surefire", 1, true), mf)
 
+assert(boxText(17635):find("Learned at Alchemy 300.", 1, true), boxText(17635))
 print("all addon tests passed")

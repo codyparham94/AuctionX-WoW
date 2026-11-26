@@ -6,3 +6,8 @@ tools/whcache/
 app/*.exe
 *.lnk
 *~
+tools/forever_crawl.json
+.env
+WTF/
+SavedVariables/
+*.zip

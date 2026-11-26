@@ -96,7 +96,8 @@ end
 function AX.Summarize(s)
   local mn, q, md, n = AX.Stats(s)
   if not mn then return nil end
-  return ("S%d:%d:%d:%d"):format(mn, q, md, n)
+  -- %.0f, not %d: WoW's %d overflows past 2^31 copper and prices can reach 9,999,999g
+  return ("S%.0f:%.0f:%.0f:%.0f"):format(mn, q, md, n)
 end
 
 -- What to post at, from a ladder: undercut the lowest tier by 1c, but skip a

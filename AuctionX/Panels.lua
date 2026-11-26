@@ -1,6 +1,6 @@
--- AuctionX tabs beyond Crafts/Restock/Gold: Shopping, Auctions, Ledger,
--- Inventory, History, Finds. All read-only: rows search the auction house
--- (left click) or open the item's price history (right click), nothing else.
+-- AuctionX tabs beyond Crafts/Favorites/Gold: Shopping, Auctions, Ledger,
+-- Inventory, Vendor, Skill Up, Raid Items. All read-only: a row click searches
+-- the auction house, nothing else.
 local _, AX = ...
 local U = AX.UI
 local DAY = 86400
@@ -109,12 +109,12 @@ local function Table(p, y, cols, n)
       if t.click and self.e and t.click(self.e, button) then return end
       local id = self.e and self.e.id
       if not id then return end
-      if button == "RightButton" then AX.ShowHistory(id) else U.SearchAH(id) end
+      if button == "LeftButton" then U.SearchAH(id) end
     end)
     row:SetScript("OnEnter", function(self)
       if not (self.e and self.e.id) then return end
       U.ItemTip(self, self.e.id)
-      GameTooltip:AddLine("Left click: search the auction house. Right click: price history.", 0.6, 0.6, 0.6, true)
+      GameTooltip:AddLine("Left click: search the auction house.", 0.6, 0.6, 0.6, true)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -436,10 +436,6 @@ local function HourStats(pts)
   return hours, lo, hi, cheap, dear
 end
 
-local historyDays = 7
-local BARS = { [7] = 42, [30] = 30 }
-local CH, HH = 150, 70
-
 function AX.PriceHistory(id, days, now)
   now = now or time()
   local pts = {}
@@ -469,147 +465,8 @@ function AX.PriceHistory(id, days, now)
   return pts, st
 end
 
-function AX.ShowHistory(id)
-  AX.historyItem = id
-  AX.OpenTab("history")
-end
-
-local function FindItem(text)
-  text = (text or ""):lower()
-  if text == "" then return nil end
-  local exact = AX.IdByName and AX.IdByName(text)
-  local best
-  for id, it in pairs(AX.db.items) do
-    local n = (it.n or ""):lower()
-    if n == text then return id end
-    if n:find(text, 1, true) and AX.latest[id] and (not best or #n < #(AX.db.items[best].n or "")) then best = id end
-  end
-  return best or exact
-end
-
-local function Bars(p, y, n, h)
-  local bars, w = {}, RW / n
-  local frame = CreateFrame("Frame", nil, p)
-  frame:SetSize(RW, h)
-  frame:SetPoint("TOPLEFT", U.PAD, y)
-  U.Tex(frame, { 0, 0, 0, 0.3 }):SetAllPoints()
-  for i = 1, n do
-    local b = U.Tex(frame, { U.ACCENT[1], U.ACCENT[2], U.ACCENT[3], 0.7 }, "ARTWORK")
-    b:SetWidth(math.max(1, w - 2))
-    b:SetPoint("BOTTOMLEFT", (i - 1) * w + 1, 0)
-    bars[i] = b
-  end
-  frame.bars = bars
-  return frame
-end
-
-local function DrawBars(frame, values, low, high, h)
-  for i, b in ipairs(frame.bars) do
-    local v = values[i]
-    b:SetShown(v ~= nil)
-    if v then b:SetHeight(4 + (high > low and (v - low) / (high - low) or 0.5) * (h - 8)) end
-  end
-end
-
-local function CreateHistory(parent, top)
-  local p = Panel(parent)
-  local sbox = CreateFrame("Frame", nil, p, "BackdropTemplate")
-  sbox:SetSize(220, 22)
-  sbox:SetPoint("TOPLEFT", U.PAD, top)
-  U.Flat(sbox, { 0, 0, 0, 0.6 }, U.EDGE)
-  local edit = CreateFrame("EditBox", nil, sbox)
-  edit:SetPoint("TOPLEFT", 8, 0)
-  edit:SetPoint("BOTTOMRIGHT", -8, 0)
-  edit:SetFontObject("ChatFontNormal")
-  edit:SetAutoFocus(false)
-  edit:SetScript("OnEnterPressed", function(self)
-    local id = FindItem(self:GetText())
-    if id then AX.historyItem = id else AX.Print("no scanned item matches that name.") end
-    self:ClearFocus()
-    AX.RefreshCrafts()
-  end)
-  edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  local hint = sbox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  hint:SetPoint("LEFT", 8, 0)
-  hint:SetText("Item name, Enter")
-  edit:SetScript("OnTextChanged", function(self) hint:SetShown((self:GetText() or "") == "") end)
-  p.item = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  p.item:SetPoint("LEFT", sbox, "RIGHT", 14, 0)
-  DayButtons(p, top - 1, { 7, 30 }, function(d) historyDays = d end)
-  p.boxes = Boxes(p, top - 32, { "Now", "Low", "High", "Median", "Trend" })
-  p.chartTitle = Title(p, top - 100, "")
-  p.chart = {}
-  for d, n in pairs(BARS) do p.chart[d] = Bars(p, top - 118, n, CH) end
-  p.high = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.high:SetPoint("TOPRIGHT", -U.PAD - 4, top - 120)
-  p.low = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.low:SetPoint("TOPRIGHT", -U.PAD - 4, top - 118 - CH + 14)
-  p.ago = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  p.ago:SetPoint("TOPLEFT", U.PAD, top - 118 - CH - 4)
-  local nowL = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  nowL:SetPoint("TOPRIGHT", -U.PAD, top - 118 - CH - 4)
-  nowL:SetText("now")
-  local hy = top - 118 - CH - 28
-  p.hourTitle = Title(p, hy, "")
-  p.hours = Bars(p, hy - 18, 24, HH)
-  for _, hr in ipairs({ 0, 6, 12, 18 }) do
-    local l = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    l:SetPoint("TOPLEFT", U.PAD + hr * RW / 24, hy - 18 - HH - 4)
-    l:SetText(("%02d:00"):format(hr))
-  end
-  p.tsm = Foot(p, hy - 18 - HH - 24, "")
-  return p
-end
-
-local function RefreshHistory(p)
-  local id = AX.historyItem
-  MarkDays(p, historyDays)
-  for d, f in pairs(p.chart) do f:SetShown(d == historyDays) end
-  if not id then
-    p.item:SetText("|cff999999Right click an item on any tab, or type a name.|r")
-    for _, b in ipairs(p.boxes) do b.value:SetText("") end
-    DrawBars(p.chart[historyDays], {}, 0, 0, CH)
-    DrawBars(p.hours, {}, 0, 0, HH)
-    p.chartTitle:SetText(""); p.hourTitle:SetText(""); p.tsm:SetText(""); p.high:SetText(""); p.low:SetText(""); p.ago:SetText("")
-    return
-  end
-  local now = time()
-  local pts, st = AX.PriceHistory(id, historyDays, now)
-  p.item:SetText(AX.ItemName(id))
-  local l = AX.latest[id]
-  p.boxes[1].value:SetText(M(l and AX.Stats(l.s)))
-  p.boxes[1].note:SetText(l and AX.Ago(l.t) or "")
-  p.boxes[2].value:SetText(M(st.low))
-  p.boxes[3].value:SetText(M(st.high))
-  p.boxes[4].value:SetText(M(st.median))
-  p.boxes[4].note:SetText(st.n .. " scans")
-  p.boxes[5].value:SetText(st.trend and U.Color(-st.trend, ("%+d%%"):format(st.trend * 100)) or "|cff777777need 6+ scans|r")
-  -- lowest ask per time slice
-  local n = BARS[historyDays]
-  local span = historyDays * DAY / n
-  local slices = {}
-  for _, e in ipairs(pts) do
-    local i = n - math.floor((now - e[1]) / span)
-    if i >= 1 and i <= n then slices[i] = math.min(slices[i] or math.huge, e[2]) end
-  end
-  DrawBars(p.chart[historyDays], slices, st.low or 0, st.high or 0, CH)
-  p.chartTitle:SetText(("Lowest price, last %d days  |cff999999one bar per %s|r"):format(historyDays,
-    historyDays == 7 and "4 hours" or "day"))
-  p.high:SetText(st.high and M(st.high) or "")
-  p.low:SetText(st.low and M(st.low) or "")
-  p.ago:SetText(historyDays .. " days ago")
-  -- by hour of day: median lowest ask
-  local hours, lo, hi, cheap, dear = HourStats(pts)
-  DrawBars(p.hours, hours, lo or 0, hi or 0, HH)
-  p.hourTitle:SetText(cheap and ("By hour of day  |cff999999cheapest around %02d:00, dearest around %02d:00 (your clock)|r")
-    :format(cheap - 1, dear - 1) or "By hour of day  |cff999999no scans yet|r")
-  local market, region, sold = AX.TSM("dbmarket", id), AX.TSM("dbregionmarketavg", id), AX.GonePerDay(id)
-  p.tsm:SetText(("TSM market %s, region average %s, sold per day %s. Bars are the lowest ask of each scan in the slice; "
-    .. "scans older than 3 days are kept as daily summaries."):format(M(market), M(region), sold and ("%.1f"):format(sold) or "-"))
-end
-
 ---------------------------------------------------------------------------
--- Finds: listings under vendor price.
+-- Vendor: listings under vendor price.
 ---------------------------------------------------------------------------
 function AX.VendorFlips()
   local rows = {}
@@ -629,7 +486,7 @@ end
 local FLIP = { { "Item", 300, "LEFT", "name" }, { "Lowest ask", 110, nil, "now" }, { "Vendor pays", 110, nil, "vendor" },
   { "Units", 80, nil, "n" }, { "Cost", 110, nil, "cost" }, { "Profit", 110, nil, "profit" }, { "Seen", 90, nil, "seen" } }
 
-local function CreateFinds(parent, top)
+local function CreateVendor(parent, top)
   local p = Panel(parent)
   p.flipTitle = Title(p, top - 4, "")
   p.flips = Table(p, top - 22, FLIP, 22)
@@ -639,7 +496,7 @@ local function CreateFinds(parent, top)
   return p
 end
 
-local function RefreshFinds(p)
+local function RefreshVendor(p)
   local flips = AX.VendorFlips()
   local sum = 0
   for _, f in ipairs(flips) do sum = sum + f.profit end
@@ -670,7 +527,8 @@ local function Acquire(r, s)
   if not s then return nil end
   if s[6] == "trainer" then return s[7], "trainer" end
   if s[6] == "vendor" then -- price 0 and no cost item = price not known yet: leave it out rather than call it free
-    if s[7] == 0 and not s[11] then return nil end
+    -- also out: recipes bought with a currency (e.g. Merchant's Favor), which gold can't buy
+    if s[7] == 0 and (not s[11] or s[11][3] == "currency") then return nil end
     return AX.RecipePrice(s), "vendor", s[9]
   end
   local item = s[8] or U.RecipeItem(r.name)
@@ -756,7 +614,20 @@ end
 -- that item's usual price (unknown when it is not on the AH).
 function AX.RecipePrice(s)
   local item = s[11]
-  return s[7] + (item and (AX.Usual(item[1]) or 0) * item[2] or 0)
+  return s[7] + (item and item[3] ~= "currency" and (AX.Usual(item[1]) or 0) * item[2] or 0)
+end
+
+-- What a vendor recipe costs: "1g 50s", "120 Merchant's Favor", "50s + 2x Item";
+-- `unknown` (default 0 gold) when nothing is known. ci = { item or currency id, count, "currency"? }.
+function AX.RecipeCostText(copper, ci, unknown)
+  local parts = {}
+  if copper and copper > 0 then parts[1] = AX.Money(copper) end
+  if ci then
+    parts[#parts + 1] = ci[3] == "currency"
+      and ("%d %s"):format(ci[2], AX.CURRENCIES and AX.CURRENCIES[ci[1]] or ("currency " .. ci[1]))
+      or ("%dx %s"):format(ci[2], AX.ItemName(ci[1]))
+  end
+  return #parts > 0 and table.concat(parts, " + ") or unknown or AX.Money(0)
 end
 
 -- The vendor of a recipe for the player's faction: friendly first, then neutral.
@@ -775,7 +646,7 @@ end
 -- Map pin on the vendor (and a TomTom arrow when TomTom is loaded).
 local function PinVendor(v, price, item)
   local where = v[2] and ("%s %.1f, %.1f"):format(v[3], v[4], v[5]) or "location unknown"
-  local cost = AX.Money(price or 0) .. (item and (" + %dx %s"):format(item[2], AX.ItemName(item[1])) or "")
+  local cost = AX.RecipeCostText(price, item)
   AX.Print(("%s sells the recipe for %s: %s."):format(v[1], cost, where))
   if not v[2] then return end
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint then
@@ -1094,8 +965,11 @@ for _, def in ipairs({
   { key = "auctions", label = "Auctions", create = CreateAuctions, refresh = RefreshAuctions },
   { key = "ledger", label = "Ledger", create = CreateLedger, refresh = RefreshLedger },
   { key = "inventory", label = "Inventory", create = CreateInventory, refresh = RefreshInventory },
-  { key = "history", label = "History", create = CreateHistory, refresh = RefreshHistory },
-  { key = "finds", label = "Finds", create = CreateFinds, refresh = RefreshFinds },
+  { key = "finds", label = "Vendor", create = CreateVendor, refresh = RefreshVendor },
   { key = "skillup", label = "Skill Up", create = CreateSkillUp, refresh = RefreshSkillUp },
-  { key = "raid", label = "Raid", create = CreateRaid, refresh = RefreshRaid },
+  { key = "raid", label = "Raid Items", create = CreateRaid, refresh = RefreshRaid },
 }) do AX.PANELS[#AX.PANELS + 1] = def end
+
+-- Building blocks for tabs in other files (Crates.lua).
+AX.PanelKit = { Panel = Panel, Title = Title, Foot = Foot, Boxes = Boxes, Table = Table, Fill = Fill, Scrolls = Scrolls,
+  Name = Name, M = M, N = N, Pct = Pct, ROW = ROW, RW = RW }

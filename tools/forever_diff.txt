@@ -86,7 +86,7 @@ CHANGED	6692	Robes of Arcana	trainer	->	drop item 5773
 CHANGED	6693	Green Silk Pack	trainer	->	drop item 5774
 CHANGED	6695	Black Silk Pack	trainer	->	drop item 5775
 CHANGED	7133	Fine Leather Pants	trainer	->	drop item 5972
-CHANGED	7153	Guardian Cloak	trainer	->	drop item 5974
+CHANGED	7153	Guardian Cloak	trainer	->	drop item 4295
 REMOVED	7181	?	trainer	->	-
 CHANGED	7221	Iron Shield Spike	trainer	->	drop item 6044
 CHANGED	7222	Iron Counterweight	trainer	->	drop item 6045
@@ -145,7 +145,7 @@ CHANGED	9997	Wicked Mithril Blade	trainer	->	drop item 8029
 CHANGED	10005	Dazzling Mithril Rapier	trainer	->	drop item 7993
 CHANGED	10009	Runed Mithril Hammer	trainer	->	drop item 8028
 CHANGED	10490	Comfortable Leather Hat	trainer	->	drop item 8384
-CHANGED	10509	Turtle Scale Gloves	trainer	->	vendor item 8385 0 []
+CHANGED	10509	Turtle Scale Gloves	trainer	->	vendor item 8385 3684 [Pratt McGrubben (Feralas), Jangdor Swiftstrider (Feralas)]
 CHANGED	10520	Big Voodoo Robe	trainer	->	drop item 8386
 CHANGED	10525	Tough Scorpid Breastplate	trainer	->	drop item 8395
 CHANGED	10529	Wild Leather Shoulders	trainer	->	quest item 8403
@@ -376,11 +376,11 @@ CHANGED	19083	Wicked Leather Pants	trainer	->	drop item 15757
 CHANGED	19086	Ironfeather Breastplate	trainer	->	drop item 15760
 CHANGED	19087	Frostsaber Gloves	trainer	->	drop item 15761
 CHANGED	19089	Blue Dragonscale Shoulders	trainer	->	drop item 15763
-CHANGED	19090	Stormshroud Shoulders	trainer	->	unknown item 15764
+CHANGED	19090	Stormshroud Shoulders	trainer	->	drop item 15764
 CHANGED	19091	Runic Leather Pants	trainer	->	drop item 15765
 CHANGED	19092	Wicked Leather Belt	trainer	->	drop item 15768
 CHANGED	19094	Black Dragonscale Shoulders	trainer	->	drop item 15770
-CHANGED	19095	Living Breastplate	trainer	->	unknown item 15771
+CHANGED	19095	Living Breastplate	trainer	->	drop item 15771
 CHANGED	19097	Devilsaur Leggings	trainer	->	drop item 15772
 CHANGED	19098	Wicked Leather Armor	trainer	->	drop item 15773
 CHANGED	19100	Heavy Scorpid Shoulders	trainer	->	drop item 15774
@@ -445,12 +445,12 @@ CHANGED	22867	Felcloth Gloves	trainer	->	drop item 18415
 CHANGED	22868	Inferno Gloves	trainer	->	drop item 18416
 CHANGED	22869	Mooncloth Gloves	trainer	->	drop item 18417
 CHANGED	22870	Cloak of Warding	trainer	->	drop item 18418
-CHANGED	22921	Girdle of Insight	trainer	->	drop item 18514
-CHANGED	22922	Mongoose Boots	trainer	->	drop item 18515
-CHANGED	22923	Swift Flight Bracers	trainer	->	drop item 18516
-CHANGED	22926	Chromatic Cloak	trainer	->	drop item 18517
-CHANGED	22927	Hide of the Wild	trainer	->	drop item 18518
-CHANGED	22928	Shifting Cloak	trainer	->	drop item 18519
+CHANGED	22921	Girdle of Insight	trainer	->	container item 18514
+CHANGED	22922	Mongoose Boots	trainer	->	container item 18515
+CHANGED	22923	Swift Flight Bracers	trainer	->	container item 18516
+CHANGED	22926	Chromatic Cloak	trainer	->	container item 18517
+CHANGED	22927	Hide of the Wild	trainer	->	container item 18518
+CHANGED	22928	Shifting Cloak	trainer	->	container item 18519
 CHANGED	23078	Goblin Jumper Cables XL	trainer	->	drop item 18653
 CHANGED	23079	Major Recombobulator	trainer	->	drop item 18655
 CHANGED	23081	Hyper-Radiant Flame Reflector	trainer	->	drop item 18657
@@ -899,7 +899,7 @@ ADDED	1250780	Lesser Cleric's Elixir	-	->	vendor item 250367 0 []
 ADDED	1250781	Cleric's Elixir	-	->	drop item 250368
 ADDED	1250782	Greater Cleric's Elixir	-	->	vendor item 250369 0 []
 ADDED	1250783	Elixir of Fortitude	-	->	drop item 250370
-ADDED	1250784	Elixir of Greater Fortitude	-	->	vendor item 250371 0 []
+ADDED	1250784	Elixir of Greater Fortitude	-	->	vendor item 250371 0 [Apothecary Durelle (The Barrens), Nina Surefire (?)]
 ADDED	1250785	Elixir of Wicked Regeneration	-	->	vendor item 250372 0 []
 ADDED	1250786	Elixir of the Owl	-	->	vendor item 250373 0 []
 ADDED	1250787	Elixir of Sages	-	->	vendor item 250374 0 []
