@@ -72,13 +72,15 @@ function AX.RecipeInfoLines(spell)
   local prof = skill and AX.RECIPES[skill].name or "profession"
   local s = AX.SOURCES and AX.SOURCES[spell]
   local how = s and s[6]
-  local learn = s and s[1] or 0
-  if s then Add(GREY .. ("Learned at %s %d."):format(prof, learn) .. "|r") end
+  local learn, est = AX.LearnSkill(spell, skill and AX.RECIPES[skill].recipes[spell])
+  learn = learn or 0
+  if learn > 0 then
+    Add(GREY .. (est and "Learned at %s %d or lower." or "Learned at %s %d."):format(prof, learn) .. "|r")
+  end
 
   -- vendors
   if how == "vendor" then
-    local cost = (s[7] > 0 or not s[11]) and (s[7] > 0 and AX.Money(s[7]) or "price unknown") or ""
-    if s[11] then cost = cost .. (cost ~= "" and " + " or "") .. ("%dx %s"):format(s[11][2], AX.ItemName(s[11][1])) end
+    local cost = AX.RecipeCostText(s[7], s[11], "price unknown")
     Add(GOLD .. "Vendors|r  (" .. cost .. ")")
     local list, other = Usable(s[10])
     for _, v in ipairs(list) do

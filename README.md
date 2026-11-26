@@ -30,6 +30,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
 - **Sold/d**: units sold per day (TSM region rate when TSM is installed, else from consecutive full scans).
   **Level**: the skill at which the recipe turns yellow. The game data has no required skill, so this is the
   closest number; it is orange while your skill is below it, yellow until the recipe turns grey, then grey.
+  **Learn**: the skill needed to learn the recipe (from the recipe item's data, capped at 300).
 - Signal: **Buy** = profitable and materials at or under their usual cost; **Fair** = profitable, materials a
   bit high; **Wait** = no profit, a spiked sale price, materials 20%+ over usual, or not enough listed.
 - Profit = sale after the 5% cut - materials - expected deposit loss. The 24 h deposit is 60% of the item's
@@ -49,7 +50,8 @@ profession window (which also selects that profession). Escape closes it. Gold i
   Hover it for each sale's time; click it for price history. The **Last sold** column shows how long ago
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
-- Tabs: **Crafts**, and **Restock**: ticked, profitable crafts you have nothing listed of.
+- Tabs, in order: **Crafts**, **Raid Items**, **Vendor**, **Crates**, **Skill Up**, **Favorites**, **Auctions**,
+  **Ledger**, **Gold**, **Inventory**, **Shopping**.
 - **Gold** tab: gold across all your characters (from each one's last login), the change since yesterday and
   over 7 days (the addon logs the account total once a day), and the game's gold and auction statistics for
   the logged-in character, where this client provides them.
@@ -78,9 +80,9 @@ profession window (which also selects that profession). Escape closes it. Gold i
     whenever you open a mailbox (sales after the 5% cut). Kept 90 days.
   - **Inventory**: every item across characters (bags, bank, mail, on the AH), valued at the usual price,
     with gold, items, auctions and net worth.
-  - **History**: one item's lowest ask per scan over 7 or 30 days, by hour of day, low/high/median/trend and
-    TSM numbers. Type a name and press Enter, or right click an item anywhere.
-  - **Finds**: listings below what a vendor pays for them.
+  - **Vendor**: listings below what a vendor pays for them.
+  - **Crates**: Waylaid Crates listed on the AH, with the cheapest way to fill each one (buying vs crafting
+    each part), ranked by gold per Merchant's Favor.
   - **Skill Up**: the cheapest way from your current skill to a target (75/150/225/300, default your cap),
     re-planned at current prices on every refresh. Each point goes to the recipe with the lowest expected
     cost (materials / chance to skill up, plus the recipe's price spread over the points it can still give).
@@ -94,7 +96,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
     **Cooldowns: 1 day / 3 days / 1 week** lets the plan use as many as fit (one now, one per cooldown), and
     **Wait** shows how long a step takes. Learn levels, colours and sources come from `Sources.lua`, built by
     `python tools/gen_sources.py` from Wowhead Classic (with vendor locations from each vendor's page); WoW Forever-only recipes count once you know them.
-  - **Raid**: 50 raid consumables (flasks, elixirs, potions, runes, food, scrolls, stones, class reagents; from Razmosis's
+  - **Raid Items**: 50 raid consumables (flasks, elixirs, potions, runes, food, scrolls, stones, class reagents; from Razmosis's
     raid prep list) as craft flips (craft cost, sale after the cut, profit) and timed flips: the lowest ask
     against its 7-day median (**Buy** 15%+ under, **Sell** 15%+ over) and the cheapest and dearest hour of day
     in your scans. Click a craft (`+`) for its materials and, for a vendor recipe, its vendor, zone and

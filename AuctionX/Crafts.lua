@@ -18,6 +18,23 @@ local VENDOR_SEED = {
   [2678] = 10, [159] = 25,                                                  -- mild spices, spring water
 }
 
+-- Skill needed to learn a recipe. From its recipe item in the game data first
+-- (Forever changed many of these), then Wowhead Forever. Profession skill caps
+-- at 300 on Forever, so nothing needs more. With neither, the yellow skill
+-- (an upper bound) is returned with estimated = true.
+local SKILL_CAP = 300
+function AX.LearnSkill(spell, rec)
+  local learn = rec and rec[7] or 0
+  if learn <= 0 then
+    local src = AX.SOURCES and AX.SOURCES[spell]
+    learn = src and src[1] or 0
+  end
+  if learn > 0 then return math.min(learn, SKILL_CAP), false end
+  local yellow = rec and rec[5] or 0
+  if yellow > 0 then return math.min(yellow, SKILL_CAP), true end
+  return nil
+end
+
 function AX.VendorPrice(id)
   return (AX.db.vendor and AX.db.vendor[id]) or VENDOR_SEED[id]
 end
@@ -294,6 +311,7 @@ local function KnownSets()
   end
   return mine, alts
 end
+AX.KnownSets = KnownSets
 
 function AX.ProfessionItems(skill)
   local ids = {}
@@ -326,6 +344,7 @@ function AX.RankProfession(skill, crafts, knownOnly)
       local r = AX.PriceRecipe(rec, n)
       if r then
         r.spell, r.known, r.crafts = spell, known, n
+        r.learn, r.learnEst = AX.LearnSkill(spell, rec)
         r.signal = AX.Signal(r)
         local ms = AX.MarketSales(rec[2], 1)
         r.lastSold = ms and ms.last
@@ -378,7 +397,7 @@ local function PlanText(list)
   local parts = { "AX1" }
   for _, e in ipairs(list) do
     if e.a == "W" then parts[#parts + 1] = "W:" .. e.id
-    else parts[#parts + 1] = ("%s:%d:%d:%d"):format(e.a, e.id, e.p or 0, e.q or 0) end
+    else parts[#parts + 1] = ("%s:%d:%.0f:%d"):format(e.a, e.id, e.p or 0, e.q or 0) end
   end
   return table.concat(parts, ";")
 end
@@ -422,7 +441,7 @@ local ranked, flat, deals = {}, {}, {}
 -- title, width, justify, sort key
 local COLS = { { "", 40 }, { "Craft", 190, "LEFT", "name" }, { "Qty", 76, "CENTER", "crafts" }, { "Cost", 82, nil, "cost" },
   { "Sells for", 82, nil, "sale" }, { "Profit", 82, nil, "profit" }, { "Profit %", 58, nil, "pct" },
-  { "Sold/d", 52, nil, "sold" }, { "Last sold", 70, nil, "lastSold" }, { "Level", 44, nil, "yellow" },
+  { "Sold/d", 52, nil, "sold" }, { "Last sold", 70, nil, "lastSold" }, { "Learn", 44, nil, "learn" },
   { "Signal", 52, "CENTER", "signal" }, { "", 20 }, { "", 20 }, { "", 20 }, { "", 20 } }
 local DCOLS = { { "Item", 230, "LEFT", "name" }, { "Price now", 90, nil, "now" }, { "Usual", 90, nil, "usual" },
   { "Discount", 70, nil, "off" }, { "Save/unit", 86, nil, "save" }, { "Units", 60, nil, "n" },
@@ -538,8 +557,7 @@ local function SourceLines(r)
   local how = src and src[6]
   if how == "vendor" then
     local v = AX.RecipeVendor(src[10])
-    local cost = (src[7] > 0 or not src[11]) and (src[7] > 0 and Money(src[7]) or "an unknown price") or ""
-    if src[11] then cost = cost .. (cost ~= "" and " + " or "") .. ("%dx %s"):format(src[11][2], AX.ItemName(src[11][1])) end
+    local cost = AX.RecipeCostText(src[7], src[11], "an unknown price")
     lines[#lines + 1] = "Sold by " .. (v and v[1] or src[9] or "a vendor") .. " for " .. cost .. "."
     if v and v[2] then
       lines[#lines + 1] = ("|cffffd100%s %.1f, %.1f|r  (click for a map pin)"):format(v[3], v[4], v[5])
@@ -738,16 +756,7 @@ end
 ---------------------------------------------------------------------------
 -- Data for the window
 ---------------------------------------------------------------------------
-local function OnSale(id)
-  for _, a in ipairs(AX.Char().auctions or {}) do
-    if a.id == id and not a.sold then return true end
-  end
-end
 
--- Restock: tracked, profitable crafts you have nothing listed of.
-local function NeedsRestock(r)
-  return Prefs().tracked[r.spell] and r.profit > 0 and not OnSale(r.out)
-end
 
 local function Rerank()
   ranked = AX.RankProfession(state.skill, Prefs().qty, state.knownOnly)
@@ -757,19 +766,16 @@ local function Rerank()
 end
 
 local function Visible()
-  local p, q, out, restock = Prefs(), state.search:lower(), {}, 0
+  local p, q, out = Prefs(), state.search:lower(), {}
   for _, r in ipairs(ranked) do
-    local need = NeedsRestock(r)
-    if need then restock = restock + 1 end
     local show = not p.hidden[r.spell]
       and (not state.trackedOnly or p.tracked[r.spell])
       and (not state.profitOnly or (r.profit > 0 and not r.missing))
-      and (state.tab ~= "restock" or need)
       and (state.tab ~= "favorites" or p.fav[r.spell])
       and (q == "" or r.name:lower():find(q, 1, true))
     if show then out[#out + 1] = r end
   end
-  return AX.SortRows(out, state.sort), restock
+  return AX.SortRows(out, state.sort)
 end
 
 local function Flatten(list)
@@ -800,9 +806,9 @@ local function DrawRow(row, e)
     row.icon:SetTexture(Icon(r.out))
     row.icon:SetPoint("LEFT", 52, 0)
     local st = AX.MarketSales(r.out, 10)
-    c[2]:SetText("          " .. (st and ("|cffcccccc" .. "Last %d sales seen: avg %s each, low %s, high %s, %d units, latest %s|r  |cff777777hover for times, click for history|r")
+    c[2]:SetText("          " .. (st and ("|cffcccccc" .. "Last %d sales seen: avg %s each, low %s, high %s, %d units, latest %s|r  |cff777777hover for times, click to search the AH|r")
       :format(st.n, Money(st.avg), Money(st.low), Money(st.high), st.units, AX.Ago(st.last))
-      or "|cff777777No sales seen yet: needs two scans of this item with some bought in between. Click for price history.|r"))
+      or "|cff777777No sales seen yet: needs two scans of this item with some bought in between.|r"))
     for i = 3, 11 do c[i]:SetText("") end
   elseif not m then
     row.arrow:SetText((state.expandAll or state.expanded[r.spell]) and "-" or "+")
@@ -822,13 +828,13 @@ local function DrawRow(row, e)
       c[7]:SetText(r.pct and Color(r.pct, ("%+d%%"):format(r.pct * 100)) or "")
     end
     c[8]:SetText(r.sold and (r.sold >= 10 and ("%d"):format(r.sold) or ("%.1f"):format(r.sold)) or "|cff777777?|r")
-    -- the game data has no required skill: Level is where the recipe turns yellow,
-    -- coloured against your skill (orange below it, yellow until grey, then grey)
+    -- Learn: skill needed to learn it ("~" = not known, at most this). Red when
+    -- your skill is below it, else the recipe's colour at your skill.
     local rank = (AX.Char().skills or {})[AX.RECIPES[state.skill].name]
     rank = rank and rank.r
-    local lc = not rank and "|cffffffff" or rank >= (r.grey or 0) and "|cff888888" or rank >= (r.yellow or 0) and "|cffffff00" or "|cffff8040"
+    local lc = not rank and "|cffffffff" or r.learn and rank < r.learn and "|cffff4040" or rank >= (r.grey or 0) and "|cff888888" or rank >= (r.yellow or 0) and "|cffffff00" or "|cffff8040"
     c[9]:SetText(r.lastSold and ("|cffcccccc" .. AX.Ago(r.lastSold) .. "|r") or "|cff777777?|r")
-    c[10]:SetText(r.yellow and r.yellow > 0 and (lc .. r.yellow .. "|r") or "")
+    c[10]:SetText(r.learn and (lc .. (r.learnEst and "~" or "") .. r.learn .. "|r") or "")
     c[11]:SetText((SIGNAL_COLOR[r.signal] or "") .. r.signal .. "|r")
     row.track:SetChecked(p.tracked[r.spell] and true or false)
     local fav = p.fav[r.spell]
@@ -877,10 +883,8 @@ function AX.RefreshCrafts()
   win.knownBtn:SetText(state.knownOnly and "All recipes" or "Known only")
   win.profitBtn:SetBackdropBorderColor(unpack(state.profitOnly and ACCENT or EDGE))
   win.expandBtn:SetText(state.expandAll and "Collapse all" or "Expand all")
-  local list, restock = Visible()
-  win.tabRestock:SetText("Restock (" .. restock .. ")")
+  local list = Visible()
   win.tabCrafts.bar:SetShown(state.tab == "crafts")
-  win.tabRestock.bar:SetShown(state.tab == "restock")
   win.tabFav.bar:SetShown(state.tab == "favorites")
   local panel = win.panels[state.tab]
   win.body:SetShown(panel == nil)
@@ -895,7 +899,6 @@ function AX.RefreshCrafts()
   DrawArrows(win.header, state.sort)
   win.empty:SetShown(#flat == 0)
   win.empty:SetText(state.tab == "favorites" and "No favorites in this profession. Click the heart on a craft to add it."
-    or state.tab == "restock" and "Nothing to restock. Tick crafts to track them; they show here when you have none listed."
     or "Nothing here. Run a Scan at the auction house, or change the filters.")
   local shown = math.min(#flat, state.offset + LIST_ROWS)
   local sortedDeals = AX.SortRows(deals, state.dsort)
@@ -1089,7 +1092,7 @@ local function CreateListRow(i)
   row.track:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Track")
-    GameTooltip:AddLine("Tracked crafts show with Track crafts, on Restock when you have none listed, on the Shopping tab, and go into Stock up.", 1, 1, 1, true)
+    GameTooltip:AddLine("Tracked crafts show with Track crafts, on the Shopping tab, and go into Stock up.", 1, 1, 1, true)
     GameTooltip:Show()
   end)
   row.track:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1104,7 +1107,7 @@ local function CreateListRow(i)
     local e = self.e
     if not e then return end
     if e.m then return SearchAH(e.m.id) end
-    if e.stats then return AX.ShowHistory(e.r.out) end
+    if e.stats then return SearchAH(e.r.out) end
     state.expanded[e.r.spell] = not state.expanded[e.r.spell] or nil
     Redraw()
   end)
@@ -1265,6 +1268,9 @@ function AX.RefreshGold(p)
   end
 end
 
+local TAB_ORDER = { "crafts", "raid", "finds", "crates", "skillup", "favorites", "auctions", "ledger", "gold", "inventory", "shopping" }
+AX.TAB_ORDER = TAB_ORDER
+
 local function CreateWindow()
   win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "BackdropTemplate")
   win:SetPoint("CENTER")
@@ -1413,13 +1419,10 @@ local function CreateWindow()
   win.tabCrafts = Tab(win, "Crafts", function() state.tab = "crafts"; state.offset = 0; Redraw() end)
   win.tabCrafts:SetPoint("TOPLEFT", PAD, -38)
   HLine(win, -64, LINE)
-  win.tabRestock = Tab(win, "Restock", function() state.tab = "restock"; state.offset = 0; Redraw() end)
-  win.tabRestock:SetPoint("LEFT", win.tabCrafts, "RIGHT", 3, 0)
   win.tabFav = Tab(win, "Favorites", function() state.tab = "favorites"; state.offset = 0; Redraw() end)
-  win.tabFav:SetPoint("LEFT", win.tabRestock, "RIGHT", 3, 0)
   HLine(win, -102, EDGE)
 
-  local body = CreateFrame("Frame", nil, win) -- everything of the Crafts and Restock tabs
+  local body = CreateFrame("Frame", nil, win) -- everything of the Crafts and Favorites tabs
   body:SetAllPoints()
   win.body = body
   -- list
@@ -1490,15 +1493,24 @@ local function CreateWindow()
 
   -- other tabs: each a panel registered in AX.PANELS
   win.panels = {}
-  local prev = win.tabFav
+  local tabs = { crafts = win.tabCrafts, favorites = win.tabFav }
   for _, def in ipairs(AX.PANELS) do
     local f = def.create(win, -110)
     f.def = def
     f.tab = Tab(win, def.label, function() AX.OpenTab(def.key) end)
-    f.tab:SetPoint("LEFT", prev, "RIGHT", 3, 0)
-    prev = f.tab
+    tabs[def.key] = f.tab
     win.panels[def.key] = f
   end
+  -- tab order (the user's); tabs not named here follow in load order
+  local order, placed = {}, {}
+  for _, key in ipairs(TAB_ORDER) do
+    if tabs[key] then order[#order + 1] = tabs[key]; placed[key] = true end
+  end
+  for _, def in ipairs(AX.PANELS) do if not placed[def.key] then order[#order + 1] = tabs[def.key] end end
+  for i, b in ipairs(order) do
+    if i > 1 then b:SetPoint("LEFT", order[i - 1], "RIGHT", 3, 0) end
+  end
+  AX.tabOrder = order
   win:SetScript("OnShow", function() Redraw(true) end)
   win:Hide()
 end
