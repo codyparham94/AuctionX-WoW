@@ -45,4 +45,4 @@ if (Test-Path $dest) {
   Move-Item $dest $bak
 }
 Move-Item (Join-Path $tmp "AuctionX") $dest
-Write-Host "AuctionX updated $installed -> $latest (previous copy in AuctionX.bak)."
+Write-Host "AuctionX updated $installed -> $latest."
