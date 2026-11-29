@@ -6,13 +6,19 @@ local GREEN, GREY = "|cff66ff66", "|cff999999"
 
 -- Text for one reagent: "AH 1s 20c  vendor 50c", cheaper source in green.
 function AX.ReagentPriceText(id)
-  if not id then return "" end
+  if not id then
+    return ""
+  end
   local tiers = AX.Current(id)
   local ah = tiers[1] and tiers[1][1] or AX.Usual(id)
   local vendor = AX.VendorPrice(id)
-  if not ah and not vendor then return GREY .. "no price yet|r" end
+  if not ah and not vendor then
+    return GREY .. "no price yet|r"
+  end
   local function Part(label, v, best)
-    if not v then return nil end
+    if not v then
+      return nil
+    end
     return (best and GREEN or GREY) .. label .. " " .. AX.Money(math.floor(v + 0.5)) .. "|r"
   end
   local ahBest = ah and (not vendor or ah < vendor)
@@ -44,7 +50,9 @@ end
 
 -- Classic window (TradeSkillFrame): reagent buttons TradeSkillReagent1..8.
 local function UpdateClassic(index)
-  if not (index and GetTradeSkillNumReagents) then return end
+  if not (index and GetTradeSkillNumReagents) then
+    return
+  end
   for j = 1, 8 do
     local b = _G["TradeSkillReagent" .. j]
     if b then
@@ -60,13 +68,19 @@ local function Hook()
   local form = ProfessionsFrame and ProfessionsFrame.CraftingPage and ProfessionsFrame.CraftingPage.SchematicForm
   if form and not hookedModern and form.Init then
     hookedModern = true
-    hooksecurefunc(form, "Init", function(self) pcall(UpdateModern, self) end)
+    hooksecurefunc(form, "Init", function(self)
+      pcall(UpdateModern, self)
+    end)
     pcall(UpdateModern, form)
   end
   if TradeSkillFrame_SetSelection and not hookedClassic then
     hookedClassic = true
-    hooksecurefunc("TradeSkillFrame_SetSelection", function(i) pcall(UpdateClassic, i) end)
+    hooksecurefunc("TradeSkillFrame_SetSelection", function(i)
+      pcall(UpdateClassic, i)
+    end)
   end
 end
 
-AX.On("TRADE_SKILL_SHOW", function() C_Timer.After(0.2, Hook) end)
+AX.On("TRADE_SKILL_SHOW", function()
+  C_Timer.After(0.2, Hook)
+end)
