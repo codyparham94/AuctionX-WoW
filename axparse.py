@@ -303,7 +303,7 @@ def load_recipes(path=RECIPES_LUA):
             if m:
                 prof = out.setdefault(m.group(2), [])
                 continue
-            m = re.match(r'\s*\[(\d+)\] = \{ "((?:\\.|[^"\\])*)", (\d+), (\d+), "([\d:,]+)"(?:, \d+, \d+)? \}', line)
+            m = re.match(r'\s*\[(\d+)\] = \{ "((?:\\.|[^"\\])*)", (\d+), (\d+), "([\d:,]+)"(?:, \d+)* \}', line)
             if m and prof is not None:
                 reg = [tuple(int(x) for x in r.split(":")) for r in m.group(5).split(",")]
                 prof.append((int(m.group(1)), m.group(2).replace('\\"', '"').replace('\\\\', '\\'), int(m.group(3)), int(m.group(4)), reg))
