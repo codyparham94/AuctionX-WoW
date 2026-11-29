@@ -2,12 +2,13 @@
 ## Title: AuctionX
 ## Notes: Read-only crafting profit finder: scans the auction house, prices every profession recipe (material cost vs sale), ranks by profit. Type /ax.
 ## Author: Skulldozer
-## Version: 2.2.0
+## Version: 2.4.1
 ## Category: Auction House
 ## SavedVariables: AuctionXDB
 ## OptionalDeps: TradeSkillMaster
 
 Core.lua
+Backfill.lua
 Scan.lua
 Character.lua
 UI.lua
@@ -17,5 +18,7 @@ Crafts.lua
 Ledger.lua
 Panels.lua
 Crates.lua
+Writs.lua
 Reagents.lua
 RecipeInfo.lua
+Chart.lua

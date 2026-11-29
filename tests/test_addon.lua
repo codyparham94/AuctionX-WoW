@@ -2,22 +2,55 @@
 -- (needs `pip install lupa`). ADDON_DIR is set by the runner.
 
 local now = 1795400000
-function time() return now end
+function time()
+  return now
+end
 date = os.date
-local function advance(s) now = now + s end
-function debugprofilestop() return 0 end
-function GetTime() return now end
-function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+local function advance(s)
+  now = now + s
+end
+function debugprofilestop()
+  return 0
+end
+function GetTime()
+  return now
+end
+function wipe(t)
+  for k in pairs(t) do
+    t[k] = nil
+  end
+  return t
+end
 function hooksecurefunc() end
-function UnitFactionGroup() return "Alliance" end
-function UnitName() return "Tester" end
-function GetRealmName() return "Forever" end
-function UnitClass() return "Warrior", "WARRIOR" end
-function UnitLevel() return 30 end
-function GetMoney() return 320000 end
-C_GameRules = { GetCurrentGameModeRecordID = function() return 18 end }
+function UnitFactionGroup()
+  return "Alliance"
+end
+function UnitName()
+  return "Tester"
+end
+function GetRealmName()
+  return "Forever"
+end
+function UnitClass()
+  return "Warrior", "WARRIOR"
+end
+function UnitLevel()
+  return 30
+end
+function GetMoney()
+  return 320000
+end
+C_GameRules = {
+  GetCurrentGameModeRecordID = function()
+    return 18
+  end,
+}
 Enum = { AuctionHouseSortOrder = { Price = 0 }, AuctionStatus = { Sold = 1 }, BagIndex = { Backpack = 0, Bag_1 = 1, Bank = -1 } }
-DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) print("  chat: " .. m) end }
+DEFAULT_CHAT_FRAME = {
+  AddMessage = function(_, m)
+    print("  chat: " .. m)
+  end,
+}
 SlashCmdList = {}
 UISpecialFrames = {}
 tinsert = table.insert
@@ -25,16 +58,27 @@ GameTooltip = { HookScript = function() end }
 
 local timers = {}
 -- timers run instantly, except long ones (timeouts), which only run on runTimers(true)
-C_Timer = { After = function(delay, fn) timers[#timers + 1] = { delay, fn } end }
+C_Timer = {
+  After = function(delay, fn)
+    timers[#timers + 1] = { delay, fn }
+  end,
+}
 local function runTimers(all)
   for _ = 1, 1000 do
     local idx
     for i, t in ipairs(timers) do
-      if all or t[1] < 5 then idx = i; break end
+      if all or t[1] < 5 then
+        idx = i
+        break
+      end
     end
-    if not idx then return end
+    if not idx then
+      return
+    end
     local t = table.remove(timers, idx)
-    if not all then now = now + t[1] end
+    if not all then
+      now = now + t[1]
+    end
     t[2]()
   end
 end
@@ -42,19 +86,35 @@ end
 local frames = {}
 local fire
 local frameMeta
-local function mock() return setmetatable({}, frameMeta) end
-frameMeta = { __index = function() return function() return mock() end end }
+local function mock()
+  return setmetatable({}, frameMeta)
+end
+frameMeta = {
+  __index = function()
+    return function()
+      return mock()
+    end
+  end,
+}
 function CreateFrame()
   local f = setmetatable({ events = {}, scripts = {} }, frameMeta)
-  f.IsShown = function() return MOCK_SHOWN or false end
-  f.RegisterEvent = function(self, e) self.events[e] = true end
-  f.SetScript = function(self, k, fn) self.scripts[k] = fn end
+  f.IsShown = function()
+    return MOCK_SHOWN or false
+  end
+  f.RegisterEvent = function(self, e)
+    self.events[e] = true
+  end
+  f.SetScript = function(self, k, fn)
+    self.scripts[k] = fn
+  end
   frames[#frames + 1] = f
   return f
 end
 fire = function(event, ...)
   for _, f in ipairs(frames) do
-    if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    if f.events[event] and f.scripts.OnEvent then
+      f.scripts.OnEvent(f, event, ...)
+    end
   end
 end
 
@@ -62,37 +122,95 @@ end
 local replicate, calls = {}, {}
 local commodity = {}
 C_AuctionHouse = {
-  IsThrottledMessageSystemReady = function() return true end,
-  ReplicateItems = function() calls.replicate = (calls.replicate or 0) + 1 end,
-  QueryOwnedAuctions = function() calls.owned = (calls.owned or 0) + 1 end,
-  GetNumReplicateItems = function() return #replicate end,
+  IsThrottledMessageSystemReady = function()
+    return true
+  end,
+  ReplicateItems = function()
+    calls.replicate = (calls.replicate or 0) + 1
+  end,
+  QueryOwnedAuctions = function()
+    calls.owned = (calls.owned or 0) + 1
+  end,
+  GetNumReplicateItems = function()
+    return #replicate
+  end,
   GetReplicateItemInfo = function(i)
     local a = replicate[i + 1]
     return a.name, nil, a.count, 1, nil, nil, nil, nil, nil, a.buyout, nil, nil, nil, nil, nil, nil, a.id
   end,
-  MakeItemKey = function(id) return { itemID = id } end,
-  SendSearchQuery = function(key) calls.search = key.itemID end,
-  GetNumCommoditySearchResults = function(id) return #(commodity[id] or {}) end,
-  GetCommoditySearchResultInfo = function(id, i) return commodity[id][i] end,
-  HasFullCommoditySearchResults = function() return true end,
+  MakeItemKey = function(id)
+    return { itemID = id }
+  end,
+  SendSearchQuery = function(key)
+    calls.search = key.itemID
+  end,
+  GetNumCommoditySearchResults = function(id)
+    return #(commodity[id] or {})
+  end,
+  GetCommoditySearchResultInfo = function(id, i)
+    return commodity[id][i]
+  end,
+  HasFullCommoditySearchResults = function()
+    return true
+  end,
   GetOwnedAuctions = function()
-    return { { itemKey = { itemID = 2771 }, itemLink = "|Hitem:2771|h[Tin Ore]|h", quantity = 20, buyoutAmount = 118, timeLeftSeconds = 3600, status = 0 } }
+    return {
+      {
+        itemKey = { itemID = 2771 },
+        itemLink = "|Hitem:2771|h[Tin Ore]|h",
+        quantity = 20,
+        buyoutAmount = 118,
+        timeLeftSeconds = 3600,
+        status = 0,
+      },
+    }
   end,
 }
-C_Item = { GetItemNameByID = function(id) return id == 4479 and "Burning Charm" or nil end, RequestLoadItemDataByID = function(id) C_Timer.After(0, function() fire("ITEM_DATA_LOAD_RESULT", id, true) end) end, GetItemCount = function() return 0 end }
+C_Item = {
+  GetItemNameByID = function(id)
+    return id == 4479 and "Burning Charm" or nil
+  end,
+  RequestLoadItemDataByID = function(id)
+    C_Timer.After(0, function()
+      fire("ITEM_DATA_LOAD_RESULT", id, true)
+    end)
+  end,
+  GetItemCount = function()
+    return 0
+  end,
+}
 C_Container = {
-  GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
-  GetContainerItemInfo = function() return { itemID = 2771, stackCount = 20, hyperlink = "|Hitem:2771|h[Tin Ore]|h" } end,
+  GetContainerNumSlots = function(bag)
+    return bag == 0 and 1 or 0
+  end,
+  GetContainerItemInfo = function()
+    return { itemID = 2771, stackCount = 20, hyperlink = "|Hitem:2771|h[Tin Ore]|h" }
+  end,
 }
 
 local AX = {}
-for _, file in ipairs({ "Core.lua", "Scan.lua", "Character.lua", "UI.lua", "Recipes.lua", "Sources.lua", "Crafts.lua", "Ledger.lua", "Panels.lua", "Crates.lua" }) do
+for _, file in ipairs({
+  "Core.lua",
+  "Backfill.lua",
+  "Scan.lua",
+  "Character.lua",
+  "UI.lua",
+  "Recipes.lua",
+  "Sources.lua",
+  "Crafts.lua",
+  "Ledger.lua",
+  "Panels.lua",
+  "Crates.lua",
+  "Writs.lua",
+}) do
   local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
   chunk("AuctionX", AX)
 end
 
 local function eq(a, b, what)
-  if a ~= b then error(("%s: expected %s, got %s"):format(what, tostring(b), tostring(a)), 2) end
+  if a ~= b then
+    error(("%s: expected %s, got %s"):format(what, tostring(b), tostring(a)), 2)
+  end
 end
 
 fire("ADDON_LOADED", "AuctionX")
@@ -104,14 +222,40 @@ eq(AuctionXDB.chars["Tester"].gold, 320000, "gold")
 eq(AuctionXDB.goldLog[date("%Y-%m-%d")], 320000, "account gold logged for today")
 
 -- Ladder maths on the handoff's Tin Ore ladder (2026-11-17, 962 units, 18 tiers)
-local TIN_ORE = { {119,95},{120,163},{124,31},{125,9},{133,11},{134,190},{142,176},{143,2},{144,4},{155,1},{160,157},{170,21},{189,59},{198,2},{199,8},{207,23},{208,5},{500,5} }
+local TIN_ORE = {
+  { 119, 95 },
+  { 120, 163 },
+  { 124, 31 },
+  { 125, 9 },
+  { 133, 11 },
+  { 134, 190 },
+  { 142, 176 },
+  { 143, 2 },
+  { 144, 4 },
+  { 155, 1 },
+  { 160, 157 },
+  { 170, 21 },
+  { 189, 59 },
+  { 198, 2 },
+  { 199, 8 },
+  { 207, 23 },
+  { 208, 5 },
+  { 500, 5 },
+}
 local tiers = {}
-for _, t in ipairs(TIN_ORE) do tiers[t[1]] = t[2] end
+for _, t in ipairs(TIN_ORE) do
+  tiers[t[1]] = t[2]
+end
 local s = AX.Encode(tiers)
 local mn, qty, med, n = AX.Stats(s)
-eq(mn, 119, "min"); eq(qty, 962, "qty"); eq(n, 18, "tiers"); eq(med, 134, "median")
+eq(mn, 119, "min")
+eq(qty, 962, "qty")
+eq(n, 18, "tiers")
+eq(med, 134, "median")
 local q, cost, nextAsk = AX.BuyUpTo(s, 125)
-eq(q, 298, "buy-up-to qty"); eq(cost, 35834, "buy-up-to cost"); eq(nextAsk, 133, "next ask")
+eq(q, 298, "buy-up-to qty")
+eq(cost, 35834, "buy-up-to cost")
+eq(nextAsk, 133, "next ask")
 eq(AX.PostPrice(s), 118, "post price")
 eq(AX.PostPrice("100:1,150:50"), 149, "skip tiny low tier")
 eq(AX.Stats(AX.Summarize(s)), 119, "summary min")
@@ -121,7 +265,7 @@ eq(AX.Decode("5:3:2")[1][3], 2, "decode own")
 -- Full scan by us, then the throttle (ours, and AuctionMaster's) blocks the next
 fire("AUCTION_HOUSE_SHOW")
 replicate = {
-  { id = 2771, name = "Tin Ore", count = 20, buyout = 2380 },  -- 119 each
+  { id = 2771, name = "Tin Ore", count = 20, buyout = 2380 }, -- 119 each
   { id = 2771, name = "Tin Ore", count = 5, buyout = 595 },
   { id = 2771, name = "Tin Ore", count = 10, buyout = 1200 },
   { id = 3576, name = "Tin Bar", count = 1, buyout = 115 },
@@ -156,7 +300,8 @@ eq(#house.scans, 2, "captured other addon's scan")
 eq(house.scans[2].by, "other addon", "marked as other addon")
 
 -- passive commodity results go to the hourly browse record
-commodity[2771] = { { unitPrice = 119, quantity = 95 }, { unitPrice = 119, quantity = 5, numOwnerItems = 5 }, { unitPrice = 120, quantity = 163 } }
+commodity[2771] =
+  { { unitPrice = 119, quantity = 95 }, { unitPrice = 119, quantity = 5, numOwnerItems = 5 }, { unitPrice = 120, quantity = 163 } }
 fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
 eq(AX.latest[2771].s, "119:100:5,120:163", "browse ladder with own units")
 eq(house.scans[#house.scans].kind, "browse", "browse record")
@@ -174,7 +319,9 @@ eq(house.scans[#house.scans].kind, "watch", "watch record stored")
 -- pacing: searches at least 2 s apart; a dropped message backs off and retries the item
 AuctionXDB.watch[3576] = true
 local sent = {}
-C_AuctionHouse.SendSearchQuery = function(key) sent[#sent + 1] = { key.itemID, now } end
+C_AuctionHouse.SendSearchQuery = function(key)
+  sent[#sent + 1] = { key.itemID, now }
+end
 AX.StartWatchScan()
 runTimers()
 eq(#sent, 1, "first search sent")
@@ -210,25 +357,31 @@ local function add(ageH, kind, items)
   table.insert(house.scans, { t = base - ageH * 3600, kind = kind, items = items })
 end
 add(1, "full", { [1] = "10:1" })
-add(2, "full", { [1] = "11:1" })            -- < 1 day: both kept
+add(2, "full", { [1] = "11:1" }) -- < 1 day: both kept
 add(30, "full", { [1] = "12:1" })
-add(31, "full", { [1] = "13:1" })           -- same 6h bucket? maybe; at most one per bucket
+add(31, "full", { [1] = "13:1" }) -- same 6h bucket? maybe; at most one per bucket
 add(24 * 5, "full", { [1] = "14:1,20:2" })
-add(24 * 5 + 1, "full", { [1] = "15:1" })    -- same day as above: dropped
+add(24 * 5 + 1, "full", { [1] = "15:1" }) -- same day as above: dropped
 add(24 * 5, "watch", { [2] = "7:1" })
-add(24 * 5 + 2, "watch", { [3] = "8:1" })    -- merged into the day's watch record
-add(24 * 40, "full", { [1] = "16:1" })       -- beyond 30 days: dropped
+add(24 * 5 + 2, "watch", { [3] = "8:1" }) -- merged into the day's watch record
+add(24 * 40, "full", { [1] = "16:1" }) -- beyond 30 days: dropped
 AX.Prune(base)
 local kinds, fulls = {}, 0
 for _, sc in ipairs(house.scans) do
   kinds[#kinds + 1] = sc.kind
-  if sc.kind == "full" then fulls = fulls + 1 end
+  if sc.kind == "full" then
+    fulls = fulls + 1
+  end
 end
 assert(fulls == 4 or fulls == 5, "full scans after prune: " .. fulls)
 local oldFull, oldWatch
 for _, sc in ipairs(house.scans) do
   if base - sc.t > 3 * 86400 then
-    if sc.kind == "full" then oldFull = sc else oldWatch = sc end
+    if sc.kind == "full" then
+      oldFull = sc
+    else
+      oldWatch = sc
+    end
   end
 end
 eq(oldFull.items[1], "S14:3:20:2", "old full scan summarized")
@@ -251,7 +404,11 @@ eq(r.spike, true, "post 1999 vs usual 1000 is a spike")
 eq(r.sale, 1000 * 4 * 0.95, "sale at usual, 4 made, after cut")
 eq(r.profit, 3800 - 680, "profit")
 -- deposit: 60% of vendor sell price per unit for 24 h, costs only if it doesn't sell
-C_Item.GetItemInfo = function(id) if id == 500 then return "Tin Widget", nil, 1, 1, 1, "", "", 1, "", 0, 35 end end
+C_Item.GetItemInfo = function(id)
+  if id == 500 then
+    return "Tin Widget", nil, 1, 1, 1, "", "", 1, "", 0, 35
+  end
+end
 local rd = AX.RankProfession(999, 2)[1]
 eq(rd.deposit, 35 * 0.6 * 4, "deposit for 4 units")
 eq(rd.profit, 3800 - 680 - 84 * 0.5, "half the deposit expected lost")
@@ -270,25 +427,36 @@ AX.db.vendor = { [2771] = 100 }
 eq(AX.RankProfession(999, 2)[1].cost, 2 * 90 + 4 * 100 + 20, "vendor caps the ladder")
 AX.db.vendor = nil
 
-for skill in pairs(AX.RECIPES) do AX.RankProfession(skill, 1, false); AX.Deals(skill) end
+for skill in pairs(AX.RECIPES) do
+  AX.RankProfession(skill, 1, false)
+  AX.Deals(skill)
+end
 eq(AX.RECIPES[165].recipes[2149][5], 40, "recipe yellow skill")
 -- Learn column: the real skill to learn, capped at the 300 skill cap
-local function learn(sp) return AX.LearnSkill(sp, AX.RECIPES[171].recipes[sp]) end
+local function learn(sp)
+  return AX.LearnSkill(sp, AX.RECIPES[171].recipes[sp])
+end
 eq(learn(17635), 300, "Flask of the Titans learned at 300, not its yellow 315")
 eq(learn(17580), 295, "Major Mana Potion learned at 295")
 eq(learn(1293559), 300, "Flask of Natural Accuracy learned at 300, not 320")
 eq(learn(24266), 300, "Wowhead's 315 is capped at 300")
 local est, isEst = AX.LearnSkill(1, { "x", 1, 1, "", 320, 340, 0 })
-eq(est, 300, "unknown: yellow, capped"); eq(isEst, true, "unknown is marked estimated")
+eq(est, 300, "unknown: yellow, capped")
+eq(isEst, true, "unknown is marked estimated")
 -- an old summary still prices materials (not 0c)
 AX.latest[2771] = { t = now - 5 * 86400, s = "S130:50:140:3" }
 local total, _, short = AX.UnitCost(2771, 4)
-eq(total, 520, "summary priced at its low"); eq(short, 0, "summary covers the need")
+eq(total, 520, "summary priced at its low")
+eq(short, 0, "summary covers the need")
 -- TSM: stale scan -> TSM min buyout; usual and sold/day from TSM
-TSM_API = { GetCustomPriceValue = function(key, item)
-  local t = { ["dbminbuyout"] = 150, ["dbmarket"] = 160, ["dbregionsoldperday"] = 7 }
-  if item == "i:2771" then return t[key] end
-end }
+TSM_API = {
+  GetCustomPriceValue = function(key, item)
+    local t = { ["dbminbuyout"] = 150, ["dbmarket"] = 160, ["dbregionsoldperday"] = 7 }
+    if item == "i:2771" then
+      return t[key]
+    end
+  end,
+}
 local _, src = AX.Current(2771)
 eq(src, "TSM", "stale scan falls back to TSM")
 eq(AX.UnitCost(2771, 4), 600, "TSM min buyout prices the material")
@@ -300,9 +468,12 @@ TSM_API = nil
 -- deals: cheap fresh ladder, and a TSM-only price
 AX.latest[2771] = { t = now, s = "50:2,200:5" }
 local d = AX.Deals(999)
-eq(d[1].id, 2771, "cheap ore is a deal"); eq(d[1].n, 2, "deal units"); eq(d[1].cost, 100, "deal cost")
+eq(d[1].id, 2771, "cheap ore is a deal")
+eq(d[1].n, 2, "deal units")
+eq(d[1].cost, 100, "deal cost")
 eq(d[1].used, 1, "used by one craft")
-eq(AX.ScanUsual(2771, 1), 90, "1-day usual"); eq(AX.ScanUsual(2771, 7), 100, "7-day usual")
+eq(AX.ScanUsual(2771, 1), 90, "1-day usual")
+eq(AX.ScanUsual(2771, 7), 100, "7-day usual")
 eq(AX.Deals(999, 1)[1].usual, 90, "deals use the chosen window")
 -- sorting: desc, asc, off; nil last
 local rowsS = { { name = "b", profit = 5 }, { name = "a", profit = 9 }, { name = "c" } }
@@ -311,7 +482,11 @@ eq(AX.SortRows(rowsS, { key = "profit", desc = false })[1].name, "b", "sort asc"
 eq(AX.SortRows(rowsS, { key = "profit", desc = false })[3].name, "c", "nil sorts last")
 eq(AX.SortRows(rowsS, { key = "name", desc = false })[1].name, "a", "sort by name")
 eq(AX.SortRows(rowsS, {})[1].name, "b", "no sort keeps order")
-eq(AX.SortRows({ { name = "m", profit = 99, missing = true }, { name = "n", profit = 1 } }, { key = "profit", desc = true })[1].name, "n", "missing mats sort last")
+eq(
+  AX.SortRows({ { name = "m", profit = 99, missing = true }, { name = "n", profit = 1 } }, { key = "profit", desc = true })[1].name,
+  "n",
+  "missing mats sort last"
+)
 -- window smoke test: build it and draw both modes
 MOCK_SHOWN = true
 AX.ToggleCrafts()
@@ -332,21 +507,47 @@ AUCTION_REMOVED_MAIL_SUBJECT = "Auction cancelled: %s"
 local inbox = {
   { subject = "Auction successful: Tin Ore", days = 29.5, invoice = { "seller", "Tin Ore", "Bob", 2000, 0, 50, 100, 0, 0, 0, 20 } },
   { subject = "Auction successful: Tin Ore", days = 29.5, invoice = { "seller", "Tin Ore", "Bob", 2000, 0, 50, 100, 0, 0, 0, 20 } },
-  { subject = "Auction won: Tin Bar", days = 29, invoice = { "buyer", "Tin Bar", "Al", 300, 300, 0, 0, 0, 0, 0, 3 }, items = { { "Tin Bar", 3576, 3 } } },
+  {
+    subject = "Auction won: Tin Bar",
+    days = 29,
+    invoice = { "buyer", "Tin Bar", "Al", 300, 300, 0, 0, 0, 0, 0, 3 },
+    items = { { "Tin Bar", 3576, 3 } },
+  },
   { subject = "Auction expired: Tin Widget", days = 28, items = { { "Tin Widget", 500, 4 } } },
 }
-function GetInboxNumItems() return #inbox end
-function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, 0, 0, m.days, m.items and #m.items or 0 end
-function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice; if inv then return unpack(inv) end end
-function GetInboxItem(i, j) local it = inbox[i].items and inbox[i].items[j]; if it then return it[1], it[2], nil, it[3] end end
-fire("MAIL_SHOW"); runTimers()
+function GetInboxNumItems()
+  return #inbox
+end
+function GetInboxHeaderInfo(i)
+  local m = inbox[i]
+  return nil, nil, "AH", m.subject, 0, 0, m.days, m.items and #m.items or 0
+end
+function GetInboxInvoiceInfo(i)
+  local inv = inbox[i].invoice
+  if inv then
+    return unpack(inv)
+  end
+end
+function GetInboxItem(i, j)
+  local it = inbox[i].items and inbox[i].items[j]
+  if it then
+    return it[1], it[2], nil, it[3]
+  end
+end
+fire("MAIL_SHOW")
+runTimers()
 eq(#AuctionXDB.ledger.list, 4, "two identical sales, a buy, an expiry")
-fire("MAIL_INBOX_UPDATE"); runTimers()
+fire("MAIL_INBOX_UPDATE")
+runTimers()
 eq(#AuctionXDB.ledger.list, 4, "reading the inbox again adds nothing")
 eq(AX.Char().mail[3576], 3, "mail inventory")
 local lrows, lt = AX.LedgerSummary(7)
-eq(lt.revenue, 2 * 1900, "revenue after the cut"); eq(lt.sold, 40, "units sold"); eq(lt.spent, 300, "spent")
-eq(lt.net, 3500, "net"); eq(lt.expired, 1, "expired"); eq(lrows[1].id, 2771, "sale mapped to its item id")
+eq(lt.revenue, 2 * 1900, "revenue after the cut")
+eq(lt.sold, 40, "units sold")
+eq(lt.spent, 300, "spent")
+eq(lt.net, 3500, "net")
+eq(lt.expired, 1, "expired")
+eq(lrows[1].id, 2771, "sale mapped to its item id")
 eq(AX.LedgerSummary(7, now + 8 * 86400) ~= nil, true, "window")
 eq(#select(1, AX.LedgerSummary(7, now + 8 * 86400)), 0, "old entries leave the 7-day window")
 
@@ -354,64 +555,90 @@ eq(#select(1, AX.LedgerSummary(7, now + 8 * 86400)), 0, "old entries leave the 7
 house.scans[#house.scans + 1] = { t = now + 60, kind = "watch", items = { [777] = "10:5,12:3,20:4" } }
 house.scans[#house.scans + 1] = { t = now + 120, kind = "watch", items = { [777] = "12:1,20:4" } }
 local ms = AX.MarketSales(777, 10)
-eq(ms.n, 2, "two tiers bought from"); eq(ms.units, 7, "5 at 10c + 2 at 12c"); eq(ms.low, 10, "low"); eq(ms.high, 12, "high")
+eq(ms.n, 2, "two tiers bought from")
+eq(ms.units, 7, "5 at 10c + 2 at 12c")
+eq(ms.low, 10, "low")
+eq(ms.high, 12, "high")
 eq(AX.MarketSales(778, 10), nil, "no scans, no sales")
 house.scans[#house.scans + 1] = { t = now + 130, kind = "watch", items = { [779] = "170:61,180:29,200:5" } }
 house.scans[#house.scans + 1] = { t = now + 140, kind = "watch", items = { [779] = "150:10,180:9,200:5" } }
 eq(AX.MarketSales(779, 10).units, 81, "sales above a new cheaper listing still count")
-eq(AX.MarketSales(777, 1).last, now + 120, "last sold (cached per n)"); eq(AX.MarketSales(777, 10).n, 2, "cache keeps n apart")
-eq(ms.list[1].t, now + 120, "sale timestamp"); eq(ms.list[1].from, now + 60, "sold after the earlier scan")
+eq(AX.MarketSales(777, 1).last, now + 120, "last sold (cached per n)")
+eq(AX.MarketSales(777, 10).n, 2, "cache keeps n apart")
+eq(ms.list[1].t, now + 120, "sale timestamp")
+eq(ms.list[1].from, now + 60, "sold after the earlier scan")
 
 -- my auctions: undercut by someone else's cheaper listing
-C_AuctionHouse.GetItemKeyInfo = function() return { isCommodity = true } end
+C_AuctionHouse.GetItemKeyInfo = function()
+  return { isCommodity = true }
+end
 fire("OWNED_AUCTIONS_UPDATED")
 AX.latest[2771] = { t = now, s = "100:5,118:20:20,130:3" }
 local ma = AX.MyAuctions()[1]
-eq(ma.u, 118, "commodity unit price"); eq(ma.other, 100, "lowest other"); eq(ma.ahead, 5, "units ahead")
-eq(ma.by, 18, "undercut by"); eq(ma.repost, 99, "repost suggestion")
+eq(ma.u, 118, "commodity unit price")
+eq(ma.other, 100, "lowest other")
+eq(ma.ahead, 5, "units ahead")
+eq(ma.by, 18, "undercut by")
+eq(ma.repost, 99, "repost suggestion")
 
 -- shopping: tracked craft x2 needs 6 ore (have 20) and 2 thread (vendor)
 AX.db.settings.crafts = { qty = { [1] = 2 }, tracked = { [1] = true }, hidden = {} }
 local shop, nCrafts, shopCost = AX.ShoppingList()
 eq(nCrafts, 1, "one tracked craft")
 local byId = {}
-for _, e in ipairs(shop) do byId[e.id] = e end
-eq(byId[2771].short, 0, "enough ore in bags"); eq(byId[2320].short, 2, "thread short")
-eq(byId[2320].cost, 20, "thread at vendor price"); eq(shopCost, 20, "shopping total")
+for _, e in ipairs(shop) do
+  byId[e.id] = e
+end
+eq(byId[2771].short, 0, "enough ore in bags")
+eq(byId[2320].short, 2, "thread short")
+eq(byId[2320].cost, 20, "thread at vendor price")
+eq(shopCost, 20, "shopping total")
 
 -- inventory: bags + listed
 local inv = AX.Inventory()
 local invById = {}
-for _, e in ipairs(inv) do invById[e.id] = e end
-eq(invById[2771].total, 40, "20 in bags + 20 listed"); eq(invById[500].mail, 4, "expired widgets in mail")
+for _, e in ipairs(inv) do
+  invById[e.id] = e
+end
+eq(invById[2771].total, 40, "20 in bags + 20 listed")
+eq(invById[500].mail, 4, "expired widgets in mail")
 
 -- price history from the scans
 local _, hs = AX.PriceHistory(2771, 7)
-eq(hs.low, 90, "history low"); eq(hs.high, 110, "history high")
+eq(hs.low, 90, "history low")
+eq(hs.high, 110, "history high")
 
 -- vendor flips: widgets listed under the 35c a vendor pays
 AX.latest[500] = { t = now, s = "20:3,40:5" }
 local flip = AX.VendorFlips()[1]
-eq(flip.id, 500, "flip item"); eq(flip.n, 3, "flip units"); eq(flip.profit, 3 * 35 - 60, "flip profit")
+eq(flip.id, 500, "flip item")
+eq(flip.n, 3, "flip units")
+eq(flip.profit, 3 * 35 - 60, "flip profit")
 
 -- skill-up: cheap recipe while it is likely to skill up, then the dearer one
-AX.RECIPES[998] = { name = "Plancraft", recipes = { [10] = { "Cheap", 500, 1, "2320:1", 10, 30 }, [11] = { "Dear", 500, 1, "2320:5", 40, 80 } } }
+AX.RECIPES[998] =
+  { name = "Plancraft", recipes = { [10] = { "Cheap", 500, 1, "2320:1", 10, 30 }, [11] = { "Dear", 500, 1, "2320:5", 40, 80 } } }
 eq(#AX.SkillPlan(998, 1, 60), 0, "unknown recipes with no source are left out")
 AX.SOURCES[10] = { 1, 1, 10, 20, 30, "trainer", 0 }
 AX.SOURCES[11] = { 1, 1, 40, 60, 80, "vendor", 100, nil, "Bob" }
 local plan, planCost, recipeCost = AX.SkillPlan(998, 1, 60)
-eq(plan[1].name, "Cheap", "starts cheap"); eq(plan[#plan].name, "Dear", "ends on the dearer recipe")
-eq(plan[#plan].to, 60, "plan reaches the cap"); eq(planCost > 0, true, "plan cost")
-eq(recipeCost, 100, "vendor recipe bought once"); eq(plan[#plan].npc, "Bob", "vendor named")
+eq(plan[1].name, "Cheap", "starts cheap")
+eq(plan[#plan].name, "Dear", "ends on the dearer recipe")
+eq(plan[#plan].to, 60, "plan reaches the cap")
+eq(planCost > 0, true, "plan cost")
+eq(recipeCost, 100, "vendor recipe bought once")
+eq(plan[#plan].npc, "Bob", "vendor named")
 -- a time-gated cheap recipe: left out by default, a few crafts with a time budget
 AX.COOLDOWN[10] = 3600
 local skip = AX.SkillPlan(998, 1, 60)
 eq(skip[1].name, "Dear", "cooldown recipe skipped")
 local gated = AX.SkillPlan(998, 1, 60, nil, 2 * 3600)
-eq(gated[1].name, "Cheap", "cooldown recipe used with time"); eq(gated[1].crafts, 3, "one now plus one per hour")
+eq(gated[1].name, "Cheap", "cooldown recipe used with time")
+eq(gated[1].crafts, 3, "one now plus one per hour")
 AX.COOLDOWN[10] = nil
 local mats = AX.PlanMaterials(plan)
-eq(mats[1].id, 2320, "plan material"); eq(mats[1].need > 0, true, "plan material count")
+eq(mats[1].id, 2320, "plan material")
+eq(mats[1].need > 0, true, "plan material count")
 AX.VENDORS = AX.VENDORS or {}
 AX.VENDORS[1] = { "Grim", 1454, "Orgrimmar", 50, 50, -1, 1 }
 AX.VENDORS[2] = { "Bob", 1453, "Stormwind City", 60, 70, 1, -1 }
@@ -421,63 +648,167 @@ eq(AX.RecipeVendor({ 1, 2 })[1], "Bob", "friendly vendor picked")
 AX.latest[13510] = { t = now, s = "1000:2,1200:1" }
 local raid = AX.RaidRows()
 eq(#raid, 50, "raid items")
-for _, e in ipairs(raid) do if e.id == 13510 then eq(e.now, 1000, "raid now price") end end
-for _, e in ipairs(raid) do AX.raidOpen[e.id] = true end -- draw every craft expanded
+for _, e in ipairs(raid) do
+  if e.id == 13510 then
+    eq(e.now, 1000, "raid now price")
+  end
+end
+for _, e in ipairs(raid) do
+  AX.raidOpen[e.id] = true
+end -- draw every craft expanded
 
 -- one character split by an empty realm name merges back, newer fields winning
-local split = { ["Q-"] = { t = 20, bags = { [8838] = 15 } }, ["Q-Realm"] = { t = 10, bags = { [1] = 1 }, recipes = { x = 1 } },
-  ["Solo-Realm"] = { t = 5, gold = 7 } }
+local split = {
+  ["Q-"] = { t = 20, bags = { [8838] = 15 } },
+  ["Q-Realm"] = { t = 10, bags = { [1] = 1 }, recipes = { x = 1 } },
+  ["Solo-Realm"] = { t = 5, gold = 7 },
+}
 AX.MergeChars(split)
-eq(split.Q.bags[8838], 15, "newest bags kept"); eq(split.Q.recipes.x, 1, "older recipes kept")
-eq(split["Q-"], nil, "split key removed"); eq(split.Solo.gold, 7, "single char renamed")
+eq(split.Q.bags[8838], 15, "newest bags kept")
+eq(split.Q.recipes.x, 1, "older recipes kept")
+eq(split["Q-"], nil, "split key removed")
+eq(split.Solo.gold, 7, "single char renamed")
 AX.Snapshot()
 
 -- recipe tooltip uses the Wowhead sources: Flask of the Titans is sold by Pix Xizzix for 50x an item
-eq(AX.SOURCES[17635][6], "vendor", "flask recipe from a vendor"); eq(AX.RecipeVendor(AX.SOURCES[17635][10])[1], "Pix Xizzix", "flask vendor")
+eq(AX.SOURCES[17635][6], "vendor", "flask recipe from a vendor")
+eq(AX.RecipeVendor(AX.SOURCES[17635][10])[1], "Pix Xizzix", "flask vendor")
 
 -- Crates: cheapest fill of Apprentice Ingots, buying vs crafting with known smelting
 do
   local saved = {}
-  for _, id in ipairs({ 248703, 2840, 3576, 2841, 2770, 2771 }) do saved[id] = AX.latest[id] end
+  for _, id in ipairs({ 248703, 2840, 3576, 2841, 2770, 2771 }) do
+    saved[id] = AX.latest[id]
+  end
   AX.latest[248703] = { t = now, s = "1000:2,1500:1" }
   AX.latest[2840], AX.latest[2841] = nil, nil -- no Copper or Bronze Bars listed
-  AX.latest[3576] = { t = now, s = "30:40" }    -- Tin Bars 30 each
-  AX.latest[2770] = { t = now, s = "5:100" }    -- Copper Ore 5
-  AX.latest[2771] = { t = now, s = "10:100" }   -- Tin Ore 10
+  AX.latest[3576] = { t = now, s = "30:40" } -- Tin Bars 30 each
+  AX.latest[2770] = { t = now, s = "5:100" } -- Copper Ore 5
+  AX.latest[2771] = { t = now, s = "10:100" } -- Tin Ore 10
   local c = AX.Char()
   c.recipes = c.recipes or {}
   c.recipes.Mining = { [2657] = { name = "Smelt Copper" }, [3304] = { name = "Smelt Tin" }, [2659] = { name = "Smelt Bronze" } }
   local f = AX.CheapestFill(3576, 20)
-  eq(f.how, "craft", "tin bars: smelting beats buying"); eq(f.cost, 200, "20 tin ore")
+  eq(f.how, "craft", "tin bars: smelting beats buying")
+  eq(f.cost, 200, "20 tin ore")
   eq(f.buy.cost, 600, "buy price still shown")
   local row
-  for _, e in ipairs(AX.CrateRows()) do if e.id == 248703 then row = e end end
-  eq(row.now, 1000, "crate lowest ask"); eq(row.listed, 3, "crates listed")
-  eq(row.best.id, 2841, "bronze bars are the cheapest bundle"); eq(row.fill, 75, "5 copper + 5 tin bars smelted from ore")
-  eq(row.total, 1075, "crate + fill"); eq(row.favor, 10, "green apprentice crate Favor"); eq(row.perFavor, 107.5, "per Favor")
+  for _, e in ipairs(AX.CrateRows()) do
+    if e.id == 248703 then
+      row = e
+    end
+  end
+  eq(row.now, 1000, "crate lowest ask")
+  eq(row.listed, 3, "crates listed")
+  eq(row.best.id, 2841, "bronze bars are the cheapest bundle")
+  eq(row.fill, 75, "5 copper + 5 tin bars smelted from ore")
+  eq(row.total, 1075, "crate + fill")
+  eq(row.favor, 10, "green apprentice crate Favor")
+  eq(row.perFavor, 107.5, "per Favor")
   c.recipes.Mining = nil
   eq(AX.CheapestFill(2840, 20).ok, false, "unlisted, no known recipe: no fill")
   eq(AX.CheapestFill(2840, 20).learn.cost, 100, "names the recipe to learn")
   c.recipes.Mining = { [2657] = { name = "Smelt Copper" } }
   AX.crateOpen[248703] = true
-  MOCK_SHOWN = true; AX.OpenTab("crates"); MOCK_SHOWN = false
+  MOCK_SHOWN = true
+  AX.OpenTab("crates")
+  MOCK_SHOWN = false
   AX.crateOpen[248703] = nil
   c.recipes.Mining = nil
-  for _, id in ipairs({ 248703, 2840, 3576, 2841, 2770, 2771 }) do AX.latest[id] = saved[id] end
+  for _, id in ipairs({ 248703, 2840, 3576, 2841, 2770, 2771 }) do
+    AX.latest[id] = saved[id]
+  end
 end
-eq(#AX.TAB_ORDER, 11, "tab order"); eq(AX.TAB_ORDER[2], "raid", "Raid Items second"); eq(AX.TAB_ORDER[3], "finds", "Vendor third")
+-- Writs: Elixir of Wisdom writ, buying the elixir vs brewing it; a held writ is free
+do
+  local ids = { 264012, 3383, 785, 2450, 3371, 262888 }
+  local saved = {}
+  for _, id in ipairs(ids) do
+    saved[id] = AX.latest[id]
+  end
+  AX.latest[264012] = { t = now, s = "2000:2,2500:1" } -- writ 20s
+  AX.latest[3383] = { t = now, s = "900:3" } -- Elixir of Wisdom 9s
+  AX.latest[785] = { t = now, s = "100:10" } -- Mageroyal 1s
+  AX.latest[2450] = { t = now, s = "150:10" } -- Briarthorn 1s50
+  AX.latest[3371] = nil -- vials from a vendor or not at all
+  AX.latest[262888] = { t = now, s = "5000:1" } -- sealed journeyman writ 50s
+  local c = AX.Char()
+  c.recipes = c.recipes or {}
+  local row
+  for _, e in ipairs(AX.WritRows()) do
+    if e.id == 264012 then
+      row = e
+    end
+  end
+  eq(row.item, 3383, "writ asks for Elixir of Wisdom")
+  eq(row.now, 2000, "writ lowest ask")
+  eq(row.listed, 3, "writs listed")
+  eq(row.fillInfo.how, "buy", "no alchemy known: buy the elixir")
+  eq(row.fill, 900, "elixir price")
+  eq(row.total, 2900, "writ + fill")
+  eq(row.rep, 75, "journeyman rep")
+  eq(row.net, 2900 - 3000, "coin pouch pays more")
+  eq(row.customer, "Muggol Breezebeard", "turn-in customer")
+  c.bags = c.bags or {}
+  local savedBag = c.bags[264012]
+  c.bags[264012] = 1
+  for _, e in ipairs(AX.WritRows()) do
+    if e.id == 264012 then
+      row = e
+    end
+  end
+  eq(row.writCost, 0, "held writ costs nothing")
+  eq(row.total, 900, "held writ: only the fill")
+  c.bags[264012] = savedBag
+  local sealed
+  for _, e in ipairs(AX.WritRows()) do
+    if e.id == 262888 then
+      sealed = e
+    end
+  end
+  eq(sealed.sealed, true, "sealed writ row")
+  eq(sealed.now, 5000, "sealed writ ask")
+  -- a writ seen in a scan but not in the list is picked up by name
+  AX.db.items[264160] = { n = "Craftsman's Writ: Elixir of Wisdom" }
+  local found
+  for _, e in ipairs(AX.WritRows()) do
+    if e.id == 264160 then
+      found = e
+    end
+  end
+  eq(found and found.found, true, "unlisted writ found by name")
+  eq(found.tier, 3, "id range gives artisan")
+  AX.db.items[264160] = nil
+  AX.writOpen[264012] = true
+  MOCK_SHOWN = true
+  AX.OpenTab("writs")
+  MOCK_SHOWN = false
+  AX.writOpen[264012] = nil
+  for _, id in ipairs(ids) do
+    AX.latest[id] = saved[id]
+  end
+end
+eq(#AX.TAB_ORDER, 12, "tab order")
+eq(AX.TAB_ORDER[5], "writs", "Writs after Crates")
+eq(AX.TAB_ORDER[2], "raid", "Raid Items second")
+eq(AX.TAB_ORDER[3], "finds", "Vendor third")
 
 -- every tab draws
 MOCK_SHOWN = true
-AX.ToggleCrafts(); AX.ToggleCrafts()
+AX.ToggleCrafts()
+AX.ToggleCrafts()
 AX.OpenTab("crafts")
 AX.skillOpen[10], AX.skillOpen[11] = true, true
 plan[#plan].vendors, plan[#plan].how, plan[#plan].acquire = { 2 }, "vendor", 100
 local realPlan = AX.SkillPlan
-AX.SkillPlan = function() return plan, planCost, recipeCost end -- draw the expanded steps
+AX.SkillPlan = function()
+  return plan, planCost, recipeCost
+end -- draw the expanded steps
 AX.OpenTab("skillup")
 AX.SkillPlan = realPlan
-for _, key in ipairs({ "shopping", "auctions", "ledger", "inventory", "finds", "skillup", "raid", "gold", "crates", "crafts" }) do AX.OpenTab(key) end
+for _, key in ipairs({ "shopping", "auctions", "ledger", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
+  AX.OpenTab(key)
+end
 assert(AX.ShowHistory == nil, "history tab removed")
 MOCK_SHOWN = false
 
@@ -485,11 +816,14 @@ MOCK_SHOWN = false
 assert(loadfile(ADDON_DIR .. "/RecipeInfo.lua"))("AuctionX", AX)
 local function boxText(spell)
   local t = {}
-  for _, l in ipairs(AX.RecipeInfoLines(spell)) do t[#t + 1] = l.text end
+  for _, l in ipairs(AX.RecipeInfoLines(spell)) do
+    t[#t + 1] = l.text
+  end
   return table.concat(t, " | ")
 end
 local ww = boxText(11447)
-eq(AX.SOURCES[11447][6], "fishing", "water walking is fished"); eq(AX.SOURCES[11447][8], 288206, "forever recipe item")
+eq(AX.SOURCES[11447][6], "fishing", "water walking is fished")
+eq(AX.SOURCES[11447][8], 288206, "forever recipe item")
 assert(ww:find("Fishing") and not ww:find("Darnassus") and not ww:find("Vendors") and not ww:find("Trainer"), ww)
 AX.RECIPES[171].recipes[999999] = { "Made Up Elixir", 1, 1, "", 10, 20 }
 local unk = boxText(999999)
@@ -499,4 +833,144 @@ local mf = boxText(1250784)
 assert(mf:find("120 Merchant's Favor", 1, true) and mf:find("Nina Surefire", 1, true), mf)
 
 assert(boxText(17635):find("Learned at Alchemy 300.", 1, true), boxText(17635))
+
+-- item page chart: series, stats, info box, and drawing on mocked AH pages
+assert(loadfile(ADDON_DIR .. "/Chart.lua"))("AuctionX", AX)
+do
+  local DAY = 86400
+  local hs = AX.House()
+  local saved = hs.scans
+  hs.scans = {
+    { t = now - 40 * DAY, kind = "full", items = { [4479] = "500:1" } }, -- outside 1mo
+    { t = now - 5 * DAY, kind = "full", items = { [4479] = "S300:10:320:2" } }, -- summary
+    { t = now - 2 * DAY, kind = "watch", items = { [4479] = "260:4,300:6" } },
+    { t = now - 2 * DAY, kind = "browse", items = { [4479] = "999:1" } }, -- same second: once
+    { t = now - 3600, kind = "browse", items = { [4479] = "250:3,280:1" } },
+  }
+  local pts = AX.ChartSeries(4479, 30 * DAY, now)
+  eq(#pts, 3, "chart points in 1mo")
+  eq(pts[1][2], 300, "summary min")
+  eq(pts[1][4], 320, "summary median")
+  eq(pts[2][3], 10, "qty")
+  eq(#AX.ChartSeries(4479, DAY, now), 1, "chart points in 24h")
+  local st = AX.ChartStats(pts)
+  eq(st.low, 250, "range low")
+  eq(st.high, 300, "range high")
+  assert(math.abs(st.change - (250 / 300 - 1)) < 1e-9, "change first->last")
+  eq(AX.ChartStats({}).n, 0, "empty stats")
+  AX.latest[4479] = { t = now - 3600, s = "250:3,280:1" }
+  local info = {}
+  for _, l in ipairs(AX.ChartInfo(4479, pts, st)) do
+    info[l[1]] = l[2]
+  end
+  eq(info["Lowest now"], "2s 50c", "info lowest now")
+  assert(info["Listed now"]:find("^4"), info["Listed now"])
+  eq(info["Range low"], "2s 50c", "info low")
+  eq(info["Range high"], "3s 00c", "info high")
+
+  -- pages: frames with real geometry
+  local function geo(f, l, b, w, h)
+    f.GetLeft = function()
+      return l
+    end
+    f.GetBottom = function()
+      return b
+    end
+    f.GetRect = function()
+      return l, b, w, h
+    end
+    f.GetWidth = function()
+      return w
+    end
+    f.GetHeight = function()
+      return h
+    end
+    f.GetNumPoints = function()
+      return 1
+    end
+    f.GetPoint = function()
+      return "TOPLEFT", nil, "TOPLEFT", 0, 0
+    end
+    f.IsShown = function()
+      return true
+    end
+    f.HookScript = function(self, k, fn)
+      self.scripts[k] = fn
+    end
+    f.GetFrameLevel = function()
+      return 1
+    end
+    return f
+  end
+  local realCreate = CreateFrame
+  local made = {}
+  CreateFrame = function(...)
+    local f = realCreate(...)
+    geo(f, 0, 0, 300, 150)
+    made[#made + 1] = f
+    return f
+  end
+  local item = geo(realCreate(), 200, 0, 740, 510)
+  item.ItemList = geo(realCreate(), 200, 40, 700, 330)
+  item.GetItemKey = function()
+    return { itemID = 4479 }
+  end
+  local comm = geo(realCreate(), 200, 0, 740, 510)
+  comm.ItemList = geo(realCreate(), 640, 40, 260, 400)
+  comm.GetItemID = function()
+    return 4479
+  end
+  AuctionHouseFrame = { ItemBuyFrame = item, CommoditiesBuyFrame = comm }
+  GameTooltip.SetOwner = function() end
+  fire("AUCTION_HOUSE_SHOW")
+  item.scripts.OnShow(item)
+  comm.scripts.OnShow(comm)
+  runTimers()
+  assert(#made > 0, "chart frames built")
+  eq(AX.chartPages[item].id, 4479, "item page drawn")
+  eq(AX.chartPages[comm].id, 4479, "commodity page drawn")
+  eq(#AX.chartPages[item].charts, 2, "item page: price + qty charts")
+  eq(#AX.chartPages[comm].charts, 1, "commodity page: one combined chart")
+  AX.db.settings.chartRange = 1
+  AX.ChartRefresh(true)
+  AX.ToggleChart()
+  AX.ToggleChart()
+  eq(AX.db.settings.chart, true, "chart toggled back on")
+  CreateFrame = realCreate
+  AuctionHouseFrame = nil
+  hs.scans = saved
+  AX.RebuildLatest()
+end
+
+-- 2.4.0: stored gear-style ladders divided by the grouped count are repaired; backfill import
+do
+  local scans = {
+    { t = 100, kind = "full", items = { [15869] = "36899:24,36968:7" } },
+    { t = 200, kind = "browse", items = { [15869] = "1537:24,5281:7,36969:1", [2771] = "119:100" } },
+    { t = 300, kind = "browse", items = { [15869] = "S1537:24:1537:1" } },
+  }
+  eq(AX.RepairLadders(scans, 1000), 2, "two ladders repaired")
+  eq(scans[2].items[15869], "36888:24,36967:7,36969:1", "tiers multiplied back")
+  eq(scans[2].items[2771], "119:100", "no reference: untouched")
+  eq(AX.Stats(scans[3].items[15869]), 36888, "summary repaired")
+  eq(AX.RepairLadders(scans, 1000), 0, "repair is idempotent")
+  local key = "Test-1"
+  local n = AX.ImportBackfill("T 0 1000 full\nT 1 2000 watch\n15869 0:36000:50:37000,1:35000:40:36000\n2771 1:119:900:125\n", key)
+  eq(n, 2, "two backfill scans")
+  local hs = AuctionXDB.houses[key].scans
+  eq(hs[1].items[15869], "S36000:50:37000:1", "backfill summary")
+  eq(hs[2].items[2771], "S119:900:125:1", "backfill second scan")
+  eq(AX.ImportBackfill("T 0 1000 full\n15869 0:1:1:1\n", key), 0, "backfill not imported twice")
+  AuctionXDB.houses[key] = nil
+end
+
+-- gear-style search results: buyoutAmount is per unit, the count is how many share that price
+C_AuctionHouse.GetNumItemSearchResults = function()
+  return 2
+end
+C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
+  return i == 1 and { quantity = 24, buyoutAmount = 36899 } or { quantity = 1, buyoutAmount = 36969, containsOwnerItem = true }
+end
+fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 15869 })
+eq(AX.latest[15869].s, "36899:24,36969:1:1", "item ladder per unit")
 print("all addon tests passed")
