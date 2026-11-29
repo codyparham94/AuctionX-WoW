@@ -12,12 +12,16 @@ local GREY, GOLD, GREEN, BLUE = "|cff999999", "|cffffd100", "|cff66ff66", "|cff6
 -- spell -> profession skill line; output item -> spell (first recipe found)
 local spellSkill, itemSpell
 local function Index()
-  if spellSkill then return end
+  if spellSkill then
+    return
+  end
   spellSkill, itemSpell = {}, {}
   for skill, prof in pairs(AX.RECIPES or {}) do
     for sid, rec in pairs(prof.recipes) do
       spellSkill[sid] = skill
-      if rec[2] and not itemSpell[rec[2]] then itemSpell[rec[2]] = sid end
+      if rec[2] and not itemSpell[rec[2]] then
+        itemSpell[rec[2]] = sid
+      end
     end
   end
 end
@@ -29,7 +33,9 @@ end
 
 -- The recipe a table row stands for, if any.
 function AX.RowSpell(e)
-  if not e or e.pin then return end
+  if not e or e.pin then
+    return
+  end
   return e.spell or AX.SpellForItem(e.id)
 end
 
@@ -48,8 +54,12 @@ local function Usable(ids)
     for _, id in ipairs(ids or {}) do
       local v = AX.VENDORS and AX.VENDORS[id]
       local react = v and v[side]
-      if v and (react == pass or (pass == 0 and react == nil)) then out[#out + 1] = v end
-      if pass == 1 and v and react == -1 then other = other + 1 end
+      if v and (react == pass or (pass == 0 and react == nil)) then
+        out[#out + 1] = v
+      end
+      if pass == 1 and v and react == -1 then
+        other = other + 1
+      end
     end
   end
   return out, other
@@ -86,8 +96,12 @@ function AX.RecipeInfoLines(spell)
     for _, v in ipairs(list) do
       Add("  " .. BLUE .. v[1] .. "|r  " .. GREY .. Where(v) .. "|r", v[2] and { pin = v, price = s[7], item = s[11] })
     end
-    if #list == 0 then Add("  " .. GREY .. (s[9] or "a vendor") .. " (location unknown)|r") end
-    if other > 0 then Add("  " .. GREY .. other .. " more for the other faction only.|r") end
+    if #list == 0 then
+      Add("  " .. GREY .. (s[9] or "a vendor") .. " (location unknown)|r")
+    end
+    if other > 0 then
+      Add("  " .. GREY .. other .. " more for the other faction only.|r")
+    end
   end
 
   -- trainers
@@ -98,7 +112,10 @@ function AX.RecipeInfoLines(spell)
     local list = Usable(ids)
     if #list > 0 then
       for i, v in ipairs(list) do
-        if i > 8 then Add("  " .. GREY .. (#list - 8) .. " more.|r"); break end
+        if i > 8 then
+          Add("  " .. GREY .. (#list - 8) .. " more.|r")
+          break
+        end
         Add("  " .. v[1] .. "  " .. GREY .. Where(v) .. "|r", v[2] and { pin = v })
       end
     else
@@ -107,11 +124,19 @@ function AX.RecipeInfoLines(spell)
   end
 
   -- quests
-  if how == "quest" then Add(GOLD .. "Quest|r  " .. GREY .. "Learned from a quest (see the Wowhead link).|r") end
-  if how == "fishing" then Add(GOLD .. "Fishing|r  " .. GREY .. "Fished up; no vendor sells it.|r") end
-  if how and not KNOWN_HOW[how] then Add(GOLD .. "Source|r  " .. GREY .. how .. " (see the Wowhead link).|r") end
+  if how == "quest" then
+    Add(GOLD .. "Quest|r  " .. GREY .. "Learned from a quest (see the Wowhead link).|r")
+  end
+  if how == "fishing" then
+    Add(GOLD .. "Fishing|r  " .. GREY .. "Fished up; no vendor sells it.|r")
+  end
+  if how and not KNOWN_HOW[how] then
+    Add(GOLD .. "Source|r  " .. GREY .. how .. " (see the Wowhead link).|r")
+  end
   -- never guess: a recipe Wowhead Forever has no source for says so
-  if not s then Add(GOLD .. "Source unknown|r  " .. GREY .. "not on Wowhead WoW Forever.|r") end
+  if not s then
+    Add(GOLD .. "Source unknown|r  " .. GREY .. "not on Wowhead WoW Forever.|r")
+  end
 
   -- auction house: the recipe item
   local rec = skill and AX.RECIPES[skill].recipes[spell]
@@ -120,10 +145,16 @@ function AX.RecipeInfoLines(spell)
     if item then
       local tiers, src, t = AX.Current(item)
       local low = tiers[1] and tiers[1][1]
-      Add(GOLD .. "Auction house|r  " .. (low and (GREEN .. AX.Money(low) .. "|r " .. GREY .. "(" ..
-        (src == "TSM" and "TSM" or AX.Ago(t)) .. ", " .. (tiers[1][2] == math.huge and "?" or tiers[1][2]) .. " listed)|r")
-        or (GREY .. "not seen listed" .. (AX.Usual(item) and (", usually " .. AX.Money(AX.Usual(item))) or "") .. "|r")),
-        { item = item, ah = true })
+      Add(
+        GOLD
+          .. "Auction house|r  "
+          .. (
+            low
+              and (GREEN .. AX.Money(low) .. "|r " .. GREY .. "(" .. (src == "TSM" and "TSM" or AX.Ago(t)) .. ", " .. (tiers[1][2] == math.huge and "?" or tiers[1][2]) .. " listed)|r")
+            or (GREY .. "not seen listed" .. (AX.Usual(item) and (", usually " .. AX.Money(AX.Usual(item))) or "") .. "|r")
+          ),
+        { item = item, ah = true }
+      )
     elseif how then
       Add(GOLD .. "Auction house|r  " .. GREY .. "no recipe item known.|r")
     end
@@ -135,10 +166,16 @@ function AX.RecipeInfoLines(spell)
     local list = {}
     for _, id in ipairs(AX.DROPS and AX.DROPS[spell] or {}) do
       local v = AX.VENDORS and AX.VENDORS[id]
-      if v then list[#list + 1] = v end
+      if v then
+        list[#list + 1] = v
+      end
     end
-    for _, v in ipairs(list) do Add("  " .. v[1] .. "  " .. GREY .. Where(v) .. "|r", v[2] and { pin = v }) end
-    if #list == 0 then Add("  " .. GREY .. "monsters (see the Wowhead link).|r") end
+    for _, v in ipairs(list) do
+      Add("  " .. v[1] .. "  " .. GREY .. Where(v) .. "|r", v[2] and { pin = v })
+    end
+    if #list == 0 then
+      Add("  " .. GREY .. "monsters (see the Wowhead link).|r")
+    end
   end
   return lines
 end
@@ -150,7 +187,9 @@ end
 local box
 local MAXL = 24
 local function Box()
-  if box then return box end
+  if box then
+    return box
+  end
   box = CreateFrame("Frame", "AuctionXRecipeInfo", UIParent, "BackdropTemplate")
   box:SetSize(440, 100)
   box:SetPoint("CENTER", 0, 80)
@@ -180,17 +219,25 @@ local function Box()
     b.hl:SetAllPoints()
     b:SetScript("OnClick", function(self)
       local l = self.l
-      if l and l.pin then AX.PinVendor(l.pin, l.price, l.item) end
-      if l and l.ah then U.SearchAH(l.item) end
+      if l and l.pin then
+        AX.PinVendor(l.pin, l.price, l.item)
+      end
+      if l and l.ah then
+        U.SearchAH(l.item)
+      end
     end)
     b:SetScript("OnEnter", function(self)
       local l = self.l
-      if not (l and (l.pin or l.ah)) then return end
+      if not (l and (l.pin or l.ah)) then
+        return
+      end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(l.pin and "Click for a map pin" or "Click to search the auction house")
       GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
     box.lines[i] = b
   end
   box.linkLabel = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -201,15 +248,26 @@ local function Box()
   eb:SetFontObject("ChatFontNormal")
   eb:SetTextInsets(6, 6, 0, 0)
   eb:SetAutoFocus(false)
-  eb:SetScript("OnEscapePressed", function(self) self:ClearFocus(); box:Hide() end)
-  eb:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-  eb:SetScript("OnTextChanged", function(self, user) if user then self:SetText(box.url or "") end end)
+  eb:SetScript("OnEscapePressed", function(self)
+    self:ClearFocus()
+    box:Hide()
+  end)
+  eb:SetScript("OnEditFocusGained", function(self)
+    self:HighlightText()
+  end)
+  eb:SetScript("OnTextChanged", function(self, user)
+    if user then
+      self:SetText(box.url or "")
+    end
+  end)
   box.eb = eb
   return box
 end
 
 function AX.ShowRecipeInfo(spell)
-  if not spell then return end
+  if not spell then
+    return
+  end
   Index()
   local skill = spellSkill[spell]
   local rec = skill and AX.RECIPES[skill].recipes[spell]

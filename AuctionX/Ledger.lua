@@ -10,20 +10,30 @@ local MAIL_DAYS = 30 -- auction house mail lasts 30 days
 function AX.HouseChars()
   local out, house = {}, AX.HouseKey()
   for key, c in pairs(AX.db.chars) do
-    if c.house == nil or c.house == house then out[#out + 1] = { key = key, c = c } end
+    if c.house == nil or c.house == house then
+      out[#out + 1] = { key = key, c = c }
+    end
   end
   return out
 end
 
 local byName
 function AX.IdByName(name)
-  if not name then return nil end
+  if not name then
+    return nil
+  end
   if not byName then
     byName = {}
-    for id, it in pairs(AX.db.items) do if it.n then byName[it.n] = id end end
+    for id, it in pairs(AX.db.items) do
+      if it.n then
+        byName[it.n] = id
+      end
+    end
   end
   local id = byName[name]
-  if not id and C_Item and C_Item.GetItemInfoInstant then id = C_Item.GetItemInfoInstant(name) end
+  if not id and C_Item and C_Item.GetItemInfoInstant then
+    id = C_Item.GetItemInfoInstant(name)
+  end
   return id
 end
 
@@ -35,7 +45,9 @@ end
 
 -- "Auction expired: %s" -> "^Auction expired: (.+)$"
 local function SubjectPattern(fmt)
-  if not fmt then return nil end
+  if not fmt then
+    return nil
+  end
   return "^" .. fmt:gsub("([%%%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)") .. "$"
 end
 
@@ -44,7 +56,9 @@ end
 -- mails were recorded, so identical sales in one batch each count.
 -- ponytail: an identical mail arriving in the same 10 minutes after the first ones were taken is missed.
 local function ReadMail()
-  if not (GetInboxNumItems and GetInboxHeaderInfo) then return end
+  if not (GetInboxNumItems and GetInboxHeaderInfo) then
+    return
+  end
   byName = nil
   local now, l, me = time(), Ledger(), AX.CharKey()
   local expired = SubjectPattern(AUCTION_EXPIRED_MAIL_SUBJECT)
@@ -64,7 +78,9 @@ local function ReadMail()
     end
     local kind, name, id, qty, amount
     local invoice, iname, _, bid, _, _, consignment, _, _, _, icount = nil, nil
-    if GetInboxInvoiceInfo then invoice, iname, _, bid, _, _, consignment, _, _, _, icount = GetInboxInvoiceInfo(i) end
+    if GetInboxInvoiceInfo then
+      invoice, iname, _, bid, _, _, consignment, _, _, _, icount = GetInboxInvoiceInfo(i)
+    end
     if invoice == "seller" then
       kind, name, qty, amount = "sold", iname, icount or 1, (bid or 0) - (consignment or 0)
     elseif invoice == "buyer" then
@@ -85,7 +101,9 @@ local function ReadMail()
   for key, n in pairs(counts) do
     for _ = (l.seen[key] or 0) + 1, n do
       local e = {}
-      for k, v in pairs(found[key]) do e[k] = v end
+      for k, v in pairs(found[key]) do
+        e[k] = v
+      end
       l.list[#l.list + 1] = e
       added = added + 1
     end
@@ -94,21 +112,31 @@ local function ReadMail()
   local c = AX.Char()
   c.mail, c.mailAt = mail, now
   if added > 0 then
-    table.sort(l.list, function(a, b) return a.t < b.t end)
+    table.sort(l.list, function(a, b)
+      return a.t < b.t
+    end)
     AX.Print(("ledger: %d new auction mail%s recorded."):format(added, added == 1 and "" or "s"))
   end
-  if AX.Refresh then AX.Refresh() end
+  if AX.Refresh then
+    AX.Refresh()
+  end
 end
 
 function AX.PruneLedger(now)
   now = now or time()
   local l = Ledger()
   local kept = {}
-  for _, e in ipairs(l.list) do if now - e.t <= KEEP then kept[#kept + 1] = e end end
+  for _, e in ipairs(l.list) do
+    if now - e.t <= KEEP then
+      kept[#kept + 1] = e
+    end
+  end
   l.list = kept
   for key in pairs(l.seen) do
     local bucket = tonumber(key:match("(%d+)$"))
-    if not bucket or now - bucket * 600 > (MAIL_DAYS + 1) * DAY then l.seen[key] = nil end
+    if not bucket or now - bucket * 600 > (MAIL_DAYS + 1) * DAY then
+      l.seen[key] = nil
+    end
   end
 end
 
@@ -139,20 +167,33 @@ function AX.LedgerSummary(days, now)
   for _, r in ipairs(rows) do
     r.net = r.revenue - r.spent
     r.expirePct = (r.sales + r.expired) > 0 and r.expired / (r.sales + r.expired) or nil
-    for k in pairs(total) do total[k] = total[k] + r[k] end
+    for k in pairs(total) do
+      total[k] = total[k] + r[k]
+    end
   end
   total.net = total.revenue - total.spent
   total.expirePct = (total.sales + total.expired) > 0 and total.expired / (total.sales + total.expired) or nil
-  table.sort(rows, function(a, b) return a.net > b.net end)
+  table.sort(rows, function(a, b)
+    return a.net > b.net
+  end)
   return rows, total
 end
 
 local pending
 local function ReadSoon()
-  if pending then return end
+  if pending then
+    return
+  end
   pending = true
-  C_Timer.After(1, function() pending = false; pcall(ReadMail) end)
+  C_Timer.After(1, function()
+    pending = false
+    pcall(ReadMail)
+  end)
 end
 AX.On("MAIL_SHOW", ReadSoon)
 AX.On("MAIL_INBOX_UPDATE", ReadSoon)
-AX.On("PLAYER_ENTERING_WORLD", function() if AX.db then AX.PruneLedger() end end)
+AX.On("PLAYER_ENTERING_WORLD", function()
+  if AX.db then
+    AX.PruneLedger()
+  end
+end)
