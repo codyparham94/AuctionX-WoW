@@ -77,7 +77,7 @@ local function ReadMail()
       end
     end
     local kind, name, id, qty, amount
-    local invoice, iname, _, bid, _, _, consignment, _, _, _, icount = nil, nil
+    local invoice, iname, bid, consignment, icount, _
     if GetInboxInvoiceInfo then
       invoice, iname, _, bid, _, _, consignment, _, _, _, icount = GetInboxInvoiceInfo(i)
     end

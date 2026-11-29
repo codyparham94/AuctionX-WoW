@@ -933,40 +933,6 @@ local function DrawArrows(bar, s)
   end
 end
 
-local urlBox
-local function ShowUrl(r)
-  if not urlBox then
-    urlBox = CreateFrame("Frame", "AuctionXUrl", UIParent, "BackdropTemplate")
-    urlBox:SetSize(460, 76)
-    urlBox:SetPoint("CENTER", 0, 120)
-    urlBox:SetFrameStrata("DIALOG")
-    Flat(urlBox, BG, EDGE)
-    urlBox.title = urlBox:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    urlBox.title:SetPoint("TOPLEFT", 12, -12)
-    local box = CreateFrame("Frame", nil, urlBox, "BackdropTemplate")
-    box:SetSize(436, 24)
-    box:SetPoint("TOPLEFT", 12, -38)
-    Flat(box, BAR, EDGE)
-    urlBox.eb = CreateFrame("EditBox", nil, box)
-    urlBox.eb:SetPoint("TOPLEFT", 6, 0)
-    urlBox.eb:SetPoint("BOTTOMRIGHT", -6, 0)
-    urlBox.eb:SetFontObject("ChatFontNormal")
-    urlBox.eb:SetAutoFocus(true)
-    urlBox.eb:SetScript("OnEscapePressed", function()
-      urlBox:Hide()
-    end)
-    urlBox.eb:SetScript("OnEnterPressed", function()
-      urlBox:Hide()
-    end)
-    CreateFrame("Button", nil, urlBox, "UIPanelCloseButton"):SetPoint("TOPRIGHT", 2, 2)
-  end
-  urlBox.title:SetText(r.name .. ": Ctrl+C to copy, paste in your browser")
-  urlBox.eb:SetText(WikiUrl(r))
-  urlBox:Show()
-  urlBox.eb:HighlightText()
-  urlBox.eb:SetFocus()
-end
-
 ---------------------------------------------------------------------------
 -- Data for the window
 ---------------------------------------------------------------------------
@@ -1356,10 +1322,10 @@ local function CreateListRow(i)
   qbox:SetSize(COLS[3][2] - 16, 18)
   qbox:SetPoint("LEFT", qx + 8, 0)
   Flat(qbox, { 0, 0, 0, 0.5 }, EDGE)
-  local minus = SmallButton(qbox, "-", 1, function()
+  SmallButton(qbox, "-", 1, function()
     step(-1)
   end)
-  local plus = SmallButton(qbox, "+", COLS[3][2] - 35, function()
+  SmallButton(qbox, "+", COLS[3][2] - 35, function()
     step(1)
   end)
   row.cells[3]:ClearAllPoints()

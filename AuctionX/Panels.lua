@@ -5,7 +5,6 @@ local _, AX = ...
 local U = AX.UI
 local DAY = 86400
 local ROW = 20
-local TOP = -110
 local RW = U.W - 2 * U.PAD
 
 local function M(v)
