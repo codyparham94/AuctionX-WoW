@@ -781,10 +781,6 @@ local function SourceLines(r)
   return lines
 end
 
-local function WikiUrl(r)
-  return "https://www.wowhead.com/forever/spell=" .. r.spell
-end
-
 ---------------------------------------------------------------------------
 -- Style helpers
 ---------------------------------------------------------------------------
