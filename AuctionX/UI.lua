@@ -22,7 +22,9 @@ end
 -- Redraws what shows prices: browse-list tints and the Crafts window.
 function AX.Refresh()
   AX.Tint()
-  if AX.RefreshCrafts then AX.RefreshCrafts() end
+  if AX.RefreshCrafts then
+    AX.RefreshCrafts()
+  end
 end
 
 local function Button(parent, text, width, onClick)
@@ -38,7 +40,12 @@ local function CreateImport()
   f:SetSize(420, 96)
   f:SetPoint("CENTER")
   f:SetFrameStrata("DIALOG")
-  f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  f:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    edgeSize = 14,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+  })
   f:SetBackdropColor(0, 0, 0, 0.92)
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 12, -10)
@@ -48,7 +55,9 @@ local function CreateImport()
   eb:SetPoint("TOPLEFT", 16, -30)
   eb:SetAutoFocus(true)
   eb:SetMaxLetters(0)
-  eb:SetScript("OnEscapePressed", function() f:Hide() end)
+  eb:SetScript("OnEscapePressed", function()
+    f:Hide()
+  end)
   local function apply()
     local ok, res = AX.SetPlan(eb:GetText())
     if ok then
@@ -61,7 +70,11 @@ local function CreateImport()
   end
   eb:SetScript("OnEnterPressed", apply)
   Button(f, "Import", 90, apply):SetPoint("BOTTOMRIGHT", -108, 10)
-  Button(f, "Clear plan", 90, function() AX.db.plan = nil; f:Hide(); AX.Refresh() end):SetPoint("BOTTOMRIGHT", -12, 10)
+  Button(f, "Clear plan", 90, function()
+    AX.db.plan = nil
+    f:Hide()
+    AX.Refresh()
+  end):SetPoint("BOTTOMRIGHT", -12, 10)
   f.eb = eb
   f:Hide()
   return f
@@ -80,7 +93,9 @@ local COLORS = { B = { 0.2, 1, 0.3 }, S = { 0.3, 0.7, 1 }, W = { 1, 0.85, 0.2 } 
 function AX.Tint()
   local list = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame and AuctionHouseFrame.BrowseResultsFrame.ItemList
   local box = list and list.ScrollBox
-  if not box or not box.ForEachFrame then return end
+  if not box or not box.ForEachFrame then
+    return
+  end
   pcall(box.ForEachFrame, box, function(row)
     local data = row.GetElementData and row:GetElementData()
     local id = type(data) == "table" and data.itemKey and data.itemKey.itemID
@@ -101,24 +116,34 @@ end
 
 local hooked = false
 local function HookAH()
-  if hooked or not AuctionHouseFrame then return end
+  if hooked or not AuctionHouseFrame then
+    return
+  end
   hooked = true
   local list = AuctionHouseFrame.BrowseResultsFrame and AuctionHouseFrame.BrowseResultsFrame.ItemList
   local box = list and list.ScrollBox
   if box and box.RegisterCallback and ScrollBoxListMixin and ScrollBoxListMixin.Event then
-    pcall(box.RegisterCallback, box, ScrollBoxListMixin.Event.OnDataRangeChanged, function() AX.Tint() end, box)
+    pcall(box.RegisterCallback, box, ScrollBoxListMixin.Event.OnDataRangeChanged, function()
+      AX.Tint()
+    end, box)
   end
 end
 
 AX.On("AUCTION_HOUSE_SHOW", HookAH)
-AX.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() C_Timer.After(0, AX.Tint) end)
-AX.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function() C_Timer.After(0, AX.Tint) end)
+AX.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
+  C_Timer.After(0, AX.Tint)
+end)
+AX.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function()
+  C_Timer.After(0, AX.Tint)
+end)
 
 ---------------------------------------------------------------------------
 -- Tooltips: market line on every item seen, post hint on items you own, plan line.
 ---------------------------------------------------------------------------
 local function AddTooltip(tt, id)
-  if not id or not AX.db then return end
+  if not id or not AX.db then
+    return
+  end
   local l, e = AX.latest[id], AX.PlanFor(id)
   if l then
     local mn, qty = AX.Stats(l.s)
@@ -127,12 +152,16 @@ local function AddTooltip(tt, id)
       tt:AddLine("  post at " .. AX.Money(e and e.a == "S" and e.p or AX.PostPrice(l.s)), 0.4, 0.8, 1)
     end
   end
-  if e then tt:AddLine("  plan: " .. PlanLine(e), 1, 1, 1) end
+  if e then
+    tt:AddLine("  plan: " .. PlanLine(e), 1, 1, 1)
+  end
 end
 
 if TooltipDataProcessor and Enum.TooltipDataType then
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tt, data)
-    if tt == GameTooltip or tt == ItemRefTooltip then AddTooltip(tt, data and data.id) end
+    if tt == GameTooltip or tt == ItemRefTooltip then
+      AddTooltip(tt, data and data.id)
+    end
   end)
 else
   GameTooltip:HookScript("OnTooltipSetItem", function(tt)
@@ -159,27 +188,36 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.StartFullScan()
   elseif cmd == "watchscan" then
     AX.StartWatchScan()
+  elseif cmd == "chart" then
+    AX.ToggleChart()
   elseif cmd == "import" then
     AX.ShowImport()
   elseif cmd == "watch" then
     local sub, arg = rest:match("^(%S*)%s*(.-)$")
     local id = ParseId(arg)
     if sub == "add" and id then
-      AX.db.watch[id] = true; AX.Print(AX.ItemName(id) .. " watched.")
+      AX.db.watch[id] = true
+      AX.Print(AX.ItemName(id) .. " watched.")
     elseif (sub == "del" or sub == "remove") and id then
-      AX.db.watch[id] = nil; AX.Print(AX.ItemName(id) .. " removed.")
+      AX.db.watch[id] = nil
+      AX.Print(AX.ItemName(id) .. " removed.")
     elseif sub == "clear" then
-      wipe(AX.db.watch); AX.Print("manual watchlist cleared.")
+      wipe(AX.db.watch)
+      AX.Print("manual watchlist cleared.")
     elseif sub == "recipes" then
       AX.db.settings.watchRecipes = not AX.db.settings.watchRecipes
       AX.Print("recipe items in the watchlist: " .. (AX.db.settings.watchRecipes and "on" or "off"))
     else
       local names = {}
-      for _, wid in ipairs(AX.WatchItems()) do names[#names + 1] = AX.ItemName(wid) end
+      for _, wid in ipairs(AX.WatchItems()) do
+        names[#names + 1] = AX.ItemName(wid)
+      end
       AX.Print(#names .. " watched: " .. table.concat(names, ", "))
     end
     AX.Refresh()
   else
-    AX.Print("/ax (crafts window), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax watch [add|del <link or id>|clear|recipes]")
+    AX.Print(
+      "/ax (crafts window), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax chart (item page chart on/off), /ax watch [add|del <link or id>|clear|recipes]"
+    )
   end
 end

@@ -6,7 +6,9 @@ local function ReadSkills()
   if GetProfessions then
     for _, slot in pairs({ GetProfessions() }) do
       local name, _, rank, max = GetProfessionInfo(slot)
-      if name then out[name] = { r = rank, m = max } end
+      if name then
+        out[name] = { r = rank, m = max }
+      end
     end
   end
   if not next(out) and GetNumSkillLines then
@@ -30,15 +32,21 @@ local function BagIds(bank)
     for name, id in pairs(Enum.BagIndex) do
       local isBank = name:find("Bank") ~= nil
       local isBag = name == "Backpack" or name == "ReagentBag" or name:find("^Bag_") ~= nil
-      if (bank and isBank) or (not bank and isBag) then ids[#ids + 1] = id end
+      if (bank and isBank) or (not bank and isBag) then
+        ids[#ids + 1] = id
+      end
     end
   else
     local bags = NUM_BAG_SLOTS or 4
     if bank then
       ids[1] = -1
-      for b = bags + 1, bags + (NUM_BANKBAGSLOTS or 7) do ids[#ids + 1] = b end
+      for b = bags + 1, bags + (NUM_BANKBAGSLOTS or 7) do
+        ids[#ids + 1] = b
+      end
     else
-      for b = 0, bags do ids[#ids + 1] = b end
+      for b = 0, bags do
+        ids[#ids + 1] = b
+      end
     end
   end
   return ids
@@ -51,7 +59,9 @@ local function CountBags(bank)
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.itemID then
         counts[info.itemID] = (counts[info.itemID] or 0) + (info.stackCount or 1)
-        if info.hyperlink then AX.NoteItem(info.itemID, info.hyperlink:match("%[(.-)%]"), info.quality) end
+        if info.hyperlink then
+          AX.NoteItem(info.itemID, info.hyperlink:match("%[(.-)%]"), info.quality)
+        end
       end
     end
   end
@@ -62,7 +72,9 @@ end
 -- clients). Values are the game's own strings (money with coin icons).
 local STAT_WORDS = { "gold", "money", "auction", "vendor", "postage", "travel", "barber", "respec", "quest reward", "looted" }
 local function ReadStats()
-  if not (GetStatisticsCategoryList and GetCategoryNumAchievements and GetStatistic) then return end
+  if not (GetStatisticsCategoryList and GetCategoryNumAchievements and GetStatistic) then
+    return
+  end
   local out = {}
   for _, cat in ipairs(GetStatisticsCategoryList() or {}) do
     for i = 1, GetCategoryNumAchievements(cat) or 0 do
@@ -71,7 +83,9 @@ local function ReadStats()
       for _, w in ipairs(STAT_WORDS) do
         if lname:find(w, 1, true) then
           local v = GetStatistic(id)
-          if v and v ~= "" and v ~= "--" and v ~= "0" then out[name] = v end
+          if v and v ~= "" and v ~= "--" and v ~= "0" then
+            out[name] = v
+          end
           break
         end
       end
@@ -81,55 +95,82 @@ local function ReadStats()
 end
 function AX.ReadStats()
   local ok, stats = pcall(ReadStats)
-  if ok and stats then AX.Char().stats, AX.Char().statsAt = stats, time() end
+  if ok and stats then
+    AX.Char().stats, AX.Char().statsAt = stats, time()
+  end
 end
 
 -- Account gold per day (the last total seen that day), for change over time.
 local function LogGold()
   local total = 0
-  for _, c in pairs(AX.db.chars) do total = total + (c.gold or 0) end
+  for _, c in pairs(AX.db.chars) do
+    total = total + (c.gold or 0)
+  end
   AX.db.goldLog = AX.db.goldLog or {}
   AX.db.goldLog[date("%Y-%m-%d")] = total
 end
 
 local function Snapshot(logout)
-  if not AX.db then return end
+  if not AX.db then
+    return
+  end
   local c = AX.Char()
   local _, class = UnitClass("player")
   c.house = AX.HouseKey()
   c.class = class
   c.level = UnitLevel("player")
-  if not logout then c.gold = GetMoney() end -- GetMoney reads 0 while logging out
+  if not logout then
+    c.gold = GetMoney()
+  end -- GetMoney reads 0 while logging out
   c.skills = ReadSkills()
   c.bags = CountBags(false)
   c.t = time()
-  if not logout then LogGold() end
+  if not logout then
+    LogGold()
+  end
 end
 
 AX.Snapshot = Snapshot
 
 local pending = false
 local function SnapshotSoon()
-  if pending then return end
+  if pending then
+    return
+  end
   pending = true
-  C_Timer.After(2, function() pending = false; Snapshot() end)
+  C_Timer.After(2, function()
+    pending = false
+    Snapshot()
+  end)
 end
 
 AX.On("PLAYER_ENTERING_WORLD", SnapshotSoon)
-AX.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(5, AX.ReadStats) end)
+AX.On("PLAYER_ENTERING_WORLD", function()
+  C_Timer.After(5, AX.ReadStats)
+end)
 AX.On("PLAYER_MONEY", SnapshotSoon)
 AX.On("BAG_UPDATE_DELAYED", SnapshotSoon)
 AX.On("SKILL_LINES_CHANGED", SnapshotSoon)
-AX.On("PLAYER_LOGOUT", function() Snapshot(true) end)
+AX.On("PLAYER_LOGOUT", function()
+  Snapshot(true)
+end)
 
 local bankOpen = false
 local function ReadBank()
-  if not bankOpen then return end
+  if not bankOpen then
+    return
+  end
   local c = AX.Char()
   c.bank, c.bankAt = CountBags(true), time()
 end
-AX.On("BANKFRAME_OPENED", function() bankOpen = true; ReadBank() end)
-AX.On("BANKFRAME_CLOSED", function() ReadBank(); bankOpen = false end)
+AX.On("BANKFRAME_OPENED", function()
+  bankOpen = true
+  ReadBank()
+end)
+AX.On("BANKFRAME_CLOSED", function()
+  ReadBank()
+  bankOpen = false
+end)
 AX.On("PLAYERBANKSLOTS_CHANGED", ReadBank)
 
 ---------------------------------------------------------------------------
@@ -143,13 +184,24 @@ end
 
 local function ReadModern()
   local T = C_TradeSkillUI
-  if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsTradeSkillGuild and T.IsTradeSkillGuild())
-    or (T.IsNPCCrafting and T.IsNPCCrafting()) then return end
+  if
+    (T.IsTradeSkillLinked and T.IsTradeSkillLinked())
+    or (T.IsTradeSkillGuild and T.IsTradeSkillGuild())
+    or (T.IsNPCCrafting and T.IsNPCCrafting())
+  then
+    return
+  end
   local base = T.GetBaseProfessionInfo and T.GetBaseProfessionInfo()
   local prof = base and base.professionName
-  if not prof or prof == "" then prof = base and base.parentProfessionName end
-  if (not prof or prof == "") and GetTradeSkillLine then prof = GetTradeSkillLine() end
-  if not prof or prof == "" or prof == "UNKNOWN" then return end
+  if not prof or prof == "" then
+    prof = base and base.parentProfessionName
+  end
+  if (not prof or prof == "") and GetTradeSkillLine then
+    prof = GetTradeSkillLine()
+  end
+  if not prof or prof == "" or prof == "UNKNOWN" then
+    return
+  end
   local list = {}
   for _, rid in ipairs(T.GetAllRecipeIDs() or {}) do
     local info = T.GetRecipeInfo(rid)
@@ -178,7 +230,9 @@ end
 -- Classic-style API, for both trade skills and crafts (Enchanting on old clients).
 local function ReadClassic(api)
   local prof = api.line and api.line()
-  if not prof or prof == "UNKNOWN" then return end
+  if not prof or prof == "UNKNOWN" then
+    return
+  end
   local list = {}
   for i = 1, api.num() do
     local name, kind = api.info(i)
@@ -187,44 +241,70 @@ local function ReadClassic(api)
       for j = 1, api.numReagents(i) do
         local id = Link2Id(api.reagentLink(i, j))
         local qty = select(3, api.reagentInfo(i, j))
-        if id then reagents[#reagents + 1] = id .. ":" .. (qty or 1) end
+        if id then
+          reagents[#reagents + 1] = id .. ":" .. (qty or 1)
+        end
       end
       local lo, hi = 1, 1
-      if api.numMade then lo, hi = api.numMade(i) end
-      list[name] = { name = name, out = Link2Id(api.itemLink and api.itemLink(i)), n = ((lo or 1) + (hi or 1)) / 2,
-        r = table.concat(reagents, ","), d = kind }
+      if api.numMade then
+        lo, hi = api.numMade(i)
+      end
+      list[name] = {
+        name = name,
+        out = Link2Id(api.itemLink and api.itemLink(i)),
+        n = ((lo or 1) + (hi or 1)) / 2,
+        r = table.concat(reagents, ","),
+        d = kind,
+      }
     end
   end
   return prof, list
 end
 
 local TRADE = {
-  line = GetTradeSkillLine, num = GetNumTradeSkills, info = GetTradeSkillInfo,
-  numReagents = GetTradeSkillNumReagents, reagentLink = GetTradeSkillReagentItemLink,
-  reagentInfo = GetTradeSkillReagentInfo, itemLink = GetTradeSkillItemLink, numMade = GetTradeSkillNumMade,
+  line = GetTradeSkillLine,
+  num = GetNumTradeSkills,
+  info = GetTradeSkillInfo,
+  numReagents = GetTradeSkillNumReagents,
+  reagentLink = GetTradeSkillReagentItemLink,
+  reagentInfo = GetTradeSkillReagentInfo,
+  itemLink = GetTradeSkillItemLink,
+  numMade = GetTradeSkillNumMade,
 }
 local CRAFT = {
-  line = GetCraftDisplaySkillLine, num = GetNumCrafts,
-  info = GetCraftInfo and function(i) local n, _, kind = GetCraftInfo(i); return n, kind end,
-  numReagents = GetCraftNumReagents, reagentLink = GetCraftReagentItemLink, reagentInfo = GetCraftReagentInfo,
+  line = GetCraftDisplaySkillLine,
+  num = GetNumCrafts,
+  info = GetCraftInfo and function(i)
+    local n, _, kind = GetCraftInfo(i)
+    return n, kind
+  end,
+  numReagents = GetCraftNumReagents,
+  reagentLink = GetCraftReagentItemLink,
+  reagentInfo = GetCraftReagentInfo,
   itemLink = GetCraftItemLink,
 }
 
 local function Merge(prof, list)
-  if not prof or not list then return end
+  if not prof or not list then
+    return
+  end
   local c = AX.Char()
   c.recipes = c.recipes or {}
   local into = c.recipes[prof] or {}
   c.recipes[prof] = into
   for k, r in pairs(list) do
     into[k] = r
-    if r.out then AX.NoteItem(r.out) end
+    if r.out then
+      AX.NoteItem(r.out)
+    end
   end
 end
 
 local function ReadRecipes(useCraft)
   if useCraft then
-    if CRAFT.num then Merge(ReadClassic(CRAFT)) end
+    if CRAFT.num then
+      Merge(ReadClassic(CRAFT))
+    end
   elseif C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeSchematic then
     Merge(ReadModern())
   elseif TRADE.num then
@@ -235,9 +315,14 @@ end
 local queued = {}
 local function Soon(useCraft)
   return function()
-    if queued[useCraft] then return end
+    if queued[useCraft] then
+      return
+    end
     queued[useCraft] = true
-    C_Timer.After(1, function() queued[useCraft] = false; pcall(ReadRecipes, useCraft) end)
+    C_Timer.After(1, function()
+      queued[useCraft] = false
+      pcall(ReadRecipes, useCraft)
+    end)
   end
 end
 AX.On("TRADE_SKILL_SHOW", Soon(false))
