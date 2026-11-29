@@ -6,7 +6,9 @@ It never buys, posts or cancels; every scan starts from a click.
 
 ## Install
 
-1. Copy the `AuctionX` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+1. Download `AuctionX-<version>.zip` from the
+   [latest release](https://github.com/codyparham94/AuctionX-WoW/releases/latest) and unzip it into
+   `World of Warcraft\_forever_\Interface\AddOns\`.
 2. Optional, for the desktop window: download `AuctionX.exe` from the
    [latest release](https://github.com/codyparham94/AuctionX-WoW/releases/latest) (see `app/README.md`).
 
@@ -152,6 +154,23 @@ ladders, chars, plan) and `data\latest.json` (newest ladder per item with min, q
 
 Ladders are `unit:qty[:own],...` in copper per item, ascending; `S<min>:<qty>:<median>:<tiers>` is a summary.
 `axparse.ladder / stats / buy_up_to / gone_units / load_sv / load_recipes / craft_ranking` are importable (for a later MCP server).
+
+## Updating
+
+With WoW closed, run `tools\update.ps1` (it finds the AddOns folder on C: or D:, or pass `-AddOns <path>`):
+
+```
+powershell -ExecutionPolicy Bypass -File tools\update.ps1
+```
+
+It installs the latest release if it is newer than the installed TOC version and keeps the old copy as
+`AddOns\AuctionX.bak`. A junctioned dev install is skipped (use `git pull`).
+
+## Development
+
+Feature branches open PRs into `integration`; `integration` opens PRs into `main`. Both branches require the
+CI checks (luacheck, `stylua --check .`, Lua and parser tests, app `go test`) to pass. Bumping `## Version:` in
+`AuctionX/AuctionX.toc` and merging to `main` publishes release `v<version>` with the addon zip and `AuctionX.exe`.
 
 ## Tests
 
