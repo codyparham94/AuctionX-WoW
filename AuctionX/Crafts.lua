@@ -531,6 +531,9 @@ function AX.StockUp(rows, buyOnly)
     for _, m in ipairs(r.mats) do
       if m.ah > 0 then
         put("B", m.id, m.top, m.ah)
+        if AX.CartAdd then
+          AX.CartAdd(m.id, m.ah)
+        end
       end
       if m.vendor and m.ah < m.qty then
         vendor[#vendor + 1] = ("%dx %s"):format(m.qty - m.ah, AX.ItemName(m.id))
@@ -545,7 +548,7 @@ function AX.StockUp(rows, buyOnly)
   if not ok then
     return AX.Print("|cffff6666" .. res .. "|r")
   end
-  AX.Print(("stock-up for %s added to the plan (%d entries). Buy by hand, one purchase at a time."):format(table.concat(names, ", "), res))
+  AX.Print(("stock-up for %s added to the plan (%d entries) and its AH materials to the Cart."):format(table.concat(names, ", "), res))
   if #vendor > 0 then
     AX.Print("from a vendor: " .. table.concat(vendor, ", "))
   end
@@ -579,8 +582,8 @@ local state = {
 local ranked, flat, deals = {}, {}, {}
 -- title, width, justify, sort key
 local COLS = {
-  { "", 40 },
-  { "Craft", 190, "LEFT", "name" },
+  { "", 58 },
+  { "Craft", 172, "LEFT", "name" },
   { "Qty", 76, "CENTER", "crafts" },
   { "Cost", 82, nil, "cost" },
   { "Sells for", 82, nil, "sale" },
@@ -984,10 +987,23 @@ local function DrawRow(row, e)
   end
   row.icon:ClearAllPoints()
   row.sub:SetShown(child and true or false)
+  -- cart tick: the crafted item (r.units of it) or one material (its qty for these crafts)
+  row.pick:ClearAllPoints()
+  row.pick:SetShown(not e.stats)
+  if m then
+    row.pickKey, row.pickId, row.pickQty = "m:" .. r.spell .. ":" .. m.id, m.id, m.qty
+    row.pick:SetPoint("LEFT", 34, 0)
+  elseif not e.stats then
+    row.pickKey, row.pickId, row.pickQty = "c:" .. r.spell, r.out, r.units
+    row.pick:SetPoint("LEFT", 0, 0)
+  end
+  if not e.stats then
+    row.pick:SetChecked(AX.IsPicked(row.pickKey, row.pickId, row.pickQty))
+  end
   c[2]:SetWidth((e.stats and 760 or COLS[2][2]) - 8)
   if e.stats then
     row.icon:SetTexture(Icon(r.out))
-    row.icon:SetPoint("LEFT", 52, 0)
+    row.icon:SetPoint("LEFT", 56, 0)
     local st = AX.MarketSales(r.out, 10)
     c[2]:SetText(
       "          "
@@ -1006,7 +1022,7 @@ local function DrawRow(row, e)
   elseif not m then
     row.arrow:SetText((state.expandAll or state.expanded[r.spell]) and "-" or "+")
     row.icon:SetTexture(Icon(r.out))
-    row.icon:SetPoint("LEFT", 20, 0)
+    row.icon:SetPoint("LEFT", 38, 0)
     local mark = r.known == "me" and "" or r.known == "alt" and " |cffffd100(alt)|r" or " |cff777777(unknown)|r"
     c[2]:SetText(r.name .. (r.units > r.crafts and (" |cff999999x" .. r.units / r.crafts .. "|r") or "") .. mark)
     c[3]:SetText(tostring(r.crafts))
@@ -1039,7 +1055,7 @@ local function DrawRow(row, e)
     row.fav.tex:SetAlpha(fav and 1 or 0.3)
   else
     row.icon:SetTexture(Icon(m.id))
-    row.icon:SetPoint("LEFT", 52, 0)
+    row.icon:SetPoint("LEFT", 56, 0)
     local usual = AX.Usual(m.id)
     c[2]:SetText("          |cffcccccc" .. m.qty .. "x " .. AX.ItemName(m.id) .. "|r")
     c[3]:SetText("")
@@ -1085,6 +1101,8 @@ function AX.RefreshCrafts()
     Rerank()
   end
   win.gold:SetText(Money(GetMoney()))
+  local picks = AX.PickCount()
+  win.cartBtn:SetText(picks > 0 and ("|cffffd100Add to cart (%d)|r"):format(picks) or "Add to cart")
   win.prof:SetText(AX.RECIPES[state.skill].name)
   MarkProfIcons()
   win.trackBtn:SetText(state.trackedOnly and "All crafts" or "Track crafts")
@@ -1297,7 +1315,28 @@ local function CreateListRow(i)
   line:SetPoint("BOTTOMRIGHT")
   row.cells = Cells(row, COLS)
   row.arrow = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  row.arrow:SetPoint("LEFT", 6, 0)
+  row.arrow:SetPoint("LEFT", 24, 0)
+  row.pick = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+  row.pick:SetSize(20, 20)
+  row.pick:SetScript("OnClick", function(self)
+    AX.SetPick(row.pickKey, row.pickId, row.pickQty, self:GetChecked())
+    AX.RefreshCrafts()
+  end)
+  row.pick:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Pick for the cart")
+    GameTooltip:AddLine(
+      ("%d x %s. Add to cart (bottom right) puts every ticked row in the Cart."):format(row.pickQty or 1, AX.ItemName(row.pickId)),
+      1,
+      1,
+      1,
+      true
+    )
+    GameTooltip:Show()
+  end)
+  row.pick:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(16, 16)
   row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -1375,7 +1414,13 @@ local function CreateListRow(i)
   row.track:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Track")
-    GameTooltip:AddLine("Tracked crafts show with Track crafts, on the Shopping tab, and go into Stock up.", 1, 1, 1, true)
+    GameTooltip:AddLine(
+      "Tracked crafts show with Track crafts, go into Stock up, and their missing materials into the Cart's Add tracked.",
+      1,
+      1,
+      1,
+      true
+    )
     GameTooltip:Show()
   end)
   row.track:SetScript("OnLeave", function()
@@ -1595,7 +1640,7 @@ function AX.RefreshGold(p)
 end
 
 local TAB_ORDER =
-  { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "auctions", "ledger", "gold", "inventory", "shopping" }
+  { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "auctions", "ledger", "gold", "inventory", "cart" }
 AX.TAB_ORDER = TAB_ORDER
 
 local function CreateWindow()
@@ -1634,7 +1679,20 @@ local function CreateWindow()
   win.gold:SetPoint("LEFT", ribbon, "LEFT", PAD, 0)
   win.status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   win.status:SetPoint("LEFT", win.gold, "RIGHT", 24, 0)
-  win.status:SetWidth(W - 260)
+  win.status:SetWidth(W - 400)
+  win.cartBtn = Button(win, "Add to cart", 130, function()
+    AX.AddPicksToCart()
+  end, 20)
+  win.cartBtn:SetPoint("BOTTOMRIGHT", -4, 3)
+  win.cartBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Add to cart")
+    GameTooltip:AddLine("Puts every ticked item and material, on any tab, in the Cart, then clears the ticks.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  win.cartBtn:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
   win.status:SetJustifyH("LEFT")
   win.status:SetWordWrap(false)
   local elapsed = 1
