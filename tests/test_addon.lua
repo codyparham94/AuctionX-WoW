@@ -202,6 +202,8 @@ for _, file in ipairs({
   "Panels.lua",
   "Crates.lua",
   "Writs.lua",
+  "Cart.lua",
+  "Post.lua",
 }) do
   local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
   chunk("AuctionX", AX)
@@ -832,7 +834,7 @@ AX.SkillPlan = function()
 end -- draw the expanded steps
 AX.OpenTab("skillup")
 AX.SkillPlan = realPlan
-for _, key in ipairs({ "shopping", "auctions", "ledger", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
+for _, key in ipairs({ "cart", "auctions", "ledger", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
   AX.OpenTab(key)
 end
 AX.RaidView("raw")
@@ -1013,4 +1015,125 @@ C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
 end
 fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 15869 })
 eq(AX.latest[15869].s, "36899:24,36969:1:1", "item ladder per unit")
+
+-- cart: ticks -> cart, buy plans at or below market, one step per click
+do
+  AX.SetPick("c:1", 2771, 5, true)
+  AX.SetPick("m:1:2771", 2771, 3, true)
+  AX.SetPick("m:1:2320", 2320, 2, true)
+  eq(AX.PickCount(), 3, "three ticks")
+  wipe(AX.CartItems())
+  AX.AddPicksToCart()
+  eq(AX.PickCount(), 0, "ticks cleared")
+  eq(AX.CartItems()[2771].q, 8, "ticks of one item add up")
+  local realTSM = AX.TSM
+  AX.TSM = function(key, id)
+    if key == "dbmarket" then
+      return ({ [2771] = 120, [2320] = 10 })[id]
+    end
+  end
+  commodity[2771] = {
+    { unitPrice = 100, quantity = 3, numOwnerItems = 1 },
+    { unitPrice = 120, quantity = 10 },
+    { unitPrice = 150, quantity = 50 },
+  }
+  local n, total = AX.CartPlanCommodity(2771, 120, 8, 1000000)
+  eq(n, 8, "units at or below market")
+  eq(total, 2 * 100 + 6 * 120, "own units skipped")
+  n, total = AX.CartPlanCommodity(2771, 120, 8, 500)
+  eq(n, 4, "gold caps the buy")
+  n, total = AX.CartPlanCommodity(2771, 90, 8, 1000000)
+  eq(n, nil, "over market: nothing")
+  assert(total:find("over market"), total)
+  C_AuctionHouse.GetNumItemSearchResults = function()
+    return 3
+  end
+  C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
+    return ({
+      { auctionID = 1, quantity = 20, buyoutAmount = 100 },
+      { auctionID = 2, quantity = 5, buyoutAmount = 110 },
+      { auctionID = 3, quantity = 1, buyoutAmount = 500 },
+    })[i]
+  end
+  local plan = AX.CartPlanItem({ itemID = 9 }, 120, 8, 1000000)
+  eq(plan.auctionID, 2, "stack that fits")
+  eq(plan.total, 550, "stack total")
+  local none, why = AX.CartPlanItem({ itemID = 9 }, 105, 8, 1000000)
+  eq(none, nil, "only a bigger stack")
+  assert(why:find("stacks of 20"), why)
+
+  -- the click flow for a commodity: search, start, price, confirm, bought
+  AuctionHouseFrame = {
+    IsShown = function()
+      return true
+    end,
+  }
+  local started, confirmed
+  C_AuctionHouse.StartCommoditiesPurchase = function(id, q)
+    started = { id, q }
+  end
+  C_AuctionHouse.ConfirmCommoditiesPurchase = function(id, q)
+    confirmed = { id, q }
+  end
+  C_AuctionHouse.CancelCommoditiesPurchase = function() end
+  AX.CartItems()[2320] = nil
+  AX.CartStep()
+  eq(calls.search, 2771, "first click searches")
+  eq(AX.cartBuy.phase, "search", "waiting for results")
+  AX.CartStep()
+  eq(AX.cartBuy.phase, "search", "a click while waiting sends nothing")
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+  eq(AX.cartBuy.phase, "ready", "planned")
+  eq(started, nil, "nothing bought without a click")
+  AX.CartStep()
+  eq(started[2], 8, "second click starts the purchase")
+  fire("COMMODITY_PRICE_UPDATED", 120, 920)
+  eq(AX.cartBuy.phase, "confirm", "price within plan")
+  eq(confirmed, nil, "not confirmed without a click")
+  AX.CartStep()
+  eq(confirmed[2], 8, "third click confirms")
+  fire("COMMODITY_PURCHASE_SUCCEEDED")
+  eq(AX.CartItems()[2771].got, 8, "bought counted")
+  eq(AX.cartBuy.phase, nil, "idle again")
+  local rows = AX.CartRows()
+  eq(rows[1].left, 0, "filled")
+  -- a price rise cancels
+  AX.CartItems()[2771].q = 10
+  advance(5)
+  AX.CartStep()
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+  AX.CartStep()
+  fire("COMMODITY_PRICE_UPDATED", 200, 400)
+  eq(AX.cartBuy.phase, nil, "price rise cancelled")
+  wipe(AX.CartItems())
+  AX.TSM = realTSM
+  AuctionHouseFrame = nil
+end
+
+-- post: market price rounded to whole silver
+do
+  local realTSM = AX.TSM
+  AX.TSM = function(key, id)
+    return key == "dbmarket" and id == 2771 and 6961 or nil
+  end
+  eq(AX.PostAt(2771), 7000, "rounded to silver")
+  AX.TSM = function(key)
+    return key == "dbmarket" and 30 or nil
+  end
+  eq(AX.PostAt(2771), 100, "at least 1 silver")
+  AX.TSM = realTSM
+  local bag = AX.BagItems()
+  eq(bag[1].id, 2771, "bag item listed")
+  eq(bag[1].count, 20, "bag count")
+  -- the window docks to the auction house and draws
+  MOCK_SHOWN = true
+  AuctionHouseFrame = CreateFrame()
+  fire("AUCTION_HOUSE_SHOW")
+  fire("BAG_UPDATE_DELAYED")
+  AX.TogglePost()
+  eq(AX.db.settings.postHidden, true, "post window hidden")
+  AX.db.settings.postHidden = nil
+  AuctionHouseFrame = nil
+  MOCK_SHOWN = false
+end
 print("all addon tests passed")
