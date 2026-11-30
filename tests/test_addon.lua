@@ -657,6 +657,32 @@ for _, e in ipairs(raid) do
   AX.raidOpen[e.id] = true
 end -- draw every craft expanded
 
+-- raid raw materials: herbs counted once per raid craft, oils broken down, vendor goods left out
+local raw = AX.RaidRawRows()
+assert(#raw > 10, "raid raw materials")
+local rawBy = {}
+for _, m in ipairs(raw) do
+  rawBy[m.id] = m
+  AX.rawOpen[m.id] = true
+end -- draw every material expanded
+assert(rawBy[13463] and rawBy[13463].uses >= 5, "Dreamfoil used by several raid crafts")
+eq(rawBy[13423], nil, "Stonescale Oil broken down")
+assert(rawBy[13422], "Stonescale Eel listed")
+for _, m in ipairs(raw) do
+  eq(AX.VendorPrice(m.id), nil, "no vendor goods in raw materials")
+  local n = 0
+  for _ in pairs(m.used) do
+    n = n + 1
+  end
+  eq(n, m.uses, "uses matches crafts")
+end
+AX.latest[13463] = { t = now, s = "500:20" }
+for _, m in ipairs(AX.RaidRawRows()) do
+  if m.id == 13463 then
+    eq(m.now, 500, "raw now price")
+  end
+end
+
 -- one character split by an empty realm name merges back, newer fields winning
 local split = {
   ["Q-"] = { t = 20, bags = { [8838] = 15 } },
@@ -809,6 +835,9 @@ AX.SkillPlan = realPlan
 for _, key in ipairs({ "shopping", "auctions", "ledger", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
   AX.OpenTab(key)
 end
+AX.RaidView("raw")
+AX.OpenTab("raid")
+AX.RaidView("crafts")
 assert(AX.ShowHistory == nil, "history tab removed")
 MOCK_SHOWN = false
 
