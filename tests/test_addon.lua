@@ -936,6 +936,12 @@ do
   CreateFrame = function(...)
     local f = realCreate(...)
     geo(f, 0, 0, 300, 150)
+    f.SetPoint = function(self, ...)
+      self.pt = { ... }
+    end
+    f.SetSize = function(self, w, h)
+      self.size = { w, h }
+    end
     made[#made + 1] = f
     return f
   end
@@ -949,6 +955,8 @@ do
   comm.GetItemID = function()
     return 4479
   end
+  -- the Buy button sits at y 150-172 on the left, inside the 40-205 box band
+  comm.BuyDisplay = { BuyButton = geo(realCreate(), 400, 150, 120, 22) }
   AuctionHouseFrame = { ItemBuyFrame = item, CommoditiesBuyFrame = comm }
   GameTooltip.SetOwner = function() end
   fire("AUCTION_HOUSE_SHOW")
@@ -960,6 +968,9 @@ do
   eq(AX.chartPages[comm].id, 4479, "commodity page drawn")
   eq(#AX.chartPages[item].charts, 2, "item page: price + qty charts")
   eq(#AX.chartPages[comm].charts, 1, "commodity page: one combined chart")
+  local cs = AX.chartPages[comm].stats
+  assert(cs.pt[5] + cs.size[2] <= 150, "commodity stats stay under the Buy button")
+  assert(cs.size[2] >= 60, "commodity stats keep their room")
   AX.db.settings.chartRange = 1
   AX.ChartRefresh(true)
   AX.ToggleChart()
