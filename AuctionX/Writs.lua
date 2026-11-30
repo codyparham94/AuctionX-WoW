@@ -374,10 +374,11 @@ local function CreateWrits(parent, top)
       return AX.Print("open the writs you want (click them), then Shop open.")
     end
     AX.StockUp(rows, true)
-    AX.OpenTab("shopping")
+    AX.OpenTab("cart")
   end, 20)
   shop:SetPoint("TOPRIGHT", -U.PAD, top - 68)
   p.tbl = K.Table(p, top - 92, COLS, 18)
+  p.tbl.pick = "writs"
   p.tbl.click = function(e, button)
     if button ~= "LeftButton" then
       return
@@ -434,7 +435,14 @@ local function RefreshWrits(p)
       e.writ, e.open = not e.sealed or nil, open[e.id] or nil
       list[#list + 1] = e
       if open[e.id] and not e.sealed then
-        list[#list + 1] = { id = e.item, child = true, fillOf = e, spell = e.fillInfo.how == "craft" and e.fillInfo.craft.spell or nil }
+        list[#list + 1] = {
+          id = e.item,
+          parent = e.id,
+          cartQty = e.qty,
+          child = true,
+          fillOf = e,
+          spell = e.fillInfo.how == "craft" and e.fillInfo.craft.spell or nil,
+        }
         list[#list + 1] = { child = true, name = "Turn in: " .. (e.customer or "customer not listed yet (see the writ)") }
       end
     end

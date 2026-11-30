@@ -1,8 +1,8 @@
 # AuctionX
 
-Read-only WoW: Forever (interface 16001) crafting profit finder: it scans the auction house, prices every
+WoW: Forever (interface 16001) crafting profit finder: it scans the auction house, prices every
 profession recipe (materials vs sale) and ranks them by profit. A local parser hands the same data to Claude.
-It never buys, posts or cancels; every scan starts from a click.
+It buys (Cart) and posts (post window) only one step per click, never on its own; every scan starts from a click.
 
 ## Install
 
@@ -53,7 +53,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
 - Tabs, in order: **Crafts**, **Raid Items**, **Vendor**, **Crates**, **Skill Up**, **Favorites**, **Auctions**,
-  **Ledger**, **Gold**, **Inventory**, **Shopping**.
+  **Ledger**, **Gold**, **Inventory**, **Cart**.
 - **Gold** tab: gold across all your characters (from each one's last login), the change since yesterday and
   over 7 days (the addon logs the account total once a day), and the game's gold and auction statistics for
   the logged-in character, where this client provides them.
@@ -71,10 +71,23 @@ profession window (which also selects that profession). Escape closes it. Gold i
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
   unlimited-stock reagent prices.
 - **Other tabs**. On any table, left click searches the auction house and right click opens the item's
-  price history. Nothing on them buys, posts or cancels.
+  price history. Only the Cart's **Buy next** and the post window's **Post next** buy or post, one step per click.
+  - **Ticks and Add to cart**: every craft and material row on Crafts, Favorites, Raid Items (both views), Skill Up,
+    Crates and Writs has a tick box on its left (the item itself, with the row's quantity: crafts x yield for a
+    craft, the needed count for a material). **Add to cart** (bottom right of the window) puts every ticked row in
+    the Cart and clears the ticks.
   - **Gold**: every character's gold, change over 1 and 7 days, and the game's gold statistics.
-  - **Shopping**: materials for the ticked crafts (times their quantity), minus what every character on this
-    auction house holds in bags, bank and mail, with the estimated cost and where to buy it.
+  - **Cart** (was Shopping): items to buy with how many, bought so far, the max price (TSM market value, else the
+    usual price), lowest now and the estimated cost. **Buy next** buys at or below the max until every quantity
+    is filled; the client only allows a purchase inside a click, so each click does one step (search the item,
+    start the purchase, confirm it at the server's price; a price rise cancels). Items with nothing at or below
+    market are skipped for the round. **Add tracked** adds what the tracked crafts are short of (the old Shopping
+    list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
+    Shift-right-click -1, right-click removes. Kept per auction house.
+- **Post window** (docked right of the auction house, `/ax post` hides/shows it): every auctionable item in your
+  bags with its market price (TSM market value rounded to whole silver). Tick items (**All**/**None**), pick a
+  duration, and each click of **Post next** posts one ticked item at that price: all of it for stackable goods,
+  one stack for others.
   - **Auctions**: your listings (all characters, as of each one's last Auctions tab visit) against the
     cheapest listing of someone else in your latest search: undercut by, units ahead, time left and a
     suggested repost price.
@@ -92,8 +105,8 @@ profession window (which also selects that profession). Escape closes it. Gold i
     when listed on the AH. Click a step to open its materials (count, price each, total, where to buy);
     a vendor recipe also shows its vendor, zone, coordinates and price, and clicking that line sets a map pin
     (and a TomTom arrow when TomTom is loaded). **Shop all** ticks the plan's crafts with their counts and adds
-    every material you are short of (after what all characters hold) to the plan as buy entries, so they list
-    on Shopping and tint in the AH browse list; buy each by hand, one purchase per item.
+    every material you are short of (after what all characters hold) to the plan as buy entries, so they go
+    in the Cart and tint in the AH browse list; buy each by hand, one purchase per item.
     Time-gated recipes (transmutes, Mooncloth; cooldowns from the game tables) are skipped by default;
     **Cooldowns: 1 day / 3 days / 1 week** lets the plan use as many as fit (one now, one per cooldown), and
     **Wait** shows how long a step takes. Learn levels, colours and sources come from `Sources.lua`, built by
@@ -103,7 +116,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
     against its 7-day median (**Buy** 15%+ under, **Sell** 15%+ over) and the cheapest and dearest hour of day
     in your scans. Click a craft (`+`) for its materials and, for a vendor recipe, its vendor, zone and
     coordinates (click for a map pin). Pick **x1/x5/x10/x20** and **Shop open** adds the materials of every open
-    craft you are short of to the plan and the Shopping tab. The list is `RAID` in `Panels.lua`.
+    craft you are short of to the plan and the Cart. The list is `RAID` in `Panels.lua`.
     **Raw materials** (button at the top of the tab) lists every raw material those crafts use: crafted in-between
     reagents (oils) are broken down, vendor goods are left out. Columns: how many raid recipes use it, now, usual
     (7-day median), vs usual, TSM market and whether the lowest ask is above or below it, buy/sell hours, sold per

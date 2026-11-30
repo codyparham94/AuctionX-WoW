@@ -1,0 +1,559 @@
+-- AuctionX Cart: items ticked on any list, bought at or below their market
+-- price (TSM market value) until each quantity is filled.
+-- Ban safety: the client only lets a buy happen inside a click, so nothing
+-- here runs on its own. Every click of "Buy next" does exactly one step:
+-- search one item, start one purchase, or confirm it. No loops, no timers
+-- that send anything to the server.
+local _, AX = ...
+local U = AX.UI
+local K = AX.PanelKit
+local M, N, ROW = K.M, K.N, K.ROW
+
+local SEARCH_GAP = 1.5 -- seconds between two cart searches, at least
+local WAIT_MAX = 15 -- a step with no answer after this long is dropped
+
+---------------------------------------------------------------------------
+-- Cart data: per auction house, { [itemId] = { q = wanted, got = bought } }
+---------------------------------------------------------------------------
+function AX.CartItems()
+  local h = AX.House()
+  h.cart = h.cart or {}
+  return h.cart
+end
+
+function AX.CartAdd(id, q)
+  q = math.floor(q or 1)
+  if not id or q <= 0 then
+    return
+  end
+  local cart = AX.CartItems()
+  local c = cart[id] or { q = 0, got = 0 }
+  cart[id] = c
+  c.q = c.q + q
+end
+
+-- Highest unit price the cart pays: the TSM market value, else the usual price.
+function AX.CartMax(id)
+  return AX.TSM("dbmarket", id) or AX.Usual(id)
+end
+
+---------------------------------------------------------------------------
+-- Ticks on the lists (not saved): key -> { id, q }
+---------------------------------------------------------------------------
+local picks = {}
+function AX.SetPick(key, id, q, on)
+  if not key or not id then
+    return
+  end
+  picks[key] = on and { id = id, q = q or 1 } or nil
+end
+
+-- Is the row ticked? Keeps the tick's quantity in step with the row's.
+function AX.IsPicked(key, id, q)
+  local p = key and picks[key]
+  if p and id and q then
+    p.id, p.q = id, q
+  end
+  return p ~= nil
+end
+
+function AX.PickCount()
+  local n = 0
+  for _ in pairs(picks) do
+    n = n + 1
+  end
+  return n
+end
+
+function AX.AddPicksToCart()
+  local sum, n = {}, 0
+  for _, p in pairs(picks) do
+    sum[p.id] = (sum[p.id] or 0) + p.q
+  end
+  for id, q in pairs(sum) do
+    AX.CartAdd(id, q)
+    n = n + 1
+  end
+  wipe(picks)
+  if n == 0 then
+    return AX.Print("tick the box on the left of an item or material first.")
+  end
+  AX.Print(("%d item%s added to the cart."):format(n, n == 1 and "" or "s"))
+  AX.RefreshCrafts()
+end
+
+-- Materials the tracked crafts are short of (the old Shopping list) into the cart.
+function AX.CartAddTracked()
+  local rows, crafts = AX.ShoppingList()
+  local cart, n = AX.CartItems(), 0
+  for _, r in ipairs(rows) do
+    if r.short > 0 and not AX.VendorPrice(r.id) then
+      local c = cart[r.id] or { q = 0, got = 0 }
+      cart[r.id] = c
+      local want = c.got + r.short
+      if c.q < want then
+        c.q, n = want, n + 1
+      end
+    end
+  end
+  AX.Print(
+    crafts == 0 and "no tracked crafts: tick Track on the Crafts tab first."
+      or ("%d material%s of the tracked crafts added to the cart."):format(n, n == 1 and "" or "s")
+  )
+  AX.RefreshCrafts()
+end
+
+---------------------------------------------------------------------------
+-- Buying, one click = one step.
+-- buy.phase: nil (idle), "search" (waiting for results), "ready" (results
+-- in, buy planned), "price" (purchase started, waiting for the server's
+-- price), "confirm" (price ok, next click confirms), "buying" (waiting for
+-- the purchase to complete).
+---------------------------------------------------------------------------
+local buy = { skip = {} }
+AX.cartBuy = buy
+
+local function AHOpen()
+  return AuctionHouseFrame and AuctionHouseFrame:IsShown()
+end
+
+local function Left(id)
+  local c = AX.CartItems()[id]
+  return c and math.max(0, c.q - c.got) or 0
+end
+
+local function Say(text)
+  buy.msg = text
+  AX.RefreshCrafts()
+end
+
+local function Reset(msg)
+  buy.phase, buy.id, buy.plan, buy.at = nil, nil, nil, nil
+  Say(msg)
+end
+
+-- Next cart item that still needs buying and was not skipped this round.
+local function NextItem()
+  local list = {}
+  for id, c in pairs(AX.CartItems()) do
+    if c.q > c.got and not buy.skip[id] then
+      list[#list + 1] = id
+    end
+  end
+  table.sort(list)
+  return list[1]
+end
+
+local function Got(id, n)
+  local c = AX.CartItems()[id]
+  if c then
+    c.got = c.got + n
+  end
+  AX.Print(("bought %d x %s."):format(n, AX.ItemName(id)))
+end
+
+-- Commodities: the cheapest units at or below the max, up to what is left and
+-- what the gold covers. Returns units, their total, or nil + why not.
+function AX.CartPlanCommodity(id, max, left, money)
+  local n, total, lowest = 0, 0, nil
+  for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(id) or 0 do
+    local r = C_AuctionHouse.GetCommoditySearchResultInfo(id, i)
+    if r and r.unitPrice then
+      local avail = (r.quantity or 0) - (r.numOwnerItems or 0)
+      if avail > 0 then
+        lowest = lowest or r.unitPrice
+        if r.unitPrice > max or n >= left then
+          break
+        end
+        local take = math.min(avail, left - n, math.floor((money - total) / r.unitPrice))
+        if take <= 0 then
+          break
+        end
+        n, total = n + take, total + take * r.unitPrice
+      end
+    end
+  end
+  if n == 0 then
+    if lowest and lowest <= max then
+      return nil, "not enough gold"
+    end
+    return nil, lowest and ("lowest is " .. AX.Money(lowest) .. ", over market") or "none listed"
+  end
+  return n, total
+end
+
+-- Other items (stacks): the cheapest stack at or below the max per unit that
+-- fits in what is left. Returns { auctionID, q, unit, total } or nil + why not.
+function AX.CartPlanItem(key, max, left, money)
+  local best, lowest, bigger
+  for i = 1, C_AuctionHouse.GetNumItemSearchResults(key) or 0 do
+    local r = C_AuctionHouse.GetItemSearchResultInfo(key, i)
+    if r and r.auctionID and r.buyoutAmount and r.buyoutAmount > 0 and not r.containsOwnerItem then
+      local q = math.max(1, r.quantity or 1)
+      local unit = r.buyoutAmount -- per unit on this client (see Scan.lua)
+      lowest = math.min(lowest or unit, unit)
+      if unit <= max then
+        if q > left then
+          bigger = math.min(bigger or q, q)
+        elseif unit * q <= money and (not best or unit < best.unit) then
+          best = { auctionID = r.auctionID, q = q, unit = unit, total = unit * q }
+        end
+      end
+    end
+  end
+  if best then
+    return best
+  end
+  if bigger then
+    return nil, ("only stacks of %d+ at market"):format(bigger)
+  end
+  if lowest and lowest <= max then
+    return nil, "not enough gold"
+  end
+  return nil, lowest and ("lowest is " .. AX.Money(lowest) .. ", over market") or "none listed"
+end
+
+local function Skip(id, why)
+  buy.skip[id] = why
+  local c = AX.CartItems()[id]
+  if c then
+    c.why = why
+  end
+  Reset(("%s skipped: %s. Click Buy next for the next item."):format(AX.ItemName(id), why))
+end
+
+-- Search results for the item being bought: plan the buy.
+local function OnResults(id, commodity, key)
+  if buy.phase ~= "search" or buy.id ~= id then
+    return
+  end
+  local max, left = AX.CartMax(id), Left(id)
+  if left <= 0 then
+    return Reset()
+  end
+  if not max then
+    return Skip(id, "no market price")
+  end
+  local money = GetMoney()
+  if commodity then
+    local n, total = AX.CartPlanCommodity(id, max, left, money)
+    if not n then
+      return Skip(id, total)
+    end
+    buy.plan = { commodity = true, q = n, total = total }
+  else
+    local plan, why = AX.CartPlanItem(key, max, left, money)
+    if not plan then
+      return Skip(id, why)
+    end
+    buy.plan = plan
+  end
+  buy.phase, buy.at = "ready", GetTime()
+  local c = AX.CartItems()[id]
+  if c then
+    c.why = nil
+  end
+  Say(("Ready: %d x %s for %s. Click Buy next to buy."):format(buy.plan.q, AX.ItemName(id), AX.Money(buy.plan.total)))
+end
+
+AX.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(id)
+  OnResults(id, true)
+end)
+AX.On("ITEM_SEARCH_RESULTS_UPDATED", function(key)
+  if key and key.itemID then
+    OnResults(key.itemID, false, key)
+  end
+end)
+
+AX.On("COMMODITY_PRICE_UPDATED", function(unit, total)
+  if buy.phase ~= "price" then
+    return
+  end
+  local p, max = buy.plan, AX.CartMax(buy.id) or 0
+  -- the server's price for these units; never more than planned or market
+  if not total or total > p.total or (unit and unit > max) then
+    pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+    return Reset(("%s: price went up to %s, cancelled. Click Buy next to search again."):format(AX.ItemName(buy.id), AX.Money(total)))
+  end
+  p.total = total
+  buy.phase, buy.at = "confirm", GetTime()
+  Say(("Confirm: %d x %s for %s. Click Buy next to confirm."):format(p.q, AX.ItemName(buy.id), AX.Money(total)))
+end)
+
+AX.On("COMMODITY_PURCHASE_SUCCEEDED", function()
+  if buy.phase == "buying" and buy.plan and buy.plan.commodity then
+    Got(buy.id, buy.plan.q)
+    Reset("Bought. Click Buy next to continue.")
+  end
+end)
+
+AX.On("COMMODITY_PURCHASE_FAILED", function()
+  if buy.phase == "buying" or buy.phase == "price" or buy.phase == "confirm" then
+    Reset("Purchase failed (someone else was faster?). Click Buy next to search again.")
+  end
+end)
+
+AX.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
+  if buy.phase == "buying" and buy.plan and buy.plan.auctionID == auctionID then
+    Got(buy.id, buy.plan.q)
+    Reset("Bought. Click Buy next to continue.")
+  end
+end)
+
+AX.On("AUCTION_HOUSE_SHOW_ERROR", function()
+  if buy.phase then
+    Reset("The auction house said no. Click Buy next to search again.")
+  end
+end)
+
+AX.On("AUCTION_HOUSE_CLOSED", function()
+  if buy.phase == "price" or buy.phase == "confirm" then
+    pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+  end
+  Reset()
+end)
+
+-- The one entry point: called only from the Buy next button's click.
+function AX.CartStep()
+  if not AHOpen() then
+    return Say("Open the auction house first.")
+  end
+  if AX.IsWatchRunning and AX.IsWatchRunning() then
+    return Say("A watch scan is running. Wait for it or Stop it, then Buy next.")
+  end
+  local now = GetTime()
+  if buy.phase and buy.at and now - buy.at > WAIT_MAX then
+    if buy.phase == "price" or buy.phase == "confirm" then
+      pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+    end
+    Reset()
+  end
+  local phase, id = buy.phase, buy.id
+  if phase == "search" or phase == "price" or phase == "buying" then
+    return Say("Waiting for the server...")
+  end
+  if phase == "confirm" then
+    local p = buy.plan
+    if p.total > GetMoney() then
+      pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+      return Reset("Not enough gold any more.")
+    end
+    buy.phase, buy.at = "buying", now
+    C_AuctionHouse.ConfirmCommoditiesPurchase(id, p.q)
+    return Say(("Buying %d x %s..."):format(p.q, AX.ItemName(id)))
+  end
+  if phase == "ready" then
+    local p = buy.plan
+    if Left(id) < p.q then
+      return Reset()
+    end
+    if p.commodity then
+      buy.phase, buy.at = "price", now
+      C_AuctionHouse.StartCommoditiesPurchase(id, p.q)
+      return Say(("Asking the price of %d x %s..."):format(p.q, AX.ItemName(id)))
+    end
+    buy.phase, buy.at = "buying", now
+    C_AuctionHouse.PlaceBid(p.auctionID, p.total)
+    return Say(("Buying %d x %s for %s..."):format(p.q, AX.ItemName(id), AX.Money(p.total)))
+  end
+  -- idle: search the next item
+  id = NextItem()
+  if not id then
+    local skipped = next(buy.skip) ~= nil
+    wipe(buy.skip)
+    return Say(
+      skipped and "Done for now: what is left is over market or not listed. Click Buy next to look again." or "The cart is filled."
+    )
+  end
+  if buy.lastSearch and now - buy.lastSearch < SEARCH_GAP then
+    return Say("Slow down: one search per " .. SEARCH_GAP .. "s. Click again.")
+  end
+  if not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    return Say("The server is busy. Click again in a moment.")
+  end
+  buy.phase, buy.id, buy.at, buy.lastSearch = "search", id, now, now
+  local sorts = { { sortOrder = Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0, reverseSort = false } }
+  C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(id), sorts, true)
+  Say(("Searching %s..."):format(AX.ItemName(id)))
+end
+
+local function ButtonText()
+  local p = buy.phase
+  if p == "ready" then
+    return ("|cff66ff66Buy %d x %s|r"):format(buy.plan.q, AX.ItemName(buy.id))
+  elseif p == "confirm" then
+    return ("|cff66ff66Confirm %s|r"):format(AX.Money(buy.plan.total))
+  elseif p then
+    return "|cff999999Waiting...|r"
+  end
+  return "Buy next"
+end
+
+---------------------------------------------------------------------------
+-- Cart tab
+---------------------------------------------------------------------------
+local CART = {
+  { "Item", 230, "LEFT", "name" },
+  { "Want", 56, nil, "q" },
+  { "Bought", 56, nil, "got" },
+  { "Left", 56, nil, "left" },
+  { "Max (market)", 100, nil, "max" },
+  { "Lowest now", 100, nil, "now" },
+  { "Est. cost", 100, nil, "cost" },
+  { "Status", 208, "LEFT", "why" },
+}
+
+function AX.CartRows()
+  local rows, total = {}, 0
+  for id, c in pairs(AX.CartItems()) do
+    local left = math.max(0, c.q - c.got)
+    local tiers = AX.Current(id)
+    local r = { id = id, q = c.q, got = c.got, left = left, max = AX.CartMax(id), now = tiers[1] and tiers[1][1] }
+    if left > 0 and r.max then
+      local n, cost = 0, 0
+      for _, t in ipairs(tiers) do
+        if t[1] > r.max or n >= left then
+          break
+        end
+        local take = math.min(left - n, t[2])
+        n, cost = n + take, cost + take * t[1]
+      end
+      r.cost, r.atMarket = cost, n
+      total = total + cost
+    end
+    if left == 0 then
+      r.why = "|cff66ff66filled|r"
+    elseif buy.id == id and buy.phase then
+      r.why = "|cffffd100" .. buy.phase .. "|r"
+    elseif c.why then
+      r.why = "|cffff9933" .. c.why .. "|r"
+    elseif not r.max then
+      r.why = "|cffff6666no market price|r"
+    else
+      r.why = ("|cff999999~%d at market or below|r"):format(r.atMarket or 0)
+    end
+    rows[#rows + 1] = r
+  end
+  table.sort(rows, function(a, b)
+    if (a.left > 0) ~= (b.left > 0) then
+      return a.left > 0
+    end
+    return AX.ItemName(a.id) < AX.ItemName(b.id)
+  end)
+  return rows, total
+end
+
+local function CreateCart(parent, top)
+  local p = K.Panel(parent)
+  p.boxes = K.Boxes(p, top, { "Items in cart", "Still to buy", "Est. cost at market or below", "Your gold" })
+  p.title = K.Title(p, top - 70, "Cart")
+  p.buyBtn = U.Button(p, "Buy next", 200, function()
+    AX.CartStep()
+  end, 22)
+  p.buyBtn:SetPoint("TOPRIGHT", -U.PAD, top - 64)
+  p.buyBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Buy next")
+    GameTooltip:AddLine(
+      "Each click does one step: search an item, buy the units at or below its market price, confirm. "
+        .. "Keep clicking until the cart is filled. Needs the auction house open.",
+      1,
+      1,
+      1,
+      true
+    )
+    GameTooltip:Show()
+  end)
+  p.buyBtn:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  local clear = U.Button(p, "Clear cart", 80, function()
+    wipe(AX.CartItems())
+    wipe(buy.skip)
+    Reset("Cart cleared.")
+  end, 22)
+  clear:SetPoint("RIGHT", p.buyBtn, "LEFT", -6, 0)
+  local done = U.Button(p, "Remove filled", 96, function()
+    local cart = AX.CartItems()
+    for id, c in pairs(cart) do
+      if c.got >= c.q then
+        cart[id] = nil
+      end
+    end
+    AX.RefreshCrafts()
+  end, 22)
+  done:SetPoint("RIGHT", clear, "LEFT", -6, 0)
+  local tracked = U.Button(p, "Add tracked", 90, AX.CartAddTracked, 22)
+  tracked:SetPoint("RIGHT", done, "LEFT", -6, 0)
+  tracked:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Add tracked")
+    GameTooltip:AddLine(
+      "Adds the AH materials the tracked crafts (Crafts tab, Track box) are short of, after bags, bank and mail of every character.",
+      1,
+      1,
+      1,
+      true
+    )
+    GameTooltip:Show()
+  end)
+  tracked:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  p.msg = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  p.msg:SetPoint("TOPLEFT", U.PAD, top - 92 - 22 - 18 * ROW - 6)
+  p.msg:SetWidth(K.RW)
+  p.msg:SetJustifyH("LEFT")
+  p.tbl = K.Table(p, top - 92, CART, 18)
+  p.tbl.click = function(e, button)
+    local c = AX.CartItems()[e.id]
+    if not c then
+      return
+    end
+    if button == "RightButton" then
+      if IsShiftKeyDown() then
+        c.q = math.max(c.got, c.q - 1)
+      else
+        AX.CartItems()[e.id] = nil
+      end
+      AX.RefreshCrafts()
+      return true
+    end
+    if IsShiftKeyDown() then
+      c.q = c.q + (IsControlKeyDown() and 10 or 1)
+      AX.RefreshCrafts()
+      return true
+    end
+  end
+  K.Scrolls(p, p.tbl)
+  K.Foot(
+    p,
+    top - 92 - 22 - 18 * ROW - 26,
+    "Tick items or materials on any list, then Add to cart. Buy next buys at or below the TSM market price "
+      .. "(else your usual price), one step per click, until every quantity is filled. Click a row: search it. "
+      .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click: remove."
+  )
+  return p
+end
+
+local function RefreshCart(p)
+  local rows, total = AX.CartRows()
+  local left = 0
+  for _, r in ipairs(rows) do
+    if r.left > 0 then
+      left = left + 1
+    end
+  end
+  p.boxes[1].value:SetText(#rows)
+  p.boxes[2].value:SetText(left)
+  p.boxes[3].value:SetText(M(total))
+  p.boxes[4].value:SetText(M(GetMoney()))
+  p.title:SetText(#rows == 0 and "Cart  |cff999999empty: tick items on any list, then Add to cart|r" or "Cart")
+  p.buyBtn:SetText(ButtonText())
+  p.msg:SetText(buy.msg and ("|cffffd100" .. buy.msg .. "|r") or "")
+  K.Fill(p.tbl, rows, function(e)
+    return { K.Name(e), N(e.q), N(e.got), N(e.left), M(e.max), M(e.now), M(e.cost), e.why }
+  end)
+end
+
+AX.PANELS[#AX.PANELS + 1] = { key = "cart", label = "Cart", create = CreateCart, refresh = RefreshCart }
