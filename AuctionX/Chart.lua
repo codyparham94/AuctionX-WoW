@@ -421,7 +421,9 @@ local function DrawStats(f, lines)
   local w, h = f:GetWidth() or 0, f:GetHeight() or 0
   local cols = w >= 320 and 2 or 1
   local cw = (w - 16 - (cols - 1) * 12) / cols
-  local perCol = math.max(1, math.floor((h - 26) / ROWH))
+  -- shrink the rows (down to 10px) so every line fits a shorter box
+  local rowh = math.max(10, math.min(ROWH, math.floor((h - 26) / math.max(1, math.ceil(#lines / cols)))))
+  local perCol = math.max(1, math.floor((h - 26) / rowh))
   for i = 1, math.max(#lines, #f.rows) do
     local r = f.rows[i]
     if not r then
@@ -433,7 +435,7 @@ local function DrawStats(f, lines)
     local line = lines[i]
     local col = math.floor((i - 1) / perCol)
     if line and col < cols then
-      local x, y = 8 + col * (cw + 12), -22 - ((i - 1) % perCol) * ROWH
+      local x, y = 8 + col * (cw + 12), -22 - ((i - 1) % perCol) * rowh
       r.l:ClearAllPoints()
       r.l:SetPoint("TOPLEFT", x, y)
       r.v:ClearAllPoints()
@@ -515,6 +517,15 @@ local function RangeButtons(page, parent)
   end
 end
 
+-- The commodity page's Buy button (BuyDisplay.BuyButton on the retail-style UI).
+local function BuyButtonOf(f)
+  local d = rawget(f, "BuyDisplay")
+  local b = (type(d) == "table" and rawget(d, "BuyButton")) or rawget(f, "BuyButton")
+  if type(b) == "table" and b.GetBottom then
+    return b
+  end
+end
+
 -- Measures the page's price list, puts the box over its lower part (or under
 -- it when the list is short) and shortens the list to end above the box.
 local function Layout(page)
@@ -562,10 +573,21 @@ local function Layout(page)
   else
     page.charts[1]:ClearAllPoints()
     page.charts[1]:SetAllPoints(page.box)
-    -- stats go under the buy controls on the left
+    -- stats go under the buy controls on the left, never over the Buy button
+    local top = y + H
+    local btn = BuyButtonOf(f)
+    local bb = btn and btn:IsShown() and btn:GetBottom()
+    if bb then
+      top = math.min(top, bb - pb - GAP)
+    end
     page.stats:ClearAllPoints()
-    page.stats:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, y)
-    page.stats:SetSize(math.max(150, x - 12 - 2 * GAP), H)
+    if top - y >= 60 then
+      page.stats:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 12, y)
+      page.stats:SetSize(math.max(150, x - 12 - 2 * GAP), top - y)
+      page.statsOff = nil
+    else
+      page.statsOff = true -- no room left under the Buy button
+    end
   end
   return true
 end
@@ -614,7 +636,11 @@ local function Show(page)
     return
   end
   page.box:Show()
-  page.stats:Show()
+  if page.statsOff then
+    page.stats:Hide()
+  else
+    page.stats:Show()
+  end
   Draw(page)
 end
 
