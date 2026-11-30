@@ -319,10 +319,11 @@ local function CreateCrates(parent, top)
       return AX.Print("open the crates you want (click them), then Shop open.")
     end
     AX.StockUp(rows, true)
-    AX.OpenTab("shopping")
+    AX.OpenTab("cart")
   end, 20)
   shop:SetPoint("TOPRIGHT", -U.PAD, top - 68)
   p.tbl = K.Table(p, top - 92, COLS, 18)
+  p.tbl.pick = "crates"
   p.tbl.click = function(e, button)
     if button ~= "LeftButton" then
       return
@@ -380,6 +381,8 @@ local function RefreshCrates(p)
         for _, o in ipairs(e.options) do
           list[#list + 1] = {
             id = o.id,
+            parent = e.id,
+            cartQty = o.qty,
             opt = o,
             child = true,
             best = e.best == o,

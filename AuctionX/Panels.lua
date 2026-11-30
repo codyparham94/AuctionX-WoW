@@ -1,6 +1,6 @@
--- AuctionX tabs beyond Crafts/Favorites/Gold: Shopping, Auctions, Ledger,
--- Inventory, Vendor, Skill Up, Raid Items. All read-only: a row click searches
--- the auction house, nothing else.
+-- AuctionX tabs beyond Crafts/Favorites/Gold: Auctions, Ledger, Inventory,
+-- Vendor, Skill Up, Raid Items (the Cart is in Cart.lua). A row click searches
+-- the auction house; a ticked row goes in the Cart with Add to cart.
 local _, AX = ...
 local U = AX.UI
 local DAY = 86400
@@ -100,6 +100,29 @@ local function Table(p, y, cols, n)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(14, 14)
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- cart tick (tables with t.pick set): the row's item, e.need or e.cartQty of it
+    row.pick = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+    row.pick:SetSize(18, 18)
+    row.pick:Hide()
+    row.pick:SetScript("OnClick", function(self)
+      AX.SetPick(self.key, self.id, self.qty, self:GetChecked())
+      AX.RefreshCrafts()
+    end)
+    row.pick:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Pick for the cart")
+      GameTooltip:AddLine(
+        ("%d x %s. Add to cart (bottom right) puts every ticked row in the Cart."):format(self.qty or 1, AX.ItemName(self.id)),
+        1,
+        1,
+        1,
+        true
+      )
+      GameTooltip:Show()
+    end)
+    row.pick:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
     -- "?": where to get the recipe for this row's item (shown when it has one)
     row.cells[#cols]:SetWidth(cols[#cols][2] - 8 - 16)
     row.info = CreateFrame("Button", nil, row)
@@ -162,6 +185,18 @@ local function Fill(t, list, draw, keepOrder)
       -- e.child: a line under an expanded row, indented with a tinted background;
       -- e.open: the expanded row itself, tinted gold so it heads its children.
       local ind = e.child and INDENT or 0
+      local pick = t.pick and e.id and not e.pin
+      row.pick:SetShown(pick and true or false)
+      if pick then
+        local q = math.max(1, math.ceil(e.need or e.cartQty or 1))
+        row.pick.key, row.pick.id, row.pick.qty = t.pick .. ":" .. tostring(e.parent or 0) .. ":" .. e.id, e.id, q
+        row.pick:ClearAllPoints()
+        row.pick:SetPoint("LEFT", ind, 0)
+        row.pick:SetChecked(AX.IsPicked(row.pick.key, e.id, q))
+      end
+      if t.pick then
+        ind = ind + 18
+      end
       row.icon:ClearAllPoints()
       row.icon:SetPoint("LEFT", 5 + ind, 0)
       row.cells[1]:ClearAllPoints()
@@ -230,7 +265,7 @@ local function Value(id)
 end
 
 ---------------------------------------------------------------------------
--- Shopping: materials for the tracked crafts (times their quantities),
+-- Materials for the tracked crafts (times their quantities),
 -- minus what every character of this house already holds.
 ---------------------------------------------------------------------------
 function AX.ShoppingList()
@@ -269,48 +304,6 @@ function AX.ShoppingList()
     return (a.cost or 0) > (b.cost or 0)
   end)
   return rows, crafts, total
-end
-
-local SHOP = {
-  { "Material", 250, "LEFT", "name" },
-  { "Need", 70, nil, "need" },
-  { "Have", 70, nil, "have" },
-  { "Short", 70, nil, "short" },
-  { "Max price", 100, nil, "top" },
-  { "Est. cost", 110, nil, "cost" },
-  { "Source", 150, "CENTER", "src" },
-}
-
-local function CreateShopping(parent, top)
-  local p = Panel(parent)
-  p.boxes = Boxes(p, top, { "Tracked crafts", "Materials to buy", "Estimated cost" })
-  p.title = Title(p, top - 70, "")
-  p.tbl = Table(p, top - 92, SHOP, 18)
-  Scrolls(p, p.tbl)
-  Foot(
-    p,
-    top - 92 - 22 - 18 * ROW - 8,
-    "Have = bags, bank and mail of every character on this auction house. "
-      .. "Tick crafts and set their quantity on the Crafts tab. Buy by hand."
-  )
-  return p
-end
-
-local function RefreshShopping(p)
-  local rows, crafts, total = AX.ShoppingList()
-  local short = 0
-  for _, r in ipairs(rows) do
-    if r.short > 0 then
-      short = short + 1
-    end
-  end
-  p.boxes[1].value:SetText(crafts)
-  p.boxes[2].value:SetText(short .. " of " .. #rows)
-  p.boxes[3].value:SetText(M(total))
-  p.title:SetText(crafts == 0 and "Shopping list  |cff999999tick crafts on the Crafts tab to fill it|r" or "Shopping list")
-  Fill(p.tbl, rows, function(e)
-    return { Name(e), N(e.need), N(e.have), N(e.short), M(e.top), M(e.cost), e.src }
-  end)
 end
 
 ---------------------------------------------------------------------------
@@ -987,10 +980,11 @@ local function CreateSkillUp(parent, top)
       pr.qty[e.spell] = math.ceil(e.crafts) > 1 and math.ceil(e.crafts) or nil
     end
     AX.StockUp({ { name = "the skill-up plan", mats = AX.PlanMaterials(p.plan) } }, true)
-    AX.OpenTab("shopping")
+    AX.OpenTab("cart")
   end, 20)
   track:SetPoint("TOPRIGHT", -U.PAD, top - 68)
   p.tbl = Table(p, top - 92, PLAN, 18)
+  p.tbl.pick = "skillup"
   p.tbl.click = function(e, button)
     if button ~= "LeftButton" then
       return
@@ -1010,7 +1004,7 @@ local function CreateSkillUp(parent, top)
     p,
     top - 92 - 22 - 18 * ROW - 8,
     "Click a step for its materials (and where to buy a vendor recipe; click that line for a map pin). Shop all ticks "
-      .. "the plan's crafts and adds every material you are short of to the plan, so they show on Shopping and tint in the AH. "
+      .. "the plan's crafts and adds every material you are short of to the plan, so they go in the Cart and tint in the AH. "
       .. "Cheapest expected cost per skill point at current prices (fresh scans, else TSM). "
       .. "Trainer and vendor recipes always count; drop recipes only when listed on the AH. Learn levels from Wowhead Classic; "
       .. "WoW Forever-only recipes count only once you know them."
@@ -1046,14 +1040,15 @@ local function RefreshSkillUp(p)
   MarkDays(p, skillTarget or 0)
   local list = {}
   for _, e in ipairs(AX.SortRows(plan, p.tbl.s)) do
-    e.step, e.open = true, skillOpen[e.spell] or nil
+    e.step, e.open, e.cartQty = true, skillOpen[e.spell] or nil, math.ceil(e.crafts or 1)
     list[#list + 1] = e
     if skillOpen[e.spell] then
       local n = math.ceil(e.crafts)
       for _, m in ipairs(e.mats or {}) do
         local need = m.qty * n
         local cost = AX.UnitCost(m.id, need)
-        list[#list + 1] = { id = m.id, mat = true, child = true, need = need, cost = cost, src = m.vendor and "vendor" or m.src }
+        list[#list + 1] =
+          { id = m.id, parent = e.spell, mat = true, child = true, need = need, cost = cost, src = m.vendor and "vendor" or m.src }
       end
       local v = e.how == "vendor" and AX.RecipeVendor(e.vendors)
       if v then
@@ -1412,10 +1407,11 @@ local function CreateRaid(parent, top)
       pr.qty[e.spell] = raidQty > 1 and raidQty or nil
     end
     AX.StockUp({ { name = ("%d raid crafts x%d"):format(#plan, raidQty), mats = AX.PlanMaterials(plan) } }, true)
-    AX.OpenTab("shopping")
+    AX.OpenTab("cart")
   end, 20)
   shop:SetPoint("TOPRIGHT", -U.PAD, top)
   c.tbl = Table(c, tableY, RAIDC, rows)
+  c.tbl.pick = "raid"
   c.tbl.click = function(e, button)
     if button ~= "LeftButton" then
       return
@@ -1434,7 +1430,7 @@ local function CreateRaid(parent, top)
     c,
     footY,
     "Click a craft (+) for its materials and, for a vendor recipe, where to buy it (click that line for a map pin). "
-      .. "Shop open adds the materials of every open craft, times x1/x5/x10/x20, to the plan and the Shopping tab. "
+      .. "Shop open adds the materials of every open craft, times x1/x5/x10/x20, to the plan and the Cart. "
       .. "Craft flip: materials now vs the post price after the 5% cut. "
       .. "Timed flip: Buy when the lowest ask is 15%+ under the 7-day median, Sell when 15%+ over; buy and sell hours are the "
       .. "cheapest and dearest hour of day in your scans (your clock). Stock up before raid nights, sell on them."
@@ -1445,6 +1441,7 @@ local function CreateRaid(parent, top)
   p.raw = r
   r.title = Title(r, top - 30, "")
   r.tbl = Table(r, tableY, RAWC, rows)
+  r.tbl.pick = "raw"
   r.tbl.click = function(e, button)
     if button == "LeftButton" and e.top then
       rawOpen[e.id] = not rawOpen[e.id]
@@ -1475,13 +1472,20 @@ local function RefreshRaidCrafts(p)
   p.title:SetText(("Raid consumables  |cff999999%d items: craft flips and timed flips|r"):format(#rows))
   local list = {}
   for _, e in ipairs(AX.SortRows(rows, p.tbl.s)) do
-    e.top, e.open = true, raidOpen[e.id] or nil
+    e.top, e.open, e.cartQty = true, raidOpen[e.id] or nil, raidQty
     list[#list + 1] = e
     if raidOpen[e.id] then
       for _, m in ipairs(e.mats or {}) do
         local need = m.qty * raidQty
-        list[#list + 1] =
-          { id = m.id, mat = true, child = true, need = need, cost = (AX.UnitCost(m.id, need)), src = m.vendor and "vendor" or m.src }
+        list[#list + 1] = {
+          id = m.id,
+          parent = e.id,
+          mat = true,
+          child = true,
+          need = need,
+          cost = (AX.UnitCost(m.id, need)),
+          src = m.vendor and "vendor" or m.src,
+        }
       end
       local v = AX.RecipeVendor(e.vendors)
       if v then
@@ -1568,7 +1572,7 @@ local function RefreshRaidRaw(p)
         return AX.ItemName(a.id) < AX.ItemName(b.id)
       end)
       for _, prod in ipairs(used) do
-        list[#list + 1] = { id = prod.id, spell = prod.spell, child = true, product = true }
+        list[#list + 1] = { id = prod.id, parent = m.id, spell = prod.spell, child = true, product = true }
       end
     end
   end
@@ -1603,7 +1607,6 @@ end
 
 ---------------------------------------------------------------------------
 for _, def in ipairs({
-  { key = "shopping", label = "Shopping", create = CreateShopping, refresh = RefreshShopping },
   { key = "auctions", label = "Auctions", create = CreateAuctions, refresh = RefreshAuctions },
   { key = "ledger", label = "Ledger", create = CreateLedger, refresh = RefreshLedger },
   { key = "inventory", label = "Inventory", create = CreateInventory, refresh = RefreshInventory },
