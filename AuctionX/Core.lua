@@ -1,5 +1,5 @@
 -- AuctionX core: saved data, ladders, history pruning, the import plan.
--- Read-only by design: nothing in this addon buys, posts or cancels.
+-- Buying (Cart.lua) and posting (Post.lua) happen only one step per click; nothing runs on its own.
 local ADDON, AX = ...
 
 local DAY = 86400
