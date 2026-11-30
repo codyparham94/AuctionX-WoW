@@ -132,5 +132,55 @@ window.AXF = (() => {
     return progress;
   }
   const dump = () => JSON.stringify(Object.fromEntries(Object.entries(out).filter(([k]) => /^(item|npc)=/.test(k))));
-  return { out, run, lists, crawl, dump, progress: () => progress, parse };
+  // the slow crawl: one page at a time, 45-120 s apart, a 15-30 min break every 50 pages, each page saved
+  // to localStorage as it lands; AXF.take() hands over the pages not yet copied to tools/forever_crawl.json.
+  // A 403/405 or a verification page is never worked around: wait 60 min, try that page once, then 3 h, then stop.
+  //   AXF.slow(<keys from forever_lists.json, vendor recipes first>, <keys already in forever_crawl.json>)
+  const rand = (a, b) => (a + Math.random() * (b - a)) * 1000;
+  // a real page is titled '... - WoW Forever'; anything else (a check page) counts as blocked
+  const isPage = h => /<title>[^<]*WoW Forever<\/title>/.test(h) && !/<title>[^<]*(Verification|captcha|Just a moment)/i.test(h);
+  const st = JSON.parse(localStorage.getItem('AXF_status') || '{"pages":0,"log":[],"synced":[]}');
+  const note = o => { Object.assign(st, o, { at: new Date().toISOString() }); st.log.push([st.at, o.state, o.key || '', o.http || '']); localStorage.setItem('AXF_status', JSON.stringify(st)); };
+  async function fetchPage(k) {  // -> [data] or 'blocked'
+    for (const wait of [0, 60, 180]) {
+      if (wait) { note({ state: 'paused', key: k, minutes: wait }); await sleep(wait * 60000); }
+      const r = await fetch('/forever/' + k);
+      if (r.status === 404) return [null];
+      const h = r.status === 200 ? await r.text() : '';
+      if (r.status === 200 && isPage(h)) {
+        const [kind, id] = k.split('=');
+        try { return [parse[kind](h, id)]; } catch (e) { note({ state: 'error', key: k, http: String(e) }); return [undefined]; }
+      }
+      note({ state: 'blocked', key: k, http: r.status });
+    }
+    return 'blocked';
+  }
+  async function slowRun(keys) {
+    for (const k of keys) {
+      if (k in out) continue;
+      if (st.pages && st.pages % 50 === 0 && st.state !== 'break') { note({ state: 'break' }); await sleep(rand(900, 1800)); }
+      const got = await fetchPage(k);
+      if (got === 'blocked') return false;
+      if (got[0] !== undefined) { out[k] = got[0]; save(); }
+      st.pages++; st.state = 'running'; st.key = k; localStorage.setItem('AXF_status', JSON.stringify(st));
+      await sleep(rand(45, 120));
+    }
+    return true;
+  }
+  async function slow(keys, onDisk) {
+    st.synced = [...new Set([...st.synced, ...onDisk])];
+    const ok = await slowRun(keys);
+    const npcs = new Set();
+    for (const k in out) if (k.startsWith('item=') && out[k]) for (const n of out[k].s) npcs.add('npc=' + n[0]);
+    note({ state: ok && await slowRun([...npcs]) ? 'finished' : 'stopped' });
+  }
+  async function take() {
+    const synced = new Set(st.synced);
+    const data = Object.fromEntries(Object.entries(out).filter(([k]) => /^(item|npc)=/.test(k) && !synced.has(k)));
+    const text = JSON.stringify(data);
+    const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    return { text, sha, n: Object.keys(data).length };
+  }
+  const ack = keys => { st.synced.push(...keys); localStorage.setItem('AXF_status', JSON.stringify(st)); };
+  return { out, run, lists, crawl, slow, take, ack, status: () => st, dump, progress: () => progress, parse };
 })();
