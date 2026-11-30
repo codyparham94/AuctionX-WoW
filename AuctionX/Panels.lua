@@ -1236,26 +1236,169 @@ local function Hr(h)
   return h and ("%02d:00"):format(h - 1) or DASH
 end
 
-local raidOpen, raidQty = {}, 5
-AX.raidOpen = raidOpen -- expanded crafts (tests open one)
+-- Raw materials of the raid crafts: every reagent, with crafted in-between
+-- reagents (Stonescale Oil, Fire Oil, ...) broken down to what they're made of.
+-- Vendor goods (vials, spices, water) are left out; transmutes are not broken down.
+local byOutput
+local function MakerOf(id)
+  if not byOutput then
+    byOutput = {}
+    for _, prof in pairs(AX.RECIPES or {}) do
+      for _, rec in pairs(prof.recipes) do
+        if not rec[1]:find("^Transmute") and not byOutput[rec[2]] then
+          byOutput[rec[2]] = rec
+        end
+      end
+    end
+  end
+  return byOutput[id]
+end
+
+-- vials, spices, drinks and poison dust: sold by vendors even before you've visited one
+local VENDOR_GOODS = {
+  [159] = true,
+  [1179] = true,
+  [2678] = true,
+  [2692] = true,
+  [3371] = true,
+  [3372] = true,
+  [3713] = true,
+  [8766] = true,
+  [8924] = true,
+  [8925] = true,
+  [18256] = true,
+}
+
+local function AddRaw(raw, id, qty, product, depth)
+  if VENDOR_GOODS[id] or AX.VendorPrice(id) then
+    return
+  end
+  local rec = depth < 3 and MakerOf(id)
+  if rec then
+    for rid, q in rec[4]:gmatch("(%d+):(%d+)") do
+      AddRaw(raw, tonumber(rid), qty * tonumber(q) / rec[3], product, depth + 1)
+    end
+    return
+  end
+  local m = raw[id]
+  if not m then
+    m = { id = id, uses = 0, need = 0, used = {} }
+    raw[id] = m
+  end
+  if not m.used[product.id] then
+    m.used[product.id] = product
+    m.uses = m.uses + 1
+  end
+  m.need = m.need + qty
+end
+
+function AX.RaidRawRows(now)
+  local raw = {}
+  for _, it in ipairs(RAID) do
+    local spell, id = it[2], it[3]
+    local rec = spell and RecipeBySpell(spell)
+    if rec then
+      local product = { id = id, spell = spell }
+      for rid, q in rec[4]:gmatch("(%d+):(%d+)") do
+        AddRaw(raw, tonumber(rid), tonumber(q) / rec[3], product, 0)
+      end
+    end
+  end
+  local rows = {}
+  for id, m in pairs(raw) do
+    local tiers = AX.Current(id)
+    m.now = tiers[1] and tiers[1][1]
+    local pts, st = AX.PriceHistory(id, 7, now)
+    m.usual = st.n >= 3 and st.median or AX.Usual(id)
+    if m.now and m.usual and m.usual > 0 then
+      m.vs = m.now / m.usual - 1
+      m.flip = m.vs <= -FLIP_PCT and "Buy" or m.vs >= FLIP_PCT and "Sell" or "Hold"
+    end
+    m.market = AX.Usual(id)
+    if m.now and m.market and m.market > 0 then
+      m.vsmkt = m.now / m.market - 1
+    end
+    local _, _, _, cheap, dear = HourStats(pts)
+    if cheap ~= dear then
+      m.buyhr, m.sellhr = cheap, dear
+    end
+    m.sold = AX.GonePerDay(id)
+    rows[#rows + 1] = m
+  end
+  table.sort(rows, function(a, b)
+    if a.uses ~= b.uses then
+      return a.uses > b.uses
+    end
+    return a.id < b.id
+  end)
+  return rows
+end
+
+local RAWC = {
+  { "Material", 250, "LEFT", "name" },
+  { "Recipes", 56, nil, "uses" },
+  { "Now", 76, nil, "now" },
+  { "Usual", 76, nil, "usual" },
+  { "vs", 54, nil, "vs" },
+  { "Market", 76, nil, "market" },
+  { "vs market", 114, nil, "vsmkt" },
+  { "Buy hr", 56, nil, "buyhr" },
+  { "Sell hr", 56, nil, "sellhr" },
+  { "Sold/d", 50, nil, "sold" },
+  { "Flip", 46, nil, "flip" },
+}
+
+local raidOpen, raidQty, rawOpen = {}, 5, {}
+AX.raidOpen, AX.rawOpen = raidOpen, rawOpen -- expanded rows (tests open them)
+local raidView = "crafts"
+
+local VIEWS = { { "crafts", "Consumables" }, { "raw", "Raw materials" } }
+local function ShowView(p)
+  p.crafts:SetShown(raidView == "crafts")
+  p.raw:SetShown(raidView == "raw")
+  for _, b in ipairs(p.viewBtns) do
+    local on, A = b.view == raidView, U.ACCENT
+    b:SetBackdropBorderColor(unpack(on and A or U.EDGE))
+    b:GetFontString():SetTextColor(on and A[1] or 1, on and A[2] or 1, on and A[3] or 1)
+  end
+end
+function AX.RaidView(v)
+  raidView = v
+end
 
 local function CreateRaid(parent, top)
   local p = Panel(parent)
-  p.boxes = Boxes(p, top, { "Profitable crafts", "Best craft", "Buy now", "Sell now" })
-  p.title = Title(p, top - 70, "")
-  p.dayBtns = {}
+  p.viewBtns = {}
+  for i, v in ipairs(VIEWS) do
+    local b = U.Button(p, v[2], 110, function()
+      raidView = v[1]
+      AX.RefreshCrafts()
+    end, 20)
+    b:SetPoint("TOPLEFT", U.PAD + (i - 1) * 114, top)
+    b.view = v[1]
+    p.viewBtns[i] = b
+  end
+  local rows = 20
+  local tableY = top - 50
+  local footY = tableY - 22 - rows * ROW - 8
+
+  -- Consumables
+  local c = Panel(p)
+  p.crafts = c
+  c.title = Title(c, top - 30, "")
+  c.dayBtns = {}
   for i, n in ipairs({ 1, 5, 10, 20 }) do
-    local b = U.Button(p, "x" .. n, 40, function()
+    local b = U.Button(c, "x" .. n, 40, function()
       raidQty = n
       AX.RefreshCrafts()
     end, 20)
-    b:SetPoint("TOPRIGHT", -U.PAD - 112 - (4 - i) * 44, top - 68)
+    b:SetPoint("TOPRIGHT", -U.PAD - 112 - (4 - i) * 44, top)
     b.days = n
-    p.dayBtns[i] = b
+    c.dayBtns[i] = b
   end
-  local shop = U.Button(p, "Shop open", 100, function()
+  local shop = U.Button(c, "Shop open", 100, function()
     local plan = {}
-    for _, e in ipairs(p.rows or {}) do
+    for _, e in ipairs(c.rows or {}) do
       if raidOpen[e.id] and e.mats then
         plan[#plan + 1] = { mats = e.mats, crafts = raidQty, spell = e.spell }
       end
@@ -1271,9 +1414,9 @@ local function CreateRaid(parent, top)
     AX.StockUp({ { name = ("%d raid crafts x%d"):format(#plan, raidQty), mats = AX.PlanMaterials(plan) } }, true)
     AX.OpenTab("shopping")
   end, 20)
-  shop:SetPoint("TOPRIGHT", -U.PAD, top - 68)
-  p.tbl = Table(p, top - 92, RAIDC, 18)
-  p.tbl.click = function(e, button)
+  shop:SetPoint("TOPRIGHT", -U.PAD, top)
+  c.tbl = Table(c, tableY, RAIDC, rows)
+  c.tbl.click = function(e, button)
     if button ~= "LeftButton" then
       return
     end
@@ -1287,42 +1430,48 @@ local function CreateRaid(parent, top)
       return true
     end
   end
-  Scrolls(p, p.tbl)
   Foot(
-    p,
-    top - 92 - 22 - 18 * ROW - 8,
+    c,
+    footY,
     "Click a craft (+) for its materials and, for a vendor recipe, where to buy it (click that line for a map pin). "
       .. "Shop open adds the materials of every open craft, times x1/x5/x10/x20, to the plan and the Shopping tab. "
       .. "Craft flip: materials now vs the post price after the 5% cut. "
       .. "Timed flip: Buy when the lowest ask is 15%+ under the 7-day median, Sell when 15%+ over; buy and sell hours are the "
       .. "cheapest and dearest hour of day in your scans (your clock). Stock up before raid nights, sell on them."
   )
+
+  -- Raw materials
+  local r = Panel(p)
+  p.raw = r
+  r.title = Title(r, top - 30, "")
+  r.tbl = Table(r, tableY, RAWC, rows)
+  r.tbl.click = function(e, button)
+    if button == "LeftButton" and e.top then
+      rawOpen[e.id] = not rawOpen[e.id]
+      AX.RefreshCrafts()
+      return true
+    end
+  end
+  Foot(
+    r,
+    footY,
+    "Raw materials of the raid crafts: crafted in-between reagents (oils) are broken down to what they're made of; "
+      .. "vendor goods are left out. Recipes: how many raid crafts use it (click a row to list them). "
+      .. "Usual: 7-day median of your scans. Market: TSM market value; vs market says if the lowest ask is above or below it. "
+      .. "Flip: Buy when 15%+ under usual, Sell when 15%+ over. Buy and sell hours are the cheapest and dearest hour of day in your scans."
+  )
+
+  p.Scroll = function(_, delta)
+    local t = raidView == "raw" and r.tbl or c.tbl
+    t.offset = t.offset - delta * 3
+  end
   return p
 end
 
-local function RefreshRaid(p)
+local function RefreshRaidCrafts(p)
   local rows = AX.RaidRows()
   p.rows = rows
   MarkDays(p, raidQty)
-  local crafts, best, buy, sell = 0, nil, 0, 0
-  for _, e in ipairs(rows) do
-    if e.profit and e.profit > 0 then
-      crafts = crafts + 1
-      if not best or e.profit > best.profit then
-        best = e
-      end
-    end
-    if e.flip == "Buy" then
-      buy = buy + 1
-    elseif e.flip == "Sell" then
-      sell = sell + 1
-    end
-  end
-  p.boxes[1].value:SetText(tostring(crafts))
-  p.boxes[2].value:SetText(best and M(best.profit) or "-")
-  p.boxes[2].note:SetText(best and AX.ItemName(best.id) or "")
-  p.boxes[3].value:SetText(tostring(buy))
-  p.boxes[4].value:SetText(tostring(sell))
   p.title:SetText(("Raid consumables  |cff999999%d items: craft flips and timed flips|r"):format(#rows))
   local list = {}
   for _, e in ipairs(AX.SortRows(rows, p.tbl.s)) do
@@ -1384,6 +1533,72 @@ local function RefreshRaid(p)
       FLIPC[e.flip] or DASH,
     }
   end, true)
+end
+
+local function VsMarket(v)
+  if not v then
+    return DASH
+  end
+  local pct = math.floor(math.abs(v) * 100 + 0.5)
+  if pct == 0 then
+    return "|cff999999at market|r"
+  end
+  return v < 0 and ("|cff66ff66below %d%%|r"):format(pct) or ("|cffff6666above %d%%|r"):format(pct)
+end
+
+local function RefreshRaidRaw(p)
+  local rows = AX.RaidRawRows()
+  local below = 0
+  for _, m in ipairs(rows) do
+    if m.vsmkt and m.vsmkt < 0 then
+      below = below + 1
+    end
+  end
+  p.title:SetText(("Raw materials  |cff999999%d materials used by the raid crafts, %d below market now|r"):format(#rows, below))
+  local list = {}
+  for _, m in ipairs(AX.SortRows(rows, p.tbl.s)) do
+    m.top, m.open = true, rawOpen[m.id] or nil
+    list[#list + 1] = m
+    if rawOpen[m.id] then
+      local used = {}
+      for _, prod in pairs(m.used) do
+        used[#used + 1] = prod
+      end
+      table.sort(used, function(a, b)
+        return AX.ItemName(a.id) < AX.ItemName(b.id)
+      end)
+      for _, prod in ipairs(used) do
+        list[#list + 1] = { id = prod.id, spell = prod.spell, child = true, product = true }
+      end
+    end
+  end
+  Fill(p.tbl, list, function(e)
+    if e.product then
+      return { Name(e), "", "", "", "", "", "|cff999999raid craft|r" }
+    end
+    return {
+      (rawOpen[e.id] and "|cffffd100-|r " or "|cffffd100+|r ") .. Name(e),
+      tostring(e.uses),
+      M(e.now),
+      M(e.usual),
+      e.vs and U.Color(-e.vs, ("%+d%%"):format(e.vs * 100)) or DASH,
+      M(e.market),
+      VsMarket(e.vsmkt),
+      Hr(e.buyhr),
+      Hr(e.sellhr),
+      e.sold and ("%.1f"):format(e.sold) or DASH,
+      FLIPC[e.flip] or DASH,
+    }
+  end, true)
+end
+
+local function RefreshRaid(p)
+  ShowView(p)
+  if raidView == "raw" then
+    RefreshRaidRaw(p.raw)
+  else
+    RefreshRaidCrafts(p.crafts)
+  end
 end
 
 ---------------------------------------------------------------------------
