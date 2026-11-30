@@ -1063,6 +1063,10 @@ do
   assert(why:find("stacks of 20"), why)
 
   -- the click flow for a commodity: search, start, price, confirm, bought
+  C_AuctionHouse.SendSearchQuery = function(key)
+    calls.search = key.itemID
+  end
+  calls.search = nil
   AuctionHouseFrame = {
     IsShown = function()
       return true
@@ -1105,6 +1109,29 @@ do
   AX.CartStep()
   fire("COMMODITY_PRICE_UPDATED", 200, 400)
   eq(AX.cartBuy.phase, nil, "price rise cancelled")
+  -- Buy all: one press searches ahead, starts the price; the next press confirms; it moves on by itself
+  wipe(AX.CartItems())
+  AX.CartAdd(2771, 4)
+  AX.CartAdd(2320, 2)
+  commodity[2320] = { { unitPrice = 50, quantity = 10 } } -- over market (10): skipped
+  started, confirmed = nil, nil
+  advance(5)
+  AX.CartBuyAll()
+  eq(calls.search, 2320, "buy all searches the first item")
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2320)
+  runTimers()
+  eq(calls.search, 2771, "over market skipped, next searched after the gap")
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+  eq(started[2], 4, "price asked without a press")
+  eq(confirmed, nil, "never confirmed without a press")
+  fire("COMMODITY_PRICE_UPDATED", 100, 2 * 100 + 2 * 120)
+  eq(AX.cartBuy.phase, "confirm", "lined up for the next press")
+  AX.CartBuyAll()
+  eq(confirmed[2], 4, "the press confirms")
+  fire("COMMODITY_PURCHASE_SUCCEEDED")
+  runTimers()
+  eq(AX.CartItems()[2771].got, 4, "bought")
+  eq(AX.cartBuy.auto, false, "buy all ends when nothing is left")
   wipe(AX.CartItems())
   AX.TSM = realTSM
   AuctionHouseFrame = nil

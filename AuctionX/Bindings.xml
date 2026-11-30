@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="AUCTIONX_BUYALL" header="AUCTIONX">
+    AuctionX_BuyAll()
+  </Binding>
+</Bindings>

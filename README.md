@@ -81,7 +81,10 @@ profession window (which also selects that profession). Escape closes it. Gold i
     usual price), lowest now and the estimated cost. **Buy next** buys at or below the max until every quantity
     is filled; the client only allows a purchase inside a click, so each click does one step (search the item,
     start the purchase, confirm it at the server's price; a price rise cancels). Items with nothing at or below
-    market are skipped for the round. **Add tracked** adds what the tracked crafts are short of (the old Shopping
+    market are skipped for the round. **Buy all** (bottom right) buys the whole cart while the auction house is
+    open: one purchase per press (the game's rule), and between presses it searches ahead (one search per 1.5 s)
+    and asks the server's price, so each press buys or confirms. Bind a key under Key Bindings > AddOns >
+    AuctionX, or macro `/ax buy`. It stops when the cart is done, the auction house closes, or 3 buys fail. **Add tracked** adds what the tracked crafts are short of (the old Shopping
     list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
     Shift-right-click -1, right-click removes. Kept per auction house.
 - **Post window** (docked right of the auction house, `/ax post` hides/shows it): every auctionable item in your
