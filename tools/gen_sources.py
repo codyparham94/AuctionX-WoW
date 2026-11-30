@@ -77,7 +77,7 @@ def recipe_names():
         m = re.match(r"  \[(\d+)\] = \{ name = ", line)
         if m:
             skill = int(m.group(1))
-        m = re.match(r'    \[(\d+)\] = \{ "((?:\\.|[^"\\])*)", \d+, \d+, "[^"]*", (\d+), (\d+) \}', line)
+        m = re.match(r'    \[(\d+)\] = \{ "((?:\\.|[^"\\])*)", \d+, \d+, "[^"]*", (\d+), (\d+)(?:, [^}]*)? \}', line)
         if m:
             sid = int(m.group(1))
             by_name[(skill, m.group(2))] = sid
