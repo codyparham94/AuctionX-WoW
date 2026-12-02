@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **2.8.1**.
+covers every feature of version **2.8.2**.
 
 Contents
 
@@ -376,6 +376,9 @@ more rows and wider columns, and AuctionX's chart and stats re-fit. It can't go 
 size. Hold Ctrl and scroll on the title bar to zoom everything (0.5 to 1.6). The spot, size and zoom are
 remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah lock` locks or unlocks it,
 `/ax ah` shows the current state.
+
+**AX tab.** The **AX** tab at the end of the auction house's bottom tab row (after Buy, Sell, Auctions and
+any tabs other addons add) opens or closes the AuctionX window, same as typing `/ax`.
 
 **Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
 the results and their columns stretch across the whole width; click it again to bring it back. `/ax ah filters` does the same.
