@@ -196,6 +196,8 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.OpenTab("cart")
   elseif cmd == "chart" then
     AX.ToggleChart()
+  elseif cmd == "candles" or cmd == "candle" then
+    AX.CandlesCommand(ParseId(rest))
   elseif cmd == "import" then
     AX.ShowImport()
   elseif cmd == "watch" then
@@ -223,7 +225,7 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.Refresh()
   else
     AX.Print(
-      "/ax (crafts window), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (bag posting window on/off), /ax chart (item page chart on/off), /ax watch [add|del <link or id>|clear|recipes]"
+      "/ax (crafts window), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (bag posting window on/off), /ax chart (item page chart on/off), /ax candles [link or id] (candlestick window), /ax watch [add|del <link or id>|clear|recipes]"
     )
   end
 end
