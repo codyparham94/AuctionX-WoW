@@ -393,7 +393,7 @@ the buy controls and never cover the Buy button. `/ax chart` turns the chart off
 
 **Candlestick window.** **Pop Out Chart** on the auction house's top row (beside Back and "N Available"),
 or `/ax candles <item link or id>` (or `/ax candles` with an item page open), opens a separate price chart
-window styled like a trading terminal: one candle per time slot (open, high, low, close of the lowest ask),
+window styled like a stock-market chart: one candle per time slot (open, high, low, close of the lowest ask),
 flat grey candles carrying the last price between scans, units listed underneath, a range menu (**6 hours** to
 **1 year**), a style menu (**Candles / Line / Area**), **MA 7/25** and **TSM market** check boxes, a crosshair
 with an O/H/L/C legend, the current price tag on the axis, the price ladder ("Market Depth", with the biggest
