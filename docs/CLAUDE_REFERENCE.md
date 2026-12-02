@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.0.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.0.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -218,8 +218,11 @@ mails each count once.
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
 the scan buttons and profession switcher always. The window (`AuctionXCrafts`) only ever shows inside the
-terminal's AuctionX page (`AX.CraftsDock(page)`: built inside the page at scale 1, `W` wide, top-centred; `nil`
-hides it). Built for `DESIGN_H = 662`; `Fit(n, rowH)` (also `AX.UI.Fit`, used by every panel's table) drops
+terminal's AuctionX page (`AX.CraftsDock(page)`: built inside the page at scale 1, top-centred; `nil`
+hides it). `W` = the page's width when first built (min `BASE_W` 942; also `AX.UI.W`); columns are laid out
+for 942 and stretched by `COLK` (`AX.UI.COLK`), so a terminal resized later keeps the first width until
+`/reload`. Terminal sizes: cells use `W.Font(13)`, headers `W.Font(12)` (`TermFont`), rows `ROW_H` 28 (deals 26,
+panels' `ROW` 26), no title text (profession icons sit there). Built for `DESIGN_H = 776`; `Fit(n, rowH)` (also `AX.UI.Fit`, used by every panel's table) drops
 rows by however much the page is shorter when the window is first built (min 4; an unlaid page counts as
 550, the smallest). Sized `W` x `DESIGN_H` right after it is made, so a build error leaves it visible; the
 terminal's "ax" page runs `CraftsDock` and `AX.SelectTab` in `pcall` and prints the error on the page.
