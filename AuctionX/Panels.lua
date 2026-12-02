@@ -1,4 +1,4 @@
--- AuctionX tabs beyond Crafts/Favorites/Gold: Auctions, Ledger, Inventory,
+-- AuctionX tabs beyond Crafts/Favorites/Gold: Inventory,
 -- Vendor, Skill Up, Raid Items (the Cart is in Cart.lua). A row click searches
 -- the auction house; a ticked row goes in the Cart with Add to cart.
 local _, AX = ...
@@ -49,19 +49,6 @@ local function Boxes(p, y, labels)
     out[i] = U.Box(p, U.PAD + (i - 1) * (w + 8), y, w, l)
   end
   return out
-end
-
-local function DayButtons(p, y, list, set)
-  p.dayBtns = {}
-  for i, d in ipairs(list) do
-    local b = U.Button(p, d .. " day", 52, function()
-      set(d)
-      AX.RefreshCrafts()
-    end, 20)
-    b:SetPoint("TOPRIGHT", -U.PAD - (#list - i) * 56, y)
-    b.days = d
-    p.dayBtns[i] = b
-  end
 end
 
 local function MarkDays(p, cur)
@@ -369,144 +356,6 @@ function AX.MyAuctions(now)
   return rows
 end
 
-local AUCT = {
-  { "Item", 200, "LEFT", "name" },
-  { "Character", 90, "LEFT", "char" },
-  { "Qty", 50, nil, "q" },
-  { "Your price", 90, nil, "u" },
-  { "Lowest other", 90, nil, "other" },
-  { "Undercut by", 90, nil, "by" },
-  { "Ahead", 50, nil, "ahead" },
-  { "Time left", 60, nil, "left" },
-  { "Repost at", 100, nil, "repost" },
-}
-
-local function CreateAuctions(parent, top)
-  local p = Panel(parent)
-  p.boxes = Boxes(p, top, { "Listings", "Value listed", "Undercut", "Last read" })
-  p.title = Title(p, top - 70, "Your auctions")
-  p.tbl = Table(p, top - 92, AUCT, 18)
-  Scrolls(p, p.tbl)
-  Foot(
-    p,
-    top - 92 - 22 - 18 * ROW - 8,
-    "Read when you open the auction house's Auctions tab. Lowest other comes from your "
-      .. "latest search (T = TSM, may include yours). Repost at is a suggestion: cancel and post by hand."
-  )
-  return p
-end
-
-local function Hours(s)
-  if not s then
-    return "|cff555555-|r"
-  end
-  if s < 3600 then
-    return ("%dm"):format(s / 60)
-  end
-  return ("%dh"):format(s / 3600 + 0.5)
-end
-
-local function RefreshAuctions(p)
-  local rows = AX.MyAuctions()
-  local value, under, newest, live = 0, 0, nil, 0
-  for _, r in ipairs(rows) do
-    if not r.sold and not r.gone then
-      value = value + (r.u or 0) * r.q
-      live = live + 1
-    end
-    if r.by then
-      under = under + 1
-    end
-  end
-  for _, ch in ipairs(AX.HouseChars()) do
-    if ch.c.auctionsAt and (not newest or ch.c.auctionsAt > newest) then
-      newest = ch.c.auctionsAt
-    end
-  end
-  p.boxes[1].value:SetText(live)
-  p.boxes[1].note:SetText(#rows > live and ((#rows - live) .. " sold or ended") or "")
-  p.boxes[2].value:SetText(M(value))
-  p.boxes[3].value:SetText(under > 0 and ("|cffff6666" .. under .. "|r") or "|cff66ff660|r")
-  p.boxes[4].value:SetText(newest and AX.Ago(newest) or "never")
-  Fill(p.tbl, rows, function(e)
-    local by = e.sold and "|cff66ff66sold|r"
-      or e.gone and "|cff999999ended?|r"
-      or e.by and ("|cffff6666" .. AX.Money(e.by) .. "|r")
-      or e.other and "|cff66ff66lowest|r"
-      or "|cff555555-|r"
-    return {
-      Name(e),
-      e.char,
-      N(e.q),
-      M(e.u),
-      e.other and (M(e.other) .. (e.tsm and " |cff999999T|r" or "")) or M(nil),
-      by,
-      N(e.ahead),
-      (e.sold or e.gone) and "" or Hours(e.left),
-      e.repost and M(e.repost) or "",
-    }
-  end)
-end
-
----------------------------------------------------------------------------
--- Ledger: auction mail of the last 7/30/90 days, per item.
----------------------------------------------------------------------------
-local LEDG = {
-  { "Item", 200, "LEFT", "name" },
-  { "Sold", 60, nil, "sold" },
-  { "Revenue", 100, nil, "revenue" },
-  { "Bought", 60, nil, "bought" },
-  { "Spent", 100, nil, "spent" },
-  { "Net", 100, nil, "net" },
-  { "Expired", 60, nil, "expired" },
-  { "Cancelled", 70, nil, "cancelled" },
-  { "Expire %", 70, nil, "expirePct" },
-}
-local ledgerDays = 7
-
-local function CreateLedger(parent, top)
-  local p = Panel(parent)
-  p.boxes = Boxes(p, top, { "Revenue", "Spent", "Net", "Expired" })
-  p.title = Title(p, top - 70, "")
-  DayButtons(p, top - 68, { 7, 30, 90 }, function(d)
-    ledgerDays = d
-  end)
-  p.tbl = Table(p, top - 92, LEDG, 18)
-  Scrolls(p, p.tbl)
-  Foot(
-    p,
-    top - 92 - 22 - 18 * ROW - 8,
-    "Read from auction house mail each time you open a mailbox (sales after the 5% cut). " .. "Mail you never open in-game is not counted."
-  )
-  return p
-end
-
-local function RefreshLedger(p)
-  local rows, t = AX.LedgerSummary(ledgerDays)
-  p.boxes[1].value:SetText(M(t.revenue))
-  p.boxes[1].note:SetText(t.sold .. " sold")
-  p.boxes[2].value:SetText(M(t.spent))
-  p.boxes[2].note:SetText(t.bought .. " bought")
-  p.boxes[3].value:SetText(U.Color(t.net, (t.net < 0 and "-" or "") .. AX.Money(math.abs(t.net))))
-  p.boxes[4].value:SetText(Pct(t.expirePct))
-  p.boxes[4].note:SetText(t.expired .. " units expired, " .. t.cancelled .. " cancelled")
-  p.title:SetText(("Ledger  |cff999999last %d days, %d items|r"):format(ledgerDays, #rows))
-  MarkDays(p, ledgerDays)
-  Fill(p.tbl, rows, function(e)
-    return {
-      Name(e),
-      N(e.sold),
-      M(e.revenue > 0 and e.revenue or nil),
-      N(e.bought),
-      M(e.spent > 0 and e.spent or nil),
-      U.Color(e.net, M(e.net)),
-      N(e.expired),
-      N(e.cancelled),
-      Pct(e.expirePct),
-    }
-  end)
-end
-
 ---------------------------------------------------------------------------
 -- Inventory: what every character of this house holds, valued.
 ---------------------------------------------------------------------------
@@ -547,11 +396,12 @@ local function CreateInventory(parent, top)
   local p = Panel(parent)
   p.boxes = Boxes(p, top, { "Gold", "Items", "On auction", "Net worth" })
   p.title = Title(p, top - 70, "Inventory")
-  p.tbl = Table(p, top - 92, INV, 18)
+  local n = U.Fit(18, ROW)
+  p.tbl = Table(p, top - 92, INV, n)
   Scrolls(p, p.tbl)
   Foot(
     p,
-    top - 92 - 22 - 18 * ROW - 8,
+    top - 92 - 22 - n * ROW - 8,
     "Every character on this auction house, as of its last login (bank: last visit, "
       .. "mail: last mailbox). Valued at usual price (TSM market first), else the lowest listing, else vendor price."
   )
@@ -667,11 +517,12 @@ local FLIP = {
 local function CreateVendor(parent, top)
   local p = Panel(parent)
   p.flipTitle = Title(p, top - 4, "")
-  p.flips = Table(p, top - 22, FLIP, 22)
+  local n = U.Fit(22, ROW)
+  p.flips = Table(p, top - 22, FLIP, n)
   Scrolls(p, p.flips)
   Foot(
     p,
-    top - 22 - 22 - 22 * ROW - 8,
+    top - 22 - 22 - n * ROW - 8,
     "Listings priced below what a vendor pays for the item, from your latest scans. " .. "Buy by hand and sell to any vendor."
   )
   return p
@@ -1010,7 +861,8 @@ local function CreateSkillUp(parent, top)
     AX.OpenTab("cart")
   end, 20)
   track:SetPoint("TOPRIGHT", -U.PAD, top - 68)
-  p.tbl = Table(p, top - 92, PLAN, 18)
+  local n = U.Fit(18, ROW)
+  p.tbl = Table(p, top - 92, PLAN, n)
   p.tbl.pick = "skillup"
   p.tbl.click = function(e, button)
     if button ~= "LeftButton" then
@@ -1029,7 +881,7 @@ local function CreateSkillUp(parent, top)
   Scrolls(p, p.tbl)
   Foot(
     p,
-    top - 92 - 22 - 18 * ROW - 8,
+    top - 92 - 22 - n * ROW - 8,
     "Click a step for its materials (and where to buy a vendor recipe; click that line for a map pin). Shop all ticks "
       .. "the plan's crafts and adds every material you are short of to the plan, so they go in the Cart and tint in the AH. "
       .. "Cheapest expected cost per skill point at current prices (fresh scans, else TSM). "
@@ -1400,7 +1252,7 @@ local function CreateRaid(parent, top)
     b.view = v[1]
     p.viewBtns[i] = b
   end
-  local rows = 20
+  local rows = U.Fit(20, ROW)
   local tableY = top - 50
   local footY = tableY - 22 - rows * ROW - 8
 
@@ -1634,8 +1486,6 @@ end
 
 ---------------------------------------------------------------------------
 for _, def in ipairs({
-  { key = "auctions", label = "Auctions", create = CreateAuctions, refresh = RefreshAuctions },
-  { key = "ledger", label = "Ledger", create = CreateLedger, refresh = RefreshLedger },
   { key = "inventory", label = "Inventory", create = CreateInventory, refresh = RefreshInventory },
   { key = "finds", label = "Vendor", create = CreateVendor, refresh = RefreshVendor },
   { key = "skillup", label = "Skill Up", create = CreateSkillUp, refresh = RefreshSkillUp },

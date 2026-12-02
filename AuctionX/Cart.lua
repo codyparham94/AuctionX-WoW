@@ -656,11 +656,12 @@ local function CreateCart(parent, top)
   p.buyAll:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
+  local n = U.Fit(18, ROW)
   p.msg = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  p.msg:SetPoint("TOPLEFT", U.PAD, top - 92 - 22 - 18 * ROW - 6)
+  p.msg:SetPoint("TOPLEFT", U.PAD, top - 92 - 22 - n * ROW - 6)
   p.msg:SetWidth(K.RW)
   p.msg:SetJustifyH("LEFT")
-  p.tbl = K.Table(p, top - 92, CART, 18)
+  p.tbl = K.Table(p, top - 92, CART, n)
   p.tbl.click = function(e, button)
     local c = AX.CartItems()[e.id]
     if not c then
@@ -684,7 +685,7 @@ local function CreateCart(parent, top)
   K.Scrolls(p, p.tbl)
   K.Foot(
     p,
-    top - 92 - 22 - 18 * ROW - 26,
+    top - 92 - 22 - n * ROW - 26,
     "Tick items or materials on any list, then Add to cart. Buy all buys everything at or below the TSM market price "
       .. "(else your usual price): one purchase per press (key binding or /ax buy works too). Buy next steps one item by hand. Click a row: search it. "
       .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click: remove."

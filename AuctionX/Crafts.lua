@@ -577,6 +577,12 @@ end
 local win
 local LIST_ROWS, DEAL_ROWS, ROW_H, DEAL_H, PAD = 14, 5, 22, 20, 16
 local W = 942
+-- The pages fill the terminal's page at full size: built for DESIGN_H, they drop list
+-- rows (Fit) by however much the page is shorter when the window is first built.
+local DESIGN_H, FIT = 662, 0
+local function Fit(n, rowH)
+  return math.max(4, n - math.ceil(FIT / rowH))
+end
 local state = {
   skill = nil,
   offset = 0,
@@ -1414,7 +1420,7 @@ local function ItemTip(owner, id)
   GameTooltip:Show()
 end
 
-local LIST_TOP = -130
+local LIST_TOP = -96
 local function CreateListRow(i)
   local row = CreateFrame("Button", nil, win.body)
   row:SetSize(W - 2 * PAD, ROW_H)
@@ -1606,7 +1612,7 @@ end
 -- Gold tab: every character's gold, account change over time, and the
 -- game's gold statistics for the logged-in character.
 ---------------------------------------------------------------------------
-local GOLD_ROWS, STAT_ROWS = 10, 8
+local GOLD_ROWS, STAT_ROWS = 10, 8 -- GOLD_ROWS: before Fit
 AX.PANELS = {}
 local GCOLS = { { "Character", 220, "LEFT" }, { "Level", 50 }, { "Gold", 150 }, { "", 260, "LEFT" }, { "Last seen", 120 } }
 
@@ -1633,6 +1639,7 @@ function AX.CreateGoldPanel(parent, top)
   p.day = Box(p, PAD + bw + 8, top, bw, "Change since yesterday")
   p.week = Box(p, PAD + 2 * (bw + 8), top, bw, "Change over 7 days")
   local y = top - 70
+  GOLD_ROWS = Fit(10, 20)
   local t = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   t:SetPoint("TOPLEFT", PAD, y)
   t:SetText("Characters")
@@ -1769,15 +1776,23 @@ function AX.RefreshGold(p)
   end
 end
 
-local TAB_ORDER =
-  { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "auctions", "ledger", "gold", "inventory", "cart" }
+local TAB_ORDER = { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "gold", "inventory", "cart" }
 AX.TAB_ORDER = TAB_ORDER
 
-local function CreateWindow()
-  win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "BackdropTemplate")
-  win:SetPoint("CENTER")
-  -- shown inside the terminal's AuctionX pages (AX.CraftsDock): clear, no frame of its own
+local function CreateWindow(parent)
+  parent = parent or UIParent
+  local h = tonumber(parent and parent:GetHeight()) or DESIGN_H
+  if h < 300 then
+    h = 550 -- not laid out yet: the terminal's smallest page
+  end
+  FIT = math.max(0, DESIGN_H - h)
+  win = CreateFrame("Frame", "AuctionXCrafts", parent, "BackdropTemplate")
+  win:SetPoint("TOP")
+  -- the terminal's AuctionX page (AX.CraftsDock): clear, no frame of its own
   win:EnableMouse(true)
+  -- ponytail: rows are fitted once; a terminal made shorter later clips the bottom
+  -- rows instead of re-laying them out (/reload re-fits)
+  win:SetClipsChildren(true)
 
   -- title bar: no fill of its own, the window shows through
   local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), HEAD)
@@ -1866,7 +1881,7 @@ local function CreateWindow()
   local full = Button(win, "Full Scan", 76, function()
     AX.StartFullScan()
   end)
-  full:SetPoint("TOPLEFT", PAD, -74)
+  full:SetPoint("TOPLEFT", PAD, -40)
   Primary(full)
   full:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -1925,7 +1940,7 @@ local function CreateWindow()
   local sbox = CreateFrame("Frame", nil, win, "BackdropTemplate")
   win.sbox = sbox
   sbox:SetSize(150, 24)
-  sbox:SetPoint("TOPRIGHT", -PAD, -74)
+  sbox:SetPoint("TOPRIGHT", -PAD, -40)
   Flat(sbox, { 0, 0, 0, 0.35 }, EDGE, 12)
   local search = CreateFrame("EditBox", nil, sbox)
   search:SetPoint("TOPLEFT", 12, 0)
@@ -1964,9 +1979,10 @@ local function CreateWindow()
   local body = CreateFrame("Frame", nil, win) -- everything of the Crafts and Favorites tabs
   body:SetAllPoints()
   win.body = body
+  LIST_ROWS = Fit(14, ROW_H)
   -- list, on a rounded card
-  Card(body, -108, 22 + LIST_ROWS * ROW_H)
-  win.header = Header(body, -108, COLS, state.sort)
+  Card(body, -74, 22 + LIST_ROWS * ROW_H)
+  win.header = Header(body, -74, COLS, state.sort)
   win.rows = {}
   for i = 1, LIST_ROWS do
     win.rows[i] = CreateListRow(i)
@@ -2067,7 +2083,7 @@ local function CreateWindow()
   win.panels = {}
   local tabs = { crafts = win.tabCrafts, favorites = win.tabFav }
   for _, def in ipairs(AX.PANELS) do
-    local f = def.create(win, -110)
+    local f = def.create(win, -76)
     f.def = def
     f.tab = Tab(win, def.label, function()
       AX.OpenTab(def.key)
@@ -2142,8 +2158,8 @@ function AX.OpenTab(key)
   AX.SelectTab(key)
 end
 
--- The terminal's AuctionX pages show this window inside themselves, scaled down to
--- fit; nil hides it (the page closed). False without recipe data.
+-- The terminal's AuctionX page shows this window inside itself at full size; nil
+-- hides it (the page closed). False without recipe data.
 function AX.CraftsDock(parent)
   if not AX.RECIPES then
     return false
@@ -2155,19 +2171,16 @@ function AX.CraftsDock(parent)
     return true
   end
   if not win then
-    CreateWindow()
+    CreateWindow(parent)
   end
   if win.hosted ~= parent then
     win.hosted = parent
     win:SetParent(parent)
     win:SetFrameStrata(parent:GetFrameStrata())
     win:SetFrameLevel(parent:GetFrameLevel() + 5)
+    win:ClearAllPoints()
+    win:SetPoint("TOP", parent, "TOP", 0, 0)
   end
-  local h = tonumber(win:GetHeight()) or 0
-  local s = math.min(1, (tonumber(parent:GetWidth()) or W) / W, h > 0 and (tonumber(parent:GetHeight()) or h) / h or 1)
-  win:SetScale(s > 0.3 and s or 1)
-  win:ClearAllPoints()
-  win:SetPoint("TOP", parent, "TOP", 0, 0)
   win:Show()
   return true
 end
@@ -2240,6 +2253,9 @@ AX.UI = {
     return state.skill or DefaultSkill()
   end,
   RecipeItem = RecipeItem,
+  Fit = function(n, rowH)
+    return Fit(n, rowH)
+  end,
   KnownOnly = function()
     return state.knownOnly
   end,
