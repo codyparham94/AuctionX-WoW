@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **2.10.0**.
+covers every feature of version **2.11.0**.
 
 Contents
 
@@ -430,19 +430,28 @@ with an O/H/L/C legend, the current price tag on the axis, the price ladder ("Ma
 search under 2 hours old, else TSM's lowest buyout) and **Total** (what the whole listing sells for). The
 Bid Price column is removed. If anything goes wrong, Blizzard's columns come back.
 
-**Post window** (docked to the right of the auction house). Every item in your bags that can be auctioned,
-with its market price per item (TSM market value, else usual, in whole copper), most valuable first.
+**Post window** (docked to the right of the auction house, and the terminal's **Post from bags** page). Every
+item in your bags that can be auctioned, priced at the lowest listing someone else has up now (from your
+last scan, else TSM's lowest buyout; market value if nobody lists it), most valuable first.
 Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and each click of
 **Post next** posts one ticked item: all of it for stackable goods, one stack for others. If the game asks
-for confirmation (a price far from usual), the button turns into **Confirm post**. Close it with `x`. The
+for confirmation (a price far from usual), the button turns into **Confirm post**. The game only lets an
+addon post inside a click, so it is one click per item: it can't list everything in one go. Close it with `x`. The
 **Post from bags** button on the auction house title bar (next to the close button) opens or closes it, as
 does `/ax post`.
 
 **Browse tints.** Items in your imported plan are tinted in the browse list: green = buy, blue = sell,
 yellow = watch.
 
-**The terminal.** When the auction house opens, the AuctionX terminal opens beside it (turn that off with
-`/axt dock off`; `/axt` opens or closes it anywhere). It has a sidebar of pages:
+**The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
+auction house window is moved out of sight while the terminal shows (it stays open behind it, so buying and
+posting still work). Close the terminal to get the game's window back; `/axt` opens the terminal again.
+`/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. The **AX**
+button in its title bar (or **AuctionX** at the top of the sidebar) shows the AuctionX window (`/ax`) inside
+the terminal; `/ax` still opens it on its own anywhere else. **Refresh** (next to the close button) pulls in
+AuctionX's newest prices, reads your auctions again and redraws the page. The terminal starts with all of
+AuctionX's price history (your scans and the shared history), added a little at a time after you log in and
+again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
   every item with its price, 24h % and 7d % change, listings and how many sold. Filter by name, price,
   category and movers.
@@ -453,10 +462,13 @@ yellow = watch.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices).
 - **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
+- **Post from bags**: the post window above, inside the terminal. Tick items, pick 2h / 8h / 24h, and click
+  **Post next** once per item.
 
 The button at the top right shows the time to the next full scan and turns into **Full scan ready** when
-you can run one: click it to scan. The terminal never scans by itself, and a scan from the market cards
-or `/ax scan` fills it too. Your auctions refresh when you open the game's Auctions tab or click Refresh on
+you can run one. The terminal runs a full scan by itself when the auction house opens and again every 15
+minutes while it stays open (the server allows one each 15 minutes); `/axt autoscan off` turns that off and
+you click the button instead. A scan from the market cards or `/ax scan` fills it too. Your auctions refresh when you open the game's Auctions tab or click Refresh on
 the terminal's Auctions page. `/axt help` lists the terminal's commands.
 
 ## 10. Everywhere else in the game
