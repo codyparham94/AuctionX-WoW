@@ -364,6 +364,7 @@ end
 -- arrives; drawing then only picks the visible ones (see H.CandleRange).
 -- Each candle: { t, o, hi, lo, c, v } (open = previous close, like a stock chart).
 local seriesCache = setmetatable({}, { __mode = "k" })
+local FILL_MAX = 400
 function H.CandleSeries(it, slot, tz)
   local h = it.h or {}
   tz = tz or 0
@@ -378,6 +379,15 @@ function H.CandleSeries(it, slot, tz)
     local b = math.floor((t + tz) / slot) * slot - tz
     if not cur or cur.t ~= b then
       if cur and cur.c then list[#list + 1] = cur; prev, prevT = cur.c, cur.t end
+      -- AuctionX: slots with no scan carry the last close as a flat, grey candle
+      -- (c.fill), so the chart reads as one run of candles instead of a few lone ticks.
+      -- ponytail: gaps over FILL_MAX slots stay empty (a year of 15-minute slots)
+      if prev and (b - prevT) / slot - 1 <= FILL_MAX then
+        for ft = prevT + slot, b - slot, slot do
+          list[#list + 1] = { t = ft, o = prev, hi = prev, lo = prev, c = prev, v = 0, fill = true }
+          prevT = ft
+        end
+      end
       cur = { t = b, v = 0 }
       -- it opens where the candle right before it closed; after a gap with no scans
       -- it opens at its own first price (a body from a days-old close would be made up)

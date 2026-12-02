@@ -1171,6 +1171,20 @@ do
   eq(#errors, 0, "terminal loads without errors")
   eq(type(AX.Terminal.UI), "table", "terminal UI module")
   eq(SLASH_AXTERMINAL1, "/axt", "terminal slash command")
+  -- candles: hours with no scan carry the last close as grey filler candles
+  local H = AX.Terminal.History
+  local hh = {}
+  for _, p in ipairs({ { 0, 500 }, { 3 * 3600, 600 } }) do
+    hh[#hh + 1] = p[1]
+    hh[#hh + 1] = p[2]
+    for _ = 3, H.STRIDE do
+      hh[#hh + 1] = 0
+    end
+  end
+  local cs = H.CandleSeries({ h = hh }, 3600, 0)
+  eq(#cs, 4, "two candles and two fillers")
+  eq(cs[2].fill and cs[2].c, 500, "filler carries the last close")
+  eq(cs[4].o, 500, "the next candle opens at the carried close")
   -- AuctionX's history reaches the terminal: shared database points and saved scans
   local T = AX.Terminal
   AuctionX_History = { t = 1, houses = { [AX.HouseKey()] = { [7777] = "tos3i8,a0,5,a0;5k0,b4,3,b4" } } }
