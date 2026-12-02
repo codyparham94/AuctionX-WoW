@@ -483,7 +483,8 @@ auction house; they only read files the game already wrote.
   the same craft ranking) for your own tools. `python axparse.py --watch` re-parses after every `/reload`.
 - **Shared price database**: with two PCs, one runs the parser as a small home-network server; the other
   uploads its scans after each save. The parser writes an `AuctionX_History` addon whose history (up to a
-  year) appears in the item page chart on both PCs. Setup: `tools/install-sync.ps1` (see the README).
+  year) appears in the item page chart on both PCs. Setup: `tools/install-sync.ps1` (see the README); on the
+  uploading PC, pass `-Server` with the database PC's IPv4 address.
 - **Updater** (`tools/update.ps1`): installs the latest release if it is newer.
 
 ## 16. Troubleshooting and FAQ
