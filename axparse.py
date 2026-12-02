@@ -969,17 +969,25 @@ def main():
     wake = threading.Event()
     if a.serve:
         serve(a.serve, inbox, share, wake)
-    last = os.path.getmtime(sv) if sv else None
+    def mtime(path):
+        return os.path.getmtime(path) if path and os.path.exists(path) else None
+
+    last, last_tsm = mtime(sv), mtime(TSM_APPDATA)
     while True:
         wake.wait(5)
         wake.clear()
         changed = []
-        m = os.path.getmtime(sv) if sv and os.path.exists(sv) else last
+        m = mtime(sv) or last
         if m != last:
             time.sleep(1)  # let WoW finish writing
             last = m
             changed = [sv]
-        if changed or (a.serve and glob.glob(os.path.join(inbox, "*.lua"))):
+        tsm = mtime(TSM_APPDATA)  # the TSM app refreshes it about hourly, with or without WoW running
+        tsm_new = tsm != last_tsm
+        if tsm_new:
+            time.sleep(1)
+            last_tsm = tsm
+        if changed or tsm_new or (a.serve and glob.glob(os.path.join(inbox, "*.lua"))):
             try:
                 run(changed, a.db, a.json, inbox if a.serve else None, history)
             except Exception as e:  # a half-written file: try again on the next change
