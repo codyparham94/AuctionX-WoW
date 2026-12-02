@@ -59,6 +59,8 @@ read_globals = {
   "GetStatistic",
   "GetStatisticsCategoryList",
   "GetTime",
+  "PlaySound",
+  "SOUNDKIT",
   "Number13FontGray",
   "Number13FontWhite",
   "GetTradeSkillInfo",
