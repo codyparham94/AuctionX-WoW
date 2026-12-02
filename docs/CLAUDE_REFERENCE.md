@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.9.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.10.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -44,7 +44,8 @@ docs/                this file, USER_GUIDE.md
    `HookScript`. Exception: `OwnedColumns.lua` swaps the AH Auctions tab table *layout* via
    `SetTableBuilderLayout` and falls back to Blizzard's layout on any error; it also wraps every Browse
    results layout the game sets (`hooksecurefunc(ItemList, "SetTableBuilderLayout")`, re-set once with a
-   `wrapping` guard) to append the "7d %" column after Blizzard's own columns.
+   `wrapping` guard) to append the "7d %" column after Blizzard's own columns. The terminal
+   (`Terminal/`) opens its own window docked beside the AH; it doesn't replace the AH frame.
 5. **Prices are copper per item** everywhere (ladders, plan, cart, post). Use `%.0f` not `%d` when
    formatting big copper values (WoW's `%d` overflows past 2^31).
 6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
@@ -52,7 +53,13 @@ docs/                this file, USER_GUIDE.md
    IPs, account names. The sync scripts have no `-Server` default: `-Role Client` and `axsync-client.ps1`
    require `-Server <IPv4 or name>` (existing client tasks already pass it, so they keep working).
 8. CI must pass: `luacheck` (new globals go in `.luacheckrc` `globals`/`read_globals`), `stylua --check .`
-   (v2.6.0, `stylua.toml`), Lua + parser tests, `go vet/test` in `app/`.
+   (v2.6.0, `stylua.toml`), Lua + parser tests, `go vet/test` in `app/`. `AuctionX/Terminal/` is excluded
+   from luacheck (`exclude_files`) and stylua (`.styluaignore`): it keeps its upstream style.
+9. **License: GPL-2.0.** `AuctionX/Terminal/` is adapted from a GPL-2.0 addon, so AuctionX ships under
+   GPL-2.0 (`LICENSE` at the repo root and in `AuctionX/`, which goes in the release zip). Every file in
+   `Terminal/` starts with a "Modified for AuctionX on <date>" line (GPL 2a); keep it, and add to it when you
+   change a file. The upstream files carry no copyright notices, so nothing else has to stay. Never name the
+   upstream addon in code, docs, commits or PRs.
 
 ## 3. Load order and module map
 
@@ -115,7 +122,7 @@ goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
              postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, ahCards (false = market cards off), depsNoticed, backfillId, ladderFix,
-             theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.85) }
+             theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.97) }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -275,7 +282,7 @@ which recolors everything registered by `Tex`/`Flat` with a palette table or by 
 `ApplyTheme(nil, true)` first. Use palette tables (not literal colors) in new /ax-window widgets so they
 follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) are not themed.
 Derived palette keys `win` (bg at the window opacity) and `track` (tab at .55) are also filled by ApplyTheme;
-`AX.SetOpacity(v)` clamps to 0.6-1, rounds to 5%, saves (nil at the 0.85 default) and re-applies the theme.
+`AX.SetOpacity(v)` clamps to 0.6-1, rounds to 1%, saves (nil at the 0.97 default) and re-applies the theme.
 
 ### Rounded look (Round.lua + Crafts.lua `Flat`)
 No corner radius in the client, so `AX.RoundRect(frame, r, layer, noEdge)` builds one: 4 quarter-circle
@@ -288,6 +295,7 @@ reaches `AuctionHouseFrame` (Post.lua) keep the square backdrop. Edge color rule
 = faint white hairline (.09), `ACCENT` = bright accent edge ("on"; a `U.Button` also gets an accent-tinted
 fill), anything else as given. `U.Button(parent, text, w, onClick, h, radius)`: radius h/2 = pill/circle
 (title-bar buttons use 11). Hover shapes are fill-only RoundRects on the HIGHLIGHT layer (`RoundHover`).
+The Settings button shows Media/Gear.tga (white glyph, vertex-tinted); a spell icon with `SetMask` rendered garbled in game (2.9.0), so no masks.
 Regenerate the textures with `python tools/gen_round.py` (needs Pillow).
 
 ### AH window (Window.lua)
@@ -326,7 +334,36 @@ starts a scan by itself. "Categories" heading: font string on a
 holder over `CategoriesList`, shown with the list and hidden when collapsed (`hooksecurefunc(AX,
 "ToggleAHCategories")`).
 
+### Terminal (`AuctionX/Terminal/`, `/axt`)
+A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
+`UI/Main.lua`, 1200x654, min 1050x614) docked beside the AH when it opens (`settings.dock`), with a sidebar:
+Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab), Portfolio (Auctions, P&L, Ledger).
+Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
+price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
+`/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
+(`Seed/Data.lua`, global `AuctionXSeed`), dungeon loot tables (`Loot/Data.lua`).
+- Namespace: `Terminal/Core.lua` makes `AX.Terminal`; every other file starts
+  `local FI = select(2, ...).Terminal`. Own event dispatcher (`FI:On`, own events `FI_*`), own saved data
+  `AuctionXTerminalDB` (toc `SavedVariables`), global `AuctionXTerminal`. It doesn't read `AuctionXDB`.
+- Left out on purpose: guild sync (upstream Sync.lua), price-history sharing (Share.lua), the guild
+  leaderboard (UI/Leaderboard.lua). Partner.lua stays because the Ledger tab sums trades with it, but its
+  `Y` is a local stub: nothing is sent, `P.ready = false`, and the Ledger's link box is hidden
+  (`showLink` returns early). Pack.lua stays (it defines `FI:Item`/`FI:Price`) but never loads the separate
+  daily-price addons: `P:Load` returns "AuctionX uses your own scans and the shipped history".
+- Ban safety changes from upstream: no full scan on AH open and no 15-minute auto rescan (Scanner.lua); the
+  header button reads "Full scan ready" and scans on click (`FI.Scanner:Start(true)`), `/axt scan` too. A
+  scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
+  `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
+  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
+  listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua), never on the 10 s
+  redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
+- Portrait: the AX coin (`Media/Logo`) on the portrait's center; the minimap button uses it too.
+- Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
+  `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.
+
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
+
+The terminal has its own: `/axt` (Terminal/Core.lua, `/axt help` lists them) and `/axt2` (Crafting tab).
 
 `` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
 scale <n> | lock | filters | logo | cards]`; `buy` Buy all step; `theme [name|number|list]`; `opacity [60-100]` (or `alpha`); `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
