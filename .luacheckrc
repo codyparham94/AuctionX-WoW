@@ -12,7 +12,6 @@ read_globals = {
   "AuctionHouseFrame",
   "AuctionHouseTableBuilder",
   "AuctionMasterDB",
-  "BootyBayBrokerDB",
   "C_AddOns",
   "C_AuctionHouse",
   "C_Container",

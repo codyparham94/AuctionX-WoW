@@ -138,7 +138,13 @@ local function Reflow()
     local lists = type(f) == "table" and { f.ItemList, f.AllAuctionsList, f.BidsList, f.SummaryList, f.ItemDisplay }
     for _, list in ipairs(lists or {}) do
       if type(list) == "table" and list.IsShown and list:IsShown() then
-        for _, fn in ipairs({ "RefreshScrollFrame", "Refresh", "UpdateTableBuilderLayout" }) do
+        -- Blizzard sets the table (column) width once and only redoes it when the layout is
+        -- marked dirty, so without this the columns keep their old width after a resize or
+        -- after the category list folds away, leaving an empty strip on the right.
+        if list.tableBuilder and list.UpdateTableBuilderLayout then
+          list.tableBuilderLayoutDirty = true
+        end
+        for _, fn in ipairs({ "UpdateTableBuilderLayout", "RefreshScrollFrame", "Refresh" }) do
           if type(list[fn]) == "function" then
             pcall(list[fn], list)
           end
@@ -201,13 +207,13 @@ local function StartSize()
   grip:SetScript("OnUpdate", SizeUpdate)
 end
 
-local function Tooltip(self)
+local function GripTooltip(self)
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
   if Locked() then
     GameTooltip:AddLine("AuctionX: window locked (/ax ah lock to unlock)")
   else
-    GameTooltip:AddLine("AuctionX: drag to move the auction house")
-    GameTooltip:AddLine("Corner grip: bigger window, more rows. Ctrl+scroll: zoom. /ax ah reset", 1, 1, 1)
+    GameTooltip:AddLine("AuctionX: drag to resize the auction house")
+    GameTooltip:AddLine("Ctrl+scroll on the title bar: zoom. /ax ah reset", 1, 1, 1)
   end
   GameTooltip:Show()
 end
@@ -346,10 +352,6 @@ local function Hook()
       SetScale(ah:GetScale() + delta * 0.05)
     end
   end)
-  bar:SetScript("OnEnter", Tooltip)
-  bar:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
 
   -- hangs just below the bottom-right corner, clear of Cancel Auction / Buyout buttons
   grip = CreateFrame("Button", nil, ah, "BackdropTemplate")
@@ -382,7 +384,7 @@ local function Hook()
   end
   grip:SetScript("OnMouseDown", StartSize)
   grip:SetScript("OnMouseUp", StopSize)
-  grip:SetScript("OnEnter", Tooltip)
+  grip:SetScript("OnEnter", GripTooltip)
   grip:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
