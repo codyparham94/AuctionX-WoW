@@ -312,6 +312,77 @@ local function AddCatsToggle()
   ApplyCats()
 end
 
+-- "AX" tab on the AH's bottom tab row: opens the /ax window. Our own button (not added to
+-- ah.Tabs, so Blizzard's tab selection is untouched), placed right of the last shown tab,
+-- whichever addon made it. Re-placed on every show because other addons add tabs late.
+local function RightmostTab(self)
+  local best, bestR
+  local function consider(t)
+    if type(t) == "table" and t ~= self and t.IsShown and t:IsShown() and t.GetRight then
+      local r = t:GetRight()
+      if r and (not bestR or r > bestR) then
+        best, bestR = t, r
+      end
+    end
+  end
+  for _, t in ipairs(type(ah.Tabs) == "table" and ah.Tabs or {}) do
+    consider(t)
+  end
+  for i = 1, 20 do
+    consider(_G["AuctionHouseFrameTab" .. i])
+  end
+  return best
+end
+
+local function PlaceAXTab()
+  local b = ah.axTab
+  if not b then
+    return
+  end
+  b:ClearAllPoints()
+  local last = RightmostTab(b)
+  if last then
+    b:SetPoint("LEFT", last, "RIGHT", 3, 0)
+  else
+    b:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 20, 2)
+  end
+end
+
+local function AddAXTab()
+  local b
+  for _, template in ipairs({ "PanelTabButtonTemplate", "CharacterFrameTabButtonTemplate", "UIPanelButtonTemplate" }) do
+    local ok, f = pcall(CreateFrame, "Button", "AuctionXAHTab", ah, template)
+    if ok and f then
+      b = f
+      break
+    end
+  end
+  if not b then
+    return
+  end
+  b:SetText("AX")
+  if PanelTemplates_TabResize then
+    pcall(PanelTemplates_TabResize, b, 0, nil, 60)
+  else
+    b:SetSize(60, 32)
+  end
+  b:SetScript("OnClick", function()
+    if AX.ToggleCrafts then
+      AX.ToggleCrafts()
+    end
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("AuctionX: open or close the AuctionX window (/ax)")
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  ah.axTab = b
+  PlaceAXTab()
+end
+
 local function Hook()
   if ah or not AuctionHouseFrame then
     return
@@ -392,6 +463,7 @@ local function Hook()
 
   pcall(AddLogo)
   pcall(AddCatsToggle)
+  pcall(AddAXTab)
 
   -- Blizzard re-places UI panels when any panel opens or closes
   if UpdateUIPanelPositions then
@@ -414,6 +486,9 @@ AX.On("AUCTION_HOUSE_SHOW", function()
   if ah then
     Apply()
     C_Timer.After(0, Apply)
+    C_Timer.After(0.2, function()
+      pcall(PlaceAXTab)
+    end)
   end
 end)
 

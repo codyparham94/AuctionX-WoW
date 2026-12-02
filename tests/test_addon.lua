@@ -1427,6 +1427,16 @@ do
   eq(st.w, 800, "never smaller than Blizzard's size")
   AX.AHWindowCommand("reset")
   eq(st.w, 800, "reset size")
+  -- "AX" tab on the bottom tab row opens the /ax window
+  local toggled = 0
+  local realToggle = AX.ToggleCrafts
+  AX.ToggleCrafts = function()
+    toggled = toggled + 1
+  end
+  eq(type(ah.axTab), "table", "AX tab made")
+  ah.axTab.scripts.OnClick()
+  eq(toggled, 1, "AX tab opens the AuctionX window")
+  AX.ToggleCrafts = realToggle
   -- filter list toggle is saved, and the browse table re-fits its columns to the new width
   local relaid = {}
   ah.BrowseResultsFrame = {
