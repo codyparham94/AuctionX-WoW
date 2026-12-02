@@ -30,6 +30,31 @@ function AX.PostAt(id)
 end
 
 -- What "Post next" asks: the lowest current listing by someone else (a fresh scan,
+local FRESH = 2 * 3600 -- a search is "now" for 2 hours
+
+-- Lowest unit price listed by someone else, and where it came from.
+function AX.LowestOther(id, now)
+  local l = AX.latest[id]
+  if l and (now or time()) - l.t < FRESH then
+    for _, t in ipairs(AX.Decode(l.s)) do
+      if t[2] - (t[3] or 0) > 0 then
+        return t[1], "scan"
+      end
+    end
+  end
+  local mn = AX.TSM("dbminbuyout", id)
+  if mn then
+    return mn, "TSM"
+  end
+  if l then
+    for _, t in ipairs(AX.Decode(l.s)) do
+      if t[2] - (t[3] or 0) > 0 then
+        return t[1], "scan"
+      end
+    end
+  end
+end
+
 -- else TSM min buyout, else an older scan), else the market price.
 function AX.BagPostPrice(id)
   local p = AX.LowestOther and AX.LowestOther(id)

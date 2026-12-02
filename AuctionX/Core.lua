@@ -94,6 +94,30 @@ function AX.Decode(s)
   return out
 end
 
+-- History from the shared price database (both PCs), written by axparse.py into the
+-- AuctionX_History addon: per item "dt,min,qty,median;..." in base 36, dt = seconds
+-- since the previous point. Decoded on first use: { { t, min, qty, median }, ... }.
+local histCache = {}
+function AX.HistoryPoints(id)
+  local h = _G.AuctionX_History
+  local house = h and h.houses and h.houses[AX.HouseKey()]
+  local s = house and house[id]
+  if not s then
+    return nil
+  end
+  local key = h.t .. ":" .. id
+  if histCache[id] and histCache[id].key == key then
+    return histCache[id].pts
+  end
+  local pts, t = {}, 0
+  for dt, mn, q, md in s:gmatch("(%w+),(%w+),(%w+),(%w+)") do
+    t = t + tonumber(dt, 36)
+    pts[#pts + 1] = { t, tonumber(mn, 36), tonumber(q, 36), tonumber(md, 36) }
+  end
+  histCache[id] = { key = key, pts = pts }
+  return pts
+end
+
 -- min, total qty, unit-weighted median, tier count for a ladder or summary.
 function AX.Stats(s)
   if not s or s == "" then
