@@ -612,12 +612,38 @@ local DCOLS = {
 local SIGNAL_COLOR = { Buy = "|cff66ff66", Fair = "|cffffd100", Wait = "|cffff6666" }
 local SIGNAL_RANK = { Buy = 3, Fair = 2, Wait = 1 }
 
--- palette
+-- palette: these tables are filled in place by AX.ApplyTheme (Theme.lua), so every
+-- reference keeps working when the theme changes. Values here are the default theme.
 local BG = { 0.06, 0.06, 0.07, 0.97 }
 local BAR = { 0.11, 0.11, 0.13, 1 }
 local LINE = { 1, 1, 1, 0.07 }
 local EDGE = { 0.28, 0.28, 0.32, 1 }
 local ACCENT = { 1, 0.78, 0.2, 1 }
+local TABBG = { 0.16, 0.16, 0.19, 1 } -- inactive tab fill
+local HEAD = { 1, 0.82, 0, 1 } -- title, column header and box label text
+local ACCENT_FILL = { 1, 0.78, 0.2, 0.3 } -- active tab fill
+local ACCENT_BAR = { 1, 0.78, 0.2, 0.55 } -- gold bars (Gold tab)
+local ACCENT_HL = { 1, 0.8, 0.3, 0.12 } -- tab hover
+local ACCENT_ROW = { 1, 0.8, 0.3, 0.08 } -- row hover
+local PALETTE = {
+  bg = BG,
+  bar = BAR,
+  line = LINE,
+  edge = EDGE,
+  accent = ACCENT,
+  tab = TABBG,
+  head = HEAD,
+  accentFill = ACCENT_FILL,
+  accentBar = ACCENT_BAR,
+  accentHL = ACCENT_HL,
+  accentRow = ACCENT_ROW,
+}
+local IS_PALETTE = {}
+for _, c in pairs(PALETTE) do
+  IS_PALETTE[c] = true
+end
+-- textures, backdrops and font strings drawn with a palette color: object -> {kind, color, color2}
+local painted = setmetatable({}, { __mode = "k" })
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 
 local function Prefs()
@@ -790,7 +816,17 @@ end
 local function Tex(parent, color, layer)
   local t = parent:CreateTexture(nil, layer or "BACKGROUND")
   t:SetColorTexture(color[1], color[2], color[3], color[4])
+  if IS_PALETTE[color] then
+    painted[t] = { "tex", color }
+  end
   return t
+end
+
+-- Color a font string with a palette color (followed by theme changes).
+local function Ink(fs, color)
+  fs:SetTextColor(color[1], color[2], color[3], color[4])
+  painted[fs] = { "text", color }
+  return fs
 end
 
 -- 1px horizontal line across `parent` at y (from its top)
@@ -806,6 +842,24 @@ local function Flat(frame, bg, edge)
   frame:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
   frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
   frame:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4])
+  if IS_PALETTE[bg] or IS_PALETTE[edge] then
+    painted[frame] = { "flat", bg, edge }
+  end
+end
+
+-- Redraw everything painted with a palette color (after AX.ApplyTheme filled the tables).
+local function Repaint()
+  for obj, p in pairs(painted) do
+    local a, b = p[2], p[3]
+    if p[1] == "tex" then
+      obj:SetColorTexture(a[1], a[2], a[3], a[4])
+    elseif p[1] == "text" then
+      obj:SetTextColor(a[1], a[2], a[3], a[4])
+    else
+      obj:SetBackdropColor(a[1], a[2], a[3], a[4])
+      obj:SetBackdropBorderColor(b[1], b[2], b[3], b[4])
+    end
+  end
 end
 
 local function Button(parent, text, width, onClick, height)
@@ -835,18 +889,18 @@ end
 local function Tab(parent, text, onClick)
   local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
   b:SetSize(73, 24)
-  Flat(b, { 0.16, 0.16, 0.19, 1 }, EDGE)
+  Flat(b, TABBG, EDGE)
   b:SetNormalFontObject("GameFontHighlightSmall")
   b:SetHighlightFontObject("GameFontNormalSmall")
   b:SetText(text)
-  local hl = Tex(b, { 1, 0.8, 0.3, 0.12 }, "HIGHLIGHT")
+  local hl = Tex(b, ACCENT_HL, "HIGHLIGHT")
   hl:SetPoint("TOPLEFT", 1, -1)
   hl:SetPoint("BOTTOMRIGHT", -1, 1)
   b.bar = CreateFrame("Frame", nil, b)
   b.bar:SetPoint("TOPLEFT", 1, -1)
   b.bar:SetPoint("BOTTOMRIGHT", -1, 1)
   b.bar:SetFrameLevel(b:GetFrameLevel())
-  Tex(b.bar, { ACCENT[1], ACCENT[2], ACCENT[3], 0.3 }, "BACKGROUND"):SetAllPoints()
+  Tex(b.bar, ACCENT_FILL, "BACKGROUND"):SetAllPoints()
   local edge = Tex(b.bar, ACCENT, "ARTWORK")
   edge:SetHeight(2)
   edge:SetPoint("BOTTOMLEFT")
@@ -895,6 +949,7 @@ local function Header(parent, y, cols, s)
       fs:SetPoint("RIGHT", -4, 0)
       fs:SetJustifyH(c[3] or "RIGHT")
       fs:SetText(c[1])
+      Ink(fs, HEAD)
       local hl = Tex(b, { 1, 1, 1, 0.06 }, "HIGHLIGHT")
       hl:SetAllPoints()
       local arrow = b:CreateTexture(nil, "OVERLAY")
@@ -1307,7 +1362,7 @@ local function CreateListRow(i)
   end
   row.sub = Tex(row, { 0, 0, 0, 0.35 })
   row.sub:SetAllPoints()
-  local hl = Tex(row, { 1, 0.8, 0.3, 0.08 }, "HIGHLIGHT")
+  local hl = Tex(row, ACCENT_ROW, "HIGHLIGHT")
   hl:SetAllPoints()
   local line = Tex(row, LINE, "ARTWORK")
   line:SetHeight(1)
@@ -1498,7 +1553,7 @@ local function Box(parent, x, y, w, label)
   f:SetSize(w, 56)
   f:SetPoint("TOPLEFT", x, y)
   Flat(f, BAR, EDGE)
-  local l = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local l = Ink(f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"), HEAD)
   l:SetPoint("TOPLEFT", 10, -8)
   l:SetText(label)
   f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
@@ -1540,7 +1595,7 @@ function AX.CreateGoldPanel(parent, top)
     line:SetPoint("BOTTOMLEFT")
     line:SetPoint("BOTTOMRIGHT")
     row.cells = Cells(row, GCOLS)
-    row.bar = Tex(row, { ACCENT[1], ACCENT[2], ACCENT[3], 0.55 }, "ARTWORK")
+    row.bar = Tex(row, ACCENT_BAR, "ARTWORK")
     row.bar:SetHeight(8)
     row.bar:SetPoint("LEFT", 220 + 50 + 150 + 12, 0)
     p.rows[i] = row
@@ -1644,6 +1699,7 @@ local TAB_ORDER =
 AX.TAB_ORDER = TAB_ORDER
 
 local function CreateWindow()
+  AX.ApplyTheme(nil, true) -- fill the palette from the saved theme before drawing
   win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "BackdropTemplate")
   win:SetPoint("CENTER")
   win:SetFrameStrata("HIGH")
@@ -1662,7 +1718,7 @@ local function CreateWindow()
   tbar:SetPoint("TOPRIGHT", -1, -1)
   tbar:SetHeight(32)
   HLine(win, -33, EDGE, 1, W - 2)
-  local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), HEAD)
   title:SetPoint("TOPLEFT", PAD, -9)
   title:SetText("AuctionX")
   ProfShortcuts(title)
@@ -1735,6 +1791,26 @@ local function CreateWindow()
     GameTooltip:Hide()
   end)
   SetLayer(AX.db.settings.back)
+  -- theme picker (Theme.lua)
+  local gear = Button(win, "", 22, function(self)
+    AX.ToggleThemeMenu(self)
+  end, 22)
+  gear:SetPoint("RIGHT", layer, "LEFT", -4, 0)
+  local gicon = gear:CreateTexture(nil, "ARTWORK")
+  gicon:SetPoint("TOPLEFT", 3, -3)
+  gicon:SetPoint("BOTTOMRIGHT", -3, 3)
+  gicon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+  gicon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  gear:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Settings")
+    GameTooltip:AddLine("Pick a color theme for this window. Saved for every character on the account.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  gear:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  win.gear = gear
   -- reread bags, gold and skills now and recompute every tab (prices from the latest scans)
   local refresh = Button(win, "", 22, function()
     AX.Snapshot()
@@ -1743,7 +1819,7 @@ local function CreateWindow()
     AX.RefreshCrafts()
     AX.Print("refreshed: bags, gold and skills reread, every tab recomputed.")
   end, 22)
-  refresh:SetPoint("RIGHT", layer, "LEFT", -4, 0)
+  refresh:SetPoint("RIGHT", gear, "LEFT", -4, 0)
   local ricon = refresh:CreateTexture(nil, "ARTWORK")
   ricon:SetPoint("TOPLEFT", 3, -3)
   ricon:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -1761,7 +1837,7 @@ local function CreateWindow()
     CycleSkill(1)
   end, 22)
   nxt:SetPoint("RIGHT", refresh, "LEFT", -12, 0)
-  win.prof = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  win.prof = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormal"), HEAD)
   win.prof:SetPoint("RIGHT", nxt, "LEFT", -4, 0)
   win.prof:SetWidth(120)
   Button(win, "<", 24, function()
@@ -1940,7 +2016,7 @@ local function CreateWindow()
     if i % 2 == 0 then
       Tex(row, { 1, 1, 1, 0.025 }):SetAllPoints()
     end
-    local hl = Tex(row, { 1, 0.8, 0.3, 0.08 }, "HIGHLIGHT")
+    local hl = Tex(row, ACCENT_ROW, "HIGHLIGHT")
     hl:SetAllPoints()
     local line = Tex(row, LINE, "ARTWORK")
     line:SetHeight(1)
@@ -2062,6 +2138,10 @@ AX.UI = {
   LINE = LINE,
   EDGE = EDGE,
   ACCENT = ACCENT,
+  ACCENT_ROW = ACCENT_ROW,
+  PALETTE = PALETTE,
+  Repaint = Repaint,
+  Ink = Ink,
   Tex = Tex,
   Flat = Flat,
   Button = Button,
