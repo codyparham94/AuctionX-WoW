@@ -381,6 +381,10 @@ remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah
 the results and their columns stretch across the whole width; click it again to bring it back. `/ax ah filters` does the same.
 A gold **Categories** heading sits beside the arrow while the list shows.
 
+**7d % column.** The Browse results get a **7d %** column at the right: the lowest price listed now against
+the item's usual price over the last 7 days (from your scans, else TSM's market value). Green means cheaper
+than usual, red dearer, gray about the same, and `-` when there is no usual price yet.
+
 **Market cards.** On the Browse page a row of five cards sits over the results: **Listings on AH** (auctions
 in your newest full scan, its item count and age), **Items tracked** (items with a price from your scans),
 **Your auctions** (live listings on all your characters here, and how many are undercut), **Gold** (this

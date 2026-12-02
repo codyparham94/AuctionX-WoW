@@ -109,6 +109,11 @@ function AuctionXOwnedCellMixin:Init(_, kind)
 end
 
 function AuctionXOwnedCellMixin:Populate(rowData)
+  if self.kind == "chg" then -- Browse results: a BrowseResultInfo
+    local ok, text = pcall(AX.ChangeText, rowData.itemKey and rowData.itemKey.itemID, rowData.minPrice)
+    self.Text:SetText(ok and text or "")
+    return
+  end
   local ok, r = pcall(AX.OwnedFigures, rowData)
   if not ok then
     self.Text:SetText("")
@@ -311,9 +316,68 @@ function AX.InstallOwnedColumns()
   return true
 end
 
+---------------------------------------------------------------------------
+-- Browse results: a "7d %" column after the game's own ones. The lowest price
+-- listed now against the item's usual price of the last 7 days (median of the
+-- scans, else TSM market / your usual): green below usual, red above.
+-- The game sets the Browse layout again on new results, so every layout it sets
+-- is wrapped to add the column.
+---------------------------------------------------------------------------
+function AX.WeekChange(id, price)
+  local usual = id and (AX.ScanUsual(id, 7) or AX.Usual(id))
+  if price and usual and usual > 0 then
+    return (price - usual) / usual * 100
+  end
+end
+
+function AX.ChangeText(id, price)
+  local pct = AX.WeekChange(id, price)
+  if not pct then
+    return "|cff555555-|r"
+  end
+  local color = pct < -0.5 and "66ff66" or pct > 0.5 and "ff6666" or "cccccc"
+  local r = pct < 0 and -math.floor(-pct + 0.5) or math.floor(pct + 0.5)
+  return ("|cff%s%+d%%|r"):format(color, r)
+end
+
+local browseInstalled
+function AX.InstallBrowseColumn()
+  local rf = type(AuctionHouseFrame) == "table" and AuctionHouseFrame.BrowseResultsFrame
+  local list = type(rf) == "table" and rf.ItemList
+  if browseInstalled or type(list) ~= "table" or not list.SetTableBuilderLayout then
+    return browseInstalled
+  end
+  local tb = list.tableBuilder
+  if tb and not tb.AddUnsortableFixedWidthColumn then
+    return false
+  end
+  browseInstalled = true
+  local wrapping
+  local function Wrap(_, layout)
+    if wrapping or type(layout) ~= "function" then
+      return
+    end
+    wrapping = true
+    list:SetTableBuilderLayout(function(b)
+      layout(b)
+      pcall(b.AddUnsortableFixedWidthColumn, b, rf, 0, 60, 4, 6, "7d %", "AuctionXOwnedCellTemplate", "chg")
+    end)
+    wrapping = false
+  end
+  hooksecurefunc(list, "SetTableBuilderLayout", Wrap)
+  if AuctionHouseTableBuilder and AuctionHouseTableBuilder.GetBrowseListLayout then
+    list:SetTableBuilderLayout(AuctionHouseTableBuilder.GetBrowseListLayout(rf, list))
+  end
+  return true
+end
+
 AX.On("AUCTION_HOUSE_SHOW", function()
   local ok, err = pcall(AX.InstallOwnedColumns)
   if not ok then
     AX.Print("could not change the Auctions tab columns: " .. tostring(err))
+  end
+  ok, err = pcall(AX.InstallBrowseColumn)
+  if not ok then
+    AX.Print("could not add the 7d % column: " .. tostring(err))
   end
 end)

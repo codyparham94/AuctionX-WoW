@@ -42,7 +42,9 @@ docs/                this file, USER_GUIDE.md
    6 s per-item timeout. Item name loads 10/s. Cart searches >= 1.5 s apart (`SEARCH_GAP`).
 4. **Never replace Blizzard or other addons' frames.** Only add frames, overlay textures, `hooksecurefunc`,
    `HookScript`. Exception: `OwnedColumns.lua` swaps the AH Auctions tab table *layout* via
-   `SetTableBuilderLayout` and falls back to Blizzard's layout on any error.
+   `SetTableBuilderLayout` and falls back to Blizzard's layout on any error; it also wraps every Browse
+   results layout the game sets (`hooksecurefunc(ItemList, "SetTableBuilderLayout")`, re-set once with a
+   `wrapping` guard) to append the "7d %" column after Blizzard's own columns.
 5. **Prices are copper per item** everywhere (ladders, plan, cart, post). Use `%.0f` not `%d` when
    formatting big copper values (WoW's `%d` overflows past 2^31).
 6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
@@ -79,7 +81,7 @@ docs/                this file, USER_GUIDE.md
 | Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `PriceWall`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
 | Window.lua | movable/resizable/scalable Blizzard AH frame, saved spot and size, logo, collapsible filters | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand`, `AHReflow`, `ToggleAHCategories` |
 | AHSkin.lua | AH Browse page market cards, "Categories" heading, `/ax ah cards` (wraps `AHWindowCommand`) | `Thousands`, `LastFullScan`, `AHCardValues`, `ToggleAHCards` |
-| OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
+| OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed); Browse results "7d %" column (cell kind `chg`: `minPrice` vs `ScanUsual(id, 7)` or `Usual(id)`, green below / red above, gray within 0.5%) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, `WeekChange`, `ChangeText`, `InstallBrowseColumn`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
 
 `AX.SortRows` is stable (ties keep input order) so rows don't swap between refreshes; PanelKit `Fill` redoes
