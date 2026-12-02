@@ -1,0 +1,330 @@
+# AuctionX: reference for Claude
+
+Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
+State as of **2.7.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+
+## 1. What it is
+
+WoW: Forever addon (client interface `16001, 16002, 16100`, Lua 5.1, retail-style `C_AuctionHouse` API on a
+classic-era game). Crafting profit finder: scans the AH, prices all 2,336 item-making recipes of 13 professions
+(materials vs sale), ranks by profit. Also: buy cart, bag posting, price charts, Waylaid Crates, Craftsman's
+Writs, skill-up planner, raid consumables, ledger, inventory, gold. Plus off-game tools: Python parser +
+shared SQLite DB + sync server, Go desktop app.
+
+Repo layout:
+```
+AuctionX/            the addon (only this folder ships in the release zip / CurseForge)
+axparse.py           SavedVariables -> SQLite + latest.json + AuctionX_History addon; sync server
+app/                 Go + WebView2 desktop window (read-only), web/app.js ports the addon maths
+tools/               generators (gen_recipes.py, gen_sources.py, gen_items.py, gen_icon.py),
+                     Wowhead Forever collector (forever_collect.js), sync installers (install-sync.ps1,
+                     axsync-client.ps1), release updater (update.ps1)
+tests/               test_addon.lua (mocked WoW API, run via lupa), test_parser.py
+.github/workflows/   ci.yml (lint/format/test/app), release.yml (tag + zip + exe on .toc version bump)
+docs/                this file, USER_GUIDE.md
+```
+
+## 2. Hard invariants (never break)
+
+1. **Ban safety / no automation.** Every server request starts from a hardware click or key press. No
+   unattended loops, no timers that send AH requests on their own. Allowed: pacing timers *inside* a scan
+   the user clicked (watch scan), and Buy all's search-ahead between presses (paced 1.5 s, throttle-checked,
+   stops on its own).
+2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
+   `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
+   called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
+   `AX.PostStep`. Exception: Buy all may call `StartCommoditiesPurchase` right after its own search results
+   (pcall; asks the price only, the confirm still needs a press).
+3. **Pacing constants** (Scan.lua): full scan = `ReplicateItems`, one per 15 min per account, shared with
+   AuctionMaster and BootyBay Broker (`AX.LastReplicate` reads their stamps). Watch scan: >= 2 s between
+   searches, only when `IsThrottledMessageSystemReady()`, gap doubles on
+   `AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED` up to 20 s, stop after 3 drops, max 150 items per click,
+   6 s per-item timeout. Item name loads 10/s. Cart searches >= 1.5 s apart (`SEARCH_GAP`).
+4. **Never replace Blizzard or other addons' frames.** Only add frames, overlay textures, `hooksecurefunc`,
+   `HookScript`. Exception: `OwnedColumns.lua` swaps the AH Auctions tab table *layout* via
+   `SetTableBuilderLayout` and falls back to Blizzard's layout on any error.
+5. **Prices are copper per item** everywhere (ladders, plan, cart, post). Use `%.0f` not `%d` when
+   formatting big copper values (WoW's `%d` overflows past 2^31).
+6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
+7. **No personal data in shipped/public text** (user guide, addon strings, release notes): no PC names,
+   IPs, account names. README currently still names the database PC and a LAN IP in the sync section.
+8. CI must pass: `luacheck` (new globals go in `.luacheckrc` `globals`/`read_globals`), `stylua --check .`
+   (v2.6.0, `stylua.toml`), Lua + parser tests, `go vet/test` in `app/`.
+
+## 3. Load order and module map
+
+`.toc` order matters (each file adds to the shared `AX` table from `local ADDON, AX = ...`):
+
+| File | Role | Key exports |
+|---|---|---|
+| Core.lua | event bus, money/ladder helpers, saved data, pruning, plan parsing, backfill, 2.4.0 ladder repair, missing-deps popup | `AX.On`, `Print`, `Money`, `Ago`, `Encode/Decode/Stats/Summarize`, `PostPrice`, `BuyUpTo`, `HouseKey/House`, `CharKey/Char/MergeChars`, `NoteItem/SellPrice/ItemName`, `latest`, `RebuildLatest`, `StoreScan`, `Prune`, `ParsePlan/SetPlan/PlanFor`, `RepairLadders`, `ImportBackfill`, `Owned` |
+| Backfill.lua | optional embedded history export (`AX.BACKFILL`, `_ID`, `_HOUSE`); empty by default | |
+| Scan.lua | full scan, passive search capture, watch scan, own auctions | `LastReplicate`, `FullScanWait`, `status`, `StartFullScan`, `LoadNames`, `WatchItems`, `StartWatchScan`, `WatchNext`, `StopScans`, `IsWatchRunning` |
+| Character.lua | snapshot: gold, skills, bags, bank, stats, gold log, known recipes | `Snapshot`, `ReadStats` |
+| UI.lua | `AX.Refresh`, browse-list plan tints, tooltips, import box, `/ax` slash handler | `Refresh`, `Tint`, `ShowImport` |
+| Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
+| Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
+| Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `OpenTab`, `ToggleCrafts`, `PANELS`, `UI` (shared widgets) |
+| Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
+| Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
+| Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
+| Writs.lua | Craftsman's Writs tab | `WRITS`, `WRIT_TIERS`, `WritList`, `WritRows` |
+| Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
+| Post.lua | bag post window docked right of the AH | `PostAt`, `BagItems`, `PostStep`, `TogglePost` |
+| Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
+| RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
+| Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
+| Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
+| Window.lua | movable/scalable Blizzard AH frame, saved position | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand` |
+| OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
+| Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
+
+`AX.Refresh` chain: UI.lua defines it (tint + `RefreshCrafts`); Chart.lua and Candles.lua each wrap the
+previous one. Anything that changes prices calls `AX.PricesChanged()` (marks Crafts dirty) then `AX.Refresh()`.
+
+## 4. Data model
+
+### Ladder strings
+`"unit:qty[:own],unit:qty,..."` ascending unit price, copper per item; `own` = player's units in that tier
+(only when > 0). Summary (old scans): `"S<min>:<qty>:<median>:<tiers>"`. Decoded tiers: `{price, qty, own}`.
+`AX.Stats` -> min, total qty, unit-weighted median, tier count.
+
+### SavedVariables `AuctionXDB` (account-wide, one file)
+```
+version = 1
+houses[houseKey] = { scans = { {t, kind="full"|"watch"|"browse", items={[id]=ladder}, n?, by?, summary?}, ... },
+                     cart = { [id] = {q, got, why?} } }
+chars[name] = { house, class, level, gold, t, skills={[prof]={r,m,h?}}, bags={[id]=n}, bank, bankAt,
+                mail, mailAt, auctions={{id,q,b,u,left,sold?}}, auctionsAt, recipes={[prof]={[key]={name,out,n,r,d}}},
+                stats={[statName]=string}, statsAt }
+items[id] = { n = name, q = quality, v = vendor sell price }
+watch[id] = true                      -- manual watchlist (+ crates/writs "Watch" buttons)
+plan = { t, raw, list = {{a="B"|"S"|"W", id, p, q}} }
+vendor[id] = copper                   -- merchant capture (unlimited stock, plain gold, reagents only)
+ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, ch}}, seen = {[key]=n} }
+goldLog["YYYY-MM-DD"] = account total copper
+lastReplicate = time of last full scan (ours or a captured one)
+settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style},
+             postDuration (1|2|3), postHidden, ahWin={x,y,s}, ahLocked, depsNoticed, backfillId, ladderFix }
+```
+- **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
+  name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
+  at times); `AX.MergeChars` folds old `Name-Realm` entries. Assumes one realm per game mode.
+- `AX.latest[id] = {t, s, tiers?}`: newest ladder per item for the current house (rebuilt at login).
+- **Pruning** (`AX.Prune`, at login/logout/AH close/each StoreScan): keep 30 days; < 24 h everything;
+  24 h - 3 d one full scan per 6 h bucket (watch/browse merge per bucket); > 3 d one record per kind per
+  day, summarized; at most 40 detailed full scans per house. The parser keeps everything in SQLite.
+- Data reaches disk only on `/reload`, logout or exit.
+- Ledger keeps 90 days. Ticks (`picks`) are not saved. Cart is saved per house.
+
+### Other addon data read
+`TSM_API.GetCustomPriceValue(key, "i:"..id)` (cached 60 s) with keys `dbmarket`, `dbminbuyout`,
+`dbnumauctions`, `dbregionmarketavg`, `dbregionsoldperday`, `dbregionsalerate`, `dbhistorical`.
+`AuctionMasterDB.global.scan.data.lastScan`, `BootyBayBrokerDB.global.scanner.lastReplicateAt` (throttle only).
+`_G.AuctionX_History` (generated addon, optional dep): `{v, t, houses={[house]={[id]="dt,min,qty,med;..." base36}}}`.
+
+## 5. Pricing rules (Crafts.lua unless noted)
+
+- `AX.Current(id)` -> tiers, src, t: our ladder if < 2 h old (`FRESH`); else TSM `dbminbuyout` as one tier
+  `{min, dbnumauctions or math.huge}` (src "TSM"); else the stale ladder; else `{}`. Summary -> one tier.
+- `AX.Usual(id)` = TSM `dbmarket` -> own 7-day median of lowest ask per scan (`ScanUsual`) -> TSM
+  `dbregionmarketavg`. `hist.usual` is only built for ids passed to `BuildHistory` (current profession).
+- `AX.GonePerDay(id)` = TSM `dbregionsoldperday` -> units gone between consecutive full scans <= 48 h apart.
+- `AX.MarketSales(id, n)`: inferred public sales: units gone from tiers priced <= the next scan's top tier
+  between two detailed scans <= 2 days apart. Cancels look like sales. Drives "Last sold" and the expanded
+  craft's sales line.
+- `AX.UnitCost(id, need)`: walk tiers cheapest first, stop at vendor price; vendor covers the rest.
+  Returns total, top AH unit, units short, units from AH. Vendor price = `db.vendor` or `VENDOR_SEED`
+  (threads 2320/2321/4291/8343/14341, 2678, 159).
+- `AX.PriceRecipe(rec, crafts)`: cost = sum of UnitCost; sale unit = `PostPrice(ladder)` (1c under lowest
+  tier, skipping a lowest <= 3-unit tier > 20% below the next) or TSM min - 1, or usual; if post >
+  1.5 x usual -> spike, use usual. `sale = unit * units * 0.95`. Deposit = vendor sell x 0.6 x units (24 h);
+  `depositCost = deposit x (1 - TSM dbregionsalerate or 0.5)`. `profit = sale - cost - depositCost`.
+  `missing` = not enough listed/vendor to cover materials (sorted last, shows "no price").
+- `AX.Signal`: Wait if missing, profit <= 0, spike, or cost > 1.2 x usualCost; Buy if cost <= 1.05 x
+  usualCost (or no usual); else Fair.
+- `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
+  (estimated, shown with `~`); capped at 300.
+- `AX.Deals(skill, days)`: reagents (used by any recipe, not vendor-priced) with lowest ask <= 0.8 x
+  `ScanUsual(days)` (or TSM dbmarket).
+- `AX.CheapestFill` (Crates.lua): min of buy (UnitCost) vs craft with a known (me/alt) recipe, recursive
+  3 levels, cycle guard; cheaper unknown recipe returned as `learn`. Used by Crates, Writs, chart stats box.
+- Skill Up (`AX.SkillPlan`, greedy per point): chance = 1 below yellow, linear to 0 at grey; score =
+  cost/chance + acquire / remaining points; acquire = 0 known, trainer cost, vendor price (+ cost item at
+  usual; currency-only or unknown-price vendor recipes excluded), drop recipe only if its item is listed on
+  the AH. Thresholds from `SOURCES`, else guessed `learn = 2*yellow - grey`. Cooldown recipes get
+  `floor(wait/cd)+1` crafts (none when "skip").
+- Raid (`RAID` table in Panels.lua, 50 rows `{category, spell|nil, itemId}`): craft flip via PriceRecipe;
+  timed flip Buy/Sell at -/+15% vs 7-day median (>= 3 points else Usual); buy/sell hour from `HourStats`.
+  Raw view breaks crafted reagents down via `MakerOf` (not transmutes, depth 3), drops `VENDOR_GOODS` and
+  vendor-priced items.
+- Crates: `AX.CRATES[id] = {name, tier, green?, {{item, qty, unsure?}}}`; Favor per tier in
+  `CRATE_TIERS` (white/green; Artisan unconfirmed). Per Favor = (crate ask + cheapest fill) / Favor.
+- Writs: `AX.WRITS[id] = {itemName, tier, itemId, qty, customer|nil, unsure?}` (94 listed; ids
+  264011-264160, tier by id). Writs seen in scans named "Craftsman's Writ: X" are auto-added by recipe
+  name (`found`). `WRIT_TIERS = {name, rep, coinCopper, sealedWritId}`. Net = writ ask (0 if held) + fill -
+  coin; ranked per 100 rep. Sealed Writs use the tier's average fill.
+- Cart max price `AX.CartMax` = TSM dbmarket -> Usual. Post price `AX.PostAt` = TSM dbmarket -> Usual,
+  whole copper, min 1c (2.6.2; 2.6.0 rounded to silver, wrong).
+
+## 6. Flows
+
+### Scans (Scan.lua)
+- **Full**: `AX.StartFullScan` (button, `/ax scan`): requires AH open, not reading, `FullScanWait()==0`;
+  waits up to 30 s for `IsThrottledMessageSystemReady`, sets `db.lastReplicate`, calls `ReplicateItems`.
+  `REPLICATE_ITEM_LIST_UPDATE` (ours *or another addon's*, once per throttle window) -> `ReadReplicate`
+  reads in 4 ms slices, builds ladders, `StoreScan({kind="full"})`, `LoadNames`.
+- **Passive**: `COMMODITY_SEARCH_RESULTS_UPDATED` / `ITEM_SEARCH_RESULTS_UPDATED` -> `Record` into the
+  running watch record or an hourly `browse` record. Item results: `buyoutAmount` is already per unit
+  (2.4.0 fix; older data repaired once by `RepairLadders`). Gear of all item levels shares one ladder.
+- **Watch** (`AX.StartWatchScan(list)`): default list = `db.watch` + plan items + (if `watchRecipes`) reagents
+  and products of every known recipe. "Scan profession" passes the profession's non-vendor items sorted
+  stalest first. Commodity results request the rest of the ladder once (`RequestMoreCommoditySearchResults`).
+- **Own auctions**: `OWNED_AUCTIONS_UPDATED` -> `char.auctions` (per-unit `u`).
+
+### Character (Character.lua)
+Snapshot 2 s after `PLAYER_ENTERING_WORLD`, `PLAYER_MONEY`, `BAG_UPDATE_DELAYED`, `SKILL_LINES_CHANGED`;
+logout snapshot skips gold (reads 0). Bank on `BANKFRAME_OPENED/CLOSED`, `PLAYERBANKSLOTS_CHANGED`.
+Statistics matched by words (gold, auction, vendor, ...). Recipes merged (never replaced) on
+`TRADE_SKILL_SHOW/LIST_UPDATE/UPDATE` and `CRAFT_SHOW/UPDATE` (modern `C_TradeSkillUI` first, else classic
+API; skips linked/guild/NPC windows). Mail contents on mailbox open (Ledger.lua).
+
+### Ledger (Ledger.lua)
+`MAIL_SHOW`/`MAIL_INBOX_UPDATE` -> `ReadMail` (never takes/deletes mail): invoices seller/buyer
+(`bid - consignment` for sales), subjects matched against `AUCTION_EXPIRED_MAIL_SUBJECT` /
+`AUCTION_REMOVED_MAIL_SUBJECT`. Dedupe key `kind|name|qty|amount|arrival/600` with a count, so identical
+mails each count once.
+
+### Ticks and cart (Cart.lua)
+- Tick keys: Crafts rows `c:<spell>` (output, `r.units`) and `m:<spell>:<id>` (material qty); PanelKit
+  tables with `t.pick` set (`raid`, `raw`, `skillup`, `crates`, `writs`) use `<pick>:<parent>:<id>` with
+  qty `e.need or e.cartQty`. "Add to cart" (window ribbon) sums by item into the cart.
+- `StockUp` (Crafts Stock up, Skill Up Shop all, Raid/Crates/Writs Shop open) also writes B/S plan
+  entries and `CartAdd`s AH materials. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
+  all-character holdings, no vendor goods).
+- **Buy next** (`AX.CartStep`) phases: idle -> `search` (SendSearchQuery, 8 s no-answer skip) -> `ready`
+  (plan made from results) -> commodity: `price` (StartCommoditiesPurchase) -> `COMMODITY_PRICE_UPDATED`
+  checks total <= planned and unit <= max else cancel -> `confirm` -> `buying` (ConfirmCommoditiesPurchase)
+  -> `COMMODITY_PURCHASE_SUCCEEDED`; items: `ready` -> `buying` (PlaceBid(auctionID, buyout*qty)) ->
+  `AUCTION_HOUSE_PURCHASE_COMPLETED`. Commodity plan buys cheapest units <= max (excluding own) up to
+  left and gold; item plan takes the cheapest stack <= max that fits (not own). Steps stale after 15 s.
+  Refuses while a watch scan runs. Skipped items (over market, none listed, no price) reset each round.
+- **Buy all** (`AX.CartBuyAll`): sets `buy.auto`; `Prep` searches the next item (1.5 s gap, throttle
+  ready), on commodity results immediately asks the price (pcall, 4 s fallback to `ready`); each press
+  performs the pending ready/confirm step. Stops: cart done, AH closed, 3 failures in a row, watch scan.
+
+### Post (Post.lua)
+Window `AuctionXPost` parented/anchored right of `AuctionHouseFrame` (so it moves/scales with it). Lists
+unbound, `IsSellItemValid` bag items grouped by id, sorted by value. Durations index 1/2/3 labelled from
+`AUCTION_DURATION_*` (fallback 2h/8h/24h), saved `postDuration`. `PostStep`: first ticked item with a
+price; commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur, oneStack, nil,
+unit*qty)`. If the call returns true (client wants confirmation), next press calls `ConfirmPost*`.
+Closing it sets `postHidden` and shows an "AuctionX: post from bags" opener button.
+
+### AH page chart (Chart.lua) and candles (Candles.lua)
+Hooks `ItemBuyFrame` (`SetItemKey`) and `CommoditiesBuyFrame` (`SetItemIDAndPrice`). Shrinks Blizzard's
+list to fit a box under it (item page: price chart + units chart + stats; commodity page: combined chart,
+stats under the buy controls, never over the Buy button). Series = `AuctionX_History` points + own scans,
+deduped by second. Ranges 24h/3d/7d/1mo/3mo/1y (`settings.chartRange`, default 7d). `/ax chart` toggles
+`settings.chart`. "Pop out" -> candle window: ranges 6h/24h/3d/1w/1mo (default 1w), Candles/Line,
+MA 7/25, TSM line, wheel zoom (capped at 31 days), drag pan, double-click reset, market depth ladder, stats.
+
+### AH window (Window.lua)
+Drag bar over the title + whole-frame drag; grip bottom right or Ctrl+wheel scales 0.5-1.6; saved
+`settings.ahWin = {x, y, s}` (top-left in UIParent coords) and re-applied on show and after
+`UpdateUIPanelPositions`. `SetUserPlaced(false)` so the client layout cache is not used.
+
+## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
+
+`` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
+scale <n> | lock]`; `buy` Buy all step; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+`import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
+
+Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse
+rows (B green, S blue, W yellow) and adds a tooltip line.
+
+## 8. Tabs (`AX.PANELS` registry)
+
+Each panel def: `{key, label, create(parent, top) -> frame, refresh(frame), onShow?}`; frame may set
+`Scroll(delta)`. Order from `AX.TAB_ORDER` in Crafts.lua:
+`crafts, raid, finds(label "Vendor"), crates, writs, skillup, favorites, auctions, ledger, gold, inventory, cart`.
+Window width `W = 942`, tab 73 px + 3 gap: **the bar is full at 12; a 13th tab will not fit** (needs a
+redesign, e.g. a second row or a "More" menu). Crafts and Favorites are drawn by Crafts.lua itself
+(`win.body`); the rest use `AX.PanelKit` (`Panel, Title, Foot, Boxes, Table, Fill, Scrolls, Name, M, N, Pct`).
+`Table` rows: left click -> `t.click(e, button)` hook or search AH; tick box if `t.pick`; "?" button if
+`AX.RowSpell(e)`; child rows (`e.child`) indent and tint, `e.open` tints the parent.
+Sorting everywhere: `AX.SortRows(list, s)` with header click cycling desc -> asc -> off (text columns
+start A-Z); `missing` rows always last; nil values last.
+
+## 9. Off-game tools
+
+- **axparse.py** (stdlib only): `load_sv` (Lua table parser), `ingest` (never deletes; summary never
+  overwrites detail; chars replaced only by newer `t`), SQLite schema `items, scans, scan_ladders,
+  scan_stats (zlib blobs), daily, latest, tsm_snaps, tsm_log, chars, plan, vendor`; `export` ->
+  `data/latest.json` (per house: items with ladders, gone_per_day, tsm; `crafts` ranking with the same
+  maths); `write_history` -> `AuctionX_History` addon (every scan 7 d, daily to 60 d, weekly to 1 y);
+  `snapshot_tsm` stores TSM AppData sections (full weekly, changed rows otherwise). `--watch` re-parses on
+  file change; `--serve [port]` (8765) is the LAN sync server (private IPs only): `POST /upload?pc=`,
+  `GET /ping`, `/history/stamp`, `/history/*.{toc,lua}`, `/client.ps1`, `/install-sync.ps1`.
+  Hard-coded WoW paths `WOWS` (C: and D: installs).
+- **tools/install-sync.ps1** (`-Role Server|Client`, `-Remove`) registers the "AuctionX Sync" logon task;
+  **axsync-client.ps1** uploads `AuctionX.lua` after each save, downloads History when newer, 15 s poll.
+- **tools/update.ps1**: installs the latest GitHub release if newer (skips a junctioned dev install).
+- **app/** (Go, WebView2): reads SavedVariables, Recipes/Sources.lua, TSM AppData, BootyBay Broker
+  exports; `-serve :8765`, `-wow <path>`; rereads every 5 s. Ports the maths to `web/app.js` (its tab
+  names are older: Restock, Shopping, History, Finds, Plan). **Only update it for data-format changes**,
+  plus the `RAID` list copy. Not for addon UI changes.
+- Generators: `gen_recipes.py` (wago.tools DB2, product `wowf`; delete `tools/db2cache` after a patch),
+  `gen_sources.py` (needs `tools/forever_lists.json` + `forever_crawl.json` from `forever_collect.js` run in
+  a browser on wowhead.com/forever), `gen_items.py` -> `app/web/items.json`, `gen_icon.py`.
+
+## 10. Tests and CI
+
+- `python tests/run_lua_tests.py` (needs `pip install lupa`): loads every addon file listed in the .toc
+  into a mocked WoW API (`tests/test_addon.lua`: AH mock, timers, frames) and asserts maths + that every
+  tab draws. Add a section per feature; tests reach internals via exported tables (`AX.crateOpen`,
+  `AX.skillOpen`, `AX.raidOpen`, `AX.rawOpen`, `AX.writOpen`, `AX.cartBuy`, `AX.chartPages`, `AX.candleWin`).
+- `python tests/test_parser.py`.
+- `stylua --check .` and `luacheck .` locally if available.
+
+## 11. Release flow
+
+Feature branch -> PR into `integration` (protected, strict up-to-date, checks lint/format/test/app) ->
+PR `integration` -> `main`. Bumping `## Version:` in `AuctionX/AuctionX.toc` and merging to main makes
+`release.yml` tag `v<version>` and publish `AuctionX-<version>.zip` (the `AuctionX/` folder) and
+`AuctionX.exe`. Docs-only changes don't bump the version. Several feature PRs: merge them into one branch
+and open a single PR to integration (faster with strict protection).
+
+## 12. Where to change what
+
+| Want to change | Go to |
+|---|---|
+| Pacing / throttle numbers | Scan.lua top constants; Cart.lua `SEARCH_GAP`, `WAIT_*`, `MAX_FAILS`; Post.lua `POST_WAIT` |
+| Profit maths (cut, deposit, spike, signal) | Crafts.lua top constants, `PriceRecipe`, `Signal`; mirror in axparse.py `craft_ranking` and app/web/app.js |
+| Usual / current price sources | Crafts.lua `Usual`, `Current`, `TSM`, `FRESH` |
+| Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
+| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` (bar is full: see section 8) |
+| Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
+| Crate / writ data | Crates.lua `CRATES`, `CRATE_TIERS`; Writs.lua `WRITS`, `WRIT_TIERS` |
+| Recipe or source data | regenerate with tools/gen_recipes.py / gen_sources.py, never hand-edit |
+| Vendor seed prices | Crafts.lua `VENDOR_SEED` (+ axparse.py `VENDOR_SEED`) |
+| Tooltip lines | UI.lua `AddTooltip` |
+| Slash commands | UI.lua `SlashCmdList.AUCTIONX` (+ help string) |
+| Post price / durations | Post.lua `AX.PostAt`, `DURATIONS` |
+| Cart max price / buy rules | Cart.lua `CartMax`, `CartPlanCommodity`, `CartPlanItem` |
+| Chart ranges / stats box lines | Chart.lua `CHART_RANGES`, `ChartInfo` |
+| Auctions tab columns (Blizzard UI) | OwnedColumns.lua `Build` |
+| History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
+| Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
+
+## 13. Known gaps / quirks
+
+- Cart/post API names come from the retail `C_AuctionHouse` API; behaviour on this client was assumed.
+- Gear search results share one ladder per item id (item levels/suffixes mixed).
+- Inferred sales count cancels of the cheapest listing as sales; summaries (> 3 days) are skipped.
+- Crates turn-in text and Writs rep names assume Alliance in places; Artisan crate Favor unconfirmed;
+  writ list incomplete (~56 missing), Silver Skeleton Key writ unsure.
+- Backfill house hard-coded `Alliance-18`.
+- Candle window only spans the last ~31 days even though the page chart can show 1 y of shared history.
+- Addon text still says "Claude" in the import box title and a Core.lua comment.
+- README predates the Writs tab in its tab list and lists a PC name and LAN IP.

@@ -4,6 +4,8 @@ WoW: Forever (interface 16001) crafting profit finder: it scans the auction hous
 profession recipe (materials vs sale) and ranks them by profit. A local parser hands the same data to Claude.
 It buys (Cart) and posts (post window) only one step per click, never on its own; every scan starts from a click.
 
+Full feature guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Code reference for Claude: [docs/CLAUDE_REFERENCE.md](docs/CLAUDE_REFERENCE.md).
+
 ## Install
 
 1. Download `AuctionX-<version>.zip` from the
