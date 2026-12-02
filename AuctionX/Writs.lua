@@ -377,7 +377,8 @@ local function CreateWrits(parent, top)
     AX.OpenTab("cart")
   end, 20)
   shop:SetPoint("TOPRIGHT", -U.PAD, top - 68)
-  p.tbl = K.Table(p, top - 92, COLS, 18)
+  local n = U.Fit(18, ROW)
+  p.tbl = K.Table(p, top - 92, COLS, n)
   p.tbl.pick = "writs"
   p.tbl.click = function(e, button)
     if button ~= "LeftButton" then
@@ -392,7 +393,7 @@ local function CreateWrits(parent, top)
   K.Scrolls(p, p.tbl)
   K.Foot(
     p,
-    top - 92 - 22 - 18 * ROW - 8,
+    top - 92 - 22 - n * ROW - 8,
     "Craftsman's Writs drop from mobs and chests and sell on the AH; each asks "
       .. "for one item, delivered to its customer. Click a writ: buy the item or craft it (recipes you or an alt know; "
       .. "green = cheapest). Total = writ (free if you hold it) + fill; Net = Total - typical coin pouch; Per 100 rep = "
