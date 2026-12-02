@@ -109,8 +109,26 @@ frameMeta = {
     end
   end,
 }
-function CreateFrame()
+-- like the game: only frames made with BackdropTemplate have the backdrop methods
+BackdropTemplateMixin = {
+  SetBackdrop = function() end,
+  SetBackdropColor = function() end,
+  SetBackdropBorderColor = function() end,
+  OnBackdropSizeChanged = function() end,
+}
+function Mixin(o, ...)
+  for _, m in ipairs({ ... }) do
+    for k, v in pairs(m) do
+      o[k] = v
+    end
+  end
+  return o
+end
+function CreateFrame(_, _, _, template)
   local f = setmetatable({ events = {}, scripts = {} }, frameMeta)
+  if not (template and template:find("Backdrop")) then
+    f.SetBackdrop, f.SetBackdropColor, f.SetBackdropBorderColor = false, false, false
+  end
   f.IsShown = function()
     return MOCK_SHOWN or false
   end
