@@ -364,34 +364,46 @@ def ingest(db, sv, pc=None):
 
 
 # --------------------------------------------------------------------------
-# Another AH addon's price history (read-only import).
-# GoonbergTerminalDB.realms[market].items[id].h = flat {time, market price, qty, sold, ...};
-# GoonbergData_*/Data.lua (GoonbergPack) = daily prices "d,price,qty;..." base 36, day = base + d.
-# Stored as summary scans of kind 'import' (history and charts only, never `latest`), and an
-# item-day the database already has from AuctionX's own scans is skipped.
+# Another AH addon's price history (read-only import), found by shape, not by name:
+# a SavedVariables table with realms[market].items[id].h = flat {time, market price, qty, sold, ...},
+# and AddOns/*/Data.lua packs {market = "...", base = <day>, items = {[id] = "d,price,qty;..."}}
+# (base 36, day = base + d). Stored as summary scans of kind 'import' (history and charts only,
+# never `latest`); an item-day the database already has from AuctionX's own scans is skipped.
 # --------------------------------------------------------------------------
-GOONBERG_SV = "GoonbergTerminal.lua"
+def history_files(sv_dir):
+    """SavedVariables files in `sv_dir` that look like another addon's market history."""
+    out = []
+    for path in glob.glob(os.path.join(sv_dir, "*.lua")):
+        if os.path.basename(path) != "AuctionX.lua":
+            with open(path, encoding="latin-1") as f:
+                head = f.read(4000)
+            if '["realms"]' in head and '["indexVersion"]' in head:
+                out.append(path)
+    return out
 
 
-def _goonberg_points(sv_path):
-    """{market: {item_id: {t: (price, qty)}}} from Goonberg's SavedVariables plus its data pack for
-    the same markets (found in the AddOns folder of the same WoW install)."""
+def _table_with(sv, key):
+    return next((v for v in sv.values() if isinstance(v, dict) and key in v), {})
+
+
+def _history_points(sv_path):
+    """{market: {item_id: {t: (price, qty)}}} from the SavedVariables plus the same addon's daily packs
+    for those markets (found in the AddOns folder of the same WoW install)."""
     out = {}
-    root = load_sv(sv_path).get("GoonbergTerminalDB") or {}
-    for market, r in (root.get("realms") or {}).items():
-        for item_id, it in _items(r.get("items")).items():
-            h = it.get("h") or []
+    for market, r in (_table_with(load_sv(sv_path), "realms").get("realms") or {}).items():
+        for item_id, it in _items(r.get("items") if isinstance(r, dict) else None).items():
+            h = it.get("h") or [] if isinstance(it, dict) else []
             h = [h[k] for k in sorted(h)] if isinstance(h, dict) else h
             for i in range(0, len(h) - 2, 4):
                 if h[i + 1] > 0:
                     out.setdefault(market, {}).setdefault(int(item_id), {})[int(h[i])] = (int(h[i + 1]), int(h[i + 2]))
     addons = os.path.join(os.path.dirname(sv_path), *[os.pardir] * 4, "Interface", "AddOns")
-    for path in glob.glob(os.path.join(addons, "GoonbergData_*", "Data.lua")):
+    for path in glob.glob(os.path.join(addons, "*", "Data.lua")):
         with open(path, encoding="latin-1") as f:
             m = re.search(r'market\s*=\s*"([^"]*)"', f.read(2000))
         if not m or m.group(1) not in out:
             continue
-        pack = load_sv(path).get("GoonbergPack") or {}
+        pack = _table_with(load_sv(path), "market")
         items, base = out[m.group(1)], int(pack.get("base") or 0)
         for item_id, s in _items(pack.get("items")).items():
             for entry in s.split(";"):
@@ -402,7 +414,7 @@ def _goonberg_points(sv_path):
     return out
 
 
-def _goonberg_house(db, market):
+def _import_house(db, market):
     """'US Roleplay PvP - Alliance' -> the one AuctionX house of that faction ('Alliance-18'), else None."""
     faction = market.rsplit(" - ", 1)[-1]
     houses = [h for (h,) in db.execute("SELECT DISTINCT house FROM scans WHERE kind != 'import'")
@@ -410,11 +422,11 @@ def _goonberg_house(db, market):
     return houses[0] if len(houses) == 1 else None
 
 
-def import_goonberg(db, sv_path):
+def import_history(db, sv_path):
     """Merges the other addon's history into the database. Re-running is safe. Returns points added."""
     added = 0
-    for market, items in _goonberg_points(sv_path).items():
-        house = _goonberg_house(db, market)
+    for market, items in _history_points(sv_path).items():
+        house = _import_house(db, market)
         if not house:
             log(f"history import: no single AuctionX house for {market}, skipped")
             continue
@@ -906,7 +918,7 @@ def log(msg):
             f.write(line + "\n")
 
 
-_GOONBERG_SEEN = {}  # Goonberg SavedVariables path -> mtime last imported (once per change)
+_IMPORT_SEEN = {}  # other addon's SavedVariables path -> mtime last imported (once per change)
 
 
 def run(sv_paths, db_path, json_path, inbox=None, history=()):
@@ -917,10 +929,10 @@ def run(sv_paths, db_path, json_path, inbox=None, history=()):
         for path in sv_paths:
             ingest(db, load_sv(path), PC)
             log(f"ingested {path}")
-            gb = os.path.join(os.path.dirname(path), GOONBERG_SV)
-            if os.path.exists(gb) and _GOONBERG_SEEN.get(gb) != os.path.getmtime(gb):
-                _GOONBERG_SEEN[gb] = os.path.getmtime(gb)
-                log(f"history import: {import_goonberg(db, gb)} new price points")
+            for hp in history_files(os.path.dirname(path)):
+                if _IMPORT_SEEN.get(hp) != os.path.getmtime(hp):
+                    _IMPORT_SEEN[hp] = os.path.getmtime(hp)
+                    log(f"history import: {import_history(db, hp)} new price points from {os.path.basename(hp)}")
         for path in sorted(glob.glob(os.path.join(inbox, "*.lua"))) if inbox else []:
             pc = os.path.basename(path).split("__")[0]
             try:

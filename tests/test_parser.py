@@ -113,21 +113,22 @@ def main():
         assert ax.b36(0) == "0" and ax.b36(1295) == "zz"
         assert ax.write_history(db, [d]) > 0
         assert os.path.exists(os.path.join(d, "AuctionX_History", "AuctionX_History.toc"))
-        # Goonberg import: SV history + its data pack; own item-days win; re-running adds nothing
-        gsv = os.path.join(d, "WTF", "Account", "A", "SavedVariables", "GoonbergTerminal.lua")
-        pack = os.path.join(d, "Interface", "AddOns", "GoonbergData_US_X_Alliance", "Data.lua")
+        # other addon's history import: SV history + its data pack; own item-days win; re-running adds nothing
+        gsv = os.path.join(d, "WTF", "Account", "A", "SavedVariables", "Market.lua")
+        pack = os.path.join(d, "Interface", "AddOns", "MarketData_X", "Data.lua")
         for path in (gsv, pack):
             os.makedirs(os.path.dirname(path))
         with open(gsv, "w", encoding="utf-8") as f:
-            f.write('GoonbergTerminalDB = { ["realms"] = { ["US X - Alliance"] = { ["items"] = {'
+            f.write('MarketDB = { ["indexVersion"] = 2, ["realms"] = { ["US X - Alliance"] = { ["items"] = {'
                     '[2771] = { ["h"] = { %d, 140, 50, 0, %d, 0, 0, 0, %d, 150, 60, 0 } } } } } }'
                     % (T0 - 2 * 86400, T0 - 86400, T0 + 60))
         day = T0 // 86400
         with open(pack, "w", encoding="utf-8") as f:
-            f.write('-- pack\nGoonbergPack = { market = "US X - Alliance", base = %d, items = {\n'
+            f.write('-- pack\nMarketPack = { market = "US X - Alliance", base = %d, items = {\n'
                     '[2771]="9,1;0,%s,5",\n[777]="0,0;0,a,2",\n}}' % (day - 3, ax.b36(160)))
-        assert ax.import_goonberg(db, gsv) == 3  # 2771 day-3 (pack) and day-2 (SV); 777 day-3; T0 day is own
-        assert ax.import_goonberg(db, gsv) == 0
+        assert ax.history_files(os.path.dirname(gsv)) == [gsv]
+        assert ax.import_history(db, gsv) == 3  # 2771 day-3 (pack) and day-2 (SV); 777 day-3; T0 day is own
+        assert ax.import_history(db, gsv) == 0
         imp = db.execute("SELECT t, items FROM scans WHERE kind='import' ORDER BY t").fetchall()
         assert imp == [((day - 3) * 86400 + 43200, 2), (T0 - 2 * 86400, 1)], imp
         assert db.execute("SELECT COUNT(*) FROM latest WHERE item_id=777").fetchone()[0] == 0  # history only
