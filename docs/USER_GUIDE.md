@@ -176,7 +176,8 @@ The heart of AuctionX: every recipe of the selected profession, best profit firs
 
 Toolbar: **Full Scan**, **Scan profession**, **Stop**, **Expand all / Collapse all**, **Track crafts / All
 crafts** (show only tracked crafts), **Known only / All recipes** (only recipes you or an alt know; this
-also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box.
+also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box. The scan
+buttons show on every tab; the list filters only on Crafts and Favorites (Known only also on Skill Up).
 
 Columns:
 
@@ -192,8 +193,8 @@ Columns:
 | Sold/d | units of the product sold per day |
 | Last sold | how long ago the latest inferred sale was |
 | Learn | skill needed to learn the recipe (`~` = estimate). Red while your skill is below it; otherwise the recipe's colour at your skill (orange, yellow, grey) |
-| Signal | **Buy**: profitable and materials at or under their usual cost. **Fair**: profitable, materials a bit high. **Wait**: no profit, a spiked sale price, materials 20%+ over usual, or not enough listed |
-| heart | add to **Favorites** |
+| Signal | **Buy**: profitable and materials at or under their usual cost. **Fair**: profitable, materials a bit high, or the product hardly sells (under 0.1 a day). **Wait**: no profit, a spiked sale price, materials 20%+ over usual, or not enough listed |
+| star | add to **Favorites** |
 | `?` | where the recipe comes from (hover for a summary, click for the full box) |
 | Track box | tracked crafts show under Track crafts, go into Stock up, and their missing materials into the Cart's Add tracked |
 | `x` | hide the craft (Clear brings it back) |
@@ -208,10 +209,11 @@ time window, click it to search the product.
 for the products to your plan, adds those materials to the Cart, and lists vendor materials in chat.
 **Clear** resets tracking, quantities and hidden crafts (favorites stay).
 
-**Deals** (bottom panel). Materials of this profession listed now 20%+ under their usual price over the last
-**1**, **3** or **7 days** (buttons on the right): price now, usual, discount, saving per unit, how many units
-are at that price and what they cost in total, how many recipes use it, and how many are listed. `T` marks a
-TSM price. Click to search.
+**Deals** (bottom panel). Materials used by at least one recipe of this profession, listed now 20%+ under their
+usual price over the last **1**, **3** or **7 days** (buttons on the right): price now, usual, discount, saving
+per unit, how many units are at that price and what they cost in total, how many recipes use it, and how many
+are listed. Your own listings are left out (a TSM price can't tell them apart). `T` marks a TSM price. Click to
+search.
 
 ### 7.2 Raid Items
 
@@ -295,27 +297,29 @@ all your characters hold) to the plan and the Cart, then opens the Cart.
 
 ### 7.7 Favorites
 
-The crafts you hearted, per profession, in the same layout as Crafts.
+The crafts you starred, per profession, in the same layout as Crafts.
 
 ### 7.8 Auctions
 
 Your listings on every character (as of each character's last visit to the auction house's Auctions tab),
 against the cheapest listing by someone else in your latest search: your price, **Lowest other** (T = TSM,
 which may include yours), **Undercut by**, **Ahead** (units cheaper than yours), time left and a suggested
-**Repost at** price. Boxes: listings, value listed, how many are undercut, when last read. Cancelling and
-reposting is up to you.
+**Repost at** price. Boxes: listings, value listed, how many are undercut, when last read. A listing whose
+time ran out since that character last looked shows **ended?** (sold or expired, the game hasn't said) and is
+left out of the boxes and of Inventory's "On AH". Cancelling and reposting is up to you.
 
 ### 7.9 Ledger
 
 Sales, purchases, expiries and cancels over **7, 30 or 90 days**, read from auction house mail whenever you
-open a mailbox (sales after the 5% cut). Per item: sold, revenue, bought, spent, net, expired, cancelled,
-expire %. AuctionX never takes, returns or deletes mail; mail you never open in game is not counted. Kept 90
+open a mailbox (sales after the 5% cut). Per item: sold (units), revenue, bought, spent, net, expired (units),
+cancelled (auctions), expire % (expired units out of sold + expired units). AuctionX never takes, returns or deletes mail; mail you never open in game is not counted. Kept 90
 days.
 
 ### 7.10 Gold
 
 Gold on all your characters (each as of its last login), the change since yesterday and over 7 days (the
-account total is logged once a day), a bar per character, and the game's gold and auction statistics for the
+account total is logged once a day on login; on days you didn't log in, the newest earlier day is used, shown
+as "vs <date>"), a bar per character, and the game's gold and auction statistics for the
 logged-in character where the client provides them.
 
 ### 7.11 Inventory
