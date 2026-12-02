@@ -1137,17 +1137,17 @@ do
   AuctionHouseFrame = nil
 end
 
--- post: market price rounded to whole silver
+-- post: market price in whole copper
 do
   local realTSM = AX.TSM
   AX.TSM = function(key, id)
     return key == "dbmarket" and id == 2771 and 6961 or nil
   end
-  eq(AX.PostAt(2771), 7000, "rounded to silver")
+  eq(AX.PostAt(2771), 6961, "market in copper")
   AX.TSM = function(key)
     return key == "dbmarket" and 30 or nil
   end
-  eq(AX.PostAt(2771), 100, "at least 1 silver")
+  eq(AX.PostAt(2771), 30, "25c-ish items stay in copper")
   AX.TSM = realTSM
   local bag = AX.BagItems()
   eq(bag[1].id, 2771, "bag item listed")

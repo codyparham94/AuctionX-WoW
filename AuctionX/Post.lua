@@ -23,14 +23,14 @@ local function Settings()
   return s
 end
 
--- Post price: market rounded to whole silver (the auction house only takes
--- whole silver for commodities), at least 1 silver.
+-- Post price: market value in whole copper, at least 1c. (2.6.0 rounded to
+-- whole silver, which posted a 25c item at 1s; this auction house takes copper.)
 function AX.PostAt(id)
   local p = AX.TSM("dbmarket", id) or AX.Usual(id)
   if not p then
     return nil
   end
-  return math.max(100, math.floor(p / 100 + 0.5) * 100)
+  return math.max(1, math.floor(p + 0.5))
 end
 
 local function Loc(bag, slot)
@@ -238,7 +238,6 @@ local function Create()
   local close = U.Button(win, "x", 20, function()
     Settings().postHidden = true
     win:Hide()
-    AX.Print("post window hidden. /ax post brings it back.")
   end, 20)
   close:SetPoint("TOPRIGHT", -6, -6)
   -- all / none
@@ -336,7 +335,7 @@ local function Create()
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Post next")
     GameTooltip:AddLine(
-      "Each click posts one ticked item at its market price (TSM market value, rounded to silver) for the chosen duration: "
+      "Each click posts one ticked item at its market price (TSM market value) for the chosen duration: "
         .. "all of it for stackable goods, one stack otherwise. Keep clicking until everything is posted.",
       1,
       1,
@@ -348,7 +347,22 @@ local function Create()
   win.postBtn:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
-  win:SetScript("OnShow", Rebuild)
+  win:SetScript("OnShow", function()
+    win.opener:Hide()
+    Rebuild()
+  end)
+  -- closed: a small button in its place brings it back
+  win.opener = U.Button(ah, "AuctionX: post from bags", 170, function()
+    Settings().postHidden = nil
+    win:Show()
+  end, 22)
+  win.opener:SetPoint("TOPLEFT", ah, "TOPRIGHT", 4, 0)
+  win.opener:Hide()
+  win:SetScript("OnHide", function()
+    if ah:IsShown() then
+      win.opener:Show()
+    end
+  end)
 end
 
 function AX.TogglePost()
@@ -372,6 +386,7 @@ AX.On("AUCTION_HOUSE_SHOW", function()
   end
   posting = nil
   win:SetShown(not Settings().postHidden)
+  win.opener:SetShown(Settings().postHidden and true or false)
   Rebuild()
 end)
 
