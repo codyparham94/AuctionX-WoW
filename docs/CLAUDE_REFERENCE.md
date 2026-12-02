@@ -317,6 +317,14 @@ start A-Z); `missing` rows always last; nil values last.
   file change; `--serve [port]` (8765) is the LAN sync server (private IPs only): `POST /upload?pc=`,
   `GET /ping`, `/history/stamp`, `/history/*.{toc,lua}`, `/client.ps1`, `/install-sync.ps1`.
   Hard-coded WoW paths `WOWS` (C: and D: installs).
+  `import_otherterm(db, sv)` (run by `run` whenever `OtherTerminal.lua` next to an ingested `AuctionX.lua`
+  changes; read-only): `OtherTerminalDB.realms[market].items[id].h` (stride 4: t, market price, qty, sold)
+  + `OtherTerminalData_*/Data.lua` `OtherTerminalPack` days ("d,price,qty" base 36, t = (base+d)*86400+43200) for the
+  same markets. Market -> house by faction (`_otherterm_house`, only if exactly one house). Stored as
+  summary scans `kind='import'`, `source='other addon'`, ladder `S<mkt>:<qty>:<mkt>:1`, never written to
+  `latest` (`_store_scan(latest=False)`); an item-day already covered by a non-import scan is skipped.
+  They feed `daily`, `history_points`/`AuctionX_History` and the 7-day usual in `export`. OtherTerminal's
+  "market price" = average of the cheapest 15 %, slightly above our min.
 - **tools/install-sync.ps1** (`-Role Server|Client`, `-Server` required for Client, `-Remove`) registers the "AuctionX Sync" logon task;
   **axsync-client.ps1** (`-Server` mandatory, `-Wow`, `-Once`) uploads `AuctionX.lua` after each save, downloads History when newer, 15 s poll.
 - **tools/update.ps1**: installs the latest GitHub release if newer (skips a junctioned dev install).
