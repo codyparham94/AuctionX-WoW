@@ -23,6 +23,8 @@ read_globals = {
   "C_SuperTrack",
   "C_Timer",
   "C_XMLUtil",
+  "Mixin",
+  "BackdropTemplateMixin",
   "C_TradeSkillUI",
   "CreateFont",
   "CreateFrame",
