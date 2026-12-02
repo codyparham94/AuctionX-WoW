@@ -8,7 +8,7 @@ local _, AX = ...
 
 local MIN_SCALE, MAX_SCALE = 0.5, 1.6
 local ah, bar, grip
-local sizing
+local sizing, moving
 
 local function Settings()
   return AX.db and AX.db.settings or {}
@@ -47,7 +47,9 @@ end
 -- show and whenever another panel opens, so this runs after each of those.
 local function Apply()
   local w = Saved()
-  if not ah or not w or sizing then
+  -- never fight a drag or resize in progress: snapping back to the saved spot here
+  -- while the client moves the window to the cursor made it jump back and forth
+  if not ah or not w or sizing or moving then
     return
   end
   local s = AX.ClampAHScale(w.s)
@@ -84,14 +86,14 @@ local function StartMove()
   end
   ah:SetMovable(true)
   ah:StartMoving()
-  ah.axMoving = true
+  moving = true
 end
 
 local function StopMove()
-  if not ah.axMoving then
+  if not moving then
     return
   end
-  ah.axMoving = nil
+  moving = nil
   ah:StopMovingOrSizing()
   -- keep the spot in our own saved variables, not the client's layout cache
   pcall(ah.SetUserPlaced, ah, false)
@@ -100,7 +102,20 @@ local function StopMove()
 end
 
 -- Resize grip: scale follows the cursor, top-left corner stays put.
+local function StopSize()
+  if not sizing then
+    return
+  end
+  grip:SetScript("OnUpdate", nil)
+  sizing = nil
+  Save()
+end
+
 local function SizeUpdate()
+  -- the button can be released off the grip (or over another window); stop then
+  if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+    return StopSize()
+  end
   local px = ah:GetEffectiveScale() / ah:GetScale() -- screen pixels per parent unit
   local cx = GetCursorPosition()
   local left = sizing.left * sizing.s * px
@@ -125,15 +140,6 @@ local function StartSize()
   end
   sizing = { left = l, top = t, s = ah:GetScale() }
   grip:SetScript("OnUpdate", SizeUpdate)
-end
-
-local function StopSize()
-  if not sizing then
-    return
-  end
-  grip:SetScript("OnUpdate", nil)
-  sizing = nil
-  Save()
 end
 
 local function Tooltip(self)
@@ -228,7 +234,12 @@ local function Hook()
   -- Blizzard re-places UI panels when any panel opens or closes
   if UpdateUIPanelPositions then
     hooksecurefunc("UpdateUIPanelPositions", function()
-      if ah:IsShown() then
+      if not ah:IsShown() then
+        return
+      elseif sizing then
+        -- Blizzard just put it back at its default spot: keep the resize anchored
+        Place(AX.RescaleOffsets(sizing.left, sizing.top, sizing.s, ah:GetScale()))
+      else
         Apply()
       end
     end)
