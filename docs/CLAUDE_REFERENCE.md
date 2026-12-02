@@ -47,8 +47,8 @@ docs/                this file, USER_GUIDE.md
    formatting big copper values (WoW's `%d` overflows past 2^31).
 6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
 7. **No personal data in shipped/public text** (user guide, addon strings, release notes): no PC names,
-   IPs, account names. `tools/install-sync.ps1` and `axsync-client.ps1` still default `-Server` to the
-   owner's database PC name; pass `-Server` explicitly in any public instructions.
+   IPs, account names. The sync scripts have no `-Server` default: `-Role Client` and `axsync-client.ps1`
+   require `-Server <IPv4 or name>` (existing client tasks already pass it, so they keep working).
 8. CI must pass: `luacheck` (new globals go in `.luacheckrc` `globals`/`read_globals`), `stylua --check .`
    (v2.6.0, `stylua.toml`), Lua + parser tests, `go vet/test` in `app/`.
 
@@ -66,6 +66,7 @@ docs/                this file, USER_GUIDE.md
 | Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `OpenTab`, `ToggleCrafts`, `PANELS`, `UI` (shared widgets) |
+| Theme.lua | 10 color themes for the /ax window, gear-button picker, `/ax theme` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand` |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
 | Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
@@ -75,10 +76,13 @@ docs/                this file, USER_GUIDE.md
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
-| Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
-| Window.lua | movable/scalable Blizzard AH frame, saved position | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand` |
+| Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `PriceWall`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
+| Window.lua | movable/resizable/scalable Blizzard AH frame, saved spot and size, logo, collapsible filters | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand`, `AHReflow`, `ToggleAHCategories` |
 | OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
+
+`AX.SortRows` is stable (ties keep input order) so rows don't swap between refreshes; PanelKit `Fill` redoes
+the row tooltip when a refresh changes the item under the mouse (`row.tipId`).
 
 `AX.Refresh` chain: UI.lua defines it (tint + `RefreshCrafts`); Chart.lua and Candles.lua each wrap the
 previous one. Anything that changes prices calls `AX.PricesChanged()` (marks Crafts dirty) then `AX.Refresh()`.
@@ -105,8 +109,9 @@ vendor[id] = copper                   -- merchant capture (unlimited stock, plai
 ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, ch}}, seen = {[key]=n} }
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
-settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style},
-             postDuration (1|2|3), postHidden, ahWin={x,y,s}, ahLocked, depsNoticed, backfillId, ladderFix }
+settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
+             postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, depsNoticed, backfillId, ladderFix,
+             theme (THEMES key; nil = "goldsteel") }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -142,12 +147,13 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRa
   1.5 x usual -> spike, use usual. `sale = unit * units * 0.95`. Deposit = vendor sell x 0.6 x units (24 h);
   `depositCost = deposit x (1 - TSM dbregionsalerate or 0.5)`. `profit = sale - cost - depositCost`.
   `missing` = not enough listed/vendor to cover materials (sorted last, shows "no price").
-- `AX.Signal`: Wait if missing, profit <= 0, spike, or cost > 1.2 x usualCost; Buy if cost <= 1.05 x
-  usualCost (or no usual); else Fair.
+- `AX.Signal`: Wait if missing, profit <= 0, spike, or cost > 1.2 x usualCost; Fair if `r.sold` (GonePerDay)
+  < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`.
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
-- `AX.Deals(skill, days)`: reagents (used by any recipe, not vendor-priced) with lowest ask <= 0.8 x
-  `ScanUsual(days)` (or TSM dbmarket).
+- `AX.Deals(skill, days)`: items used by >= 1 recipe of *this* profession (`used > 0`; its own products are
+  in `ProfessionItems` too), not vendor-priced, whose lowest ask by someone else (tiers minus own units
+  `tier[3]`) is <= 0.8 x `ScanUsual(days)` (or TSM dbmarket). `n`, `cost`, `listed` exclude own units.
 - `AX.CheapestFill` (Crates.lua): min of buy (UnitCost) vs craft with a known (me/alt) recipe, recursive
   3 levels, cycle guard; cheaper unknown recipe returned as `learn`. Used by Crates, Writs, chart stats box.
 - Skill Up (`AX.SkillPlan`, greedy per point): chance = 1 below yellow, linear to 0 at grey; score =
@@ -190,11 +196,24 @@ Statistics matched by words (gold, auction, vendor, ...). Recipes merged (never 
 `TRADE_SKILL_SHOW/LIST_UPDATE/UPDATE` and `CRAFT_SHOW/UPDATE` (modern `C_TradeSkillUI` first, else classic
 API; skips linked/guild/NPC windows). Mail contents on mailbox open (Ledger.lua).
 
+### My auctions / holdings (Panels.lua)
+`AX.MyAuctions`: `r.left = a.left - (now - auctionsAt)`; `r.gone` when it reaches 0 and not sold ("ended?",
+no undercut/repost, left out of the boxes). `Holdings` (Inventory "On AH", Cart/shopping) skips such listings.
+Sort: undercut desc, then live before ended, then name, character.
+
 ### Ledger (Ledger.lua)
 `MAIL_SHOW`/`MAIL_INBOX_UPDATE` -> `ReadMail` (never takes/deletes mail): invoices seller/buyer
 (`bid - consignment` for sales), subjects matched against `AUCTION_EXPIRED_MAIL_SUBJECT` /
 `AUCTION_REMOVED_MAIL_SUBJECT`. Dedupe key `kind|name|qty|amount|arrival/600` with a count, so identical
 mails each count once.
+`AX.LedgerSummary`: sold and expired count **units** (`e.q`), cancelled counts mails, `sales` = sale mails;
+`expirePct = expired / (sold + expired)` in units (2.7.x; before it mixed auctions and units). Same in app.js.
+
+### Main window chrome (Crafts.lua)
+`RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
+the scan buttons and profession switcher always. A black underlay texture under the window backdrop keeps
+windows behind from showing through. Gold tab boxes compare with the newest `goldLog` day on or before
+1 / 7 days back (note "vs <date>"); day box blank when that entry is the same as the week one.
 
 ### Ticks and cart (Cart.lua)
 - Tick keys: Crafts rows `c:<spell>` (output, `r.units`) and `m:<spell>:<id>` (material qty); PanelKit
@@ -227,18 +246,42 @@ Hooks `ItemBuyFrame` (`SetItemKey`) and `CommoditiesBuyFrame` (`SetItemIDAndPric
 list to fit a box under it (item page: price chart + units chart + stats; commodity page: combined chart,
 stats under the buy controls, never over the Buy button). Series = `AuctionX_History` points + own scans,
 deduped by second. Ranges 24h/3d/7d/1mo/3mo/1y (`settings.chartRange`, default 7d). `/ax chart` toggles
-`settings.chart`. "Pop out" -> candle window: ranges 6h/24h/3d/1w/1mo (default 1w), Candles/Line,
-MA 7/25, TSM line, wheel zoom (capped at 31 days), drag pan, double-click reset, market depth ladder, stats.
+`settings.chart`. Fills under the lowest-ask line, dashed TSM line, grid, last-price dot + value, legend in
+the footer. "Pop Out Chart" (`page.pop`, UIPanelButtonTemplate, made in `Hook`, placed by `PlacePop`: centred
+on the page, level with `frame.BackButton`; fallback above the frame) shows even with the chart off ->
+candle window (dialog-box backdrop, tooltip-border panels): range dropdown 6 hours..1 year (default 1 week),
+style dropdown Candles/Line/Area, MA 7/25 + TSM check boxes, `AX.Candles(pts, slot, tz, fillTo)` carries the
+last close through empty slots (n = 0, grey, no volume bar), coin-icon labels (`GetCoinTextureString`),
+`AX.PriceWall` in the depth ladder, wheel zoom up to 366 days, drag pan, double-click reset. Position/size
+saved in `settings.candles.pos/size`; default anchors right of `AuctionXPost` or the AH; `/ax candles reset`.
+
+### Themes (Theme.lua)
+Palette tables live in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
+`ACCENT_BAR` .55, `ACCENT_HL` .12, `ACCENT_ROW` .08), exposed as `AX.UI.PALETTE` (keys bg, bar, line, edge,
+accent, tab, head, accentFill, accentBar, accentHL, accentRow). `AX.ApplyTheme(key)` copies the theme's
+values INTO those tables (never replace them: every widget holds references) and calls `AX.UI.Repaint()`,
+which recolors everything registered by `Tex`/`Flat` with a palette table or by `Ink(fs, color)` (weak-keyed
+`painted` map), then `RefreshCrafts` for state-dependent borders. `CreateWindow` calls
+`ApplyTheme(nil, true)` first. Use palette tables (not literal colors) in new /ax-window widgets so they
+follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) are not themed.
 
 ### AH window (Window.lua)
-Drag bar over the title + whole-frame drag; grip bottom right or Ctrl+wheel scales 0.5-1.6; saved
-`settings.ahWin = {x, y, s}` (top-left in UIParent coords) and re-applied on show and after
-`UpdateUIPanelPositions`. `SetUserPlaced(false)` so the client layout cache is not used.
+Drag bar over the title (frame level ah+20; anything clickable on the title bar must sit above it) +
+whole-frame drag. Gold grip hanging below the bottom-right corner: native `StartSizing("BOTTOMRIGHT")`,
+bounds Blizzard's size (captured on first show = minimum) to 2x. Ctrl+wheel on the title bar scales 0.5-1.6.
+Saved `settings.ahWin = {x, y, s, w?, h?}` (top-left in UIParent coords; w/h only when not Blizzard's
+size), re-applied on show and after `UpdateUIPanelPositions`, but never while moving or sizing (that caused
+the window to jump back and forth mid-drag). `SetUserPlaced(false)` so the client layout cache is not used.
+`AX.AHReflow()` (debounced, on `OnSizeChanged` and filter toggle) refreshes the AH lists and calls
+`AX.ChartRelayout()` (Chart.lua: re-runs Layout for shown pages).
+Logo: our own texture `Media/Logo.tga` (128x128 coin) on a child frame over the NPC portrait;
+`settings.ahLogo = false` hides it. Category filter collapse: button above `CategoriesList`; collapsed =
+width 1, alpha 0, mouse off (`settings.ahCatsHidden`), so frames anchored to its right edge take the room.
 
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
 `` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
-scale <n> | lock]`; `buy` Buy all step; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+scale <n> | lock | filters | logo]`; `buy` Buy all step; `theme [name|number|list]`; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse
@@ -268,8 +311,8 @@ start A-Z); `missing` rows always last; nil values last.
   file change; `--serve [port]` (8765) is the LAN sync server (private IPs only): `POST /upload?pc=`,
   `GET /ping`, `/history/stamp`, `/history/*.{toc,lua}`, `/client.ps1`, `/install-sync.ps1`.
   Hard-coded WoW paths `WOWS` (C: and D: installs).
-- **tools/install-sync.ps1** (`-Role Server|Client`, `-Remove`) registers the "AuctionX Sync" logon task;
-  **axsync-client.ps1** uploads `AuctionX.lua` after each save, downloads History when newer, 15 s poll.
+- **tools/install-sync.ps1** (`-Role Server|Client`, `-Server` required for Client, `-Remove`) registers the "AuctionX Sync" logon task;
+  **axsync-client.ps1** (`-Server` mandatory, `-Wow`, `-Once`) uploads `AuctionX.lua` after each save, downloads History when newer, 15 s poll.
 - **tools/update.ps1**: installs the latest GitHub release if newer (skips a junctioned dev install).
 - **app/** (Go, WebView2): reads SavedVariables, Recipes/Sources.lua, TSM AppData, BootyBay Broker
   exports; `-serve :8765`, `-wow <path>`; rereads every 5 s. Ports the maths to `web/app.js` (its tab
@@ -317,6 +360,7 @@ and open a single PR to integration (faster with strict protection).
 | Auctions tab columns (Blizzard UI) | OwnedColumns.lua `Build` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
+| Window themes / colors | Theme.lua `AX.THEMES`; palette roles in Crafts.lua "palette" block |
 
 ## 13. Known gaps / quirks
 

@@ -272,10 +272,10 @@ local COLS = {
   { "Tier", 70, "LEFT", "tier" },
   { "Writ price", 76, nil, "now" },
   { "Listed", 44, nil, "listed" },
-  { "Needs", 160, "LEFT", "needs" },
+  { "Needs", 144, "LEFT", "needs" },
   { "Fill cost", 76, nil, "fill" },
   { "Total", 76, nil, "total" },
-  { "Coin", 48, nil, "coin" },
+  { "Coin", 64, nil, "coin" },
   { "Rep", 36, nil, "rep" },
   { "Per 100 rep", 78, nil, "perRep" },
 }

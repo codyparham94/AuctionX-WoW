@@ -10,6 +10,7 @@ local SPIKE = 1.5 -- post price this far above usual = spike, priced at usual
 local DEPOSIT = 0.6 -- 24 h deposit = 60% of vendor sell price per unit (2 h: 1/12 of that)
 local SALE_RATE = 0.5 -- chance a listing sells, when TSM has no region sale rate
 local DEAL = 0.8 -- reagent at or below 80% of usual = deal
+local SLOW = 0.1 -- products selling fewer units a day than this are never a Buy signal
 
 -- Vendor prices (copper per item) that hold everywhere. Merchant windows you
 -- open add to and override these (db.vendor).
@@ -411,6 +412,9 @@ function AX.Signal(r)
   if r.missing or r.profit <= 0 or r.spike or (r.usualCost > 0 and r.cost > r.usualCost * 1.2) then
     return "Wait"
   end
+  if r.sold and r.sold < SLOW then
+    return "Fair" -- profitable on paper, but it hardly sells
+  end
   if r.usualCost <= 0 or r.cost <= r.usualCost * 1.05 then
     return "Buy"
   end
@@ -455,26 +459,35 @@ function AX.Deals(skill, days)
   BuildHistory(idCache[skill])
   local out = {}
   for id in pairs(idCache[skill]) do
+    -- only reagents of this profession (its own products are in idCache too)
+    local used = 0
+    for _, rec in pairs(AX.RECIPES[skill].recipes) do
+      if rec[4]:find("%f[%d]" .. id .. ":") then
+        used = used + 1
+      end
+    end
     local tiers, src, t = AX.Current(id)
     local usual = AX.ScanUsual(id, days) or AX.TSM("dbmarket", id)
-    local mn = tiers[1] and tiers[1][1]
-    if mn and usual and IsReagent(id) and mn <= usual * DEAL and not AX.VendorPrice(id) then
+    -- your own units are not a deal: skip them (tier[3] = own units in that tier)
+    local mn
+    for _, tier in ipairs(tiers) do
+      if tier[2] - (tier[3] or 0) > 0 then
+        mn = tier[1]
+        break
+      end
+    end
+    if used > 0 and mn and usual and mn <= usual * DEAL and not AX.VendorPrice(id) then
       local n, cost, qty = 0, 0, 0
       for _, tier in ipairs(tiers) do
-        qty = qty + tier[2]
+        local others = tier[2] - (tier[3] or 0)
+        qty = qty + others
         if tier[1] <= usual * DEAL then
-          n, cost = n + tier[2], cost + tier[1] * tier[2]
+          n, cost = n + others, cost + tier[1] * others
         end
       end
       if qty == math.huge then
         n, cost, qty = nil, nil, nil
       end -- TSM gives a price, not a ladder
-      local used = 0
-      for _, rec in pairs(AX.RECIPES[skill].recipes) do
-        if rec[4]:find("%f[%d]" .. id .. ":") then
-          used = used + 1
-        end
-      end
       out[#out + 1] = {
         id = id,
         now = mn,
@@ -583,15 +596,15 @@ local ranked, flat, deals = {}, {}, {}
 -- title, width, justify, sort key
 local COLS = {
   { "", 58 },
-  { "Craft", 172, "LEFT", "name" },
+  { "Craft", 170, "LEFT", "name" },
   { "Qty", 76, "CENTER", "crafts" },
   { "Cost", 82, nil, "cost" },
   { "Sells for", 82, nil, "sale" },
-  { "Profit", 82, nil, "profit" },
+  { "Profit", 94, nil, "profit" },
   { "Profit %", 58, nil, "pct" },
   { "Sold/d", 52, nil, "sold" },
-  { "Last sold", 70, nil, "lastSold" },
-  { "Learn", 44, nil, "learn" },
+  { "Last sold", 64, nil, "lastSold" },
+  { "Learn", 40, nil, "learn" },
   { "Signal", 52, "CENTER", "signal" },
   { "", 20 },
   { "", 20 },
@@ -612,12 +625,38 @@ local DCOLS = {
 local SIGNAL_COLOR = { Buy = "|cff66ff66", Fair = "|cffffd100", Wait = "|cffff6666" }
 local SIGNAL_RANK = { Buy = 3, Fair = 2, Wait = 1 }
 
--- palette
+-- palette: these tables are filled in place by AX.ApplyTheme (Theme.lua), so every
+-- reference keeps working when the theme changes. Values here are the default theme.
 local BG = { 0.06, 0.06, 0.07, 0.97 }
 local BAR = { 0.11, 0.11, 0.13, 1 }
 local LINE = { 1, 1, 1, 0.07 }
 local EDGE = { 0.28, 0.28, 0.32, 1 }
 local ACCENT = { 1, 0.78, 0.2, 1 }
+local TABBG = { 0.16, 0.16, 0.19, 1 } -- inactive tab fill
+local HEAD = { 1, 0.82, 0, 1 } -- title, column header and box label text
+local ACCENT_FILL = { 1, 0.78, 0.2, 0.3 } -- active tab fill
+local ACCENT_BAR = { 1, 0.78, 0.2, 0.55 } -- gold bars (Gold tab)
+local ACCENT_HL = { 1, 0.8, 0.3, 0.12 } -- tab hover
+local ACCENT_ROW = { 1, 0.8, 0.3, 0.08 } -- row hover
+local PALETTE = {
+  bg = BG,
+  bar = BAR,
+  line = LINE,
+  edge = EDGE,
+  accent = ACCENT,
+  tab = TABBG,
+  head = HEAD,
+  accentFill = ACCENT_FILL,
+  accentBar = ACCENT_BAR,
+  accentHL = ACCENT_HL,
+  accentRow = ACCENT_ROW,
+}
+local IS_PALETTE = {}
+for _, c in pairs(PALETTE) do
+  IS_PALETTE[c] = true
+end
+-- textures, backdrops and font strings drawn with a palette color: object -> {kind, color, color2}
+local painted = setmetatable({}, { __mode = "k" })
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 
 local function Prefs()
@@ -699,10 +738,12 @@ function AX.SortRows(list, s)
   if not s.key then
     return list
   end
-  local out = {}
+  local out, pos = {}, {}
   for i, r in ipairs(list) do
-    out[i] = r
+    out[i], pos[r] = r, i
   end
+  -- ties keep their original order (table.sort is not stable), so rows don't
+  -- swap places between refreshes
   table.sort(out, function(a, b)
     -- crafts missing materials have no real cost or profit: always last
     if (a.missing or false) ~= (b.missing or false) then
@@ -711,12 +752,12 @@ function AX.SortRows(list, s)
     local va, vb = Value(a, s.key), Value(b, s.key)
     if va == nil or vb == nil then
       if va == vb then
-        return false
+        return pos[a] < pos[b]
       end
       return vb == nil
     end
     if va == vb then
-      return false
+      return pos[a] < pos[b]
     end
     if s.desc then
       return va > vb
@@ -790,7 +831,17 @@ end
 local function Tex(parent, color, layer)
   local t = parent:CreateTexture(nil, layer or "BACKGROUND")
   t:SetColorTexture(color[1], color[2], color[3], color[4])
+  if IS_PALETTE[color] then
+    painted[t] = { "tex", color }
+  end
   return t
+end
+
+-- Color a font string with a palette color (followed by theme changes).
+local function Ink(fs, color)
+  fs:SetTextColor(color[1], color[2], color[3], color[4])
+  painted[fs] = { "text", color }
+  return fs
 end
 
 -- 1px horizontal line across `parent` at y (from its top)
@@ -806,6 +857,24 @@ local function Flat(frame, bg, edge)
   frame:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
   frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
   frame:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4])
+  if IS_PALETTE[bg] or IS_PALETTE[edge] then
+    painted[frame] = { "flat", bg, edge }
+  end
+end
+
+-- Redraw everything painted with a palette color (after AX.ApplyTheme filled the tables).
+local function Repaint()
+  for obj, p in pairs(painted) do
+    local a, b = p[2], p[3]
+    if p[1] == "tex" then
+      obj:SetColorTexture(a[1], a[2], a[3], a[4])
+    elseif p[1] == "text" then
+      obj:SetTextColor(a[1], a[2], a[3], a[4])
+    else
+      obj:SetBackdropColor(a[1], a[2], a[3], a[4])
+      obj:SetBackdropBorderColor(b[1], b[2], b[3], b[4])
+    end
+  end
 end
 
 local function Button(parent, text, width, onClick, height)
@@ -835,18 +904,18 @@ end
 local function Tab(parent, text, onClick)
   local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
   b:SetSize(73, 24)
-  Flat(b, { 0.16, 0.16, 0.19, 1 }, EDGE)
+  Flat(b, TABBG, EDGE)
   b:SetNormalFontObject("GameFontHighlightSmall")
   b:SetHighlightFontObject("GameFontNormalSmall")
   b:SetText(text)
-  local hl = Tex(b, { 1, 0.8, 0.3, 0.12 }, "HIGHLIGHT")
+  local hl = Tex(b, ACCENT_HL, "HIGHLIGHT")
   hl:SetPoint("TOPLEFT", 1, -1)
   hl:SetPoint("BOTTOMRIGHT", -1, 1)
   b.bar = CreateFrame("Frame", nil, b)
   b.bar:SetPoint("TOPLEFT", 1, -1)
   b.bar:SetPoint("BOTTOMRIGHT", -1, 1)
   b.bar:SetFrameLevel(b:GetFrameLevel())
-  Tex(b.bar, { ACCENT[1], ACCENT[2], ACCENT[3], 0.3 }, "BACKGROUND"):SetAllPoints()
+  Tex(b.bar, ACCENT_FILL, "BACKGROUND"):SetAllPoints()
   local edge = Tex(b.bar, ACCENT, "ARTWORK")
   edge:SetHeight(2)
   edge:SetPoint("BOTTOMLEFT")
@@ -895,6 +964,7 @@ local function Header(parent, y, cols, s)
       fs:SetPoint("RIGHT", -4, 0)
       fs:SetJustifyH(c[3] or "RIGHT")
       fs:SetText(c[1])
+      Ink(fs, HEAD)
       local hl = Tex(b, { 1, 1, 1, 0.06 }, "HIGHLIGHT")
       hl:SetAllPoints()
       local arrow = b:CreateTexture(nil, "OVERLAY")
@@ -1114,6 +1184,12 @@ function AX.RefreshCrafts()
   win.tabFav.bar:SetShown(state.tab == "favorites")
   local panel = win.panels[state.tab]
   win.body:SetShown(panel == nil)
+  -- craft-list filters only where they act: Known only also filters Skill Up
+  local listTab = panel == nil
+  for _, b in ipairs({ win.expandBtn, win.trackBtn, win.profitBtn, win.sbox }) do
+    b:SetShown(listTab)
+  end
+  win.knownBtn:SetShown(listTab or state.tab == "skillup")
   for key, f in pairs(win.panels) do
     f:SetShown(key == state.tab)
     f.tab.bar:SetShown(key == state.tab)
@@ -1129,7 +1205,7 @@ function AX.RefreshCrafts()
   DrawArrows(win.header, state.sort)
   win.empty:SetShown(#flat == 0)
   win.empty:SetText(
-    state.tab == "favorites" and "No favorites in this profession. Click the heart on a craft to add it."
+    state.tab == "favorites" and "No favorites in this profession. Click the star on a craft to add it."
       or "Nothing here. Run a Scan at the auction house, or change the filters."
   )
   local shown = math.min(#flat, state.offset + LIST_ROWS)
@@ -1307,7 +1383,7 @@ local function CreateListRow(i)
   end
   row.sub = Tex(row, { 0, 0, 0, 0.35 })
   row.sub:SetAllPoints()
-  local hl = Tex(row, { 1, 0.8, 0.3, 0.08 }, "HIGHLIGHT")
+  local hl = Tex(row, ACCENT_ROW, "HIGHLIGHT")
   hl:SetAllPoints()
   local line = Tex(row, LINE, "ARTWORK")
   line:SetHeight(1)
@@ -1498,7 +1574,7 @@ local function Box(parent, x, y, w, label)
   f:SetSize(w, 56)
   f:SetPoint("TOPLEFT", x, y)
   Flat(f, BAR, EDGE)
-  local l = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  local l = Ink(f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"), HEAD)
   l:SetPoint("TOPLEFT", 10, -8)
   l:SetText(label)
   f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
@@ -1540,7 +1616,7 @@ function AX.CreateGoldPanel(parent, top)
     line:SetPoint("BOTTOMLEFT")
     line:SetPoint("BOTTOMRIGHT")
     row.cells = Cells(row, GCOLS)
-    row.bar = Tex(row, { ACCENT[1], ACCENT[2], ACCENT[3], 0.55 }, "ARTWORK")
+    row.bar = Tex(row, ACCENT_BAR, "ARTWORK")
     row.bar:SetHeight(8)
     row.bar:SetPoint("LEFT", 220 + 50 + 150 + 12, 0)
     p.rows[i] = row
@@ -1574,7 +1650,8 @@ function AX.CreateGoldPanel(parent, top)
   return p
 end
 
-local function Change(box, now, before)
+local function Change(box, now, before, day)
+  box.note:SetText(day and ("vs " .. day) or "")
   if not before then
     box.value:SetText("|cff777777not enough history yet|r")
     return
@@ -1597,11 +1674,23 @@ function AX.RefreshGold(p)
   p.total.value:SetText(Money(total))
   p.total.note:SetText(#chars .. " characters")
   local log = AX.db.goldLog or {}
+  -- newest logged total on or before the day `daysAgo` days back (days without a login have no entry)
   local function on(daysAgo)
-    return log[date("%Y-%m-%d", time() - daysAgo * 86400)]
+    local want, best = date("%Y-%m-%d", time() - daysAgo * 86400), nil
+    for day in pairs(log) do
+      if day <= want and (not best or day > best) then
+        best = day
+      end
+    end
+    return best and log[best], best
   end
-  Change(p.day, total, on(1))
-  Change(p.week, total, on(7))
+  local dayTotal, dayKey = on(1)
+  local weekTotal, weekKey = on(7)
+  if weekKey and dayKey == weekKey then
+    dayTotal, dayKey = nil, nil -- the only entry is a week old: no day-on-day change to show
+  end
+  Change(p.day, total, dayTotal, dayKey)
+  Change(p.week, total, weekTotal, weekKey)
   local top = chars[1] and chars[1].c.gold or 1
   local me = AX.CharKey()
   for i, row in ipairs(p.rows) do
@@ -1644,10 +1733,16 @@ local TAB_ORDER =
 AX.TAB_ORDER = TAB_ORDER
 
 local function CreateWindow()
+  AX.ApplyTheme(nil, true) -- fill the palette from the saved theme before drawing
   win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "BackdropTemplate")
   win:SetPoint("CENTER")
   win:SetFrameStrata("HIGH")
   Flat(win, BG, EDGE)
+  -- solid underlay: the slightly see-through backdrop let windows behind show through
+  local under = win:CreateTexture(nil, "BACKGROUND", nil, -8)
+  under:SetColorTexture(0, 0, 0, 1)
+  under:SetPoint("TOPLEFT", 1, -1)
+  under:SetPoint("BOTTOMRIGHT", -1, 1)
   win:SetMovable(true)
   win:EnableMouse(true)
   win:RegisterForDrag("LeftButton")
@@ -1662,7 +1757,7 @@ local function CreateWindow()
   tbar:SetPoint("TOPRIGHT", -1, -1)
   tbar:SetHeight(32)
   HLine(win, -33, EDGE, 1, W - 2)
-  local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), HEAD)
   title:SetPoint("TOPLEFT", PAD, -9)
   title:SetText("AuctionX")
   ProfShortcuts(title)
@@ -1735,6 +1830,26 @@ local function CreateWindow()
     GameTooltip:Hide()
   end)
   SetLayer(AX.db.settings.back)
+  -- theme picker (Theme.lua)
+  local gear = Button(win, "", 22, function(self)
+    AX.ToggleThemeMenu(self)
+  end, 22)
+  gear:SetPoint("RIGHT", layer, "LEFT", -4, 0)
+  local gicon = gear:CreateTexture(nil, "ARTWORK")
+  gicon:SetPoint("TOPLEFT", 3, -3)
+  gicon:SetPoint("BOTTOMRIGHT", -3, 3)
+  gicon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
+  gicon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  gear:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Settings")
+    GameTooltip:AddLine("Pick a color theme for this window. Saved for every character on the account.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  gear:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  win.gear = gear
   -- reread bags, gold and skills now and recompute every tab (prices from the latest scans)
   local refresh = Button(win, "", 22, function()
     AX.Snapshot()
@@ -1743,7 +1858,7 @@ local function CreateWindow()
     AX.RefreshCrafts()
     AX.Print("refreshed: bags, gold and skills reread, every tab recomputed.")
   end, 22)
-  refresh:SetPoint("RIGHT", layer, "LEFT", -4, 0)
+  refresh:SetPoint("RIGHT", gear, "LEFT", -4, 0)
   local ricon = refresh:CreateTexture(nil, "ARTWORK")
   ricon:SetPoint("TOPLEFT", 3, -3)
   ricon:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -1761,7 +1876,7 @@ local function CreateWindow()
     CycleSkill(1)
   end, 22)
   nxt:SetPoint("RIGHT", refresh, "LEFT", -12, 0)
-  win.prof = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  win.prof = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormal"), HEAD)
   win.prof:SetPoint("RIGHT", nxt, "LEFT", -4, 0)
   win.prof:SetWidth(120)
   Button(win, "<", 24, function()
@@ -1828,6 +1943,7 @@ local function CreateWindow()
   end)
   win.profitBtn:SetPoint("LEFT", win.knownBtn, "RIGHT", 6, 0)
   local sbox = CreateFrame("Frame", nil, win, "BackdropTemplate")
+  win.sbox = sbox
   sbox:SetSize(150, 24)
   sbox:SetPoint("TOPRIGHT", -PAD, -74)
   Flat(sbox, { 0, 0, 0, 0.6 }, EDGE)
@@ -1940,7 +2056,7 @@ local function CreateWindow()
     if i % 2 == 0 then
       Tex(row, { 1, 1, 1, 0.025 }):SetAllPoints()
     end
-    local hl = Tex(row, { 1, 0.8, 0.3, 0.08 }, "HIGHLIGHT")
+    local hl = Tex(row, ACCENT_ROW, "HIGHLIGHT")
     hl:SetAllPoints()
     local line = Tex(row, LINE, "ARTWORK")
     line:SetHeight(1)
@@ -2062,6 +2178,10 @@ AX.UI = {
   LINE = LINE,
   EDGE = EDGE,
   ACCENT = ACCENT,
+  ACCENT_ROW = ACCENT_ROW,
+  PALETTE = PALETTE,
+  Repaint = Repaint,
+  Ink = Ink,
   Tex = Tex,
   Flat = Flat,
   Button = Button,
