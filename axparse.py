@@ -1,8 +1,9 @@
 """AuctionX parser: reads the addon's SavedVariables, keeps every scan in SQLite,
 and writes latest.json for Claude. Stdlib only.
 
-    python axparse.py            # parse once
-    python axparse.py --watch    # re-parse whenever WoW writes the file (/reload, logout)
+    python axparse.py                    # parse once
+    python axparse.py --watch            # re-parse whenever WoW writes the file (/reload, logout)
+    python axparse.py --watch --serve    # also the shared database for the other PC (tools/install-sync.ps1)
 
 Importable (e.g. by a future MCP server): load_sv, ingest, export, ladder, buy_up_to,
 load_recipes, craft_ranking.
@@ -12,9 +13,11 @@ import glob
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import time
+import zlib
 
 WOW = r"C:\Program Files (x86)\World of Warcraft\_forever_"
 WOWS = [WOW, r"D:\Games\World of Warcraft\_forever_"]  # old PC, new PC
@@ -175,28 +178,84 @@ def gone_units(before, after):
 
 
 # --------------------------------------------------------------------------
-# SQLite
+# SQLite: the shared price database. Every scan keeps its full ladders,
+# zlib-compressed: one blob of ladders and one of per-item stats per scan.
+# `daily` (one row per item per day) and `latest` (newest ladder per item)
+# are derived from them for fast charts and exports.
 # --------------------------------------------------------------------------
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT, quality INTEGER, sell INTEGER);
-CREATE TABLE IF NOT EXISTS scans (house TEXT, t INTEGER, kind TEXT, source TEXT, auctions INTEGER,
-    summary INTEGER, PRIMARY KEY (house, t, kind));
-CREATE TABLE IF NOT EXISTS ladders (house TEXT, t INTEGER, kind TEXT, item_id INTEGER, ladder TEXT,
-    min INTEGER, qty INTEGER, median INTEGER, tiers INTEGER, PRIMARY KEY (house, t, kind, item_id));
-CREATE INDEX IF NOT EXISTS ladders_item ON ladders (house, item_id, t);
+CREATE TABLE IF NOT EXISTS scans (id INTEGER PRIMARY KEY, house TEXT, t INTEGER, kind TEXT, source TEXT,
+    auctions INTEGER, summary INTEGER, pc TEXT, items INTEGER, UNIQUE (house, t, kind));
+CREATE TABLE IF NOT EXISTS scan_ladders (scan_id INTEGER PRIMARY KEY, data BLOB);
+CREATE TABLE IF NOT EXISTS scan_stats (scan_id INTEGER PRIMARY KEY, data BLOB);
+CREATE TABLE IF NOT EXISTS daily (house TEXT, item_id INTEGER, day INTEGER, min INTEGER, qty INTEGER,
+    median INTEGER, n INTEGER, PRIMARY KEY (house, item_id, day)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS latest (house TEXT, item_id INTEGER, t INTEGER, kind TEXT, ladder TEXT,
+    PRIMARY KEY (house, item_id)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS tsm_snaps (id INTEGER PRIMARY KEY, section TEXT, scope TEXT, t INTEGER,
+    fields TEXT, full INTEGER, data BLOB, UNIQUE (section, scope, t));
+CREATE TABLE IF NOT EXISTS tsm_log (t INTEGER, item_id INTEGER, min_buyout INTEGER, num_auctions INTEGER,
+    market INTEGER, PRIMARY KEY (item_id, t)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS chars (key TEXT PRIMARY KEY, house TEXT, t INTEGER, json TEXT);
 CREATE TABLE IF NOT EXISTS plan (id INTEGER PRIMARY KEY CHECK (id = 1), t INTEGER, raw TEXT);
 CREATE TABLE IF NOT EXISTS vendor (id INTEGER PRIMARY KEY, price REAL);
 """
 
 
+def pack(d):
+    """{key: text} -> compressed blob of "key<TAB>text" lines."""
+    return zlib.compress("\n".join("%s\t%s" % kv for kv in d.items()).encode("utf-8"), 9)
+
+
+def unpack(blob, key=int):
+    out = {}
+    if blob:
+        for line in zlib.decompress(blob).decode("utf-8").split("\n"):
+            if line:
+                k, v = line.split("\t", 1)
+                out[key(k)] = v
+    return out
+
+
+def _cols(db, table):
+    return [r[1] for r in db.execute("PRAGMA table_info(%s)" % table)]
+
+
 def connect(path=os.path.join(DATA, "auctionx.db")):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    db = sqlite3.connect(path)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    db = sqlite3.connect(path, timeout=30)
+    if "ladders" in [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]:
+        db.close()
+        _migrate_v1(path)
+        db = sqlite3.connect(path, timeout=30)
     db.executescript(SCHEMA)
-    if "sell" not in [r[1] for r in db.execute("PRAGMA table_info(items)")]:  # databases from before deposits
+    if "sell" not in _cols(db, "items"):  # databases from before deposits
         db.execute("ALTER TABLE items ADD COLUMN sell INTEGER")
     return db
+
+
+def _migrate_v1(path):
+    """The first database kept one uncompressed row per item per scan. Converts it in place
+    (a copy of the old file is kept as auctionx-v1-backup.db)."""
+    backup = os.path.join(os.path.dirname(os.path.abspath(path)), "auctionx-v1-backup.db")
+    if not os.path.exists(backup):
+        shutil.copy2(path, backup)
+    db = sqlite3.connect(path)
+    db.executescript("ALTER TABLE scans RENAME TO scans_v1;" + SCHEMA)
+    old = db.execute("SELECT house, t, kind, source, auctions, summary FROM scans_v1 ORDER BY t").fetchall()
+    touched = set()
+    for house, t, kind, source, auctions, summary in old:
+        lad = dict(db.execute("SELECT item_id, ladder FROM ladders WHERE house=? AND t=? AND kind=?", (house, t, kind)))
+        sid = db.execute("INSERT INTO scans (house, t, kind, source, auctions, summary) VALUES (?,?,?,?,?,?)",
+                         (house, t, kind, source, auctions, summary)).lastrowid
+        _store_scan(db, sid, house, t, kind, lad)
+        touched.add((house, t // 86400))
+    _rebuild_daily(db, touched)
+    db.executescript("DROP TABLE ladders; DROP TABLE scans_v1;")
+    db.commit()
+    db.execute("VACUUM")
+    db.close()
 
 
 def _items(d):
@@ -206,42 +265,102 @@ def _items(d):
     return d or {}
 
 
-def ingest(db, sv):
+def _store_scan(db, sid, house, t, kind, lad):
+    """Writes a scan's ladders {item_id: ladder} and stats blobs and updates `latest`."""
+    st = {}
+    for item_id, s in lad.items():
+        x = stats(s)
+        if x:
+            st[item_id] = "%d %d %d %d" % x
+    db.execute("INSERT OR REPLACE INTO scan_ladders VALUES (?,?)", (sid, pack(lad)))
+    db.execute("INSERT OR REPLACE INTO scan_stats VALUES (?,?)", (sid, pack(st)))
+    db.execute("UPDATE scans SET items=? WHERE id=?", (len(lad), sid))
+    for item_id, s in lad.items():
+        summary = s.startswith("S")
+        # newest detailed ladder wins; a summary only replaces another summary (or nothing)
+        db.execute("INSERT INTO latest VALUES (?,?,?,?,?) ON CONFLICT(house, item_id) DO UPDATE SET "
+                   "t=excluded.t, kind=excluded.kind, ladder=excluded.ladder WHERE "
+                   + ("latest.ladder LIKE 'S%' AND excluded.t >= latest.t" if summary else
+                      "latest.ladder LIKE 'S%' OR excluded.t >= latest.t"),
+                   (house, item_id, t, kind, s))
+
+
+def scan_stats(db, sid):
+    """{item_id: (min, qty, median, tiers)} of one scan."""
+    return {k: tuple(int(x) for x in v.split()) for k, v in unpack(
+        (db.execute("SELECT data FROM scan_stats WHERE scan_id=?", (sid,)).fetchone() or [None])[0]).items()}
+
+
+def scan_ladders(db, sid):
+    """{item_id: ladder string} of one scan."""
+    return unpack((db.execute("SELECT data FROM scan_ladders WHERE scan_id=?", (sid,)).fetchone() or [None])[0])
+
+
+def _rebuild_daily(db, touched):
+    """Recomputes `daily` for each (house, day): lowest min, average units, median of medians, scans."""
+    for house, day in touched:
+        per = {}
+        for (sid,) in db.execute("SELECT id FROM scans WHERE house=? AND t>=? AND t<?",
+                                 (house, day * 86400, (day + 1) * 86400)).fetchall():
+            for item_id, (mn, qty, med, _) in scan_stats(db, sid).items():
+                per.setdefault(item_id, []).append((mn, qty, med))
+        db.execute("DELETE FROM daily WHERE house=? AND day=?", (house, day))
+        db.executemany("INSERT INTO daily VALUES (?,?,?,?,?,?,?)", [
+            (house, item_id, day, min(v[0] for v in vals), round(sum(v[1] for v in vals) / len(vals)),
+             sorted(v[2] for v in vals)[(len(vals) - 1) // 2], len(vals)) for item_id, vals in per.items()])
+
+
+def ingest(db, sv, pc=None):
     """Copies everything from the AuctionXDB table into SQLite. Never deletes: the
     addon thins its own history, the database keeps what it saw. A summarized
-    record never overwrites a detailed ladder already stored."""
+    record never overwrites a detailed ladder already stored; a scan seen from
+    both PCs is merged item by item."""
     root = sv.get("AuctionXDB") or {}
     for item_id, it in _items(root.get("items")).items():
         db.execute("INSERT INTO items VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                    "name=COALESCE(excluded.name, name), quality=COALESCE(excluded.quality, quality), "
                    "sell=COALESCE(excluded.sell, sell)",
                    (int(item_id), it.get("n"), it.get("q"), it.get("v")))
+    touched = set()
     for house, h in (root.get("houses") or {}).items():
         for scan in h.get("scans") or []:
             t, kind = int(scan["t"]), scan["kind"]
-            db.execute("INSERT OR IGNORE INTO scans VALUES (?,?,?,?,?,?)",
-                       (house, t, kind, scan.get("by"), scan.get("n"), 1 if scan.get("summary") else 0))
-            for item_id, s in _items(scan.get("items")).items():
-                st = stats(s)
-                if not st:
+            incoming = {int(k): s for k, s in _items(scan.get("items")).items() if s and stats(s)}
+            row = db.execute("SELECT id, summary FROM scans WHERE house=? AND t=? AND kind=?", (house, t, kind)).fetchone()
+            if row:
+                sid, summary = row
+                if summary == 0 and scan.get("summary"):
+                    continue  # nothing a summary can add to a detailed scan we have
+                lad = scan_ladders(db, sid)
+                changed = False
+                for k, s in incoming.items():
+                    if k not in lad or (lad[k].startswith("S") and not s.startswith("S")):
+                        lad[k], changed = s, True
+                if not changed:
                     continue
-                row = (house, t, kind, int(item_id), s, *st)
-                if s.startswith("S"):
-                    db.execute("INSERT OR IGNORE INTO ladders VALUES (?,?,?,?,?,?,?,?,?)", row)
-                else:
-                    db.execute("INSERT OR REPLACE INTO ladders VALUES (?,?,?,?,?,?,?,?,?)", row)
-    chars = root.get("chars") or {}
-    if chars:
-        db.execute("DELETE FROM chars WHERE key NOT IN (%s)" % ",".join("?" * len(chars)), list(chars))
-    for key, c in chars.items():
-        db.execute("INSERT OR REPLACE INTO chars VALUES (?,?,?,?)",
+                if not scan.get("summary"):
+                    db.execute("UPDATE scans SET summary=0 WHERE id=?", (sid,))
+            else:
+                sid = db.execute("INSERT INTO scans (house, t, kind, source, auctions, summary, pc) VALUES (?,?,?,?,?,?,?)",
+                                 (house, t, kind, scan.get("by"), scan.get("n"), 1 if scan.get("summary") else 0,
+                                  pc)).lastrowid
+                lad = incoming
+            _store_scan(db, sid, house, t, kind, lad)
+            touched.add((house, t // 86400))
+    _rebuild_daily(db, touched)
+    # Both PCs send their SavedVariables: a character's record is replaced only by a newer one.
+    for key, c in (root.get("chars") or {}).items():
+        db.execute("INSERT INTO chars VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET house=excluded.house, "
+                   "t=excluded.t, json=excluded.json WHERE COALESCE(excluded.t, 0) >= COALESCE(chars.t, 0)",
                    (key, c.get("house"), c.get("t"), json.dumps(c, default=str)))
     for item_id, price in _items(root.get("vendor")).items():
         db.execute("INSERT OR REPLACE INTO vendor VALUES (?,?)", (int(item_id), price))
     plan = root.get("plan")
     if plan:
-        db.execute("INSERT OR REPLACE INTO plan VALUES (1,?,?)", (plan.get("t"), plan.get("raw")))
+        db.execute("INSERT INTO plan VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET t=excluded.t, raw=excluded.raw "
+                   "WHERE COALESCE(excluded.t, 0) >= COALESCE(plan.t, 0)", (plan.get("t"), plan.get("raw")))
     db.commit()
+    return len(touched)
 
 
 # --------------------------------------------------------------------------
@@ -282,6 +401,114 @@ def load_tsm(path=TSM_APPDATA):
                     n = _tsm_num(v)
                     it[_TSM_FIELDS[f]] = n / 1000 if f in ("regionSoldPerDay", "regionSalePercent") else n
     return out, synced
+
+
+TSM_FULL_EVERY = 7 * 86400  # a full TSM snapshot per section this often; only changed rows in between
+_TSM_SECTION = re.compile(r'LoadData\("(\w+)","([^"]*)",\[\[return \{downloadTime=(\d+),fields=\{([^}]*)\},data=\{(.*?)\}\}\]\]\)', re.S)
+
+
+def _tsm_rows(body):
+    """{itemString: "v1,v2,..."} of one LoadData section, values as TSM wrote them (base 32)."""
+    out = {}
+    for row in re.findall(r"\{([^{}]*)\}", body):
+        key, _, vals = row.partition(",")
+        out[key.strip('"')] = vals
+    return out
+
+
+def snapshot_tsm(db, path=TSM_APPDATA):
+    """Stores every AppData.lua section whose downloadTime is new (the TSM app refreshes realm data
+    about hourly, region data about daily): a full copy once per TSM_FULL_EVERY, else only the rows
+    that changed or vanished. Returns the number of sections stored."""
+    if not os.path.exists(path):
+        return 0
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    n = 0
+    for m in _TSM_SECTION.finditer(text):
+        section, scope, t, fields = m.group(1), m.group(2), int(m.group(3)), m.group(4).replace('"', "")
+        if db.execute("SELECT 1 FROM tsm_snaps WHERE section=? AND scope=? AND t=?", (section, scope, t)).fetchone():
+            continue
+        rows = _tsm_rows(m.group(5))
+        prev = None
+        last_full = db.execute("SELECT MAX(t) FROM tsm_snaps WHERE section=? AND scope=? AND full=1 AND fields=?",
+                               (section, scope, fields)).fetchone()[0]
+        if last_full and t - last_full < TSM_FULL_EVERY:
+            for pt, prows in tsm_states(db, section, scope, last_full):
+                prev = prows if pt < t else prev
+        if prev is None:
+            data, full = rows, 1
+        else:
+            data = {k: v for k, v in rows.items() if prev.get(k) != v}
+            data.update({k: "-" for k in prev if k not in rows})
+            full = 0
+        db.execute("INSERT INTO tsm_snaps (section, scope, t, fields, full, data) VALUES (?,?,?,?,?,?)",
+                   (section, scope, t, fields, full, pack(data)))
+        n += 1
+    db.commit()
+    return n
+
+
+def tsm_states(db, section, scope, since=0):
+    """Yields (download_time, {itemString: "v1,v2,..."}) for each stored snapshot of a section from
+    `since` on, rebuilt from the last full copy at or before it plus the changes after it."""
+    start = db.execute("SELECT MAX(t) FROM tsm_snaps WHERE section=? AND scope=? AND full=1 AND t<=?",
+                       (section, scope, since)).fetchone()[0] or 0
+    state = None
+    for t, full, blob in db.execute("SELECT t, full, data FROM tsm_snaps WHERE section=? AND scope=? AND t>=? "
+                                    "ORDER BY t", (section, scope, start)):
+        rows = unpack(blob, str)
+        if full or state is None:
+            state = rows
+        else:
+            state = dict(state)
+            for k, v in rows.items():
+                if v == "-":
+                    state.pop(k, None)
+                else:
+                    state[k] = v
+        if t >= since:
+            yield t, state
+
+
+def tsm_series(db, item_id, field, since=0):
+    """[(download_time, value)] of one TSM field (load_tsm's names: min_buyout, num_auctions, market,
+    recent, historical, region_market, region_sale, region_sold_per_day, region_sale_rate,
+    region_historical) for a base item, oldest first. Copper; per-day and rate fields as in load_tsm."""
+    tsm_name = {v: k for k, v in _TSM_FIELDS.items()}[field]
+    out = []
+    for section, scope, fields in db.execute("SELECT DISTINCT section, scope, fields FROM tsm_snaps").fetchall():
+        cols = fields.split(",")
+        if tsm_name not in cols:
+            continue
+        i = cols.index(tsm_name) - 1
+        for t, state in tsm_states(db, section, scope, since):
+            row = state.get(str(item_id))
+            if row is None:
+                continue
+            vals = row.split(",")
+            if i < len(vals) and vals[i]:
+                v = _tsm_num(vals[i])
+                out.append((t, v / 1000 if tsm_name in ("regionSoldPerDay", "regionSalePercent") else v))
+    if field in ("min_buyout", "num_auctions", "market"):  # hours logged before tsm_snaps existed
+        have = {t for t, _ in out}
+        out += [(t, v) for t, v in db.execute("SELECT t, %s FROM tsm_log WHERE item_id=? AND t>=? AND %s IS NOT NULL"
+                                              % (field, field), (item_id, since)) if t not in have]
+    out.sort()
+    return out
+
+
+def import_tsm_log(db, path):
+    """One-off: copies an hourly TSM logger's table (scan_ts, item_id, min_buyout, num_auctions,
+    market_value; changed rows only) into tsm_log. Returns rows copied."""
+    src = sqlite3.connect(path)
+    table = next(name for (name,) in src.execute("SELECT name FROM sqlite_master WHERE type='table'")
+                 if {"scan_ts", "item_id", "min_buyout"} <= set(_cols(src, name)))
+    rows = src.execute("SELECT scan_ts, item_id, min_buyout, num_auctions, market_value FROM %s" % table).fetchall()
+    src.close()
+    db.executemany("INSERT OR IGNORE INTO tsm_log VALUES (?,?,?,?,?)", rows)
+    db.commit()
+    return len(rows)
 
 
 # --------------------------------------------------------------------------
@@ -382,19 +609,25 @@ def craft_ranking(recipes, items, usual, vendor, known, sell=None, sale_rate=Non
 # --------------------------------------------------------------------------
 # latest.json: what Claude reads first
 # --------------------------------------------------------------------------
-def gone_per_day(db, house, item_id, since):
-    """Units leaving the board per day, from consecutive detailed full scans
+def gone_per_day(db, house, since):
+    """{item_id: units leaving the board per day}, from consecutive detailed full scans
     (<= 48 h apart). Counts cancels and expiries too, so it reads high."""
-    rows = db.execute(
-        "SELECT l.t, l.ladder FROM ladders l JOIN scans s USING (house, t, kind) "
-        "WHERE l.house=? AND l.item_id=? AND l.kind='full' AND s.summary=0 AND l.t>=? ORDER BY l.t",
-        (house, item_id, since)).fetchall()
-    gone = secs = 0
-    for (t1, s1), (t2, s2) in zip(rows, rows[1:]):
-        if t2 - t1 <= 48 * 3600:
-            gone += gone_units(s1, s2)
-            secs += t2 - t1
-    return round(gone * 86400 / secs, 1) if secs >= 3600 else None
+    scans = db.execute("SELECT id, t FROM scans WHERE house=? AND kind='full' AND summary=0 AND t>=? ORDER BY t",
+                       (house, since)).fetchall()
+    gone, secs, last = {}, {}, {}
+    for sid, t in scans:
+        for item_id, s2 in scan_ladders(db, sid).items():
+            if item_id in last and t - last[item_id][0] <= 48 * 3600:
+                gone[item_id] = gone.get(item_id, 0) + gone_units(last[item_id][1], s2)
+                secs[item_id] = secs.get(item_id, 0) + t - last[item_id][0]
+            last[item_id] = (t, s2)
+    return {k: round(gone[k] * 86400 / secs[k], 1) for k in gone if secs[k] >= 3600}
+
+
+def recent_stats(db, house, since):
+    """[(t, kind, {item_id: (min, qty, median, tiers)})] of every scan since `since`, oldest first."""
+    return [(t, kind, scan_stats(db, sid)) for sid, t, kind in db.execute(
+        "SELECT id, t, kind FROM scans WHERE house=? AND t>=? ORDER BY t", (house, since)).fetchall()]
 
 
 def export(db, path=os.path.join(DATA, "latest.json"), now=None):
@@ -410,21 +643,23 @@ def export(db, path=os.path.join(DATA, "latest.json"), now=None):
         last_full = db.execute("SELECT MAX(t) FROM scans WHERE house=? AND kind='full'", (house,)).fetchone()[0]
         items = {}
         # newest detailed ladder per item (a summary only if nothing better)
-        rows = db.execute(
-            "SELECT item_id, t, kind, ladder, min, qty, median, tiers FROM ladders WHERE house=? "
-            "ORDER BY item_id, ladder LIKE 'S%' DESC, t", (house,)).fetchall()
-        for item_id, t, kind, s, mn, qty, med, ntiers in rows:
+        for item_id, t, kind, s in db.execute("SELECT item_id, t, kind, ladder FROM latest WHERE house=? "
+                                              "ORDER BY item_id", (house,)).fetchall():
+            mn, qty, med, ntiers = stats(s)
             items[item_id] = {"name": names.get(item_id), "seen": t, "source": kind, "min": mn, "qty": qty,
                               "median": med, "tiers": ntiers, "ladder": [list(x) for x in ladder(s)]}
+        gone = gone_per_day(db, house, now - 7 * 86400)
         for item_id, it in items.items():
-            it["gone_per_day"] = gone_per_day(db, house, item_id, now - 7 * 86400)
+            it["gone_per_day"] = gone.get(item_id)
         tsm, synced = load_tsm()
         crafts = {}
         if os.path.exists(RECIPES_LUA):
-            usual = {}
-            for item_id, mins in db.execute("SELECT item_id, GROUP_CONCAT(min) FROM ladders WHERE house=? AND t>=? "
-                                            "GROUP BY item_id", (house, now - 7 * 86400)):
-                v = sorted(int(x) for x in mins.split(","))
+            usual, mins = {}, {}
+            for _, _, st in recent_stats(db, house, now - 7 * 86400):
+                for item_id, x in st.items():
+                    mins.setdefault(item_id, []).append(x[0])
+            for item_id, v in mins.items():
+                v.sort()
                 usual[item_id] = v[(len(v) - 1) // 2]
             vendor = {**VENDOR_SEED, **dict(db.execute("SELECT id, price FROM vendor"))}
             known = {}
@@ -467,43 +702,288 @@ def export(db, path=os.path.join(DATA, "latest.json"), now=None):
     return out
 
 
+# --------------------------------------------------------------------------
+# AuctionX_History: a generated addon that carries the database's history
+# (both PCs' scans) back into the game for the item page price chart.
+# --------------------------------------------------------------------------
+HISTORY_ADDON = "AuctionX_History"
+HIST_SCANS = 7 * 86400  # one point per scan this far back
+HIST_DAILY = 60 * 86400  # then one point per day (lowest min, median of medians, average units)
+HIST_WEEKLY = 365 * 86400  # then one point per week; older history stays in the database only
+_B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
+def b36(n):
+    n = int(n)
+    if n < 0:
+        return "-" + b36(-n)
+    out = ""
+    while True:
+        n, r = divmod(n, 36)
+        out = _B36[r] + out
+        if not n:
+            return out
+
+
+def history_points(db, house, now):
+    """{item_id: [(t, min, qty, median), ...] oldest first}: every scan of the last HIST_SCANS, then one
+    point per UTC day (at its middle) back to HIST_DAILY, then one per week back to HIST_WEEKLY.
+    Scans of the same second count once."""
+    pts = {}
+    cut = now - HIST_SCANS
+    for t, _, st in recent_stats(db, house, cut):
+        for item_id, (mn, qty, med, _) in st.items():
+            lst = pts.setdefault(item_id, [])
+            if not lst or lst[-1][0] != t:
+                lst.append((t, mn, qty, med))
+    weeks = {}
+    for item_id, day, mn, qty, med in db.execute(
+            "SELECT item_id, day, min, qty, median FROM daily WHERE house=? AND day>=? AND day<?",
+            (house, (now - HIST_WEEKLY) // 86400, cut // 86400)).fetchall():
+        if day * 86400 >= now - HIST_DAILY:
+            pts.setdefault(item_id, []).append((day * 86400 + 43200, mn, qty, med))
+        else:
+            weeks.setdefault((item_id, day // 7), []).append((mn, qty, med))
+    for (item_id, week), vals in weeks.items():
+        meds = sorted(v[2] for v in vals)
+        pts.setdefault(item_id, []).append((week * 7 * 86400 + 302400, min(v[0] for v in vals),
+                                            round(sum(v[1] for v in vals) / len(vals)), meds[(len(meds) - 1) // 2]))
+    for lst in pts.values():
+        lst.sort()
+    return pts
+
+
+def history_lua(db, now=None):
+    """History.lua text: AuctionX_History = { v, t, houses = { [house] = { [itemId] = "points" } } }.
+    Points are "t,min,qty,median" joined by ";", base 36, t as the gap to the previous point."""
+    now = now or int(time.time())
+    out = ["-- Generated by axparse.py from the shared price database. Do not edit.",
+           "AuctionX_History = { v = 1, t = %d, houses = {" % now]
+    for (house,) in db.execute("SELECT DISTINCT house FROM scans ORDER BY house").fetchall():
+        out.append("[%s] = {" % json.dumps(house))
+        for item_id, lst in sorted(history_points(db, house, now).items()):
+            prev, enc = 0, []
+            for t, mn, qty, med in lst:
+                enc.append("%s,%s,%s,%s" % (b36(t - prev), b36(mn), b36(qty), b36(med)))
+                prev = t
+            out.append('[%d]="%s",' % (item_id, ";".join(enc)))
+        out.append("},")
+    out.append("} }")
+    return "\n".join(out) + "\n"
+
+
+def _interface():
+    try:
+        with open(os.path.join(HERE, "AuctionX", "AuctionX.toc"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("## Interface:"):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "16001, 16002, 16100"
+
+
+def write_history(db, dirs, now=None):
+    """Writes AuctionX_History (toc + History.lua) into each folder of `dirs` (an AddOns folder or a
+    folder the sync server shares). Returns the History.lua size in bytes."""
+    text = history_lua(db, now).encode("utf-8")
+    toc = ("## Interface: %s\n## Title: AuctionX History\n## Notes: Price history from the shared AuctionX "
+           "database (both PCs). Generated by axparse.py; read by AuctionX's price chart.\n## Version: 1\n"
+           "History.lua\n" % _interface()).encode("utf-8")
+    for d in dirs:
+        folder = os.path.join(d, HISTORY_ADDON)
+        os.makedirs(folder, exist_ok=True)
+        for name, data in (("AuctionX_History.toc", toc), ("History.lua", text)):
+            path = os.path.join(folder, name)
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+    return len(text)
+
+
 def find_sv(wow=None):
     paths = [p for w in ([wow] if wow else WOWS)
              for p in glob.glob(os.path.join(w, "WTF", "Account", "*", "SavedVariables", "AuctionX.lua"))]
     return max(paths, key=os.path.getmtime) if paths else None
 
 
-def run(sv_path, db_path, json_path):
+LOG = None  # --log file; pythonw (the scheduled task) has no console
+
+
+def log(msg):
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}"
+    if sys.stdout:
+        print(line, flush=True)
+    if LOG:
+        if os.path.exists(LOG) and os.path.getsize(LOG) > 2_000_000:
+            os.replace(LOG, LOG + ".old")
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+
+def run(sv_paths, db_path, json_path, inbox=None, history=()):
+    """Ingests local SavedVariables files and every upload waiting in `inbox`, then rewrites
+    latest.json and the AuctionX_History addon in each folder of `history`."""
     db = connect(db_path)
-    ingest(db, load_sv(sv_path))
-    out = export(db, json_path)
-    n = sum(len(h["items"]) for h in out["houses"].values())
-    print(f"{time.strftime('%H:%M:%S')} parsed {sv_path}: {n} items -> {json_path}")
+    try:
+        for path in sv_paths:
+            ingest(db, load_sv(path), PC)
+            log(f"ingested {path}")
+        for path in sorted(glob.glob(os.path.join(inbox, "*.lua"))) if inbox else []:
+            pc = os.path.basename(path).split("__")[0]
+            try:
+                ingest(db, load_sv(path), pc)
+            except Exception as e:  # keep it for a look; never block the queue
+                os.replace(path, path + ".bad")
+                log(f"could not read upload {path}: {e}")
+                continue
+            os.remove(path)
+            log(f"ingested upload from {pc}")
+        if snapshot_tsm(db):
+            log("stored new TSM prices")
+        out = export(db, json_path)
+        n = sum(len(h["items"]) for h in out["houses"].values())
+        size = write_history(db, history) if history else 0
+        mb = os.path.getsize(db_path) / 1e6
+        log(f"{n} items -> {json_path}; database {mb:.1f} MB" + (f"; history {size / 1e6:.1f} MB" if history else ""))
+    finally:
+        db.close()
+
+
+# --------------------------------------------------------------------------
+# Sync server (runs on the PC that holds the database). The other PC's
+# tools/axsync-client.ps1 uploads its SavedVariables and downloads History.lua.
+# Home network only: requests from public addresses are refused.
+# --------------------------------------------------------------------------
+PC = os.environ.get("COMPUTERNAME") or "local"
+PORT = 8765
+MAX_UPLOAD = 64 * 1024 * 1024
+
+
+def serve(port, inbox, share, wake):
+    import http.server
+    import ipaddress
+    import threading
+    import urllib.parse
+
+    files = {"/history/AuctionX_History.toc": os.path.join(share, HISTORY_ADDON, "AuctionX_History.toc"),
+             "/history/History.lua": os.path.join(share, HISTORY_ADDON, "History.lua"),
+             "/client.ps1": os.path.join(HERE, "tools", "axsync-client.ps1"),
+             "/install-sync.ps1": os.path.join(HERE, "tools", "install-sync.ps1")}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def allowed(self):
+            ip = ipaddress.ip_address(self.client_address[0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local:
+                return True
+            self.send_error(403)
+            return False
+
+        def reply(self, code, body, ctype="text/plain; charset=utf-8"):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if not self.allowed():
+                return
+            path = urllib.parse.urlparse(self.path).path
+            if path == "/ping":
+                return self.reply(200, f"AuctionX sync on {PC}".encode())
+            if path == "/history/stamp":
+                f = files["/history/History.lua"]
+                return self.reply(200, (str(int(os.path.getmtime(f))) if os.path.exists(f) else "0").encode())
+            f = files.get(path)
+            if not f or not os.path.exists(f):
+                return self.send_error(404)
+            with open(f, "rb") as fh:
+                self.reply(200, fh.read(), "application/octet-stream")
+
+        def do_POST(self):
+            if not self.allowed():
+                return
+            url = urllib.parse.urlparse(self.path)
+            q = urllib.parse.parse_qs(url.query)
+            pc = re.sub(r"[^A-Za-z0-9_-]", "", (q.get("pc") or ["other"])[0])[:40] or "other"
+            n = int(self.headers.get("Content-Length") or 0)
+            if url.path != "/upload" or not 0 < n <= MAX_UPLOAD:
+                return self.send_error(400)
+            body = self.rfile.read(n)
+            if b"AuctionXDB" not in body[:200]:
+                return self.send_error(400, "not an AuctionX SavedVariables file")
+            os.makedirs(inbox, exist_ok=True)
+            path = os.path.join(inbox, f"{pc}__{int(time.time() * 1000)}.lua")
+            with open(path + ".part", "wb") as fh:
+                fh.write(body)
+            os.replace(path + ".part", path)
+            self.reply(200, b"queued")
+            wake.set()
+
+        def log_request(self, code="-", size="-"):  # the client polls every 15 s: log uploads only
+            if self.command == "POST":
+                super().log_request(code, size)
+
+        def log_message(self, fmt, *args):
+            log("http %s %s" % (self.client_address[0], fmt % args))
+
+    srv = http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log(f"sync server on port {port}")
+    return srv
 
 
 def main():
+    global LOG
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sv", help="AuctionX.lua SavedVariables (default: newest under the WoW Forever WTF folder)")
     ap.add_argument("--db", default=os.path.join(DATA, "auctionx.db"))
     ap.add_argument("--json", default=os.path.join(DATA, "latest.json"))
     ap.add_argument("--watch", action="store_true", help="re-parse whenever the file changes")
+    ap.add_argument("--serve", type=int, nargs="?", const=PORT, metavar="PORT",
+                    help=f"also accept the other PC's uploads and serve it History.lua (default port {PORT})")
+    ap.add_argument("--history", action="append", metavar="ADDONS",
+                    help="write the AuctionX_History addon into this AddOns folder (default: this PC's WoW)")
+    ap.add_argument("--log", help="append messages to this file")
     a = ap.parse_args()
+    LOG = a.log
     sv = a.sv or find_sv()
-    if not sv or not os.path.exists(sv):
+    if sv and not os.path.exists(sv):
+        sys.exit(f"{sv} not found")
+    if not sv and not a.serve:
         sys.exit("No AuctionX.lua yet: log in with the addon enabled, then /reload.")
-    run(sv, a.db, a.json)
-    if a.watch:
-        last = os.path.getmtime(sv)
-        while True:
-            time.sleep(5)
-            m = os.path.getmtime(sv)
-            if m != last:
-                time.sleep(1)  # let WoW finish writing
-                last = m
-                try:
-                    run(sv, a.db, a.json)
-                except Exception as e:  # a half-written file: try again on the next change
-                    print("parse failed:", e)
+    inbox = os.path.join(DATA, "inbox")
+    share = os.path.join(DATA, "share")
+    history = list(a.history or [])
+    if not history and sv:  # <WoW>/WTF/Account/<acct>/SavedVariables/AuctionX.lua -> <WoW>/Interface/AddOns
+        history.append(os.path.join(os.path.dirname(sv), *[os.pardir] * 4, "Interface", "AddOns"))
+    if a.serve:
+        history.append(share)
+    first = [p for p in (sv, sv and sv + ".bak") if p and os.path.exists(p)]  # .bak: ladders not yet thinned
+    run(first, a.db, a.json, inbox if a.serve else None, history)
+    if not (a.watch or a.serve):
+        return
+    import threading
+    wake = threading.Event()
+    if a.serve:
+        serve(a.serve, inbox, share, wake)
+    last = os.path.getmtime(sv) if sv else None
+    while True:
+        wake.wait(5)
+        wake.clear()
+        changed = []
+        m = os.path.getmtime(sv) if sv and os.path.exists(sv) else last
+        if m != last:
+            time.sleep(1)  # let WoW finish writing
+            last = m
+            changed = [sv]
+        if changed or (a.serve and glob.glob(os.path.join(inbox, "*.lua"))):
+            try:
+                run(changed, a.db, a.json, inbox if a.serve else None, history)
+            except Exception as e:  # a half-written file: try again on the next change
+                log(f"parse failed: {e}")
 
 
 if __name__ == "__main__":
