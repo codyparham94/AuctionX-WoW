@@ -1504,6 +1504,13 @@ do
   AX.ResetOwnedCols()
   eq(AX.OwnedColWidth("market"), 90, "reset")
   eq(AX.GapText(nil), "|cff555555-|r", "no lowest")
+  -- Browse results "7d %": lowest now against the usual price (TSM market 450 here)
+  eq(AX.ChangeText(2454, 400), "|cff66ff66-11%|r", "below usual: green")
+  eq(AX.ChangeText(2454, 500), "|cffff6666+11%|r", "above usual: red")
+  eq(AX.ChangeText(2454, 451), "|cffcccccc+0%|r", "about usual: gray")
+  eq(AX.ChangeText(999999, 400), "|cff555555-|r", "no usual price")
+  eq(AX.ChangeText(2454, nil), "|cff555555-|r", "no price")
+  eq(AX.InstallBrowseColumn ~= nil, true, "browse column installer")
   -- a fresh search beats TSM and skips your own units
   AX.latest[2454] = { t = time(), s = AX.Encode({ [300] = 5, [350] = 10 }, { [300] = 5 }) }
   eq((AX.LowestOther(2454)), 350, "lowest other from search")
@@ -1525,6 +1532,27 @@ do
   cell:Populate({ itemKey = { itemID = 2454 }, quantity = 31, buyoutAmount = 429 })
   eq(text, AX.Money(13299), "total cell text")
   AX.TSM = realTSM
+end
+-- AH market cards (AHSkin.lua)
+assert(loadfile(ADDON_DIR .. "/AHSkin.lua"))("AuctionX", AX)
+do
+  eq(AX.Thousands(55309), "55,309", "thousands")
+  eq(AX.Thousands(1234567), "1,234,567", "millions")
+  eq(AX.Thousands(12), "12", "small number")
+  table.insert(AX.House().scans, { t = time() - 60, kind = "full", n = 55309, items = { [2771] = "x", [2772] = "y" } })
+  local n, items = AX.LastFullScan()
+  eq(n, 55309, "last full scan auctions")
+  eq(items, 2, "last full scan items")
+  local v = AX.AHCardValues()
+  eq(v.listings[1], "55,309", "listings card")
+  for _, key in ipairs({ "listings", "tracked", "mine", "gold", "scan" }) do
+    assert(type(v[key][1]) == "string" and type(v[key][2]) == "string", "card " .. key)
+  end
+  eq(AX.ToggleAHCards(), false, "cards off")
+  eq(AX.db.settings.ahCards, false, "cards off saved")
+  AX.AHWindowCommand("cards")
+  eq(AX.db.settings.ahCards, nil, "cards back on")
+  table.remove(AX.House().scans)
 end
 -- themes: ten palettes, saved account-wide, palette tables filled in place
 do
