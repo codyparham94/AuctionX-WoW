@@ -199,7 +199,7 @@ SlashCmdList.AUCTIONX = function(msg)
   elseif cmd == "chart" then
     AX.ToggleChart()
   elseif cmd == "candles" or cmd == "candle" then
-    AX.CandlesCommand(ParseId(rest))
+    AX.CandlesCommand(ParseId(rest), rest:lower())
   elseif cmd == "import" then
     AX.ShowImport()
   elseif cmd == "watch" then
