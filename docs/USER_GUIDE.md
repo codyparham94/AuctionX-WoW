@@ -506,11 +506,10 @@ auction house; they only read files the game already wrote.
   uploads its scans after each save. The parser writes an `AuctionX_History` addon whose history (up to a
   year) appears in the item page chart on both PCs. Setup: `tools/install-sync.ps1` (see the README); on the
   uploading PC, pass `-Server` with the database PC's IPv4 address.
-- **Goonberg Terminal history**: if you also use the Goonberg Terminal addon, the parser copies its price
-  history (its own scans plus the daily prices its data addon ships) into the database each time Goonberg's
-  saved file changes, so it shows in the item page chart. It only reads Goonberg's files. Days AuctionX
-  already scanned an item keep AuctionX's own prices; the imported points are history only and never count
-  as a current price.
+- **Other addons' price history**: if another installed AH addon keeps a price history the parser can read,
+  it copies that history into the database whenever the addon's saved file changes, so it shows in the item
+  page chart. It only reads that addon's files. Days AuctionX already scanned an item keep AuctionX's own
+  prices; imported points are history only and never count as a current price.
 - **Updater** (`tools/update.ps1`): installs the latest release if it is newer.
 
 ## 16. Troubleshooting and FAQ

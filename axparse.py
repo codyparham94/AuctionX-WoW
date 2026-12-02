@@ -364,7 +364,7 @@ def ingest(db, sv, pc=None):
 
 
 # --------------------------------------------------------------------------
-# Goonberg Terminal (another AH addon): read-only import of its price history.
+# Another AH addon's price history (read-only import).
 # GoonbergTerminalDB.realms[market].items[id].h = flat {time, market price, qty, sold, ...};
 # GoonbergData_*/Data.lua (GoonbergPack) = daily prices "d,price,qty;..." base 36, day = base + d.
 # Stored as summary scans of kind 'import' (history and charts only, never `latest`), and an
@@ -411,12 +411,12 @@ def _goonberg_house(db, market):
 
 
 def import_goonberg(db, sv_path):
-    """Merges Goonberg's history into the database. Re-running is safe. Returns points added."""
+    """Merges the other addon's history into the database. Re-running is safe. Returns points added."""
     added = 0
     for market, items in _goonberg_points(sv_path).items():
         house = _goonberg_house(db, market)
         if not house:
-            log(f"Goonberg: no single AuctionX house for {market}, skipped")
+            log(f"history import: no single AuctionX house for {market}, skipped")
             continue
         own = set()
         for sid, t in db.execute("SELECT id, t FROM scans WHERE house=? AND kind != 'import'", (house,)).fetchall():
@@ -438,7 +438,7 @@ def import_goonberg(db, sv_path):
             else:
                 new = lad
                 sid = db.execute("INSERT INTO scans (house, t, kind, source, summary, pc) VALUES (?,?,'import',"
-                                 "'Goonberg',1,?)", (house, t, PC)).lastrowid
+                                 "'other addon',1,?)", (house, t, PC)).lastrowid
             _store_scan(db, sid, house, t, "import", lad, latest=False)
             touched.add((house, t // 86400))
             added += len(new)
@@ -920,7 +920,7 @@ def run(sv_paths, db_path, json_path, inbox=None, history=()):
             gb = os.path.join(os.path.dirname(path), GOONBERG_SV)
             if os.path.exists(gb) and _GOONBERG_SEEN.get(gb) != os.path.getmtime(gb):
                 _GOONBERG_SEEN[gb] = os.path.getmtime(gb)
-                log(f"Goonberg: {import_goonberg(db, gb)} new price points from {gb}")
+                log(f"history import: {import_goonberg(db, gb)} new price points")
         for path in sorted(glob.glob(os.path.join(inbox, "*.lua"))) if inbox else []:
             pc = os.path.basename(path).split("__")[0]
             try:
