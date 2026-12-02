@@ -213,9 +213,7 @@ for _, file in ipairs({
   "UI.lua",
   "Recipes.lua",
   "Sources.lua",
-  "Round.lua",
   "Crafts.lua",
-  "Theme.lua",
   "Ledger.lua",
   "Panels.lua",
   "Crates.lua",
@@ -1340,17 +1338,24 @@ do
   local bag = AX.BagItems()
   eq(bag[1].id, 2771, "bag item listed")
   eq(bag[1].count, 20, "bag count")
-  -- the window docks to the auction house and draws
+  -- the post list fills when the AH opens; the page redraws through onChange
   MOCK_SHOWN = true
   AuctionHouseFrame = CreateFrame()
+  local changed = 0
+  AX.Post.onChange = function()
+    changed = changed + 1
+  end
   fire("AUCTION_HOUSE_SHOW")
   fire("BAG_UPDATE_DELAYED")
-  -- the terminal's Post from bags tab hosts the window, then gives it back
+  eq(AX.Post.items[1].id, 2771, "post list filled")
+  eq(changed >= 2, true, "post page told to redraw")
+  AX.Post.onChange = nil
+  eq(AX.Post.Duration(1), 1, "duration picked")
+  eq(AX.db.settings.postDuration, 1, "duration saved")
+  -- the terminal's AuctionX page hosts the /ax window
   local tab = CreateFrame()
-  eq(AX.PostDock(tab), true, "post window in the terminal tab")
-  eq(AX.PostDock(nil), true, "post window back at the AH")
-  eq(AX.CraftsDock(tab), true, "/ax window in the terminal tab")
-  eq(AX.CraftsDock(nil), true, "/ax window on its own again")
+  eq(AX.CraftsDock(tab), true, "/ax window in the terminal page")
+  eq(AX.CraftsDock(nil), true, "/ax window hidden with the page")
   local realLowest = AX.LowestOther
   AX.LowestOther = function()
     return 41.6
@@ -1362,9 +1367,6 @@ do
   end
   eq(AX.BagPostPrice(2771), 30, "no listing: market")
   AX.TSM, AX.LowestOther = realTSM, realLowest
-  AX.TogglePost()
-  eq(AX.db.settings.postHidden, true, "post window hidden")
-  AX.db.settings.postHidden = nil
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end
@@ -1582,94 +1584,6 @@ do
   AX.AHWindowCommand("cards")
   eq(AX.db.settings.ahCards, nil, "cards back on")
   table.remove(AX.House().scans)
-end
--- themes: ten palettes, saved account-wide, palette tables filled in place
-do
-  eq(#AX.THEMES, 10, "ten themes")
-  local seen = {}
-  for _, t in ipairs(AX.THEMES) do
-    assert(not seen[t.key], "duplicate theme " .. t.key)
-    seen[t.key] = true
-    for _, k in ipairs({ "bg", "bar", "edge", "line", "tab", "accent", "head" }) do
-      eq(#t[k], 4, t.key .. " " .. k)
-    end
-  end
-  local P = AX.UI.PALETTE
-  eq(AX.ThemeKey(), "goldsteel", "default theme")
-  eq(P.accent, AX.UI.ACCENT, "palette shares the accent table")
-  -- a painted texture follows the theme
-  local painted
-  local tex = setmetatable({
-    SetColorTexture = function(_, r, g, b, a)
-      painted = { r, g, b, a }
-    end,
-  }, frameMeta)
-  local parent = setmetatable({
-    CreateTexture = function()
-      return tex
-    end,
-  }, frameMeta)
-  AX.UI.Tex(parent, P.edge)
-  AX.ApplyTheme("midnight")
-  eq(AX.db.settings.theme, "midnight", "theme saved")
-  eq(P.accent[3], 1, "midnight accent blue")
-  eq(P.accentFill[4], 0.3, "derived alpha kept")
-  eq(painted[3], AX.FindTheme("midnight").edge[3], "texture repainted")
-  eq(AX.FindTheme("3").key, "emerald", "find by number")
-  eq(AX.FindTheme("Gold & Steel").key, "goldsteel", "find by name")
-  AX.ThemeCommand("nope")
-  eq(AX.ThemeKey(), "midnight", "unknown theme keeps current")
-  AX.ThemeCommand("1")
-  eq(AX.db.settings.theme, nil, "default theme clears the setting")
-  eq(P.accent[2], 0.78, "back to gold")
-  AX.db.settings.theme = "bogus"
-  eq(AX.ThemeKey(), "goldsteel", "unknown saved theme falls back")
-  AX.db.settings.theme = nil
-end
--- rounded look and window opacity
-do
-  eq(AX.RoundRadius(6), 6, "radius kept")
-  eq(AX.RoundRadius(30), 12, "radius capped at the biggest ring")
-  eq(AX.RoundRadius(2), 4, "radius at least the smallest ring")
-  eq(AX.RoundRadius(12, 100, 18), 9, "radius at most half the height")
-  local P = AX.UI.PALETTE
-  eq(AX.WindowOpacity(), AX.OPACITY_DEFAULT, "default opacity")
-  eq(P.win[4], AX.OPACITY_DEFAULT, "window fill uses the opacity")
-  eq(AX.SetOpacity(0.7), 0.7, "opacity set")
-  eq(AX.db.settings.opacity, 0.7, "opacity saved")
-  eq(P.win[4], 0.7, "window fill follows")
-  eq(P.win[1], P.bg[1], "window fill is the theme background")
-  eq(AX.SetOpacity(0.2), 0.6, "clamped to 60%")
-  eq(AX.SetOpacity(0.934), 0.93, "rounded to 1%")
-  AX.OpacityCommand("100")
-  eq(AX.WindowOpacity(), 1, "/ax opacity 100 = solid")
-  AX.OpacityCommand("97")
-  eq(AX.db.settings.opacity, nil, "default opacity clears the setting")
-  -- a rounded frame keeps the backdrop color API: the edge color means "on"
-  local fills, edges = {}, {}
-  local f = setmetatable({}, frameMeta)
-  local rr = setmetatable({
-    SetFill = function(_, r, g, b, a)
-      fills[#fills + 1] = { r, g, b, a }
-    end,
-    SetEdge = function(_, r, g, b, a)
-      edges[#edges + 1] = { r, g, b, a }
-    end,
-  }, { __index = function() end })
-  local realRound = AX.RoundRect
-  AX.RoundRect = function()
-    return rr
-  end
-  local A = AX.UI.ACCENT
-  AX.UI.Flat(f, P.bar, AX.UI.EDGE, 6)
-  AX.RoundRect = realRound
-  eq(edges[#edges][4], 0.09, "theme edge drawn as a faint hairline")
-  rr.toggle = true
-  f:SetBackdropBorderColor(A[1], A[2], A[3], 1)
-  eq(edges[#edges][1], A[1], "accent edge = on")
-  eq(fills[#fills][4], 0.2, "toggle on gets an accent tint")
-  f:SetBackdropBorderColor(unpack(AX.UI.EDGE))
-  eq(fills[#fills][1], P.bar[1], "off again: normal fill")
 end
 -- The terminal (AuctionX/Terminal): every file loads, and login runs without errors
 do

@@ -625,21 +625,21 @@ local DCOLS = {
 local SIGNAL_COLOR = { Buy = "|cff66ff66", Fair = "|cffffd100", Wait = "|cffff6666" }
 local SIGNAL_RANK = { Buy = 3, Fair = 2, Wait = 1 }
 
--- palette: these tables are filled in place by AX.ApplyTheme (Theme.lua), so every
--- reference keeps working when the theme changes. Values here are the default theme.
-local BG = { 0.06, 0.06, 0.07, 0.97 }
-local BAR = { 0.11, 0.11, 0.13, 1 }
+-- palette: the terminal's colors (Terminal/Core.lua FI.colors), so the AuctionX pages
+-- look like the rest of the window they sit in.
+local BG = { 0, 0, 0, 0.6 }
+local BAR = { 0.17, 0.17, 0.17, 1 }
 local LINE = { 1, 1, 1, 0.07 }
-local EDGE = { 0.28, 0.28, 0.32, 1 }
-local ACCENT = { 1, 0.78, 0.2, 1 }
-local TABBG = { 0.16, 0.16, 0.19, 1 } -- inactive tab fill
+local EDGE = { 0.29, 0.27, 0.24, 1 }
+local ACCENT = { 1, 0.82, 0, 1 }
+local TABBG = { 0.17, 0.17, 0.17, 1 } -- inactive tab fill
 local HEAD = { 1, 0.82, 0, 1 } -- title, column header and box label text
-local ACCENT_FILL = { 1, 0.78, 0.2, 0.3 } -- active tab fill
-local ACCENT_BAR = { 1, 0.78, 0.2, 0.55 } -- gold bars (Gold tab)
-local ACCENT_HL = { 1, 0.8, 0.3, 0.12 } -- tab hover
-local ACCENT_ROW = { 1, 0.8, 0.3, 0.08 } -- row hover
-local WINBG = { 0.06, 0.06, 0.07, 0.85 } -- window fill: bg color at the window opacity setting
-local TRACK = { 0.16, 0.16, 0.19, 0.55 } -- segmented tab bar behind the tabs
+local ACCENT_FILL = { 1, 0.82, 0, 0.3 } -- active tab fill
+local ACCENT_BAR = { 1, 0.82, 0, 0.55 } -- gold bars (Gold tab)
+local ACCENT_HL = { 1, 0.82, 0, 0.12 } -- tab hover
+local ACCENT_ROW = { 1, 0.82, 0, 0.08 } -- row hover
+local WINBG = { 0, 0, 0, 0 } -- the window itself: clear, the terminal's panel shows through
+local TRACK = { 0.17, 0.17, 0.17, 0.55 } -- tab bar behind the tabs
 local PALETTE = {
   bg = BG,
   bar = BAR,
@@ -848,72 +848,13 @@ local function Ink(fs, color)
   return fs
 end
 
--- Widgets on the Blizzard auction house window (Post.lua) keep the square look; the
--- AH window has its own styling.
-local function InAH(frame)
-  local ah = _G.AuctionHouseFrame
-  for _ = 1, 30 do -- bounded: a parent chain is short
-    if not (ah and frame) then
-      return false
-    end
-    if frame == ah then
-      return true
-    end
-    frame = frame.GetParent and frame:GetParent()
-  end
-  return false
-end
-
 local function Same(r, g, b, c)
   return r == c[1] and g == c[2] and b == c[3]
 end
 
--- Rounded look (Round.lua). The theme's edge color is drawn as a faint light hairline,
--- the accent color as a bright edge; a toggle button whose edge is the accent ("on")
--- also gets an accent-tinted fill; a primary button is filled with the accent.
-local function RoundPaint(self)
-  local rr = self.axRound
-  local bg, e = rr.cbg, rr.cedge
-  if rr.primary then
-    rr:SetFill(ACCENT[1], ACCENT[2], ACCENT[3], 0.9)
-    rr:SetEdge(1, 1, 1, 0.15)
-    return
-  end
-  local on = Same(e[1], e[2], e[3], ACCENT)
-  if on and rr.toggle then
-    rr:SetFill(ACCENT[1], ACCENT[2], ACCENT[3], 0.2)
-  else
-    rr:SetFill(bg[1], bg[2], bg[3], bg[4])
-  end
-  if on then
-    rr:SetEdge(ACCENT[1], ACCENT[2], ACCENT[3], 0.75)
-  elseif Same(e[1], e[2], e[3], EDGE) then
-    rr:SetEdge(1, 1, 1, 0.09)
-  else
-    rr:SetEdge(e[1], e[2], e[3], e[4])
-  end
-end
-local function RoundBackdropColor(self, r, g, b, a)
-  self.axRound.cbg = { r, g, b, a or 1 }
-  RoundPaint(self)
-end
-local function RoundBorderColor(self, r, g, b, a)
-  self.axRound.cedge = { r, g, b, a or 1 }
-  RoundPaint(self)
-end
-
--- Fill + edge on a frame: rounded (corner radius `radius`, default 6) except on the AH window.
--- SetBackdropColor / SetBackdropBorderColor keep working on the frame either way.
-local function Flat(frame, bg, edge, radius)
-  if InAH(frame) then
-    frame:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
-  else
-    local rr = rawget(frame, "axRound") or AX.RoundRect(frame, radius or 6)
-    rr.cbg, rr.cedge = bg, edge
-    frame.axRound = rr
-    frame.SetBackdropColor = RoundBackdropColor
-    frame.SetBackdropBorderColor = RoundBorderColor
-  end
+-- Fill + 1px edge on a frame, the terminal's flat look.
+local function Flat(frame, bg, edge)
+  frame:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
   frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
   frame:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4])
   if IS_PALETTE[bg] or IS_PALETTE[edge] then
@@ -921,19 +862,9 @@ local function Flat(frame, bg, edge, radius)
   end
 end
 
--- Rounded hover shape for a button (shown by the HIGHLIGHT layer).
-local function RoundHover(b, radius, color)
-  local c = color or { 1, 1, 1, 0.08 }
-  if InAH(b) then
-    local hl = Tex(b, c, "HIGHLIGHT")
-    hl:SetAllPoints()
-    return
-  end
-  local rr = AX.RoundRect(b, radius or 6, "HIGHLIGHT", true)
-  rr:SetFill(c[1], c[2], c[3], c[4])
-  if IS_PALETTE[c] then
-    painted[rr] = { "round", c }
-  end
+-- Hover shade for a button (shown by the HIGHLIGHT layer).
+local function Hover(b, color)
+  Tex(b, color or { 1, 1, 1, 0.08 }, "HIGHLIGHT"):SetAllPoints()
 end
 
 -- Redraw everything painted with a palette color (after AX.ApplyTheme filled the tables).
@@ -942,8 +873,6 @@ local function Repaint()
     local a, b = p[2], p[3]
     if p[1] == "tex" then
       obj:SetColorTexture(a[1], a[2], a[3], a[4])
-    elseif p[1] == "round" then
-      obj:SetFill(a[1], a[2], a[3], a[4])
     elseif p[1] == "text" then
       obj:SetTextColor(a[1], a[2], a[3], a[4])
     else
@@ -953,15 +882,30 @@ local function Repaint()
   end
 end
 
--- radius: corner radius (default 6; half the height makes a pill or a circle).
-local function Button(parent, text, width, onClick, height, radius)
+-- The game's red button, like the terminal's. An accent edge
+-- (SetBackdropBorderColor) means "on": the button stays lit.
+local NATIVE = (C_XMLUtil and C_XMLUtil.GetTemplateInfo and C_XMLUtil.GetTemplateInfo("UIPanelButtonTemplate") ~= nil) or false
+local function NativeLit(self, r, g, b)
+  if Same(r, g, b, ACCENT) then
+    self:LockHighlight()
+  else
+    self:UnlockHighlight()
+  end
+end
+local function Button(parent, text, width, onClick, height)
+  if NATIVE then
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(width, math.max(20, (height or 24) - 2))
+    b:SetText(text)
+    b:SetScript("OnClick", onClick)
+    b.SetBackdropColor = function() end
+    b.SetBackdropBorderColor = NativeLit
+    return b
+  end
   local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
   b:SetSize(width, height or 24)
-  Flat(b, BAR, EDGE, radius)
-  if rawget(b, "axRound") then
-    b.axRound.toggle = true -- an accent edge (SetBackdropBorderColor) means "on"
-  end
-  RoundHover(b, radius)
+  Flat(b, BAR, EDGE)
+  Hover(b)
   b:SetNormalFontObject("GameFontHighlightSmall")
   b:SetText(text)
   b:SetScript("OnClick", onClick)
@@ -987,15 +931,15 @@ local function Primary(b)
     darkFont:SetFontObject("GameFontNormalSmall")
     darkFont:SetTextColor(0.08, 0.08, 0.08, 1)
   end
-  b:SetNormalFontObject(darkFont)
-  if rawget(b, "axRound") then
-    b.axRound.primary = true
-    RoundPaint(b)
+  if NATIVE then
+    return b -- the red button is the primary look already
   end
+  b:SetNormalFontObject(darkFont)
+  Flat(b, ACCENT, ACCENT)
   return b
 end
 
--- Rounded card behind a table (header + rows), PAD from both sides.
+-- Card behind a table (header + rows), PAD from both sides.
 local function Card(parent, y, h)
   local c = CreateFrame("Frame", nil, parent)
   c:SetSize(W - 2 * PAD + 8, h + 8)
@@ -1013,7 +957,7 @@ local function Tab(parent, text, onClick)
   b:SetNormalFontObject("GameFontHighlightSmall")
   b:SetHighlightFontObject("GameFontNormalSmall")
   b:SetText(text)
-  RoundHover(b, 6, ACCENT_HL)
+  Hover(b, ACCENT_HL)
   b.bar = CreateFrame("Frame", nil, b)
   b.bar:SetAllPoints()
   b.bar:SetFrameLevel(b:GetFrameLevel())
@@ -1389,7 +1333,7 @@ local function ProfShortcuts(after)
     b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b.icon:SetTexture(AX.ProfessionIcon(skill))
-    RoundHover(b, 5, { 1, 1, 1, 0.15 })
+    Hover(b, { 1, 1, 1, 0.15 })
     b.skill = skill
     b:SetScript("OnClick", function()
       state.skill, state.offset = skill, 0
@@ -1830,20 +1774,10 @@ local TAB_ORDER =
 AX.TAB_ORDER = TAB_ORDER
 
 local function CreateWindow()
-  AX.ApplyTheme(nil, true) -- fill the palette from the saved theme before drawing
   win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "BackdropTemplate")
   win:SetPoint("CENTER")
-  win:SetFrameStrata("HIGH")
-  -- rounded, see-through window: WINBG's alpha is the Window opacity setting (Theme.lua)
-  Flat(win, WINBG, EDGE, 12)
-  AX.RoundShadow(win, 1)
-  win:SetMovable(true)
+  -- shown inside the terminal's AuctionX pages (AX.CraftsDock): clear, no frame of its own
   win:EnableMouse(true)
-  win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
-  win:SetClampedToScreen(true)
-  tinsert(UISpecialFrames, "AuctionXCrafts")
 
   -- title bar: no fill of its own, the window shows through
   local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), HEAD)
@@ -1895,52 +1829,6 @@ local function CreateWindow()
         .. "|r"
     )
   end)
-  local close = Button(win, "x", 22, function()
-    win:Hide()
-  end, 22, 11)
-  close:SetPoint("TOPRIGHT", -8, -6)
-  -- send the window behind other windows (the auction house, bags) or bring it to the front
-  local layer = Button(win, "back", 42, nil, 22, 11)
-  layer:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  layer:SetNormalFontObject("GameFontDisableSmall")
-  local function SetLayer(back)
-    AX.db.settings.back = back or nil
-    win:SetFrameStrata(back and "LOW" or "HIGH")
-    layer:SetText(back and "front" or "back")
-  end
-  layer:SetScript("OnClick", function()
-    SetLayer(not AX.db.settings.back)
-  end)
-  layer:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(AX.db.settings.back and "Bring AuctionX to the front" or "Send AuctionX behind other windows")
-    GameTooltip:Show()
-  end)
-  layer:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
-  SetLayer(AX.db.settings.back)
-  -- theme picker (Theme.lua)
-  local gear = Button(win, "", 22, function(self)
-    AX.ToggleThemeMenu(self)
-  end, 22, 11)
-  gear:SetPoint("RIGHT", layer, "LEFT", -4, 0)
-  local gicon = gear:CreateTexture(nil, "ARTWORK")
-  -- our own white gear glyph (Media/Gear.tga), not a masked spell icon (masking garbled it)
-  gicon:SetSize(14, 14)
-  gicon:SetPoint("CENTER")
-  gicon:SetTexture("Interface\\AddOns\\AuctionX\\Media\\Gear")
-  gicon:SetVertexColor(0.85, 0.85, 0.88, 1)
-  gear:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Settings")
-    GameTooltip:AddLine("Pick a color theme for this window. Saved for every character on the account.", 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  gear:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
-  win.gear = gear
   -- reread bags, gold and skills now and recompute every tab (prices from the latest scans)
   local refresh = Button(win, "", 22, function()
     AX.Snapshot()
@@ -1949,7 +1837,7 @@ local function CreateWindow()
     AX.RefreshCrafts()
     AX.Print("refreshed: bags, gold and skills reread, every tab recomputed.")
   end, 22, 11)
-  refresh:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+  refresh:SetPoint("TOPRIGHT", -8, -6)
   local ricon = refresh:CreateTexture(nil, "ARTWORK")
   ricon:SetPoint("TOPLEFT", 3, -3)
   ricon:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -2215,13 +2103,19 @@ local function CreateWindow()
     b.bar:SetFrameLevel(b:GetFrameLevel())
   end
   AX.tabOrder = order
+  -- the terminal's sidebar picks the page, so this tab bar stays hidden
+  track:Hide()
+  for _, t in ipairs(order) do
+    t:Hide()
+  end
   win:SetScript("OnShow", function()
     Redraw(true)
   end)
   win:Hide()
 end
 
-function AX.OpenTab(key)
+-- Show page `key` in this window (the terminal's AuctionX pages call this).
+function AX.SelectTab(key)
   if not win then
     CreateWindow()
   end
@@ -2235,44 +2129,57 @@ function AX.OpenTab(key)
   Redraw()
 end
 
--- The terminal's "AuctionX" tab shows this window inside itself, scaled down to
--- fit; nil puts it back on its own (hidden, centered). False without recipe data.
+local function Terminal()
+  return AX.Terminal and AX.Terminal.UI and AX.Terminal.UI.Show and AX.Terminal.UI
+end
+
+-- Open page `key` of AuctionX: in the terminal's AuctionX mode.
+function AX.OpenTab(key)
+  local T = Terminal()
+  if T then
+    return T:Show("ax:" .. key)
+  end
+  AX.SelectTab(key)
+end
+
+-- The terminal's AuctionX pages show this window inside themselves, scaled down to
+-- fit; nil hides it (the page closed). False without recipe data.
 function AX.CraftsDock(parent)
   if not AX.RECIPES then
     return false
   end
-  if not parent and not (win and win.hosted) then
-    return true -- not in the tab: leave the window as it is
+  if not parent then
+    if win then
+      win:Hide()
+    end
+    return true
   end
   if not win then
     CreateWindow()
   end
-  win.hosted = parent
-  win:ClearAllPoints()
-  if parent then
+  if win.hosted ~= parent then
+    win.hosted = parent
     win:SetParent(parent)
     win:SetFrameStrata(parent:GetFrameStrata())
     win:SetFrameLevel(parent:GetFrameLevel() + 5)
-    local h = tonumber(win:GetHeight()) or 0
-    local s = math.min(1, (tonumber(parent:GetWidth()) or W) / W, h > 0 and (tonumber(parent:GetHeight()) or h) / h or 1)
-    win:SetScale(s > 0.3 and s or 1)
-    win:SetPoint("TOP", parent, "TOP", 0, 0)
-    win:SetMovable(false)
-    win:Show()
-  else
-    win:SetParent(UIParent)
-    win:SetFrameStrata("HIGH")
-    win:SetScale(1)
-    win:SetPoint("CENTER")
-    win:SetMovable(true)
-    win:Hide()
   end
+  local h = tonumber(win:GetHeight()) or 0
+  local s = math.min(1, (tonumber(parent:GetWidth()) or W) / W, h > 0 and (tonumber(parent:GetHeight()) or h) / h or 1)
+  win:SetScale(s > 0.3 and s or 1)
+  win:ClearAllPoints()
+  win:SetPoint("TOP", parent, "TOP", 0, 0)
+  win:Show()
   return true
 end
 
+-- /ax: the terminal in AuctionX mode, or closed if it is showing that already.
 function AX.ToggleCrafts()
   if not AX.RECIPES then
     return AX.Print("recipe data missing (Recipes.lua).")
+  end
+  local T = Terminal()
+  if T then
+    return T:ToggleMode("ax")
   end
   if not win then
     CreateWindow()
