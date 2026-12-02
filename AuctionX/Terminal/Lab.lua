@@ -1,0 +1,354 @@
+-- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- AuctionX: Strategy Lab, testing trading ideas on past prices.
+-- Every item's history is boiled down to one price a day (the day's last market
+-- price, on local days), then two kinds of strategy are replayed over it:
+--   * Weekly flip: buy on one day of the week, sell on another (raid night!)
+--   * Buy the dip: buy when it's N% under its 14-day median, sell when it's back
+--     there, or after K days at whatever it fetches
+-- Sales pay the 5% AH cut. Nothing here is saved: results are worked out when asked.
+---@type string, AuctionXTerminal
+local FI = select(2, ...).Terminal
+---@class GT.Lab
+local LB = {}
+FI.Lab = LB
+
+local DAY = 86400
+local CUT = 0.05 -- the AH's cut: set for the market at the start of each test (FI:CutRate)
+LB.LOOKBACK = 60 * DAY   -- history used
+LB.MIN_DAYS = 7          -- an item needs this many days of prices to be tested
+LB.MIN_TRADES = 2        -- a result needs this many trades to be shown
+LB.MIN_WIN = 0.6         -- ...and to have made money on this share of them (one lucky week isn't a pattern)
+LB.DAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
+LB.DAY_FULL = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }
+
+-- seconds to add to a UTC time to get local time (for local days)
+local function tzOffset(now)
+  local u = date("!*t", now)
+  u.isdst = date("*t", now).isdst
+  return now - time(u)
+end
+
+-- day number -> 1..7, Monday first (day 0, Jan 1 1970, was a Thursday)
+function LB.Weekday(dayN) return (dayN + 3) % 7 + 1 end
+
+---One price a day for an item: { days = { day number, ... }, price = { [day] = copper },
+---sold = { [day] = units } }, oldest first. Includes AuctionX Data's prices when installed.
+---@return table? series
+function LB:Series(itemID, now)
+  now = now or time()
+  local realm = FI:Realm()
+  local raw = realm and realm.items[itemID]
+  local it = FI.Pack:Walk(realm, itemID, raw, now - self.LOOKBACK)
+  if not it or not it.h then return nil end
+  local tz = tzOffset(now)
+  local list = FI.History.CandleSeries(it, DAY, tz)
+  local s = { days = {}, price = {}, sold = {} }
+  local from = now - self.LOOKBACK
+  local all = {}
+  for _, c in ipairs(list) do
+    if c.t >= from and c.c and c.c > 0 then all[#all + 1] = c.c end
+  end
+  if #all == 0 then return s end
+  -- a day priced by one odd listing (3x or a third of the usual) would make a fake
+  -- "pattern": those days are left out
+  table.sort(all)
+  local med = all[math.floor((#all + 1) / 2)]
+  for _, c in ipairs(list) do
+    if c.t >= from and c.c and c.c > 0 and c.c <= med * 3 and c.c >= med / 3 then
+      local d = math.floor((c.t + tz) / DAY)
+      s.days[#s.days + 1] = d
+      s.price[d] = c.c
+      s.sold[d] = c.v
+    end
+  end
+  return s
+end
+
+-- How a list of trades did. Each trade: { buyDay, sellDay, buy, sell }
+local function summarize(trades)
+  if #trades == 0 then return nil end
+  local n, wins, sumPct, sumProfit, best, worst = #trades, 0, 0, 0, -math.huge, math.huge
+  for _, tr in ipairs(trades) do
+    local profit = tr.sell * (1 - CUT) - tr.buy
+    local pct = profit / tr.buy * 100
+    tr.profit, tr.pct = profit, pct
+    if profit > 0 then wins = wins + 1 end
+    sumPct, sumProfit = sumPct + pct, sumProfit + profit
+    if pct > best then best = pct end
+    if pct < worst then worst = pct end
+  end
+  return { trades = trades, n = n, wins = wins, pct = sumPct / n, profit = sumProfit / n, best = best, worst = worst }
+end
+
+---Buy every `buyDow`, sell on the next `sellDow` (1 = Monday ... 7 = Sunday).
+function LB:WeeklyFlip(s, buyDow, sellDow)
+  local hold = (sellDow - buyDow) % 7
+  if hold == 0 then hold = 7 end
+  local trades = {}
+  for _, d in ipairs(s.days) do
+    if LB.Weekday(d) == buyDow and s.price[d + hold] then
+      trades[#trades + 1] = { buyDay = d, sellDay = d + hold, buy = s.price[d], sell = s.price[d + hold] }
+    end
+  end
+  local r = summarize(trades)
+  if r then r.buyDow, r.sellDow, r.hold = buyDow, sellDow, hold end
+  return r
+end
+
+LB.MIN_EDGE = 3           -- % average return a result needs, after the cut
+LB.MIN_LISTED = 0.75      -- share of days in its span an item must have a price on
+LB.FIRM_TRADES = 3        -- fewer trades than this: shown as early
+LB.SHARE = 0.1            -- of a day's estimated sales, what one player can sell at a time
+
+---The weekly flip for an item. Days you pick are tested as they are. A day left as nil
+---("best") is chosen walk-forward: for each week, from the pattern of the weeks before
+---it only (at least 2 of them), then that week's trade is what counts. Picking the
+---days on all the weeks and grading them on those same weeks made luck look like a
+---pattern. Returns nil unless it won MIN_WIN of MIN_TRADES+ trades.
+function LB:BestWeekly(s, buyDow, sellDow)
+  if buyDow and sellDow then
+    if buyDow == sellDow then return nil end
+    local r = self:WeeklyFlip(s, buyDow, sellDow)
+    if r and r.n >= self.MIN_TRADES and r.wins / r.n >= self.MIN_WIN then return r end
+    return nil
+  end
+  if not s.days[1] then return nil end
+  local firstWeek, lastWeek = math.floor((s.days[1] + 3) / 7), math.floor((s.days[#s.days] + 3) / 7)
+  local trades, lastB, lastS = {}, nil, nil
+  for w = firstWeek + 2, lastWeek do
+    local monday = w * 7 - 3 -- day number of that week's Monday
+    local pct, _, weeks = self:WeeklyPattern(s, monday)
+    if weeks >= 2 then
+      local lo, hi
+      for k = 1, 7 do
+        if pct[k] then
+          if k ~= sellDow and (not lo or pct[k] < pct[lo]) then lo = k end
+          if k ~= buyDow and (not hi or pct[k] > pct[hi]) then hi = k end
+        end
+      end
+      local b, e = buyDow or lo, sellDow or hi
+      if b and e and b ~= e then
+        local hold = (e - b) % 7
+        if hold == 0 then hold = 7 end
+        local d = monday + b - 1
+        if s.price[d] and s.price[d + hold] then
+          trades[#trades + 1] = { buyDay = d, sellDay = d + hold, buy = s.price[d], sell = s.price[d + hold] }
+          lastB, lastS = b, e
+        end
+      end
+    end
+  end
+  local r = summarize(trades)
+  if not r then return nil end
+  r.buyDow, r.sellDow, r.walk = lastB, lastS, true
+  if r.n >= self.MIN_TRADES and r.wins / r.n >= self.MIN_WIN then return r end
+end
+
+-- the median of the prices on the `n` days before day d (at least 5 of them)
+local function priorMedian(s, d, n)
+  local list = {}
+  for k = d - n, d - 1 do
+    if s.price[k] then list[#list + 1] = s.price[k] end
+  end
+  if #list < 5 then return nil end
+  table.sort(list)
+  local m = #list
+  if m % 2 == 1 then return list[(m + 1) / 2] end
+  return (list[m / 2] + list[m / 2 + 1]) / 2
+end
+
+---Buy when the day's price is `dip` (0.2 = 20%) under its 14-day median; sell once
+---it's back at that median, or after `maxHold` days at that day's price.
+function LB:Dip(s, dip, maxHold)
+  local trades, holding = {}, nil
+  local first, last = s.days[1], s.days[#s.days]
+  if not first then return nil end
+  for d = first, last do
+    local p = s.price[d]
+    if p then
+      if holding then
+        local held = d - holding.buyDay
+        if p >= holding.target or held >= maxHold then
+          -- listed at the target once it's reached (a spike above it isn't counted on)
+          holding.sellDay, holding.sell = d, math.min(p, holding.target)
+          trades[#trades + 1] = holding
+          holding = nil
+        end
+      else
+        local med = priorMedian(s, d, 14)
+        if med and p <= med * (1 - dip) then
+          holding = { buyDay = d, buy = p, target = med }
+        end
+      end
+    end
+  end
+  -- still holding at the end: counted at the last price, won or lost (leaving it out
+  -- hid the losing positions still waiting to recover)
+  if holding then
+    holding.sellDay, holding.sell, holding.open = last, s.price[last], true
+    trades[#trades + 1] = holding
+  end
+  local r = summarize(trades)
+  if r then r.dip, r.maxHold, r.open = dip, maxHold, holding end
+  return r
+end
+
+---How each day of the week compares with its week's average, in %, over the weeks
+---with prices on at least 4 days. Returns pct[1..7] (nil when never seen), n[1..7], weeks.
+function LB:WeeklyPattern(s, before)
+  local weeks = {}
+  for _, d in ipairs(s.days) do
+    if before and d >= before then break end
+    local w = math.floor((d + 3) / 7)
+    weeks[w] = weeks[w] or {}
+    weeks[w][#weeks[w] + 1] = d
+  end
+  local sum, n, used = { 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0 }, 0
+  for _, days in pairs(weeks) do
+    if #days >= 4 then
+      used = used + 1
+      local mean = 0
+      for _, d in ipairs(days) do mean = mean + s.price[d] end
+      mean = mean / #days
+      for _, d in ipairs(days) do
+        local k = LB.Weekday(d)
+        sum[k] = sum[k] + (s.price[d] / mean - 1) * 100
+        n[k] = n[k] + 1
+      end
+    end
+  end
+  local pct = {}
+  for k = 1, 7 do pct[k] = n[k] > 0 and sum[k] / n[k] or nil end
+  return pct, n, used
+end
+
+-- ---------------------------------------------------------------------------
+-- Baskets: which items a test runs over
+-- ---------------------------------------------------------------------------
+local CONSUMABLE = { [1] = "Potions", [2] = "Flasks & elixirs", [3] = "Flasks & elixirs", [5] = "Food & drink" }
+LB.BASKETS = { "All", "Enchanting", "Herbs", "Ore & Bars", "Cloth", "Leather", "Trade Goods", "Flasks & elixirs",
+  "Potions", "Food & drink", "Consumables", "Gear", "Recipes", "Your watchlist", "Your crafting materials" }
+
+-- every reagent in recipes the guild's characters know on this market
+local function craftMats(realm)
+  local set = {}
+  for _, profs in pairs(realm.recipes or {}) do
+    for _, recipes in pairs(profs) do
+      for _, rec in pairs(recipes) do
+        if type(rec) == "table" and rec.r then
+          for i = 1, #rec.r, 2 do set[rec.r[i]] = true end
+        end
+      end
+    end
+  end
+  return set
+end
+
+function LB:InBasket(itemID, basket, extra)
+  if basket == "All" then return true end
+  if basket == "Your watchlist" then return extra and extra[itemID] end
+  if basket == "Your crafting materials" then return extra and extra[itemID] end
+  local cat = FI:Category(itemID)
+  if cat == basket then return true end
+  if cat == "Consumables" then
+    local _, _, _, _, _, _, sub = FI.GetItemInfoInstant(itemID)
+    return CONSUMABLE[sub] == basket
+  end
+  return false
+end
+
+-- ---------------------------------------------------------------------------
+-- Running a test over a basket (in slices, so the game doesn't stall)
+-- ---------------------------------------------------------------------------
+-- opts: { basket, strategy = "weekly" | "dip", buyDow, sellDow, dip, maxHold, daily }
+-- Each result row: { id, r (the result), soldPerDay, perWeek (profit a week, selling
+-- at most one day's sales), price }
+local worker = CreateFrame("Frame")
+worker:Hide()
+LB.results, LB.running = nil, nil
+
+local function testItem(opts, id, now)
+  local s = LB:Series(id, now)
+  if not s or #s.days < LB.MIN_DAYS then return nil end
+  -- seldom-listed items swing on single listings: only steadily listed ones
+  if #s.days / (s.days[#s.days] - s.days[1] + 1) < LB.MIN_LISTED then return nil end
+  local r
+  if opts.strategy == "dip" then
+    r = LB:Dip(s, opts.dip, opts.maxHold)
+    if r and r.n < LB.MIN_TRADES then r = nil end
+  else
+    r = LB:BestWeekly(s, opts.buyDow, opts.sellDow)
+  end
+  -- only strategies that made money on average are worth ranking
+  if not r or r.pct < LB.MIN_EDGE or r.wins / r.n < LB.MIN_WIN then return nil end
+  local it = FI:Item(id)
+  local st = it and FI.History.Stats(it, now)
+  local spd = st and st.soldPerDay
+  if opts.daily and not (spd and spd >= 1) then return nil end
+  -- a week's worth: a tenth of a day's estimated sales at a time (at least 1). Est. sold
+  -- also counts listings cancelled or expired, and you're one seller of many.
+  local units = math.max(1, math.floor((spd or 0) * LB.SHARE))
+  local perTrade = r.profit * units
+  local perWeek = opts.strategy == "dip" and perTrade * math.min(1, r.n / math.max(1, (s.days[#s.days] - s.days[1]) / 7)) or perTrade
+  return { id = id, r = r, soldPerDay = spd, units = units, perWeek = perWeek, price = it and it.mkt, days = #s.days }
+end
+
+worker:SetScript("OnUpdate", function()
+  local job = LB.running
+  if not job then worker:Hide(); return end
+  local stopAt = FI:WorkUntil(8)
+  while true do
+    job.i = job.i + 1
+    local id = job.ids[job.i]
+    if not id then
+      LB.running = nil
+      LB.results = job
+      job.done = true
+      worker:Hide()
+      FI:Fire("FI_LAB_DONE")
+      return
+    end
+    local ok, row = pcall(testItem, job.opts, id, job.now)
+    if ok and row then job.rows[#job.rows + 1] = row end
+    if debugprofilestop() > stopAt then return end
+  end
+end)
+
+---Starts a test; FI_LAB_DONE fires when LB.results holds it.
+function LB:Run(opts)
+  local realm = FI:Realm()
+  CUT = FI:CutRate()
+  local now = time()
+  local extra
+  if opts.basket == "Your watchlist" then
+    extra = {}
+    for _, id in ipairs(FI.Alerts:List()) do extra[id] = true end
+  elseif opts.basket == "Your crafting materials" then
+    extra = craftMats(realm)
+  end
+  local ids = {}
+  for id, it in pairs(realm.items) do
+    if it.h and #it.h >= FI.History.STRIDE * self.MIN_DAYS and self:InBasket(id, opts.basket, extra) then
+      ids[#ids + 1] = id
+    end
+  end
+  self.running = { opts = opts, ids = ids, i = 0, rows = {}, now = now, total = #ids }
+  worker:Show()
+end
+
+---How much history there is to test on: days and the first day, over the market's items
+function LB:Coverage()
+  local realm = FI:Realm()
+  local first, last
+  for _, it in pairs(realm.items) do
+    local h = it.h
+    if h and h[1] then
+      if not first or h[1] < first then first = h[1] end
+      local t = h[#h - FI.History.STRIDE + 1]
+      if not last or t > last then last = t end
+    end
+  end
+  if not first then return 0 end
+  first = math.max(first, time() - self.LOOKBACK)
+  return math.floor((last - first) / DAY) + 1, first
+end

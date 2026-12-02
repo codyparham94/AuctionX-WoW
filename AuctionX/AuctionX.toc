@@ -4,8 +4,8 @@
 ## Author: Skulldozer
 ## Version: 2.9.0
 ## Category: Auction House
-## SavedVariables: AuctionXDB
-## OptionalDeps: TradeSkillMaster, AuctionX_History
+## SavedVariables: AuctionXDB, AuctionXTerminalDB
+## OptionalDeps: TradeSkillMaster, AuctionX_History, Auctionator
 
 Core.lua
 Backfill.lua
@@ -31,3 +31,51 @@ Window.lua
 AHSkin.lua
 OwnedColumns.lua
 OwnedColumns.xml
+Terminal\Core.lua
+Terminal\History.lua
+Terminal\Markets.lua
+Terminal\Suffix.lua
+Terminal\Resets.lua
+Terminal\Scanner.lua
+Terminal\Alerts.lua
+Terminal\Disenchant\NoDE.lua
+Terminal\Disenchant.lua
+Terminal\Deals.lua
+Terminal\Lab.lua
+Terminal\Loot\Data.lua
+Terminal\Loot.lua
+Terminal\Tooltip.lua
+Terminal\Ledger.lua
+Terminal\Crafting.lua
+Terminal\Import.lua
+Terminal\TSM.lua
+Terminal\Partner.lua
+Terminal\Auctions.lua
+Terminal\QuickBuy.lua
+Terminal\Sell.lua
+Terminal\Ladder.lua
+Terminal\Seed\Data.lua
+Terminal\Seed.lua
+Terminal\Pack.lua
+Terminal\UI\Widgets.lua
+Terminal\UI\Main.lua
+Terminal\UI\ChartView.lua
+Terminal\UI\Chart.lua
+Terminal\UI\Profile.lua
+Terminal\UI\Deals.lua
+Terminal\UI\Resets.lua
+Terminal\UI\Lab.lua
+Terminal\UI\Loot.lua
+Terminal\UI\Overview.lua
+Terminal\UI\Positions.lua
+Terminal\UI\PnL.lua
+Terminal\UI\BankValue.lua
+Terminal\UI\BagValue.lua
+Terminal\UI\Craft.lua
+Terminal\UI\CraftOverview.lua
+Terminal\UI\Auctions.lua
+Terminal\UI\Ledger.lua
+Terminal\UI\AuctionPopups.lua
+Terminal\UI\QuickBuy.lua
+Terminal\UI\SellPresets.lua
+Terminal\UI\Minimap.lua
