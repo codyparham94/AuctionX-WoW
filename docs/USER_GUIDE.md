@@ -375,12 +375,15 @@ region average and historical, sold per day, sale rate, craft cost and craft vs 
 vendor price, your auctions of it, and a post price for items you own. On stackable goods the stats sit under
 the buy controls and never cover the Buy button. `/ax chart` turns the chart off and on.
 
-**Candlestick window.** **Pop out** on the chart (or `/ax candles <item link or id>`, or `/ax candles` with an
-item page open) opens a separate, movable, resizable window: one candle per time slot (open, high, low, close
-of the lowest ask), units listed underneath, ranges **6h, 24h, 3d, 1w, 1mo**, **Candles / Line**, **MA 7/25**
-moving averages, **TSM market** line, a crosshair with an O/H/L/C legend, the current price ladder ("Market
-depth") and High / Low / Listed now / Sold per day. Scroll to zoom, drag to pan, double-click or **Back to now**
-to reset. It covers the last month of history.
+**Candlestick window.** **Pop Out Chart** on the auction house's top row (beside Back and "N Available"),
+or `/ax candles <item link or id>` (or `/ax candles` with an item page open), opens a separate price chart
+window styled like a trading terminal: one candle per time slot (open, high, low, close of the lowest ask),
+flat grey candles carrying the last price between scans, units listed underneath, a range menu (**6 hours** to
+**1 year**), a style menu (**Candles / Line / Area**), **MA 7/25** and **TSM market** check boxes, a crosshair
+with an O/H/L/C legend, the current price tag on the axis, the price ladder ("Market Depth", with the biggest
+"wall" called out) and High / Low / Listed Now / Sold / Day. Scroll to zoom, drag to pan, double-click or
+**Back to now** to reset. It opens beside the auction house; move or resize it and it remembers where.
+`/ax candles reset` puts it back.
 
 **Auctions tab columns.** Your listings get **Buyout Price**, **Market** (TSM market value per unit),
 **Gap** (how far your price sits above, red, or below, green, the lowest listing by someone else, from a
@@ -440,7 +443,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax post` | show or hide the post window |
 | `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock` | auction house window position and size |
 | `/ax chart` | item page chart on or off |
-| `/ax candles [link or id]` | candlestick window |
+| `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 
