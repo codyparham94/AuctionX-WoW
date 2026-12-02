@@ -1,0 +1,11 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- A text cell for the Auctions tab columns added by OwnedColumns.lua. -->
+  <Frame name="AuctionXOwnedCellTemplate" mixin="AuctionXOwnedCellMixin" virtual="true">
+    <Size x="0" y="16"/>
+    <Layers>
+      <Layer level="BACKGROUND">
+        <FontString parentKey="Text" inherits="Number13FontWhite" justifyH="RIGHT" setAllPoints="true"/>
+      </Layer>
+    </Layers>
+  </Frame>
+</Ui>
