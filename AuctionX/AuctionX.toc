@@ -1,8 +1,8 @@
 ## Interface: 16001, 16002, 16100
 ## Title: AuctionX
-## Notes: Crafting profit finder: scans the auction house, prices every profession recipe (material cost vs sale), ranks by profit. Cart buys and bag posting at market price, one click per step. Type /ax.
+## Notes: Crafting profit finder: scans the auction house, prices every profession recipe (material cost vs sale), ranks by profit. Cart buys and bag posting at market price, one click per step. Movable, resizable auction house window. Type /ax.
 ## Author: Skulldozer
-## Version: 2.6.2
+## Version: 2.7.0
 ## Category: Auction House
 ## SavedVariables: AuctionXDB
 ## OptionalDeps: TradeSkillMaster
@@ -24,3 +24,4 @@ Post.lua
 Reagents.lua
 RecipeInfo.lua
 Chart.lua
+Window.lua
