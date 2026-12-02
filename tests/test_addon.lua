@@ -109,6 +109,9 @@ function CreateFrame()
   f.RegisterEvent = function(self, e)
     self.events[e] = true
   end
+  f.GetFrameLevel = function()
+    return 1
+  end
   f.SetScript = function(self, k, fn)
     self.scripts[k] = fn
   end
@@ -1424,8 +1427,25 @@ do
   eq(st.w, 800, "never smaller than Blizzard's size")
   AX.AHWindowCommand("reset")
   eq(st.w, 800, "reset size")
-  -- filter list toggle is saved
+  -- filter list toggle is saved, and the browse table re-fits its columns to the new width
+  local relaid = {}
+  ah.BrowseResultsFrame = {
+    ItemList = {
+      tableBuilder = {},
+      IsShown = function()
+        return true
+      end,
+      UpdateTableBuilderLayout = function(self)
+        relaid[#relaid + 1] = self.tableBuilderLayoutDirty
+        self.tableBuilderLayoutDirty = false
+      end,
+    },
+  }
+  ah.CategoriesList = CreateFrame()
+  ah.axCatsBtn = false
   AX.AHWindowCommand("filters")
+  runTimers()
+  eq(relaid[1], true, "table layout redone on filter collapse")
   eq(AX.db.settings.ahCatsHidden, true, "categories hidden")
   AX.AHWindowCommand("filters")
   eq(AX.db.settings.ahCatsHidden, nil, "categories shown")
