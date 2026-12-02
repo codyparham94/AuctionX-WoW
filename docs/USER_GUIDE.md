@@ -147,16 +147,23 @@ background at 10 per second.
 Open with `/ax`, the **AuctionX** button on any profession window (which also selects that profession), or
 `/ax cart` (opens straight on the Cart). Escape closes it. Drag it anywhere.
 
+**Look**: the window has rounded corners, a soft shadow and a see-through background (set with Window
+opacity in the gear menu). The tabs sit in one rounded bar with the open tab highlighted. Full Scan and Add to
+cart are filled with the theme color as the main actions; filter buttons such as Profitable light up in the
+theme color while they are on.
+
 **Title bar**
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
 - **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every tab.
-- **Settings** (gear): opens the theme list. Pick one of ten color themes for this window: Gold & Steel
+- **Settings** (gear): opens the settings menu. Pick one of ten color themes for this window: Gold & Steel
   (the default), Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
-  a preview of its colors. The change is instant, and the choice is saved for every character on your
-  account. Click the gear again to close the list. `/ax theme` lists them, `/ax theme ember` or
-  `/ax theme 7` picks one.
+  a preview of its colors. Below the themes, **Window opacity** sets how see-through the window is, from 60%
+  (the game world shows through clearly) to 100% (solid, no see-through); the default is 85%. Drag the
+  slider or use the mouse wheel on it. Changes are instant and saved for every character on your account.
+  Click the gear again to close the menu. `/ax theme` lists the themes, `/ax theme ember` or `/ax theme 7`
+  picks one; `/ax opacity 70` sets the opacity (`/ax opacity` alone shows it).
 - **back / front**: sends the window behind other windows (the auction house, your bags) or brings it to the
   front. Remembered.
 - **x**: close.
@@ -465,6 +472,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax chart` | item page chart on or off |
 | `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
 | `/ax theme [name or number]` | list the window themes, or pick one |
+| `/ax opacity [60-100]` | show or set how see-through the window is (100 = solid) |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 
