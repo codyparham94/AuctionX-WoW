@@ -28,5 +28,6 @@ RecipeInfo.lua
 Chart.lua
 Candles.lua
 Window.lua
+AHSkin.lua
 OwnedColumns.lua
 OwnedColumns.xml

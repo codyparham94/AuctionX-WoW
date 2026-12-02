@@ -42,7 +42,9 @@ docs/                this file, USER_GUIDE.md
    6 s per-item timeout. Item name loads 10/s. Cart searches >= 1.5 s apart (`SEARCH_GAP`).
 4. **Never replace Blizzard or other addons' frames.** Only add frames, overlay textures, `hooksecurefunc`,
    `HookScript`. Exception: `OwnedColumns.lua` swaps the AH Auctions tab table *layout* via
-   `SetTableBuilderLayout` and falls back to Blizzard's layout on any error.
+   `SetTableBuilderLayout` and falls back to Blizzard's layout on any error; it also wraps every Browse
+   results layout the game sets (`hooksecurefunc(ItemList, "SetTableBuilderLayout")`, re-set once with a
+   `wrapping` guard) to append the "7d %" column after Blizzard's own columns.
 5. **Prices are copper per item** everywhere (ladders, plan, cart, post). Use `%.0f` not `%d` when
    formatting big copper values (WoW's `%d` overflows past 2^31).
 6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
@@ -79,7 +81,8 @@ docs/                this file, USER_GUIDE.md
 | Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
 | Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `PriceWall`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
 | Window.lua | movable/resizable/scalable Blizzard AH frame, saved spot and size, logo, collapsible filters | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand`, `AHReflow`, `ToggleAHCategories` |
-| OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
+| AHSkin.lua | AH Browse page market cards, "Categories" heading, `/ax ah cards` (wraps `AHWindowCommand`) | `Thousands`, `LastFullScan`, `AHCardValues`, `ToggleAHCards` |
+| OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed); Browse results "7d %" column (cell kind `chg`: `minPrice` vs `ScanUsual(id, 7)` or `Usual(id)`, green below / red above, gray within 0.5%) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, `WeekChange`, `ChangeText`, `InstallBrowseColumn`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
 
 `AX.SortRows` is stable (ties keep input order) so rows don't swap between refreshes; PanelKit `Fill` redoes
@@ -111,7 +114,7 @@ ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, 
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
-             postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, depsNoticed, backfillId, ladderFix,
+             postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, ahCards (false = market cards off), depsNoticed, backfillId, ladderFix,
              theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.85) }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
@@ -308,10 +311,25 @@ Logo: our own texture `Media/Logo.tga` (128x128 coin) on a child frame over the 
 `settings.ahLogo = false` hides it. Category filter collapse: button above `CategoriesList`; collapsed =
 width 1, alpha 0, mouse off (`settings.ahCatsHidden`), so frames anchored to its right edge take the room.
 
+### AH market cards (AHSkin.lua)
+On `AUCTION_HOUSE_SHOW` (after Window.lua's hook): five cards (tooltip-border panels, bg 0,0,0,.55, gold
+label, large value, grey note) in a frame anchored above `BrowseResultsFrame` (BOTTOMLEFT/RIGHT to its TOP +6);
+while shown, every TOP* anchor of `BrowseResultsFrame` is moved down `CARD_H + GAP` (54 + 6) and restored
+from the saved points when hidden (results OnShow/OnHide, `settings.ahCards`). Values from
+`AX.AHCardValues()`: listings = newest `kind="full"` scan of this house (`n`, item count, age), tracked =
+`#AX.latest`, mine = `AX.MyAuctions` live rows / undercut (`r.by`), gold = `GetMoney`, scan =
+`FullScanWait`. OnUpdate redraws the countdown each second and the rest every 10 s (no AH requests). The
+Full scan card's click calls `AX.StartFullScan` (hardware click). When `FullScanWait() <= 0` the card gets a
+gold border and a pulsing gold `scan.glow` (alpha on OnUpdate), and plays one `PlaySound(SOUNDKIT.READY_CHECK)`
+on the not-ready -> ready change while the cards show (`scan.ready` false -> true; not on first draw). It never
+starts a scan by itself. "Categories" heading: font string on a
+holder over `CategoriesList`, shown with the list and hidden when collapsed (`hooksecurefunc(AX,
+"ToggleAHCategories")`).
+
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
 `` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
-scale <n> | lock | filters | logo]`; `buy` Buy all step; `theme [name|number|list]`; `opacity [60-100]` (or `alpha`); `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+scale <n> | lock | filters | logo | cards]`; `buy` Buy all step; `theme [name|number|list]`; `opacity [60-100]` (or `alpha`); `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse
