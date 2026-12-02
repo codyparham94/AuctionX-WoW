@@ -1,6 +1,6 @@
 -- Window.lua: makes Blizzard's auction house window movable and resizable (scale),
 -- and remembers where you left it. Drag the top bar (or any empty part of the window)
--- to move, drag the grip in the bottom right corner or Ctrl+scroll on the top bar to
+-- to move, drag the gold grip just below the bottom right corner or Ctrl+scroll on the top bar to
 -- resize. AuctionX panels on the AH (item page chart, stats box, post window) are
 -- children of the window, so they move and scale with it.
 -- /ax ah reset | /ax ah scale <0.5-1.6> | /ax ah lock
@@ -188,13 +188,35 @@ local function Hook()
     GameTooltip:Hide()
   end)
 
-  grip = CreateFrame("Button", nil, ah)
-  grip:SetSize(16, 16)
-  grip:SetPoint("BOTTOMRIGHT", -2, 2)
+  -- hangs just below the bottom-right corner, clear of Cancel Auction / Buyout buttons
+  grip = CreateFrame("Button", nil, ah, "BackdropTemplate")
+  grip:SetSize(24, 24)
+  grip:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", 0, -2)
   grip:SetFrameLevel(ah:GetFrameLevel() + 20)
+  if grip.SetBackdrop then
+    grip:SetBackdrop({
+      bgFile = "Interface\\Buttons\\WHITE8X8",
+      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      edgeSize = 1,
+    })
+    grip:SetBackdropColor(0.05, 0.05, 0.06, 0.95)
+    grip:SetBackdropBorderColor(1, 0.82, 0, 1)
+  end
   grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
   grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  for _, get in ipairs({ "GetNormalTexture", "GetHighlightTexture", "GetPushedTexture" }) do
+    local tex = grip[get] and grip[get](grip)
+    if tex then
+      tex:ClearAllPoints()
+      tex:SetPoint("TOPLEFT", 3, -3)
+      tex:SetPoint("BOTTOMRIGHT", -3, 3)
+    end
+  end
+  local nt = grip:GetNormalTexture()
+  if nt then
+    nt:SetVertexColor(1, 0.85, 0.2)
+  end
   grip:SetScript("OnMouseDown", StartSize)
   grip:SetScript("OnMouseUp", StopSize)
   grip:SetScript("OnEnter", Tooltip)
