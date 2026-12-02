@@ -99,6 +99,9 @@ the row tooltip when a refresh changes the item under the mouse (`row.tipId`).
 ### SavedVariables `AuctionXDB` (account-wide, one file)
 ```
 version = 1
+terminal = the terminal's saved data (Terminal/Core.lua `FI.db`: settings, realms and their price history,
+           ledger...); moved in from the old `AuctionXTerminalDB` once at ADDON_LOADED (3.0.0), which is then
+           set to nil. `AuctionXTerminalDB` stays in the toc's SavedVariables only for that move.
 houses[houseKey] = { scans = { {t, kind="full"|"watch"|"browse", items={[id]=ladder}, n?, by?, summary?}, ... },
                      cart = { [id] = {q, got, why?} } }
 chars[name] = { house, class, level, gold, t, skills={[prof]={r,m,h?}}, bags={[id]=n}, bank, bankAt,
@@ -295,7 +298,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 (`Seed/Data.lua`, global `AuctionXSeed`), dungeon loot tables (`Loot/Data.lua`).
 - Namespace: `Terminal/Core.lua` makes `AX.Terminal`; every other file starts
   `local FI = select(2, ...).Terminal`. Own event dispatcher (`FI:On`, own events `FI_*`), own saved data
-  `AuctionXTerminalDB` (toc `SavedVariables`), global `AuctionXTerminal`. It doesn't read `AuctionXDB`.
+  `AuctionXDB.terminal` (one store with AuctionX's since 3.0.0), global `AuctionXTerminal`. AuctionX's price
+  history reaches it through Terminal/AXHistory.lua (copied into the terminal's own per-realm history).
 - Left out on purpose: guild sync (upstream Sync.lua), price-history sharing (Share.lua), the guild
   leaderboard (UI/Leaderboard.lua). Partner.lua stays because the Ledger tab sums trades with it, but its
   `Y` is a local stub: nothing is sent, `P.ready = false`, and the Ledger's link box is hidden
