@@ -11,7 +11,7 @@ local C = FI.colors
 
 -- (at the smallest width the tabs get 890 beside the sidebar: what they're laid out for)
 UI.WIDTH, UI.HEIGHT = 1200, 654
-UI.MIN_W, UI.MIN_H = 1050, 614
+UI.MIN_W, UI.MIN_H = 1102, 614
 UI.TITLE = 22 -- the title bar
 UI.TOP = 60   -- title bar and header row: the sidebar and body start below this (where the game's own panels start theirs)
 

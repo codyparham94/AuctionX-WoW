@@ -165,6 +165,10 @@ the recipe source box (section 10).
 
 ## 7. The tabs, one by one
 
+These are the pages of the AuctionX tab at the top of the terminal. They fill the terminal at full size;
+on a short terminal window the lists show fewer rows (scroll for the rest). Your auctions and the ledger of
+sales and purchases are the terminal's own **Auctions** and **Ledger** pages under the Auction House tab.
+
 ### 7.1 Crafts
 
 The heart of AuctionX: every recipe of the selected profession, best profit first.
@@ -294,36 +298,20 @@ all your characters hold) to the plan and the Cart, then opens the Cart.
 
 The crafts you starred, per profession, in the same layout as Crafts.
 
-### 7.8 Auctions
-
-Your listings on every character (as of each character's last visit to the auction house's Auctions tab),
-against the cheapest listing by someone else in your latest search: your price, **Lowest other** (T = TSM,
-which may include yours), **Undercut by**, **Ahead** (units cheaper than yours), time left and a suggested
-**Repost at** price. Boxes: listings, value listed, how many are undercut, when last read. A listing whose
-time ran out since that character last looked shows **ended?** (sold or expired, the game hasn't said) and is
-left out of the boxes and of Inventory's "On AH". Cancelling and reposting is up to you.
-
-### 7.9 Ledger
-
-Sales, purchases, expiries and cancels over **7, 30 or 90 days**, read from auction house mail whenever you
-open a mailbox (sales after the 5% cut). Per item: sold (units), revenue, bought, spent, net, expired (units),
-cancelled (auctions), expire % (expired units out of sold + expired units). AuctionX never takes, returns or deletes mail; mail you never open in game is not counted. Kept 90
-days.
-
-### 7.10 Gold
+### 7.8 Gold
 
 Gold on all your characters (each as of its last login), the change since yesterday and over 7 days (the
 account total is logged once a day on login; on days you didn't log in, the newest earlier day is used, shown
 as "vs <date>"), a bar per character, and the game's gold and auction statistics for the
 logged-in character where the client provides them.
 
-### 7.11 Inventory
+### 7.9 Inventory
 
 Every item across your characters on this auction house: bags, bank (as of your last bank visit), mail (as of
 your last mailbox visit) and on the auction house, valued at the usual price (else lowest listing, else vendor
 price). Boxes: gold, items, on auction, **net worth**.
 
-### 7.12 Cart
+### 7.10 Cart
 
 See section 8.
 

@@ -74,7 +74,7 @@ docs/                this file, USER_GUIDE.md
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `SelectTab`, `OpenTab`, `ToggleCrafts`, `CraftsDock`, `PANELS`, `UI` (shared widgets) |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
-| Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
+| Panels.lua | Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
 | Writs.lua | Craftsman's Writs tab | `WRITS`, `WRIT_TIERS`, `WritList`, `WritRows` |
 | Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
@@ -215,7 +215,10 @@ mails each count once.
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
 the scan buttons and profession switcher always. The window (`AuctionXCrafts`) only ever shows inside the
-terminal's AuctionX pages (`AX.CraftsDock(page)`: reparented, scaled to fit, never above 1; `nil` hides it).
+terminal's AuctionX page (`AX.CraftsDock(page)`: built inside the page at scale 1, `W` wide, top-centred; `nil`
+hides it). Built for `DESIGN_H = 662`; `Fit(n, rowH)` (also `AX.UI.Fit`, used by every panel's table) drops
+rows by however much the page is shorter when the window is first built (min 4; an unlaid page counts as
+550, the smallest). Children are clipped, so a terminal shrunk later cuts rows off until `/reload`.
 It has no frame of its own (`WINBG` clear, no close/back/settings buttons, not movable) and its tab bar is
 hidden: the terminal sidebar picks pages through `AX.SelectTab(key)`. `AX.OpenTab(key)` and `AX.ToggleCrafts()`
 go through the terminal (`UI:Show("ax:" .. key)`, `UI:ToggleMode("ax")`) once it is loaded. Look: the
@@ -271,7 +274,7 @@ window move/size, market cards and Auctions/Browse columns were removed in 3.0.0
 
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
-`UI/Main.lua`, 1200x654, min 1050x614). When the AH opens (`settings.dock`) it takes the game AH window's
+`UI/Main.lua`, 1200x654, min 1102x614: the body is then `W` = 942 wide). When the AH opens (`settings.dock`) it takes the game AH window's
 top-left spot and `AX.TuckAH(true)` (Window.lua) moves the game window out of sight: alpha 0, unclamped,
 anchored off the left edge of the screen; `Apply` keeps it there while `tucked`. It stays shown, so the AH
 session, buying, posting and scans keep working. A tuck asked before `AuctionHouseFrame` exists (first AH open
@@ -334,9 +337,9 @@ line.
 
 Each panel def: `{key, label, create(parent, top) -> frame, refresh(frame), onShow?}`; frame may set
 `Scroll(delta)`. Order from `AX.TAB_ORDER` in Crafts.lua:
-`crafts, raid, finds(label "Vendor"), crates, writs, skillup, favorites, auctions, ledger, gold, inventory, cart`.
-Window width `W = 942`, tab 73 px + 3 gap: **the bar is full at 12; a 13th tab will not fit** (needs a
-redesign, e.g. a second row or a "More" menu). Crafts and Favorites are drawn by Crafts.lua itself
+`crafts, raid, finds(label "Vendor"), crates, writs, skillup, favorites, gold, inventory, cart`. The terminal
+sidebar (`UI.AX_GROUPS` in Terminal/UI/Main.lua) is what lists them; add a new page there too. The /ax
+Auctions and Ledger pages were removed in 3.0.0 (the terminal has its own). Crafts and Favorites are drawn by Crafts.lua itself
 (`win.body`); the rest use `AX.PanelKit` (`Panel, Title, Foot, Boxes, Table, Fill, Scrolls, Name, M, N, Pct`).
 `Table` rows: left click -> `t.click(e, button)` hook or search AH; tick box if `t.pick`; "?" button if
 `AX.RowSpell(e)`; child rows (`e.child`) indent and tint, `e.open` tints the parent.
@@ -409,7 +412,7 @@ and open a single PR to integration (faster with strict protection).
 | Profit maths (cut, deposit, spike, signal) | Crafts.lua top constants, `PriceRecipe`, `Signal`; mirror in axparse.py `craft_ranking` and app/web/app.js |
 | Usual / current price sources | Crafts.lua `Usual`, `Current`, `TSM`, `FRESH` |
 | Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
-| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` (bar is full: see section 8) |
+| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.AX_GROUPS` (Terminal/UI/Main.lua) |
 | Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
 | Crate / writ data | Crates.lua `CRATES`, `CRATE_TIERS`; Writs.lua `WRITS`, `WRIT_TIERS` |
 | Recipe or source data | regenerate with tools/gen_recipes.py / gen_sources.py, never hand-edit |
