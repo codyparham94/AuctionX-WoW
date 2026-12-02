@@ -2,6 +2,7 @@
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
+local AX = select(2, ...) -- AuctionX: for the AX button and hiding the game's AH window
 ---@class GT.UI
 local UI = { tabs = {} }
 FI.UI = UI
@@ -247,6 +248,20 @@ function UI:Build()
   options:SetPoint("TOPLEFT", f, "TOPLEFT", f.native and 62 or 8, -1)
   self.optionsButton = options
 
+  -- AuctionX: "AX" opens the /ax window (crafting profit, cart, plans)
+  local axBtn = W.Button(f, "AX", 40, 20)
+  axBtn:SetFrameLevel(top)
+  axBtn:SetPoint("LEFT", options, "RIGHT", 4, 0)
+  axBtn:SetScript("OnClick", function() if AX.ToggleCrafts then AX.ToggleCrafts() end end)
+  axBtn:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("AuctionX window")
+    GameTooltip:AddLine("Opens the /ax window: crafting profit, raid items, cart and more.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  axBtn:HookScript("OnLeave", GameTooltip_Hide)
+  self.axButton = axBtn
+
   -- The sidebar, down the left side: which tab to show
   local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end)
   local edge = f.native and 4 or 1
@@ -345,10 +360,14 @@ function UI:Build()
     if not f.quiet then W.Sound("IG_CHARACTER_INFO_OPEN") end
     f.quiet = nil
     UI:UpdateStatus()
+    -- AuctionX: one window at the AH: the terminal hides the game's while it shows
+    if FI.ahOpen and FI.settings.dock and AX.TuckAH then AX.TuckAH(true) end
   end)
   f:HookScript("OnHide", function()
     if not f.quiet then W.Sound("IG_CHARACTER_INFO_CLOSE") end
     f.quiet = nil
+    -- AuctionX: the game's AH window comes back while the AH stays open without the terminal
+    if AX.TuckAH then AX.TuckAH(false) end
   end)
   -- refresh the status line every few seconds (cooldown countdown)
   f.elapsed = 0
@@ -492,18 +511,18 @@ FI:On("FI_AH_OPEN", function()
   if not FI.settings.dock then return end
   local f = UI:Build()
   local ah = ahFrame()
-  if ah and ah:GetRight() then
-    local room = (UIParent:GetRight() or 0) - ah:GetRight()
+  -- AuctionX: the terminal takes the game's AH window's place, and that window is
+  -- moved out of sight while the terminal shows (AX.TuckAH, Window.lua). The AH stays
+  -- open behind it, so buying, posting and scanning work as before.
+  if ah and ah:GetLeft() and ah:GetTop() then
+    local k = ah:GetEffectiveScale() / f:GetEffectiveScale()
     f:ClearAllPoints()
-    if room >= f:GetWidth() * f:GetEffectiveScale() / UIParent:GetEffectiveScale() then
-      f:SetPoint("TOPLEFT", ah, "TOPRIGHT", 6, 0)
-    else
-      f:SetPoint("TOP", UIParent, "TOP", 0, -60)
-    end
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", ah:GetLeft() * k, ah:GetTop() * k)
     f.docked = true
   end
   if not f:IsShown() then f.quiet = true end -- the AH plays its own sound
   UI:Show()
+  if AX.TuckAH then AX.TuckAH(true) end
 end)
 
 FI:On("FI_AH_CLOSED", function()
