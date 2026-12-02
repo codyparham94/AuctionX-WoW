@@ -860,6 +860,11 @@ end
 
 -- Fill + 1px edge on a frame, the terminal's flat look.
 local function Flat(frame, bg, edge)
+  if not frame.SetBackdrop then
+    -- a plain frame (cards, tab track): give it what BackdropTemplate would
+    Mixin(frame, BackdropTemplateMixin)
+    frame:HookScript("OnSizeChanged", frame.OnBackdropSizeChanged)
+  end
   frame:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
   frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
   frame:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4])
