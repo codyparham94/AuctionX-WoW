@@ -2,7 +2,7 @@
 ## Title: AuctionX
 ## Notes: Crafting profit finder: scans the auction house, prices every profession recipe (material cost vs sale), ranks by profit. Cart buys and bag posting at market price, one click per step. Movable, resizable auction house window. Type /ax.
 ## Author: Skulldozer
-## Version: 2.10.0
+## Version: 2.11.0
 ## Category: Auction House
 ## SavedVariables: AuctionXDB, AuctionXTerminalDB
 ## OptionalDeps: TradeSkillMaster, AuctionX_History, Auctionator
@@ -48,6 +48,7 @@ Terminal\Tooltip.lua
 Terminal\Ledger.lua
 Terminal\Crafting.lua
 Terminal\Import.lua
+Terminal\AXHistory.lua
 Terminal\TSM.lua
 Terminal\Partner.lua
 Terminal\Auctions.lua

@@ -2,6 +2,7 @@
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
+local AX = select(2, ...) -- AuctionX: for the AX button and hiding the game's AH window
 ---@class GT.UI
 local UI = { tabs = {} }
 FI.UI = UI
@@ -16,9 +17,9 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 
 -- The sidebar, top to bottom: { heading, { { tab, label }, ... } }
 UI.GROUPS = {
-  { "Market", { { "overview", "Overview" }, { "chart", "Chart" } } },
+  { "Market", { { "ax", "AuctionX" }, { "overview", "Overview" }, { "chart", "Chart" } } },
   { "Opportunities", { { "deals", "Deals" }, { "craft", "Crafting" }, { "loot", "Loot" }, { "lab", "Lab" } } },
-  { "Portfolio", { { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" } } },
+  { "Portfolio", { { "auctions", "Auctions" }, { "post", "Post from bags" }, { "pnl", "P&L" }, { "ledger", "Ledger" } } },
 }
 
 local function savePosition(f)
@@ -216,7 +217,7 @@ function UI:Build()
   -- "Update available" in the title bar, left of the close button, when a guildmate
   -- runs a newer AuctionX (Sync.lua); hover for how to update
   local upd = CreateFrame("Frame", nil, f)
-  upd:SetPoint("TOPRIGHT", f, "TOPRIGHT", -30, -3)
+  upd:SetPoint("TOPRIGHT", f, "TOPRIGHT", -100, -3)
   upd:SetSize(170, 16)
   upd:SetFrameLevel(titleBar:GetFrameLevel() + 2)
   local updText = W.Text(upd, 11, C.up)
@@ -246,6 +247,40 @@ function UI:Build()
   local options = buildOptions(f, top)
   options:SetPoint("TOPLEFT", f, "TOPLEFT", f.native and 62 or 8, -1)
   self.optionsButton = options
+
+  -- AuctionX: "AX" opens the /ax window (crafting profit, cart, plans)
+  local axBtn = W.Button(f, "AX", 40, 20)
+  axBtn:SetFrameLevel(top)
+  axBtn:SetPoint("LEFT", options, "RIGHT", 4, 0)
+  axBtn:SetScript("OnClick", function() UI:Show("ax") end)
+  axBtn:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("AuctionX window")
+    GameTooltip:AddLine("Shows the /ax window here: crafting profit, raid items, cart and more.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  axBtn:HookScript("OnLeave", GameTooltip_Hide)
+  self.axButton = axBtn
+
+  -- AuctionX: Refresh, left of the close button: pulls in AuctionX's newest prices,
+  -- reads your auctions again at the AH and redraws the open tab (one click, one read)
+  local refresh = W.Button(f, "Refresh", 64, 20)
+  refresh:SetFrameLevel(top)
+  refresh:SetPoint("TOPRIGHT", f, "TOPRIGHT", -30, -1)
+  refresh:SetScript("OnClick", function()
+    if FI.AXHistory then FI.AXHistory:Run() end
+    if FI.ahOpen and FI.Auctions then FI.Auctions:Query() end
+    FI.History.cache = nil
+    UI:Relayout()
+  end)
+  refresh:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Refresh")
+    GameTooltip:AddLine("Pulls in AuctionX's newest prices, reads your auctions again at the Auction House and redraws this tab.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  refresh:HookScript("OnLeave", GameTooltip_Hide)
+  self.refreshButton = refresh
 
   -- The sidebar, down the left side: which tab to show
   local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end)
@@ -328,6 +363,20 @@ function UI:Build()
   self.tabs.pnl = FI.PnLTab:Build(body)
   self.tabs.craft = FI.CraftTab:Build(body)
   self.tabs.auctions = FI.AuctionsTab:Build(body)
+  -- AuctionX's own windows shown inside a tab: dock(tab) moves one in, dock(nil)
+  -- gives it back when the tab hides
+  local function hostTab(dock, missing)
+    local t = CreateFrame("Frame", nil, body)
+    t:SetAllPoints()
+    t.note = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t.note:SetPoint("CENTER")
+    t.note:SetText(missing)
+    function t.Refresh() t.note:SetShown(not (AX[dock] and AX[dock](t))) end
+    t:SetScript("OnHide", function() if AX[dock] then AX[dock](nil) end end)
+    return t
+  end
+  self.tabs.ax = hostTab("CraftsDock", "AuctionX's recipe data is missing.")
+  self.tabs.post = hostTab("PostDock", "Open the auction house to post from your bags.")
   -- The newest tab is built on its own: if it fails, the error is reported and the
   -- other tabs still work (an empty Ledger tab instead of a broken window).
   local built, ledger = pcall(function() return FI.LedgerTab:Build(body) end)
@@ -345,10 +394,14 @@ function UI:Build()
     if not f.quiet then W.Sound("IG_CHARACTER_INFO_OPEN") end
     f.quiet = nil
     UI:UpdateStatus()
+    -- AuctionX: one window at the AH: the terminal hides the game's while it shows
+    if FI.ahOpen and FI.settings.dock and AX.TuckAH then AX.TuckAH(true) end
   end)
   f:HookScript("OnHide", function()
     if not f.quiet then W.Sound("IG_CHARACTER_INFO_CLOSE") end
     f.quiet = nil
+    -- AuctionX: the game's AH window comes back while the AH stays open without the terminal
+    if AX.TuckAH then AX.TuckAH(false) end
   end)
   -- refresh the status line every few seconds (cooldown countdown)
   f.elapsed = 0
@@ -492,18 +545,18 @@ FI:On("FI_AH_OPEN", function()
   if not FI.settings.dock then return end
   local f = UI:Build()
   local ah = ahFrame()
-  if ah and ah:GetRight() then
-    local room = (UIParent:GetRight() or 0) - ah:GetRight()
+  -- AuctionX: the terminal takes the game's AH window's place, and that window is
+  -- moved out of sight while the terminal shows (AX.TuckAH, Window.lua). The AH stays
+  -- open behind it, so buying, posting and scanning work as before.
+  if ah and ah:GetLeft() and ah:GetTop() then
+    local k = ah:GetEffectiveScale() / f:GetEffectiveScale()
     f:ClearAllPoints()
-    if room >= f:GetWidth() * f:GetEffectiveScale() / UIParent:GetEffectiveScale() then
-      f:SetPoint("TOPLEFT", ah, "TOPRIGHT", 6, 0)
-    else
-      f:SetPoint("TOP", UIParent, "TOP", 0, -60)
-    end
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", ah:GetLeft() * k, ah:GetTop() * k)
     f.docked = true
   end
   if not f:IsShown() then f.quiet = true end -- the AH plays its own sound
   UI:Show()
+  if AX.TuckAH then AX.TuckAH(true) end
 end)
 
 FI:On("FI_AH_CLOSED", function()

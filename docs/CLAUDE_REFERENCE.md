@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.10.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.11.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -29,7 +29,8 @@ docs/                this file, USER_GUIDE.md
 1. **Ban safety / no automation.** Every server request starts from a hardware click or key press. No
    unattended loops, no timers that send AH requests on their own. Allowed: pacing timers *inside* a scan
    the user clicked (watch scan), and Buy all's search-ahead between presses (paced 1.5 s, throttle-checked,
-   stops on its own).
+   stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
+   AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`).
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
@@ -82,7 +83,7 @@ docs/                this file, USER_GUIDE.md
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
 | Writs.lua | Craftsman's Writs tab | `WRITS`, `WRIT_TIERS`, `WritList`, `WritRows` |
 | Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
-| Post.lua | bag post window docked right of the AH | `PostAt`, `BagItems`, `PostStep`, `TogglePost` |
+| Post.lua | bag post window docked right of the AH or in the terminal's Post from bags tab | `PostAt`, `BagPostPrice`, `BagItems`, `PostStep`, `TogglePost`, `PostDock` |
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
@@ -183,8 +184,10 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRa
   264011-264160, tier by id). Writs seen in scans named "Craftsman's Writ: X" are auto-added by recipe
   name (`found`). `WRIT_TIERS = {name, rep, coinCopper, sealedWritId}`. Net = writ ask (0 if held) + fill -
   coin; ranked per 100 rep. Sealed Writs use the tier's average fill.
-- Cart max price `AX.CartMax` = TSM dbmarket -> Usual. Post price `AX.PostAt` = TSM dbmarket -> Usual,
-  whole copper, min 1c (2.6.2; 2.6.0 rounded to silver, wrong).
+- Cart max price `AX.CartMax` = TSM dbmarket -> Usual. Market post price `AX.PostAt` = TSM dbmarket -> Usual,
+  whole copper, min 1c (2.6.2; 2.6.0 rounded to silver, wrong). The post window asks `AX.BagPostPrice` =
+  `AX.LowestOther` (lowest listing by someone else: fresh scan, TSM dbminbuyout, older scan), rounded to
+  copper, else `AX.PostAt`.
 
 ## 6. Flows
 
@@ -251,7 +254,14 @@ to cart. Gold tab boxes compare with the newest `goldLog` day on or before
 
 ### Post (Post.lua)
 Window `AuctionXPost` parented/anchored right of `AuctionHouseFrame` (so it moves/scales with it). Lists
-unbound, `IsSellItemValid` bag items grouped by id, sorted by value. Durations index 1/2/3 labelled from
+unbound, `IsSellItemValid` bag items grouped by id, sorted by value, each priced `AX.BagPostPrice` (lowest
+current listing). `AX.PostDock(parent)` moves the window into the terminal's "Post from bags" tab
+(`UI.tabs.post` in Terminal/UI/Main.lua, Refresh docks it, OnHide calls `PostDock(nil)` to put it back beside
+the AH); `win.hosted` keeps it shown on AH open and its close x hidden. Rows stretch to the window width.
+The terminal's "AuctionX" tab (`UI.tabs.ax`) does the same with the /ax window: `AX.CraftsDock(parent)`
+(Crafts.lua) reparents `AuctionXCrafts` into the tab, scaled to fit (never above 1), not movable;
+`CraftsDock(nil)` puts it back on UIParent (HIGH, centered, hidden). Both docks do nothing on `nil` unless
+the window is hosted, so a standalone window is left alone. Tab hosts: `hostTab(dock, note)` in UI/Main.lua. Durations index 1/2/3 labelled from
 `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved `postDuration`. `PostStep`: first ticked item with a
 price; commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur, oneStack, nil,
 unit*qty)`. If the call returns true (client wants confirmation), next press calls `ConfirmPost*`.
@@ -336,8 +346,15 @@ holder over `CategoriesList`, shown with the list and hidden when collapsed (`ho
 
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
-`UI/Main.lua`, 1200x654, min 1050x614) docked beside the AH when it opens (`settings.dock`), with a sidebar:
-Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab), Portfolio (Auctions, P&L, Ledger).
+`UI/Main.lua`, 1200x654, min 1050x614). When the AH opens (`settings.dock`) it takes the game AH window's
+top-left spot and `AX.TuckAH(true)` (Window.lua) moves the game window out of sight: alpha 0, unclamped,
+anchored off the left edge of the screen; `Apply` keeps it there while `tucked`. It stays shown, so the AH
+session, buying, posting and scans keep working. The terminal's OnHide calls `AX.TuckAH(false)` (alpha 1,
+clamped, the saved points back, `Apply`), so closing the terminal at the AH shows the game window again;
+showing the terminal at the AH tucks it again. Title bar: Options, then **AX** (opens the AuctionX tab); **Refresh**
+left of the close X (`UI.refreshButton`: `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the
+tab). Sidebar: Market (AuctionX, Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab), Portfolio (Auctions,
+Post from bags, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
 price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 `/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
@@ -348,15 +365,22 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 - Left out on purpose: guild sync (upstream Sync.lua), price-history sharing (Share.lua), the guild
   leaderboard (UI/Leaderboard.lua). Partner.lua stays because the Ledger tab sums trades with it, but its
   `Y` is a local stub: nothing is sent, `P.ready = false`, and the Ledger's link box is hidden
-  (`showLink` returns early). Pack.lua stays (it defines `FI:Item`/`FI:Price`) but never loads the separate
+  (`showLink` returns early); only the "You" summary card shows and the who picker is hidden. Pack.lua stays (it defines `FI:Item`/`FI:Price`) but never loads the separate
   daily-price addons: `P:Load` returns "AuctionX uses your own scans and the shipped history".
-- Ban safety changes from upstream: no full scan on AH open and no 15-minute auto rescan (Scanner.lua); the
-  header button reads "Full scan ready" and scans on click (`FI.Scanner:Start(true)`), `/axt scan` too. A
+- AuctionX's history (Terminal/AXHistory.lua, `FI.AXHistory`): merges `AuctionX_History` (house
+  `AX.HouseKey()`, `AX.HistoryPoints`) and `AX.House().scans` (`AX.Stats`) into the terminal's home market
+  with `History.Merge(..., { fine = true })` (points within 10 min skipped), 6 ms a frame. Runs 6 s after
+  login/reload, on `FI_AH_CLOSED` and on Refresh; `FI.db.axHistoryT` / `axScanT` remember what came over.
+- Full scans: automatic on AH open and every 15 min while the AH is open (Scanner.lua `auto` frame, every
+  5 s checks `ahOpen`, `autoScan`, idle and `CooldownLeft() == 0`), the user's choice 2026-12-02;
+  `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
   (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua), never on the 10 s
   redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
+- Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
+  `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
 - Portrait: the AX coin (`Media/Logo`) on the portrait's center; the minimap button uses it too.
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
   `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.

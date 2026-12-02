@@ -1345,6 +1345,23 @@ do
   AuctionHouseFrame = CreateFrame()
   fire("AUCTION_HOUSE_SHOW")
   fire("BAG_UPDATE_DELAYED")
+  -- the terminal's Post from bags tab hosts the window, then gives it back
+  local tab = CreateFrame()
+  eq(AX.PostDock(tab), true, "post window in the terminal tab")
+  eq(AX.PostDock(nil), true, "post window back at the AH")
+  eq(AX.CraftsDock(tab), true, "/ax window in the terminal tab")
+  eq(AX.CraftsDock(nil), true, "/ax window on its own again")
+  local realLowest = AX.LowestOther
+  AX.LowestOther = function()
+    return 41.6
+  end
+  eq(AX.BagPostPrice(2771), 42, "bag post at the lowest listing")
+  AX.LowestOther = function() end
+  AX.TSM = function(key)
+    return key == "dbmarket" and 30 or nil
+  end
+  eq(AX.BagPostPrice(2771), 30, "no listing: market")
+  AX.TSM, AX.LowestOther = realTSM, realLowest
   AX.TogglePost()
   eq(AX.db.settings.postHidden, true, "post window hidden")
   AX.db.settings.postHidden = nil
@@ -1673,5 +1690,19 @@ do
   eq(#errors, 0, "terminal loads without errors")
   eq(type(AX.Terminal.UI), "table", "terminal UI module")
   eq(SLASH_AXTERMINAL1, "/axt", "terminal slash command")
+  -- AuctionX's history reaches the terminal: shared database points and saved scans
+  local T = AX.Terminal
+  AuctionX_History = { t = 1, houses = { [AX.HouseKey()] = { [7777] = "tos3i8,a0,5,a0;5k0,b4,3,b4" } } }
+  T.db.axHistoryT, T.db.axScanT = nil, nil
+  T.AXHistory:Run()
+  T.AXHistory.worker.scripts.OnUpdate(T.AXHistory.worker)
+  local it = T:Market("home").items[7777]
+  eq(it and #it.h, 2 * T.History.STRIDE, "two history points merged")
+  eq(it.h[2], 360, "first point's price")
+  eq(it.shared, nil, "not marked as a guildmate's")
+  eq(T.db.axHistoryT, 1, "history version remembered")
+  T.AXHistory:Run()
+  eq(T.AXHistory.running, false, "nothing new: no second pass")
+  AuctionX_History = nil
 end
 print("all addon tests passed")

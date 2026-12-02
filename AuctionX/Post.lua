@@ -1,7 +1,7 @@
--- AuctionX Post: a window docked to the right of the auction house listing
--- what is in your bags. Tick items, pick a duration, and each click of
--- "Post next" posts one ticked item at its market price (TSM market value,
--- else your usual price).
+-- AuctionX Post: a window docked to the right of the auction house (or inside the
+-- terminal's "Post from bags" tab, see AX.PostDock) listing what is in your bags.
+-- Tick items, pick a duration, and each click of "Post next" posts one ticked item
+-- at the lowest price someone else lists it for now (AX.BagPostPrice).
 -- Ban safety: the client only lets a post happen inside a click, so one click
 -- posts one item (all of it for a stackable commodity, one stack otherwise).
 -- Nothing posts on its own.
@@ -29,6 +29,16 @@ function AX.PostAt(id)
   local p = AX.TSM("dbmarket", id) or AX.Usual(id)
   if not p then
     return nil
+  end
+  return math.max(1, math.floor(p + 0.5))
+end
+
+-- What "Post next" asks: the lowest current listing by someone else (a fresh scan,
+-- else TSM min buyout, else an older scan), else the market price.
+function AX.BagPostPrice(id)
+  local p = AX.LowestOther and AX.LowestOther(id)
+  if not p then
+    return AX.PostAt(id)
   end
   return math.max(1, math.floor(p + 0.5))
 end
@@ -66,7 +76,8 @@ function AX.BagItems()
               AX.NoteItem(id, info.hyperlink:match("%[(.-)%]"))
             end
             local stack = select(8, ((C_Item and C_Item.GetItemInfo) or GetItemInfo or function() end)(id))
-            e = { id = id, count = 0, locs = {}, unit = AX.PostAt(id), commodity = loc and IsCommodity(loc, stack) or (stack or 1) > 1 }
+            e =
+              { id = id, count = 0, locs = {}, unit = AX.BagPostPrice(id), commodity = loc and IsCommodity(loc, stack) or (stack or 1) > 1 }
             byId[id] = e
             list[#list + 1] = e
           end
@@ -217,7 +228,7 @@ function Draw()
     b:SetBackdropBorderColor(unpack(on and A or U.EDGE))
     b:GetFontString():SetTextColor(on and A[1] or 1, on and A[2] or 1, on and A[3] or 1)
   end
-  win.sum:SetText(("%d ticked, about %s at market"):format(n, AX.Money(total)))
+  win.sum:SetText(("%d ticked, about %s at the lowest listings"):format(n, AX.Money(total)))
   local nxt = Next()
   win.postBtn:SetText(
     posting and posting.confirm and "|cff66ff66Confirm post|r" or nxt and ("|cff66ff66Post %s|r"):format(AX.ItemName(nxt.id)) or "Post next"
@@ -240,6 +251,7 @@ local function Create()
     win:Hide()
   end, 20)
   close:SetPoint("TOPRIGHT", -6, -6)
+  win.close = close
   -- all / none
   local all = U.Button(win, "All", 44, function()
     for _, e in ipairs(items) do
@@ -271,12 +283,13 @@ local function Create()
   hdr:SetText("Item")
   local hp = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   hp:SetPoint("TOPRIGHT", -12, -60)
-  hp:SetText("Each at market")
+  hp:SetText("Each (lowest listing)")
   win.rows = {}
   for i = 1, ROWS do
     local row = CreateFrame("Button", nil, win)
-    row:SetSize(WIN_W - 12, ROW_H)
+    row:SetHeight(ROW_H)
     row:SetPoint("TOPLEFT", 6, -74 - (i - 1) * ROW_H)
+    row:SetPoint("TOPRIGHT", -6, -74 - (i - 1) * ROW_H)
     if i % 2 == 0 then
       U.Tex(row, { 1, 1, 1, 0.025 }):SetAllPoints()
     end
@@ -294,7 +307,7 @@ local function Create()
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.name:SetPoint("LEFT", 42, 0)
-    row.name:SetWidth(160)
+    row.name:SetPoint("RIGHT", -96, 0)
     row.name:SetJustifyH("LEFT")
     row.name:SetWordWrap(false)
     row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -325,17 +338,18 @@ local function Create()
   win.sum:SetPoint("BOTTOMLEFT", 10, 64)
   win.msg = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   win.msg:SetPoint("BOTTOMLEFT", 10, 40)
-  win.msg:SetWidth(WIN_W - 20)
+  win.msg:SetPoint("RIGHT", -10, 0)
   win.msg:SetJustifyH("LEFT")
   win.postBtn = U.Button(win, "Post next", WIN_W - 20, function()
     AX.PostStep()
   end, 26)
-  win.postBtn:SetPoint("BOTTOM", 0, 10)
+  win.postBtn:SetPoint("BOTTOMLEFT", 10, 10)
+  win.postBtn:SetPoint("BOTTOMRIGHT", -10, 10)
   win.postBtn:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Post next")
     GameTooltip:AddLine(
-      "Each click posts one ticked item at its market price (TSM market value) for the chosen duration: "
+      "Each click posts one ticked item at the lowest price listed now for the chosen duration: "
         .. "all of it for stackable goods, one stack otherwise. Keep clicking until everything is posted.",
       1,
       1,
@@ -382,6 +396,40 @@ function AX.TogglePost()
   win:SetShown(show)
 end
 
+-- The terminal's "Post from bags" tab shows this window inside itself (the auction
+-- house is tucked away behind the terminal there); nil puts it back beside the AH.
+-- Returns false until the auction house has loaded.
+function AX.PostDock(parent)
+  local ah = AuctionHouseFrame
+  if not ah then
+    return false
+  end
+  if not parent and not (win and win.hosted) then
+    return true -- not in the tab: leave the window as it is
+  end
+  if not win then
+    Create()
+  end
+  win.hosted = parent
+  win:ClearAllPoints()
+  if parent then
+    win:SetParent(parent)
+    win:SetAllPoints(parent)
+    win:SetFrameLevel(parent:GetFrameLevel() + 5)
+    win.close:Hide()
+    win:Show()
+    Rebuild()
+  else
+    win:SetParent(ah)
+    win:SetPoint("TOPLEFT", ah, "TOPRIGHT", 4, 0)
+    win:SetPoint("BOTTOMLEFT", ah, "BOTTOMRIGHT", 4, 0)
+    win:SetWidth(WIN_W)
+    win.close:Show()
+    win:SetShown(not Settings().postHidden)
+  end
+  return true
+end
+
 AX.On("AUCTION_HOUSE_SHOW", function()
   if not AuctionHouseFrame then
     return
@@ -390,7 +438,7 @@ AX.On("AUCTION_HOUSE_SHOW", function()
     Create()
   end
   posting = nil
-  win:SetShown(not Settings().postHidden)
+  win:SetShown(win.hosted ~= nil or not Settings().postHidden)
   Rebuild()
 end)
 
