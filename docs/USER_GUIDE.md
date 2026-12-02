@@ -160,7 +160,7 @@ theme color while they are on.
 - **Settings** (gear): opens the settings menu. Pick one of ten color themes for this window: Gold & Steel
   (the default), Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
   a preview of its colors. Below the themes, **Window opacity** sets how see-through the window is, from 60%
-  (the game world shows through clearly) to 100% (solid, no see-through); the default is 85%. Drag the
+  (the game world shows through clearly) to 100% (solid, no see-through); the default is 97% (barely see-through). Drag the
   slider or use the mouse wheel on it. Changes are instant and saved for every character on your account.
   Click the gear again to close the menu. `/ax theme` lists the themes, `/ax theme ember` or `/ax theme 7`
   picks one; `/ax opacity 70` sets the opacity (`/ax opacity` alone shows it).

@@ -1611,10 +1611,10 @@ do
   eq(P.win[4], 0.7, "window fill follows")
   eq(P.win[1], P.bg[1], "window fill is the theme background")
   eq(AX.SetOpacity(0.2), 0.6, "clamped to 60%")
-  eq(AX.SetOpacity(0.93), 0.95, "rounded to 5%")
+  eq(AX.SetOpacity(0.934), 0.93, "rounded to 1%")
   AX.OpacityCommand("100")
   eq(AX.WindowOpacity(), 1, "/ax opacity 100 = solid")
-  AX.OpacityCommand("85")
+  AX.OpacityCommand("97")
   eq(AX.db.settings.opacity, nil, "default opacity clears the setting")
   -- a rounded frame keeps the backdrop color API: the edge color means "on"
   local fills, edges = {}, {}
