@@ -36,7 +36,7 @@ docs/                this file, USER_GUIDE.md
    `AX.PostStep`. Exception: Buy all may call `StartCommoditiesPurchase` right after its own search results
    (pcall; asks the price only, the confirm still needs a press).
 3. **Pacing constants** (Scan.lua): full scan = `ReplicateItems`, one per 15 min per account, shared with
-   AuctionMaster and BootyBay Broker (`AX.LastReplicate` reads their stamps). Watch scan: >= 2 s between
+   AuctionMaster (`AX.LastReplicate` reads its stamp; BootyBay Broker support removed in 2.8.1). Watch scan: >= 2 s between
    searches, only when `IsThrottledMessageSystemReady()`, gap doubles on
    `AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED` up to 20 s, stop after 3 drops, max 150 items per click,
    6 s per-item timeout. Item name loads 10/s. Cart searches >= 1.5 s apart (`SEARCH_GAP`).
@@ -126,7 +126,8 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRa
 ### Other addon data read
 `TSM_API.GetCustomPriceValue(key, "i:"..id)` (cached 60 s) with keys `dbmarket`, `dbminbuyout`,
 `dbnumauctions`, `dbregionmarketavg`, `dbregionsoldperday`, `dbregionsalerate`, `dbhistorical`.
-`AuctionMasterDB.global.scan.data.lastScan`, `BootyBayBrokerDB.global.scanner.lastReplicateAt` (throttle only).
+`AuctionMasterDB.global.scan.data.lastScan` (throttle only). BootyBay Broker is no longer read by the addon
+(2.8.1, user does not run it); the desktop app (`app/data.go`) still reads its SavedVariables if present.
 `_G.AuctionX_History` (generated addon, optional dep): `{v, t, houses={[house]={[id]="dt,min,qty,med;..." base36}}}`.
 
 ## 5. Pricing rules (Crafts.lua unless noted)

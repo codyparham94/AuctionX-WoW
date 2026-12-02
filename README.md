@@ -14,10 +14,9 @@ Full feature guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Code reference for
 2. Optional, for the desktop window: download `AuctionX.exe` from the
    [latest release](https://github.com/codyparham94/AuctionX-WoW/releases/latest) (see `app/README.md`).
 
-Optional addons that improve prices: **TradeSkillMaster** (with the TSM desktop app syncing AuctionDB) adds
-market values and region sale rates, and **BootyBay Broker** adds full auction house scans the desktop app
-reads. Neither is required. If either is missing, the addon shows a one-time popup on login and the desktop
-app shows a one-time notice on first start; the header also reads "not found" for whichever is missing.
+Optional addon that improves prices: **TradeSkillMaster** (with the TSM desktop app syncing AuctionDB) adds
+market values and region sale rates. It is not required. If it is missing, the addon shows a one-time popup
+on login. AuctionX does not use BootyBay Broker (support removed in 2.8.1).
 
 ## Crafts window (`/ax`)
 
@@ -135,7 +134,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
 The title bar shows when the next full scan is allowed and what the current scan is doing.
 
 - **Full Scan** (Crafts window, or `/ax scan`): one `ReplicateItems` call. The server allows one per 15 minutes per account, shared with
-  AuctionMaster and BootyBay Broker, so the button reads their last-scan stamps and refuses while any is
+  AuctionMaster, so the button reads its last-scan stamp and refuses while either is
   inside the window. A full scan another addon makes is captured for free.
 - **Scan profession** (Crafts window) and `/ax watchscan` search items one by one. `/ax watchscan` searches each watchlist item for its full ladder. Watchlist = `/ax watch add <link|id>`
   + the import plan's items + reagents and products of known recipes (`/ax watch recipes` toggles that).
