@@ -720,7 +720,9 @@ local function MakePop(page)
   local pop = CreateFrame("Button", nil, page.frame, "UIPanelButtonTemplate")
   pop:SetSize(124, 22)
   pop:SetText("Pop Out Chart")
-  pop:SetFrameLevel(page.frame:GetFrameLevel() + 25)
+  -- above Window.lua's drag bar (AuctionHouseFrame level + 20), which would eat clicks
+  local ahLevel = AuctionHouseFrame and AuctionHouseFrame.GetFrameLevel and AuctionHouseFrame:GetFrameLevel()
+  pop:SetFrameLevel(math.max(page.frame:GetFrameLevel() + 25, (tonumber(ahLevel) or 0) + 30))
   pop:SetScript("OnClick", function()
     local id = page.id or ShownItem(page)
     if id and AX.ShowCandles then
