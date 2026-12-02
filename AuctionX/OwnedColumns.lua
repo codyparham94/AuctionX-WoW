@@ -1,9 +1,10 @@
 -- AuctionX OwnedColumns: changes the columns of the auction house's own
 -- Auctions tab (your listings). Bid Price is gone; next to Buyout Price come
 --   Market  TSM market value per unit (else your usual price),
---   Gap     how far your unit price sits above (+) or below (-) the lowest
---           listing of someone else, from your latest search when it is under
---           2 hours old, else TSM's lowest buyout (which may be your own),
+--   Lowest  the lowest listing of someone else (see Gap),
+--   Gap     a green check when your unit price is the lowest, else how far
+--           above it you are; the lowest comes from your latest search when it
+--           is under 2 hours old, else TSM's lowest buyout (may be your own),
 --   Total   quantity x unit buyout: what the whole listing sells for.
 -- Read only: it sends no auction house queries.
 local _, AX = ...
@@ -68,15 +69,26 @@ function AX.OwnedFigures(info, commodity)
   return r
 end
 
+local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
+
+-- Gap cell text: a green check when you are the lowest (or tied), else how
+-- far above the lowest you are. Small gaps keep a decimal: 4s29c against 4s28c
+-- is +0.2%, not 0%.
 function AX.GapText(gap)
   if not gap then
     return "|cff555555-|r"
   end
-  local pct = math.floor(math.abs(gap) + 0.5)
-  if pct == 0 then
-    return "|cff66ff660%|r"
+  if gap <= 0 then
+    local pct = -gap
+    if pct < 0.05 then
+      return CHECK
+    end
+    return CHECK .. (pct < 10 and (" |cff66ff66-%.1f%%|r"):format(pct) or (" |cff66ff66-%d%%|r"):format(pct + 0.5))
   end
-  return gap > 0 and ("|cffff6666+%d%%|r"):format(pct) or ("|cff66ff66-%d%%|r"):format(pct)
+  if gap < 10 then
+    return ("|cffff6666+%.1f%%|r"):format(math.max(gap, 0.1))
+  end
+  return ("|cffff6666+%d%%|r"):format(gap + 0.5)
 end
 
 local function MoneyText(c)
@@ -88,7 +100,7 @@ local function MoneyText(c)
 end
 
 ---------------------------------------------------------------------------
--- Cells (template in OwnedColumns.xml): kind is "market", "gap" or "total".
+-- Cells (template in OwnedColumns.xml): kind is "market", "lowest", "gap" or "total".
 ---------------------------------------------------------------------------
 AuctionXOwnedCellMixin = {}
 
@@ -107,23 +119,166 @@ function AuctionXOwnedCellMixin:Populate(rowData)
   if self.kind == "gap" then
     self.Text:SetText(sold and "" or AX.GapText(r.gap))
   else
-    self.Text:SetText(MoneyText(self.kind == "market" and r.market or r.total))
+    local v = self.kind == "market" and r.market or self.kind == "lowest" and r.lowest or r.total
+    self.Text:SetText(MoneyText(v))
   end
 end
 
 ---------------------------------------------------------------------------
--- The layout: Item | Buyout Price | Market | Gap | Total | time left.
+-- The layout: Item | Buyout | Market | Lowest | Gap | Total | time left.
+-- Drag the line at a column's left edge to resize it (the Item column takes
+-- what is left); right-click a line to reset. Widths are saved.
 ---------------------------------------------------------------------------
+local COLS = { -- key, default width, header (nil = the game's sortable header)
+  { "buyout", 105 },
+  { "market", 90, "Market" },
+  { "lowest", 90, "Lowest" },
+  { "gap", 70, "Gap" },
+  { "total", 105, "Total" },
+  { "time", 50 },
+}
+local MIN_W, MAX_W = 30, 300
+
+local function Widths()
+  local s = AX.db and AX.db.settings
+  if not s then
+    return {}
+  end
+  s.ownedCols = s.ownedCols or {}
+  return s.ownedCols
+end
+
+function AX.OwnedColWidth(key)
+  for _, c in ipairs(COLS) do
+    if c[1] == key then
+      local w = tonumber(Widths()[key]) or c[2]
+      return math.max(MIN_W, math.min(MAX_W, w))
+    end
+  end
+end
+
+-- New width for a column whose left edge was dragged dx pixels to the right.
+function AX.ResizeOwnedCol(key, dx)
+  local w = math.max(MIN_W, math.min(MAX_W, AX.OwnedColWidth(key) - dx))
+  Widths()[key] = math.floor(w + 0.5)
+  return Widths()[key]
+end
+
+function AX.ResetOwnedCols()
+  local s = AX.db and AX.db.settings
+  if s then
+    s.ownedCols = nil
+  end
+end
+
+local Relayout -- set by AX.InstallOwnedColumns
+
+local function CursorX()
+  local x = GetCursorPosition()
+  return x / UIParent:GetEffectiveScale()
+end
+
+local function Grip(header, key, list)
+  local g = header.axGrip
+  if not g then
+    g = CreateFrame("Button", nil, header)
+    g:SetWidth(9)
+    g:SetPoint("TOP", header, "TOPLEFT", 0, 0)
+    g:SetPoint("BOTTOM", header, "BOTTOMLEFT", 0, 0)
+    g:SetFrameLevel(header:GetFrameLevel() + 5)
+    g:RegisterForClicks("RightButtonUp")
+    local line = g:CreateTexture(nil, "OVERLAY")
+    line:SetColorTexture(1, 0.82, 0, 0.35)
+    line:SetWidth(2)
+    line:SetPoint("TOP", 0, -3)
+    line:SetPoint("BOTTOM", 0, 3)
+    g.line = line
+    g:SetScript("OnEnter", function(self)
+      self.line:SetColorTexture(1, 0.82, 0, 1)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine("Drag to resize the column")
+      GameTooltip:AddLine("Right-click: reset all column widths", 0.8, 0.8, 0.8)
+      GameTooltip:Show()
+    end)
+    g:SetScript("OnLeave", function(self)
+      if not self.from then
+        self.line:SetColorTexture(1, 0.82, 0, 0.35)
+      end
+      GameTooltip:Hide()
+    end)
+    g:SetScript("OnClick", function()
+      AX.ResetOwnedCols()
+      Relayout()
+    end)
+    g:SetScript("OnMouseDown", function(self, button)
+      if button ~= "LeftButton" then
+        return
+      end
+      self.from = CursorX()
+      local lst = self.lst
+      local guide = lst.axGuide
+      if not guide then
+        guide = lst:CreateTexture(nil, "OVERLAY")
+        guide:SetColorTexture(1, 0.82, 0, 0.8)
+        guide:SetWidth(2)
+        lst.axGuide = guide
+      end
+      local base = self:GetCenter() - lst:GetLeft()
+      local function Place()
+        guide:ClearAllPoints()
+        guide:SetPoint("TOPLEFT", lst, "TOPLEFT", base + CursorX() - self.from - 1, 0)
+        guide:SetPoint("BOTTOMLEFT", lst, "BOTTOMLEFT", base + CursorX() - self.from - 1, 0)
+      end
+      Place()
+      guide:Show()
+      self:SetScript("OnUpdate", Place)
+    end)
+    g:SetScript("OnMouseUp", function(self, button)
+      if button ~= "LeftButton" or not self.from then
+        return
+      end
+      self:SetScript("OnUpdate", nil)
+      if self.list.axGuide then
+        self.list.axGuide:Hide()
+      end
+      local dx = CursorX() - self.from
+      self.from = nil
+      self.line:SetColorTexture(1, 0.82, 0, 0.35)
+      if math.abs(dx) >= 1 then
+        AX.ResizeOwnedCol(self.key, dx)
+        Relayout()
+      end
+    end)
+    header.axGrip = g
+  end
+  g.key, g.list = key, list
+  g:SetShown(key ~= nil)
+end
+
 local function Build(owner, list, tb)
   local S = Enum.AuctionHouseSortOrder
+  local W = AX.OwnedColWidth
   tb:SetColumnHeaderOverlap(2)
   tb:SetHeaderContainer(list:GetHeaderContainer())
-  tb:AddFillColumn(owner, 0, 1.0, 10, 0, S.Name, "AuctionHouseTableCellAuctionsItemDisplayTemplate")
-  tb:AddFixedWidthColumn(owner, 0, 120, 10, 0, S.Buyout, "AuctionHouseTableCellAllAuctionsBuyoutTemplate")
-  tb:AddUnsortableFixedWidthColumn(owner, 0, 110, 10, 0, "Market", "AuctionXOwnedCellTemplate", "market")
-  tb:AddUnsortableFixedWidthColumn(owner, 0, 60, 6, 0, "Gap", "AuctionXOwnedCellTemplate", "gap")
-  tb:AddUnsortableFixedWidthColumn(owner, 0, 120, 10, 0, "Total", "AuctionXOwnedCellTemplate", "total")
-  tb:AddFixedWidthColumn(owner, 0, 50, 0, 10, S.TimeRemaining, "AuctionHouseTableCellTimeLeftTemplate")
+  local cols = {}
+  cols[#cols + 1] = { nil, tb:AddFillColumn(owner, 0, 1.0, 10, 0, S.Name, "AuctionHouseTableCellAuctionsItemDisplayTemplate") }
+  for _, c in ipairs(COLS) do
+    local key, col = c[1]
+    if key == "buyout" then
+      col = tb:AddFixedWidthColumn(owner, 0, W(key), 10, 0, S.Buyout, "AuctionHouseTableCellAllAuctionsBuyoutTemplate")
+    elseif key == "time" then
+      col = tb:AddFixedWidthColumn(owner, 0, W(key), 0, 10, S.TimeRemaining, "AuctionHouseTableCellTimeLeftTemplate")
+    else
+      col = tb:AddUnsortableFixedWidthColumn(owner, 0, W(key), key == "gap" and 4 or 10, 0, c[3], "AuctionXOwnedCellTemplate", key)
+    end
+    cols[#cols + 1] = { key, col }
+  end
+  for _, c in ipairs(cols) do
+    local header = c[2] and c[2].headerFrame
+    if header then
+      pcall(Grip, header, c[1], list)
+    end
+  end
 end
 
 local function Layout(owner, list)
@@ -149,7 +304,10 @@ function AX.InstallOwnedColumns()
     return false -- a different auction house UI: leave it alone
   end
   installed = true
-  list:SetTableBuilderLayout(Layout(af, list))
+  Relayout = function()
+    list:SetTableBuilderLayout(Layout(af, list))
+  end
+  Relayout()
   return true
 end
 

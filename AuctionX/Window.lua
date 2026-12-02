@@ -1,14 +1,16 @@
--- Window.lua: makes Blizzard's auction house window movable and resizable (scale),
--- and remembers where you left it. Drag the top bar (or any empty part of the window)
--- to move, drag the gold grip just below the bottom right corner or Ctrl+scroll on the top bar to
--- resize. AuctionX panels on the AH (item page chart, stats box, post window) are
--- children of the window, so they move and scale with it.
--- /ax ah reset | /ax ah scale <0.5-1.6> | /ax ah lock
+-- Window.lua: makes Blizzard's auction house window movable and resizable, and remembers
+-- where you left it. Drag the top bar (or any empty part of the window) to move. The gold
+-- grip just below the bottom right corner changes width and height (lists grow); Ctrl+scroll
+-- on the top bar zooms (scale). Also: AuctionX coin over the NPC portrait, and a button that
+-- collapses the category filter list so the results get the room.
+-- AuctionX panels on the AH are children of the window, so they move and scale with it.
+-- /ax ah reset | /ax ah scale <0.5-1.6> | /ax ah lock | /ax ah filters | /ax ah logo
 local _, AX = ...
 
 local MIN_SCALE, MAX_SCALE = 0.5, 1.6
 local ah, bar, grip
-local sizing
+local sizing, moving
+local defaultW, defaultH -- Blizzard's own size, the smallest we allow
 
 local function Settings()
   return AX.db and AX.db.settings or {}
@@ -47,12 +49,21 @@ end
 -- show and whenever another panel opens, so this runs after each of those.
 local function Apply()
   local w = Saved()
-  if not ah or not w or sizing then
+  -- never fight a drag or resize in progress: snapping back to the saved spot here
+  -- while the client moves the window to the cursor made it jump back and forth
+  if not ah or not w or sizing or moving then
     return
   end
   local s = AX.ClampAHScale(w.s)
   if math.abs(ah:GetScale() - s) > 0.001 then
     ah:SetScale(s)
+  end
+  if w.w and w.h and defaultW then
+    local cw, ch = ah:GetSize()
+    if math.abs(cw - w.w) > 0.5 or math.abs(ch - w.h) > 0.5 then
+      ah:SetSize(math.max(w.w, defaultW), math.max(w.h, defaultH))
+      AX.AHReflow()
+    end
   end
   if w.x and w.y then
     Place(w.x, w.y)
@@ -64,7 +75,15 @@ local function Save()
   if not (l and t) then
     return
   end
-  Settings().ahWin = { x = l, y = t, s = AX.ClampAHScale(ah:GetScale()) }
+  local w, h = ah:GetSize()
+  local custom = defaultW and (math.abs(w - defaultW) > 1 or math.abs(h - defaultH) > 1)
+  Settings().ahWin = {
+    x = l,
+    y = t,
+    s = AX.ClampAHScale(ah:GetScale()),
+    w = custom and math.floor(w + 0.5) or nil,
+    h = custom and math.floor(h + 0.5) or nil,
+  }
 end
 
 local function SetScale(s)
@@ -84,14 +103,14 @@ local function StartMove()
   end
   ah:SetMovable(true)
   ah:StartMoving()
-  ah.axMoving = true
+  moving = true
 end
 
 local function StopMove()
-  if not ah.axMoving then
+  if not moving then
     return
   end
-  ah.axMoving = nil
+  moving = nil
   ah:StopMovingOrSizing()
   -- keep the spot in our own saved variables, not the client's layout cache
   pcall(ah.SetUserPlaced, ah, false)
@@ -99,41 +118,87 @@ local function StopMove()
   Apply()
 end
 
--- Resize grip: scale follows the cursor, top-left corner stays put.
-local function SizeUpdate()
-  local px = ah:GetEffectiveScale() / ah:GetScale() -- screen pixels per parent unit
-  local cx = GetCursorPosition()
-  local left = sizing.left * sizing.s * px
-  local width = cx - left
-  if width < 50 then
+-- Let the AH's own lists and AuctionX's panels catch up with a new size
+-- (resize, filter list toggled). Debounced: OnSizeChanged fires every frame while sizing.
+local reflowPending
+local function Reflow()
+  reflowPending = nil
+  if not (ah and ah:IsShown()) then
     return
   end
-  local s = AX.ClampAHScale(width / (ah:GetWidth() * px))
-  if math.abs(s - ah:GetScale()) > 0.004 then
-    ah:SetScale(s)
-    Place(AX.RescaleOffsets(sizing.left, sizing.top, sizing.s, s))
+  for _, key in ipairs({
+    "BrowseResultsFrame",
+    "CommoditiesBuyFrame",
+    "ItemBuyFrame",
+    "ItemSellFrame",
+    "CommoditiesSellFrame",
+    "AuctionsFrame",
+  }) do
+    local f = ah[key]
+    local lists = type(f) == "table" and { f.ItemList, f.AllAuctionsList, f.BidsList, f.SummaryList, f.ItemDisplay }
+    for _, list in ipairs(lists or {}) do
+      if type(list) == "table" and list.IsShown and list:IsShown() then
+        for _, fn in ipairs({ "RefreshScrollFrame", "Refresh", "UpdateTableBuilderLayout" }) do
+          if type(list[fn]) == "function" then
+            pcall(list[fn], list)
+          end
+        end
+      end
+    end
+  end
+  if AX.ChartRelayout then
+    AX.ChartRelayout()
   end
 end
 
-local function StartSize()
-  if Locked() then
+function AX.AHReflow()
+  if reflowPending then
     return
   end
-  local l, t = ah:GetLeft(), ah:GetTop()
-  if not (l and t) then
-    return
-  end
-  sizing = { left = l, top = t, s = ah:GetScale() }
-  grip:SetScript("OnUpdate", SizeUpdate)
+  reflowPending = true
+  C_Timer.After(0.05, Reflow)
 end
 
+-- Resize grip: real width/height (lists get more rows and wider columns), top-left stays.
 local function StopSize()
   if not sizing then
     return
   end
   grip:SetScript("OnUpdate", nil)
   sizing = nil
+  ah:StopMovingOrSizing()
+  pcall(ah.SetUserPlaced, ah, false)
   Save()
+  Apply()
+  AX.AHReflow()
+end
+
+local function SizeUpdate()
+  -- the button can be released off the grip (or over another window); stop then
+  if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
+    StopSize()
+  end
+end
+
+local function StartSize()
+  if Locked() or moving or not defaultW then
+    return
+  end
+  local l, t = ah:GetLeft(), ah:GetTop()
+  if not (l and t) then
+    return
+  end
+  sizing = { left = l, top = t }
+  ah:SetResizable(true)
+  local mw, mh = defaultW * 2, defaultH * 2
+  if ah.SetResizeBounds then
+    ah:SetResizeBounds(defaultW, defaultH, mw, mh)
+  else
+    pcall(ah.SetMinResize, ah, defaultW, defaultH)
+    pcall(ah.SetMaxResize, ah, mw, mh)
+  end
+  ah:StartSizing("BOTTOMRIGHT")
+  grip:SetScript("OnUpdate", SizeUpdate)
 end
 
 local function Tooltip(self)
@@ -142,9 +207,103 @@ local function Tooltip(self)
     GameTooltip:AddLine("AuctionX: window locked (/ax ah lock to unlock)")
   else
     GameTooltip:AddLine("AuctionX: drag to move the auction house")
-    GameTooltip:AddLine("Ctrl+scroll or the corner grip to resize. /ax ah reset", 1, 1, 1)
+    GameTooltip:AddLine("Corner grip: bigger window, more rows. Ctrl+scroll: zoom. /ax ah reset", 1, 1, 1)
   end
   GameTooltip:Show()
+end
+
+local LOGO = "Interface\\AddOns\\AuctionX\\Media\\Logo"
+
+-- AuctionX coin drawn over the NPC portrait (our own texture on top; Blizzard's is untouched).
+local function AddLogo()
+  local pc = ah.PortraitContainer
+  local portrait = pc and pc.portrait or ah.portrait or (ah.GetPortrait and ah:GetPortrait())
+  local holder = CreateFrame("Frame", nil, ah)
+  holder:SetFrameLevel(((pc and pc.GetFrameLevel and pc:GetFrameLevel()) or ah:GetFrameLevel()) + 5)
+  local tex = holder:CreateTexture(nil, "OVERLAY")
+  tex:SetTexture(LOGO)
+  if portrait and portrait.GetLeft then
+    holder:SetAllPoints(portrait)
+    tex:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
+    tex:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
+  else
+    holder:SetSize(58, 58)
+    holder:SetPoint("TOPLEFT", ah, "TOPLEFT", -5, 7)
+    tex:SetAllPoints(holder)
+  end
+  holder:SetShown(Settings().ahLogo ~= false)
+  ah.axLogo = holder
+end
+
+-- Collapsible category filter list (Browse/Buy pages): the results take its room.
+local catsW
+local function CatsHidden()
+  return Settings().ahCatsHidden and true or false
+end
+
+local function ApplyCats()
+  local cats = type(ah.CategoriesList) == "table" and ah.CategoriesList or nil
+  if not cats then
+    return
+  end
+  catsW = catsW or cats:GetWidth()
+  if CatsHidden() then
+    cats:SetWidth(1)
+    cats:SetAlpha(0)
+    cats:EnableMouse(false)
+  else
+    cats:SetWidth(catsW)
+    cats:SetAlpha(1)
+    cats:EnableMouse(true)
+  end
+  local t = ah.axCatsBtn
+  if t then
+    t:SetNormalTexture(
+      CatsHidden() and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up" or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up"
+    )
+    t:SetPushedTexture(
+      CatsHidden() and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down" or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Down"
+    )
+  end
+  AX.AHReflow()
+end
+
+function AX.ToggleAHCategories()
+  Settings().ahCatsHidden = not CatsHidden() or nil
+  if ah then
+    ApplyCats()
+  end
+end
+
+local function AddCatsToggle()
+  local cats = type(ah.CategoriesList) == "table" and ah.CategoriesList or nil
+  if not cats then
+    return
+  end
+  local b = CreateFrame("Button", nil, ah)
+  b:SetSize(24, 24)
+  b:SetPoint("BOTTOMLEFT", cats, "TOPLEFT", -2, 0)
+  b:SetFrameLevel(ah:GetFrameLevel() + 20)
+  b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+  b:SetScript("OnClick", AX.ToggleAHCategories)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(CatsHidden() and "AuctionX: show categories" or "AuctionX: hide categories (more room for results)")
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  -- only on the pages that show the category list
+  b:SetShown(cats:IsShown())
+  cats:HookScript("OnShow", function()
+    b:Show()
+  end)
+  cats:HookScript("OnHide", function()
+    b:Hide()
+  end)
+  ah.axCatsBtn = b
+  ApplyCats()
 end
 
 local function Hook()
@@ -152,6 +311,7 @@ local function Hook()
     return
   end
   ah = AuctionHouseFrame
+  defaultW, defaultH = ah:GetSize()
   ah:SetMovable(true)
   ah:SetClampedToScreen(true)
   ah:EnableMouse(true)
@@ -161,6 +321,9 @@ local function Hook()
   ah:HookScript("OnShow", function()
     Apply()
     C_Timer.After(0, Apply)
+  end)
+  ah:HookScript("OnSizeChanged", function()
+    AX.AHReflow()
   end)
   ah:HookScript("OnHide", function()
     StopMove()
@@ -225,10 +388,18 @@ local function Hook()
   end)
   grip:SetShown(not Locked())
 
+  pcall(AddLogo)
+  pcall(AddCatsToggle)
+
   -- Blizzard re-places UI panels when any panel opens or closes
   if UpdateUIPanelPositions then
     hooksecurefunc("UpdateUIPanelPositions", function()
-      if ah:IsShown() then
+      if not ah:IsShown() then
+        return
+      elseif sizing then
+        -- Blizzard just put it back at its default spot: keep the resize anchored
+        Place(sizing.left, sizing.top)
+      else
         Apply()
       end
     end)
@@ -244,13 +415,16 @@ AX.On("AUCTION_HOUSE_SHOW", function()
   end
 end)
 
--- /ax ah [reset | scale <n> | lock]
+-- /ax ah [reset | scale <n> | lock | filters | logo]
 function AX.AHWindowCommand(rest)
   local sub, arg = (rest or ""):lower():match("^(%S*)%s*(.-)$")
   if sub == "reset" then
     Settings().ahWin = nil
     if ah then
       ah:SetScale(1)
+      if defaultW then
+        ah:SetSize(defaultW, defaultH)
+      end
       if UpdateUIPanelPositions and ah:IsShown() then
         UpdateUIPanelPositions(ah)
       end
@@ -265,6 +439,15 @@ function AX.AHWindowCommand(rest)
       SetScale(arg)
     end
     return AX.Print(("auction house window scale %.2f."):format(AX.ClampAHScale(arg)))
+  elseif sub == "filters" or sub == "cats" then
+    AX.ToggleAHCategories()
+    return AX.Print("category list " .. (Settings().ahCatsHidden and "hidden." or "shown."))
+  elseif sub == "logo" then
+    Settings().ahLogo = Settings().ahLogo == false
+    if ah and ah.axLogo then
+      ah.axLogo:SetShown(Settings().ahLogo ~= false)
+    end
+    return AX.Print("AuctionX logo on the auction house " .. (Settings().ahLogo ~= false and "on." or "off."))
   elseif sub == "lock" then
     Settings().ahLocked = not Locked() or nil
     if grip then
@@ -274,8 +457,9 @@ function AX.AHWindowCommand(rest)
   end
   local w = Saved()
   AX.Print(
-    ("auction house window: %s, scale %.2f%s. /ax ah reset | scale <%.1f-%.1f> | lock"):format(
+    ("auction house window: %s%s, scale %.2f%s. /ax ah reset | scale <%.1f-%.1f> | lock | filters | logo"):format(
       w and w.x and "moved" or "Blizzard's spot",
+      w and w.w and (", %dx%d"):format(w.w, w.h) or "",
       w and w.s or 1,
       Locked() and ", locked" or "",
       MIN_SCALE,

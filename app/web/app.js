@@ -238,6 +238,7 @@ function KnownSets() {
 }
 function Signal(r) {
   if (r.missing || r.profit <= 0 || r.spike || (r.usualCost > 0 && r.cost > r.usualCost * 1.2)) return 'Wait';
+  if (r.sold != null && r.sold < 0.1) return 'Fair';
   if (r.usualCost <= 0 || r.cost <= r.usualCost * 1.05) return 'Buy';
   return 'Fair';
 }
@@ -350,16 +351,16 @@ function LedgerSummary(days) {
     if (!r) { r = by[k] = { id: e.id, name: e.name, ...Object.fromEntries(keys.map(k => [k, 0])) }; rows.push(r); }
     if (e.k === 'sold') { r.sold += e.q; r.revenue += e.g; r.sales++; }
     else if (e.k === 'bought') { r.bought += e.q; r.spent += e.g; }
-    else if (e.k === 'expired') r.expired++;
+    else if (e.k === 'expired') r.expired += e.q || 1;
     else if (e.k === 'cancelled') r.cancelled++;
   }
   for (const r of rows) {
     r.net = r.revenue - r.spent;
-    r.expirePct = r.sales + r.expired > 0 ? r.expired / (r.sales + r.expired) : null;
+    r.expirePct = r.sold + r.expired > 0 ? r.expired / (r.sold + r.expired) : null;
     for (const k of keys) total[k] += r[k];
   }
   total.net = total.revenue - total.spent;
-  total.expirePct = total.sales + total.expired > 0 ? total.expired / (total.sales + total.expired) : null;
+  total.expirePct = total.sold + total.expired > 0 ? total.expired / (total.sold + total.expired) : null;
   return { rows, total };
 }
 function PriceHistory(id, days) {
@@ -883,7 +884,7 @@ V.auctions = view => {
 V.ledger = view => {
   const days = UI.ledgerDays || 7, { rows, total: t } = LedgerSummary(days);
   view.append(Boxes([['Revenue', M(t.revenue), t.sold + ' sold'], ['Spent', M(t.spent), t.bought + ' bought'], ['Net', Col(t.net, M(t.net))],
-    ['Expired', Pct(t.expirePct), `${t.expired} expired, ${t.cancelled} cancelled`]]));
+    ['Expired', Pct(t.expirePct), `${t.expired} units expired, ${t.cancelled} cancelled`]]));
   view.append(Bar(`<span class="title">Ledger</span><span class="note">last ${days} days, ${rows.length} items</span><span class="grow"></span>${Btns([[7, '7 days'], [30, '30 days'], [90, '90 days']], days, 'ld')}`));
   view.querySelectorAll('[data-ld]').forEach(b => b.onclick = () => { UI.ledgerDays = +b.dataset.ld; save(); render(); });
   Table(view, 'ledger', [
