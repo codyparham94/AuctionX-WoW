@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **2.11.0**.
+covers every feature of version **2.11.1**.
 
 Contents
 
@@ -444,8 +444,8 @@ does `/ax post`.
 yellow = watch.
 
 **The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
-auction house window is moved out of sight while the terminal shows (it stays open behind it, so buying and
-posting still work). Close the terminal to get the game's window back; `/axt` opens the terminal again.
+auction house window never shows (it stays open out of sight, so buying and posting still work), and the
+Quick sell panel is hidden with it. Closing the terminal closes the auction house.
 `/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. The **AX**
 button in its title bar (or **AuctionX** at the top of the sidebar) shows the AuctionX window (`/ax`) inside
 the terminal; `/ax` still opens it on its own anywhere else. **Refresh** (next to the close button) pulls in
