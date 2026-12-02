@@ -1,7 +1,7 @@
 std = "lua51"
 max_line_length = false
 unused_args = false
-exclude_files = { "AuctionX/Recipes.lua", "AuctionX/Sources.lua", "tests/**" }
+exclude_files = { "AuctionX/Recipes.lua", "AuctionX/Sources.lua", "AuctionX/Terminal/**", "tests/**" }
 -- Written by the addon
 globals = { "AuctionXDB", "AuctionXOwnedCellMixin", "AuctionX_BuyAll", "BINDING_HEADER_AUCTIONX", "BINDING_NAME_AUCTIONX_BUYALL", "SlashCmdList", "StaticPopupDialogs", "SLASH_AUCTIONX1", "SLASH_AUCTIONX2" }
 -- WoW client API and other addons, read only
