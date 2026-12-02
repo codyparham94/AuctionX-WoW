@@ -717,6 +717,15 @@ local function Hide(page)
   end
 end
 
+-- Re-fit the chart and stats to the page (the AH window was resized or the filter list toggled).
+function AX.ChartRelayout()
+  for _, page in pairs(pages) do
+    if page.box and page.frame:IsShown() then
+      Show(page)
+    end
+  end
+end
+
 local pending = false
 function AX.ChartRefresh(now)
   local function run()
