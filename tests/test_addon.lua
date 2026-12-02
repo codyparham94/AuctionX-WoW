@@ -1279,4 +1279,63 @@ do
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end
+-- AH window: move and scale, saved across sessions
+assert(loadfile(ADDON_DIR .. "/Window.lua"))("AuctionX", AX)
+do
+  eq(AX.ClampAHScale(0.1), 0.5, "scale min")
+  eq(AX.ClampAHScale(9), 1.6, "scale max")
+  eq(AX.ClampAHScale(0.874), 0.87, "scale rounded")
+  local x, y = AX.RescaleOffsets(100, 600, 1, 0.5)
+  eq(x, 200, "rescale x")
+  eq(y, 1200, "rescale y")
+  MOCK_SHOWN = true
+  local ah = CreateFrame()
+  local st = { scale = 1, l = 10, t = 700 }
+  ah.GetScale = function()
+    return st.scale
+  end
+  ah.SetScale = function(_, v)
+    st.scale = v
+  end
+  ah.GetLeft = function()
+    return st.l
+  end
+  ah.GetTop = function()
+    return st.t
+  end
+  ah.SetPoint = function(_, _, _, _, px, py)
+    st.l, st.t = px, py
+  end
+  ah.HookScript = function(self, k, fn)
+    self.scripts[k] = fn
+  end
+  ah.GetFrameLevel = function()
+    return 1
+  end
+  AuctionHouseFrame = ah
+  AX.db.settings.ahWin = { x = 300, y = 650, s = 0.8 }
+  fire("AUCTION_HOUSE_SHOW")
+  runTimers()
+  eq(st.scale, 0.8, "saved scale applied")
+  eq(st.l, 300, "saved x applied")
+  -- drag to a new spot
+  ah.scripts.OnDragStart()
+  st.l, st.t = 420, 500
+  ah.scripts.OnDragStop()
+  eq(AX.db.settings.ahWin.x, 420, "moved x saved")
+  eq(AX.db.settings.ahWin.s, 0.8, "scale kept")
+  AX.AHWindowCommand("scale 1.2")
+  eq(AX.db.settings.ahWin.s, 1.2, "scale command")
+  eq(st.l, 280, "top-left kept on rescale")
+  AX.AHWindowCommand("lock")
+  eq(AX.db.settings.ahLocked, true, "locked")
+  ah.scripts.OnDragStart()
+  eq(rawget(ah, "axMoving"), nil, "no drag while locked")
+  AX.AHWindowCommand("lock")
+  AX.AHWindowCommand("reset")
+  eq(AX.db.settings.ahWin, nil, "reset")
+  eq(st.scale, 1, "reset scale")
+  AuctionHouseFrame = nil
+  MOCK_SHOWN = false
+end
 print("all addon tests passed")

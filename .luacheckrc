@@ -82,6 +82,7 @@ read_globals = {
   "TradeSkillFrame",
   "TradeSkillFrame_SetSelection",
   "UIParent",
+  "UpdateUIPanelPositions",
   "UISpecialFrames",
   "UiMapPoint",
   "UnitClass",
