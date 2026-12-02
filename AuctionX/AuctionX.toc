@@ -24,3 +24,4 @@ Post.lua
 Reagents.lua
 RecipeInfo.lua
 Chart.lua
+Candles.lua

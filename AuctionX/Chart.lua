@@ -553,6 +553,31 @@ local function RangeButtons(page, parent)
     end
     page.btns[i] = b
   end
+  -- pop the item out into the candlestick window (Candles.lua)
+  local pop = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  pop:SetSize(58, 16)
+  Flat(pop, { 0.11, 0.11, 0.13, 1 }, ACCENT)
+  pop:SetNormalFontObject("GameFontNormalSmall")
+  pop:SetText("Pop out")
+  local hl = pop:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetColorTexture(1, 1, 1, 0.08)
+  hl:SetAllPoints()
+  pop:SetPoint("RIGHT", page.btns[1], "LEFT", -8, 0)
+  pop:SetScript("OnClick", function()
+    if page.id and AX.ShowCandles then
+      AX.ShowCandles(page.id)
+    end
+  end)
+  pop:SetScript("OnEnter", function()
+    GameTooltip:SetOwner(pop, "ANCHOR_TOP")
+    GameTooltip:SetText("Candlestick chart", 1, 1, 1)
+    GameTooltip:AddLine("Opens this item's price history in its own window.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  pop:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  page.pop = pop
 end
 
 -- The commodity page's Buy button (BuyDisplay.BuyButton on the retail-style UI).
