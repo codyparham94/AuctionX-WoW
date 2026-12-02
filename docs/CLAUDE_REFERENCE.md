@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.0.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.0.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -226,7 +226,7 @@ terminal's "ax" page runs `CraftsDock` and `AX.SelectTab` in `pcall` and prints 
 It has no frame of its own (`WINBG` clear, no close/back/settings buttons, not movable) and its tab bar is
 hidden: the terminal sidebar picks pages through `AX.SelectTab(key)`. `AX.OpenTab(key)` and `AX.ToggleCrafts()`
 go through the terminal (`UI:Show("ax:" .. key)`, `UI:ToggleAX()`) once it is loaded. Look: the
-terminal's (palette in Crafts.lua = terminal colors, gold accent; `Flat` = square 1px backdrop; `Button` =
+terminal's (palette in Crafts.lua = terminal colors, gold accent; `Flat` = square 1px backdrop, mixing `BackdropTemplateMixin` into plain frames; `Button` =
 the game's red `UIPanelButtonTemplate` where the client has it, where `SetBackdropBorderColor(ACCENT)` locks
 its highlight as the "on" state; flat fallback in tests). `Card(parent, y, h)` draws the card behind the Crafts
 list and Deals tables; `Primary(b)` = main button (red button as is; accent fill in the flat fallback): Full
