@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.0.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.0.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -221,10 +221,11 @@ the scan buttons and profession switcher always. The window (`AuctionXCrafts`) o
 terminal's AuctionX page (`AX.CraftsDock(page)`: built inside the page at scale 1, `W` wide, top-centred; `nil`
 hides it). Built for `DESIGN_H = 662`; `Fit(n, rowH)` (also `AX.UI.Fit`, used by every panel's table) drops
 rows by however much the page is shorter when the window is first built (min 4; an unlaid page counts as
-550, the smallest). Children are clipped, so a terminal shrunk later cuts rows off until `/reload`.
+550, the smallest). Sized `W` x `DESIGN_H` right after it is made, so a build error leaves it visible; the
+terminal's "ax" page runs `CraftsDock` and `AX.SelectTab` in `pcall` and prints the error on the page.
 It has no frame of its own (`WINBG` clear, no close/back/settings buttons, not movable) and its tab bar is
 hidden: the terminal sidebar picks pages through `AX.SelectTab(key)`. `AX.OpenTab(key)` and `AX.ToggleCrafts()`
-go through the terminal (`UI:Show("ax:" .. key)`, `UI:ToggleMode("ax")`) once it is loaded. Look: the
+go through the terminal (`UI:Show("ax:" .. key)`, `UI:ToggleAX()`) once it is loaded. Look: the
 terminal's (palette in Crafts.lua = terminal colors, gold accent; `Flat` = square 1px backdrop; `Button` =
 the game's red `UIPanelButtonTemplate` where the client has it, where `SetBackdropBorderColor(ACCENT)` locks
 its highlight as the "on" state; flat fallback in tests). `Card(parent, y, h)` draws the card behind the Crafts
@@ -285,13 +286,13 @@ of a session) is kept as pending and applied by `Apply` once `Hook` finds the fr
 shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
-while tucked. Mode tabs on top of the frame (`UI.modeTabs`, the game's `PanelTopTabButtonTemplate`, pill
-buttons without it): **Auction House** and **AuctionX**. `UI:Show(tab)`: a tab "ax:<key>" is AuctionX mode
-(sidebar `UI.sidebarAX` from `UI.AX_GROUPS`: Crafting = Crafts, Favorites, Skill Up, Writs, Crates; Shopping =
-Cart, Raid Items, Vendor; You = Gold, Inventory; page `UI.tabs.ax` docks the /ax window and calls
-`AX.SelectTab(key)`), anything else Auction House mode (`UI.sidebar` from `UI.GROUPS`). `UI.lastTab[mode]` is
-where each mode tab returns to; `UI:Page(tab)` maps a tab to its page frame; `UI:ToggleMode(mode)` = `/ax`.
-The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
+while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons 20 px high so 20 entries fit the smallest
+window) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+Crafting = Crafts, Favorites, Craft deals (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
+Items, Vendor; Portfolio = Auctions, Post from bags, P&L, Ledger, Gold, Inventory. `UI:Show(tab)`: "ax:<key>"
+shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
+maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
+3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
 **Refresh** left of the close X (`UI.refreshButton`: `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH,
 redraw the page). Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
 Portfolio (Auctions, Post from bags, P&L, Ledger).
@@ -330,7 +331,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 
 The terminal has its own: `/axt` (Terminal/Core.lua, `/axt help` lists them) and `/axt2` (Crafting tab).
 
-`` (or `crafts`, `c`) terminal in AuctionX mode (or close it); `scan` full scan; `watchscan`; `post` Post from bags
+`` (or `crafts`, `c`) terminal on the last AuctionX page (or close it); `scan` full scan; `watchscan`; `post` Post from bags
 page; `buy` Buy all step; `cart` open Cart page;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
@@ -342,7 +343,7 @@ line.
 Each panel def: `{key, label, create(parent, top) -> frame, refresh(frame), onShow?}`; frame may set
 `Scroll(delta)`. Order from `AX.TAB_ORDER` in Crafts.lua:
 `crafts, raid, finds(label "Vendor"), crates, writs, skillup, favorites, gold, inventory, cart`. The terminal
-sidebar (`UI.AX_GROUPS` in Terminal/UI/Main.lua) is what lists them; add a new page there too. The /ax
+sidebar (`UI.GROUPS` in Terminal/UI/Main.lua) is what lists them; add a new page there too. The /ax
 Auctions and Ledger pages were removed in 3.0.0 (the terminal has its own). Crafts and Favorites are drawn by Crafts.lua itself
 (`win.body`); the rest use `AX.PanelKit` (`Panel, Title, Foot, Boxes, Table, Fill, Scrolls, Name, M, N, Pct`).
 `Table` rows: left click -> `t.click(e, button)` hook or search AH; tick box if `t.pick`; "?" button if
@@ -416,7 +417,7 @@ and open a single PR to integration (faster with strict protection).
 | Profit maths (cut, deposit, spike, signal) | Crafts.lua top constants, `PriceRecipe`, `Signal`; mirror in axparse.py `craft_ranking` and app/web/app.js |
 | Usual / current price sources | Crafts.lua `Usual`, `Current`, `TSM`, `FRESH` |
 | Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
-| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.AX_GROUPS` (Terminal/UI/Main.lua) |
+| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua) |
 | Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
 | Crate / writ data | Crates.lua `CRATES`, `CRATE_TIERS`; Writs.lua `WRITS`, `WRIT_TIERS` |
 | Recipe or source data | regenerate with tools/gen_recipes.py / gen_sources.py, never hand-edit |
@@ -437,6 +438,5 @@ and open a single PR to integration (faster with strict protection).
 - Crates turn-in text and Writs rep names assume Alliance in places; Artisan crate Favor unconfirmed;
   writ list incomplete (~56 missing), Silver Skeleton Key writ unsure.
 - Backfill house hard-coded `Alliance-18`.
-- Candle window only spans the last ~31 days even though the page chart can show 1 y of shared history.
 - Addon text still says "Claude" in the import box title and a Core.lua comment.
 - README predates the Writs tab in its tab list.

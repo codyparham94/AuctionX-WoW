@@ -1788,11 +1788,9 @@ local function CreateWindow(parent)
   FIT = math.max(0, DESIGN_H - h)
   win = CreateFrame("Frame", "AuctionXCrafts", parent, "BackdropTemplate")
   win:SetPoint("TOP")
+  win:SetSize(W, DESIGN_H) -- the real height is set below, once the rows are placed
   -- the terminal's AuctionX page (AX.CraftsDock): clear, no frame of its own
   win:EnableMouse(true)
-  -- ponytail: rows are fitted once; a terminal made shorter later clips the bottom
-  -- rows instead of re-laying them out (/reload re-fits)
-  win:SetClipsChildren(true)
 
   -- title bar: no fill of its own, the window shows through
   local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), HEAD)
@@ -2185,14 +2183,14 @@ function AX.CraftsDock(parent)
   return true
 end
 
--- /ax: the terminal in AuctionX mode, or closed if it is showing that already.
+-- /ax: the terminal on its last AuctionX page, or closed if it shows one already.
 function AX.ToggleCrafts()
   if not AX.RECIPES then
     return AX.Print("recipe data missing (Recipes.lua).")
   end
   local T = Terminal()
   if T then
-    return T:ToggleMode("ax")
+    return T:ToggleAX()
   end
   if not win then
     CreateWindow()

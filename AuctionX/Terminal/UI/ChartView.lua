@@ -350,7 +350,7 @@ function V:Draw()
   for _, c in ipairs(candles) do
     local x = xOf(c.t + slot / 2)
     c.x = x
-    local col = c.c >= c.o and C.up or C.down
+    local col = c.fill and C.muted or (c.c >= c.o and C.up or C.down)
     if self.style == "Candles" then
       local wick = self.candles:Get()
       setTex(wick, col, 0.9)
@@ -361,7 +361,7 @@ function V:Draw()
       setTex(body, col)
       body:ClearAllPoints()
       body:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", math.floor(x - bw / 2 + 0.5), y(math.min(c.o, c.c)))
-      body:SetSize(bw, math.max(1, math.abs(y(c.o) - y(c.c))))
+      body:SetSize(bw, math.max(2, math.abs(y(c.o) - y(c.c))))
     else
       pts[#pts + 1] = { x, y(c.c) }
       if self.style == "Area" then

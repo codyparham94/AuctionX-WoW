@@ -46,7 +46,7 @@ function LB:Series(itemID, now)
   local from = now - self.LOOKBACK
   local all = {}
   for _, c in ipairs(list) do
-    if c.t >= from and c.c and c.c > 0 then all[#all + 1] = c.c end
+    if c.t >= from and not c.fill and c.c and c.c > 0 then all[#all + 1] = c.c end
   end
   if #all == 0 then return s end
   -- a day priced by one odd listing (3x or a third of the usual) would make a fake
@@ -54,7 +54,7 @@ function LB:Series(itemID, now)
   table.sort(all)
   local med = all[math.floor((#all + 1) / 2)]
   for _, c in ipairs(list) do
-    if c.t >= from and c.c and c.c > 0 and c.c <= med * 3 and c.c >= med / 3 then
+    if c.t >= from and not c.fill and c.c and c.c > 0 and c.c <= med * 3 and c.c >= med / 3 then
       local d = math.floor((c.t + tz) / DAY)
       s.days[#s.days + 1] = d
       s.price[d] = c.c
