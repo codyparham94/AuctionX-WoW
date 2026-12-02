@@ -54,7 +54,12 @@ DEFAULT_CHAT_FRAME = {
 SlashCmdList = {}
 UISpecialFrames = {}
 tinsert = table.insert
-GameTooltip = { HookScript = function() end }
+GameTooltip = {
+  HookScript = function() end,
+  IsOwned = function(self, owner)
+    return self.owner == owner
+  end,
+}
 
 local timers = {}
 -- timers run instantly, except long ones (timeouts), which only run on runTimers(true)
@@ -479,6 +484,23 @@ eq(d[1].used, 1, "used by one craft")
 eq(AX.ScanUsual(2771, 1), 90, "1-day usual")
 eq(AX.ScanUsual(2771, 7), 100, "7-day usual")
 eq(AX.Deals(999, 1)[1].usual, 90, "deals use the chosen window")
+-- your own units are not a deal; the profession's own product (Tin Widget 500) is not a reagent
+AX.latest[2771] = { t = now, s = "50:2:2,60:3,200:5" }
+AX.latest[500] = { t = now, s = "1:9" }
+d = AX.Deals(999)
+eq(#d, 1, "only the reagent, not the product")
+eq(d[1].now, 60, "lowest price of someone else")
+eq(d[1].n, 3, "own units left out of the deal")
+eq(d[1].listed, 8, "own units left out of the listed count")
+AX.latest[500] = nil
+AX.latest[2771] = { t = now, s = "50:2,200:5" }
+-- signal: a craft that doesn't sell is never Buy
+eq(AX.Signal({ profit = 10, cost = 100, usualCost = 100, sold = 0 }), "Fair", "no sales: not a buy")
+eq(AX.Signal({ profit = 10, cost = 100, usualCost = 100, sold = 2 }), "Buy", "sells: buy")
+-- sorting keeps ties in their original order
+local ties = { { name = "x", profit = 1 }, { name = "y", profit = 1 }, { name = "z", profit = 1 } }
+local st = AX.SortRows(ties, { key = "profit", desc = true })
+eq(st[1].name .. st[2].name .. st[3].name, "xyz", "stable sort")
 -- sorting: desc, asc, off; nil last
 local rowsS = { { name = "b", profit = 5 }, { name = "a", profit = 9 }, { name = "c" } }
 eq(AX.SortRows(rowsS, { key = "profit", desc = true })[1].name, "a", "sort desc")
@@ -550,7 +572,8 @@ eq(lt.revenue, 2 * 1900, "revenue after the cut")
 eq(lt.sold, 40, "units sold")
 eq(lt.spent, 300, "spent")
 eq(lt.net, 3500, "net")
-eq(lt.expired, 1, "expired")
+eq(lt.expired, 4, "expired units (4 Tin Widgets)")
+eq(math.floor(lt.expirePct * 1000 + 0.5), math.floor(4 / 44 * 1000 + 0.5), "expire % in units: 4 of 40 sold + 4 expired")
 eq(lrows[1].id, 2771, "sale mapped to its item id")
 eq(AX.LedgerSummary(7, now + 8 * 86400) ~= nil, true, "window")
 eq(#select(1, AX.LedgerSummary(7, now + 8 * 86400)), 0, "old entries leave the 7-day window")
@@ -584,6 +607,15 @@ eq(ma.other, 100, "lowest other")
 eq(ma.ahead, 5, "units ahead")
 eq(ma.by, 18, "undercut by")
 eq(ma.repost, 99, "repost suggestion")
+-- a listing whose time ran out since the last look is "ended?", not counted as listed
+local skull = AuctionXDB.chars["Skull"]
+local keepAt = skull.auctionsAt
+skull.auctionsAt = now - 3 * 86400
+local ended = AX.MyAuctions()[1]
+eq(ended.gone, true, "time ran out: ended")
+eq(ended.by, nil, "ended listings are not undercut")
+eq((AX.Holdings()[2771] or { ah = 0 }).ah, 0, "ended listings are not on the AH in Inventory")
+skull.auctionsAt = keepAt
 
 -- shopping: tracked craft x2 needs 6 ore (have 20) and 2 thread (vendor)
 AX.db.settings.crafts = { qty = { [1] = 2 }, tracked = { [1] = true }, hidden = {} }

@@ -230,7 +230,7 @@ local function Create()
   win:SetPoint("TOPLEFT", ah, "TOPRIGHT", 4, 0)
   win:SetPoint("BOTTOMLEFT", ah, "BOTTOMRIGHT", 4, 0)
   win:SetWidth(WIN_W)
-  U.Flat(win, { 0.06, 0.06, 0.07, 0.97 }, U.EDGE)
+  U.Flat(win, { 0.06, 0.06, 0.07, 1 }, U.EDGE) -- opaque: no AH text showing through
   win:EnableMouse(true)
   local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 10, -10)

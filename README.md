@@ -38,7 +38,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
   closest number; it is orange while your skill is below it, yellow until the recipe turns grey, then grey.
   **Learn**: the skill needed to learn the recipe (from the recipe item's data, capped at 300).
 - Signal: **Buy** = profitable and materials at or under their usual cost; **Fair** = profitable, materials a
-  bit high; **Wait** = no profit, a spiked sale price, materials 20%+ over usual, or not enough listed.
+  bit high, or the product hardly sells; **Wait** = no profit, a spiked sale price, materials 20%+ over usual, or not enough listed.
 - Profit = sale after the 5% cut - materials - expected deposit loss. The 24 h deposit is 60% of the item's
   vendor sell price per unit (2 h is 1/12 of that); it is refunded when the auction sells, so the cost is the
   deposit times the chance it doesn't sell (TSM region sale rate, else 50%).
@@ -46,7 +46,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
   (`!`) and the usual price is used instead.
 - `?` says where the recipe comes from: whether you or an alt know it, the recipe item if one was seen in
   your scans (and its AH price), otherwise most likely a trainer. Click it for a Wowhead link to copy.
-- The heart adds a craft to the **Favorites** tab (per profession). `x` hides a craft. **Clear** brings hidden
+- The star adds a craft to the **Favorites** tab (per profession). `x` hides a craft. **Clear** brings hidden
   crafts back and resets tracking and quantities (favorites stay).
 - **Scan** searches this profession's reagents and products, stalest first (same pacing and 150-item cap
   as Watch Scan; click again for the rest). **Expand all**, **Track crafts** (show only ticked crafts),
@@ -69,7 +69,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
   searched in the last 2 hours (shown as `TSM` on material lines). A fresh search always wins, because it
   has the whole ladder. The parser reads the same TSM data from `TradeSkillMaster_AppHelper\AppData.lua`
   into `latest.json` (`tsm` per item) and uses it the same way in the craft ranking.
-- **Deals** (bottom): this profession's reagents now 20%+ under their usual price over the last **1**, **3**
+- **Deals** (bottom): this profession's reagents (your own listings left out) now 20%+ under their usual price over the last **1**, **3**
   or **7 days** (buttons on the Deals bar; median of the lowest ask per scan, TSM market value if never scanned), with the saving per unit, units at that price and their total cost, how many crafts use it
   and how many are listed. `T` marks a TSM min-buyout price (no ladder, so units show `?`). Click to search.
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
