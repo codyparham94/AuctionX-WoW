@@ -575,11 +575,14 @@ end
 -- row lines; every column header sorts (descending, ascending, off).
 ---------------------------------------------------------------------------
 local win
-local LIST_ROWS, DEAL_ROWS, ROW_H, DEAL_H, PAD = 14, 5, 22, 20, 16
-local W = 942
+local LIST_ROWS, DEAL_ROWS, ROW_H, DEAL_H, PAD = 14, 5, 28, 26, 16
+-- W: the window's width, the terminal page's (at least BASE_W) once it is built.
+-- Columns are laid out for BASE_W and stretched by COLK to fill W.
+local BASE_W = 942
+local W, COLK = BASE_W, 1
 -- The pages fill the terminal's page at full size: built for DESIGN_H, they drop list
 -- rows (Fit) by however much the page is shorter when the window is first built.
-local DESIGN_H, FIT = 662, 0
+local DESIGN_H, FIT = 776, 0
 local function Fit(n, rowH)
   return math.max(4, n - math.ceil(FIT / rowH))
 end
@@ -977,16 +980,26 @@ local function Tab(parent, text, onClick)
   return b
 end
 
+-- The terminal's font of `size` (its tables: 13 for cells, 12 for headers)
+local function TermFont(size)
+  local TW = AX.Terminal and AX.Terminal.Widgets
+  return TW and TW.Font and TW.Font(size) or nil
+end
+
 local function Cells(parent, cols)
-  local cells, x = {}, 0
+  local cells, x, font = {}, 0, TermFont(13)
   for i, c in ipairs(cols) do
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    if font then
+      fs:SetFontObject(font)
+    end
+    local w = c[2] * COLK
     fs:SetPoint("LEFT", x + 4, 0)
-    fs:SetWidth(c[2] - 8)
+    fs:SetWidth(w - 8)
     fs:SetJustifyH(c[3] or "RIGHT")
     fs:SetWordWrap(false)
     cells[i] = fs
-    x = x + c[2]
+    x = x + w
   end
   return cells
 end
@@ -994,7 +1007,7 @@ end
 local function ColX(i)
   local x = 0
   for j = 1, i - 1 do
-    x = x + COLS[j][2]
+    x = x + COLS[j][2] * COLK
   end
   return x
 end
@@ -1006,13 +1019,16 @@ local function Header(parent, y, cols, s)
   bar:SetPoint("TOPLEFT", PAD, y)
   Flat(bar, BAR, BAR, 6)
   bar.arrows = {}
-  local x = 0
+  local x, font = 0, TermFont(12)
   for i, c in ipairs(cols) do
     if c[1] ~= "" then
       local b = CreateFrame("Button", nil, bar)
-      b:SetSize(c[2], 22)
+      b:SetSize(c[2] * COLK, 22)
       b:SetPoint("LEFT", x, 0)
       local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      if font then
+        fs:SetFontObject(font)
+      end
       fs:SetPoint("LEFT", 4, 0)
       fs:SetPoint("RIGHT", -4, 0)
       fs:SetJustifyH(c[3] or "RIGHT")
@@ -1038,7 +1054,7 @@ local function Header(parent, y, cols, s)
         end)
       end
     end
-    x = x + c[2]
+    x = x + c[2] * COLK
   end
   return bar
 end
@@ -1122,7 +1138,7 @@ local function DrawRow(row, e)
   if not e.stats then
     row.pick:SetChecked(AX.IsPicked(row.pickKey, row.pickId, row.pickQty))
   end
-  c[2]:SetWidth((e.stats and 760 or COLS[2][2]) - 8)
+  c[2]:SetWidth((e.stats and 760 or COLS[2][2]) * COLK - 8)
   if e.stats then
     row.icon:SetTexture(Icon(r.out))
     row.icon:SetPoint("LEFT", 56, 0)
@@ -1791,6 +1807,10 @@ local function CreateWindow(parent)
     h = 550 -- not laid out yet: the terminal's smallest page
   end
   FIT = math.max(0, DESIGN_H - h)
+  local pw = tonumber(parent and parent:GetWidth()) or 0
+  W = math.max(BASE_W, math.floor(pw))
+  COLK = (W - 2 * PAD) / (BASE_W - 2 * PAD)
+  AX.UI.W, AX.UI.COLK = W, COLK
   win = CreateFrame("Frame", "AuctionXCrafts", parent, "BackdropTemplate")
   win:SetPoint("TOP")
   win:SetSize(W, DESIGN_H) -- the real height is set below, once the rows are placed
@@ -1799,8 +1819,8 @@ local function CreateWindow(parent)
 
   -- title bar: no fill of its own, the window shows through
   local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), HEAD)
-  title:SetPoint("TOPLEFT", PAD, -9)
-  title:SetText("AuctionX")
+  title:SetPoint("TOPLEFT", PAD - 14, -9)
+  title:SetText("") -- the window's title says AuctionX; the profession icons start here
   ProfShortcuts(title)
   -- bottom ribbon: gold and scan status, under a hairline
   local ribbon = CreateFrame("Frame", nil, win)
@@ -2232,6 +2252,7 @@ AX.PANELS[#AX.PANELS + 1] = { key = "gold", label = "Gold", create = AX.CreateGo
 -- Shared with Panels.lua.
 AX.UI = {
   W = W,
+  COLK = 1,
   PAD = PAD,
   LINE = LINE,
   EDGE = EDGE,

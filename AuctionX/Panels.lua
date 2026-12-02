@@ -4,8 +4,11 @@
 local _, AX = ...
 local U = AX.UI
 local DAY = 86400
-local ROW = 20
-local RW = U.W - 2 * U.PAD
+local ROW = 26
+-- the row width: the AuctionX window's, known once it is built (U.W)
+local function RW()
+  return U.W - 2 * U.PAD
+end
 
 local function M(v)
   return v and AX.Money(math.floor(v + 0.5)) or "|cff555555-|r"
@@ -37,14 +40,14 @@ end
 local function Foot(p, y, text)
   local fs = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   fs:SetPoint("TOPLEFT", U.PAD, y)
-  fs:SetWidth(RW)
+  fs:SetWidth(RW())
   fs:SetJustifyH("LEFT")
   fs:SetText(text or "")
   return fs
 end
 
 local function Boxes(p, y, labels)
-  local out, w = {}, math.floor((RW - 8 * (#labels - 1)) / #labels)
+  local out, w = {}, math.floor((RW() - 8 * (#labels - 1)) / #labels)
   for i, l in ipairs(labels) do
     out[i] = U.Box(p, U.PAD + (i - 1) * (w + 8), y, w, l)
   end
@@ -66,7 +69,7 @@ local function Table(p, y, cols, n)
   t.header = U.Header(p, y, cols, t.s)
   for i = 1, n do
     local row = CreateFrame("Button", nil, p)
-    row:SetSize(RW, ROW)
+    row:SetSize(RW(), ROW)
     row:SetPoint("TOPLEFT", U.PAD, y - 22 - (i - 1) * ROW)
     if i % 2 == 0 then
       U.Tex(row, { 1, 1, 1, 0.025 }):SetAllPoints()
@@ -83,7 +86,7 @@ local function Table(p, y, cols, n)
     line:SetPoint("BOTTOMLEFT")
     line:SetPoint("BOTTOMRIGHT")
     row.cells = U.Cells(row, cols)
-    row.firstW = cols[1][2]
+    row.firstW = cols[1][2] * U.COLK
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(14, 14)
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
@@ -1508,5 +1511,4 @@ AX.PanelKit = {
   N = N,
   Pct = Pct,
   ROW = ROW,
-  RW = RW,
 }
