@@ -71,6 +71,7 @@ read_globals = {
   "GetTradeSkillReagentItemLink",
   "IsAddOnLoaded",
   "IsControlKeyDown",
+  "IsMouseButtonDown",
   "IsShiftKeyDown",
   "ItemLocation",
   "ItemRefTooltip",

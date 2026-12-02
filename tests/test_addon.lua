@@ -1340,6 +1340,13 @@ do
   ah.GetFrameLevel = function()
     return 1
   end
+  st.w, st.h = 800, 540
+  ah.GetSize = function()
+    return st.w, st.h
+  end
+  ah.SetSize = function(_, w, h)
+    st.w, st.h = w, h
+  end
   AuctionHouseFrame = ah
   AX.db.settings.ahWin = { x = 300, y = 650, s = 0.8 }
   fire("AUCTION_HOUSE_SHOW")
@@ -1351,18 +1358,45 @@ do
   st.l, st.t = 420, 500
   ah.scripts.OnDragStop()
   eq(AX.db.settings.ahWin.x, 420, "moved x saved")
+  -- a re-show mid-drag must not snap the window back to the saved spot
+  ah.scripts.OnDragStart()
+  st.l, st.t = 600, 400
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.l, 600, "no snap back while dragging")
+  ah.scripts.OnDragStop()
+  eq(AX.db.settings.ahWin.x, 600, "drag end saved")
   eq(AX.db.settings.ahWin.s, 0.8, "scale kept")
   AX.AHWindowCommand("scale 1.2")
   eq(AX.db.settings.ahWin.s, 1.2, "scale command")
-  eq(st.l, 280, "top-left kept on rescale")
+  eq(st.l, 400, "top-left kept on rescale")
   AX.AHWindowCommand("lock")
   eq(AX.db.settings.ahLocked, true, "locked")
   ah.scripts.OnDragStart()
-  eq(rawget(ah, "axMoving"), nil, "no drag while locked")
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.l, 400, "not moving while locked")
   AX.AHWindowCommand("lock")
   AX.AHWindowCommand("reset")
   eq(AX.db.settings.ahWin, nil, "reset")
   eq(st.scale, 1, "reset scale")
+  -- real resize: a bigger saved size is applied, Blizzard's size is the minimum
+  AX.db.settings.ahWin = { x = 10, y = 700, s = 1, w = 1000, h = 700 }
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.w, 1000, "saved width applied")
+  eq(st.h, 700, "saved height applied")
+  AX.db.settings.ahWin = { x = 10, y = 700, s = 1, w = 300, h = 200 }
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.w, 800, "never smaller than Blizzard's size")
+  AX.AHWindowCommand("reset")
+  eq(st.w, 800, "reset size")
+  -- filter list toggle is saved
+  AX.AHWindowCommand("filters")
+  eq(AX.db.settings.ahCatsHidden, true, "categories hidden")
+  AX.AHWindowCommand("filters")
+  eq(AX.db.settings.ahCatsHidden, nil, "categories shown")
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end
