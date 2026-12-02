@@ -148,7 +148,8 @@ The title bar shows when the next full scan is allowed and what the current scan
 Data reaches disk on `/reload`, logout or exit (WoW only writes SavedVariables then).
 
 History: everything from the last 24 h; one full scan per 6 h for days 2-3; one summary per day per kind
-for days 4-30; at most 40 detailed full scans. The parser keeps everything it ever saw in SQLite.
+for days 4-30; at most 40 detailed full scans. The parser keeps everything it ever saw in SQLite, and the
+shared price database (below) brings both PCs' history back into the item page chart (ranges up to 1y).
 
 ## Plan string (what Claude writes)
 
@@ -167,13 +168,41 @@ quantity in one click), never a rapid series of small buys.
 python axparse.py            # once
 python axparse.py --watch    # keep running, re-parse on every /reload
 ```
-Reads `WTF\Account\*\SavedVariables\AuctionX.lua`, writes `data\auctionx.db` (SQLite: items, scans,
-ladders, chars, plan) and `data\latest.json` (newest ladder per item with min, qty, median, tiers,
+Reads `WTF\Account\*\SavedVariables\AuctionX.lua`, writes `data\auctionx.db` (SQLite: items, scans with
+compressed ladders, daily, latest, tsm_snaps, chars, plan) and `data\latest.json` (newest ladder per item with min, qty, median, tiers,
 `gone_per_day` from consecutive full scans, which counts cancels and expiries too, so it reads high), plus
 `crafts`: per profession, every recipe priced with the same maths as the Crafts window, best profit first.
 
 Ladders are `unit:qty[:own],...` in copper per item, ascending; `S<min>:<qty>:<median>:<tiers>` is a summary.
 `axparse.ladder / stats / buy_up_to / gone_units / load_sv / load_recipes / craft_ranking` are importable (for a later MCP server).
+
+## Shared price database (two PCs)
+
+One PC (Upstairs, DESKTOP-8V4H930) holds `data\auctionx.db`; the other uploads its scans to it and gets
+the combined history back. Nothing here talks to WoW or the auction house: it only copies files that WoW
+already wrote.
+
+- **Database PC**: `powershell -ExecutionPolicy Bypass -File tools\install-sync.ps1 -Role Server` adds a
+  logon task that runs `pythonw axparse.py --watch --serve` (port 8765, home network only, log in
+  `data\sync.log`). On every `/reload` or logout it stores the new scans, snapshots TSM's AppData.lua
+  whenever the TSM app has refreshed it, rewrites `latest.json`, and writes the `AuctionX_History` addon
+  into this PC's AddOns folder.
+- **Other PC**: with the database PC on, run in PowerShell
+  `iwr http://192.168.1.66:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client`
+  (the database PC's IPv4 address; its name can resolve to IPv6 first, which the server does not listen on).
+  Its task (`%LOCALAPPDATA%\AuctionX\axsync-client.ps1`) uploads `AuctionX.lua` after each save and
+  downloads `AuctionX_History` when it changes. If the database PC is off, it retries every 15 s.
+- `-Remove` on either command deletes the task.
+
+`AuctionX_History` (generated, not in git): every scan of the last 7 days, one point per day to 60 days, one
+per week to a year; History.lua stays a few MB. The chart picks it up on the next `/reload`.
+
+Storage, all zlib-compressed, nothing ever deleted: each scan's full ladders and per-item stats (~110 KB per
+full scan), one row per item per day (~110 KB a day), and TSM AppData (a full copy per section each week,
+then only the rows that changed in each refresh). Roughly 1 MB a day, 30-45 MB a month, about 0.5 GB a year
+at a few scans a day. `axparse.tsm_series(db, item_id, "min_buyout")` reads TSM history; `scan_ladders`,
+`scan_stats`, `history_points` read scans. A database from before compression is converted on first start
+(the old file is kept as `data\auctionx-v1-backup.db`).
 
 ## Updating
 
