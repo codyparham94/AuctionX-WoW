@@ -52,14 +52,13 @@ AuctionX never acts on its own. Every scan, purchase and post starts from your c
 2. Start the game, and make sure AuctionX is ticked in the AddOns list on the character screen.
 3. Type `/ax` in game. The AuctionX window opens.
 
-**Optional addons that make prices better.** AuctionX works on its own, but it reads these when present:
+**Optional addon that makes prices better.** AuctionX works on its own, but it reads this when present:
 
 | Addon | What AuctionX gets from it |
 |---|---|
 | **TradeSkillMaster** (with the TSM desktop app keeping its AuctionDB synced) | market value (used as the "usual" price), region sale rate and sold per day, and a lowest-buyout price for anything you have not searched in the last two hours |
-| **BootyBay Broker** | its full scans count toward the 15-minute full-scan limit, and the companion desktop app can read them |
 
-If either is missing, AuctionX shows a one-time popup after login listing what is missing. Click OK and it
+If it is missing, AuctionX shows a one-time popup after login listing what is missing. Click OK and it
 won't ask again.
 
 **Updating.** Replace the `AuctionX` folder with the new one while the game is closed. Your saved data is
