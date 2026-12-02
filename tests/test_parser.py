@@ -1,4 +1,5 @@
 """python tests/test_parser.py  -- parser check on the handoff's Tin Ore / Tin Bar ladders."""
+import json
 import os
 import sys
 import tempfile
@@ -29,7 +30,7 @@ AuctionXDB = {
 			},
 		},
 	},
-	["chars"] = { ["Tester-Forever"] = { ["gold"] = 320000, ["skills"] = { ["Cooking"] = { ["r"] = 227, ["m"] = 300, }, }, }, },
+	["chars"] = { ["Tester-Forever"] = { ["t"] = 50, ["gold"] = 320000, ["skills"] = { ["Cooking"] = { ["r"] = 227, ["m"] = 300, }, }, }, },
 	["plan"] = { ["t"] = %d, ["raw"] = "AX1;B:2771:125:95", },
 	["watch"] = {},
 }
@@ -87,6 +88,59 @@ def main():
         assert synced == 9 and list(tsm) == [2319], tsm
         assert tsm[2319]["min_buyout"] == 101 and tsm[2319]["num_auctions"] == 95, tsm
         assert tsm[2319]["region_sold_per_day"] == 0.636, tsm
+        # shared database: compressed ladders round-trip, merge from the other PC, daily rows, history
+        sid = db.execute("SELECT id FROM scans WHERE t=?", (T0,)).fetchone()[0]
+        assert ax.scan_ladders(db, sid) == {2771: TIN_ORE, 3576: TIN_BAR}
+        assert ax.scan_stats(db, sid)[2771] == (119, 962, 134, 18)
+        other = {"AuctionXDB": {"houses": {"Alliance-18": {"scans": [
+            {"t": T0, "kind": "full", "summary": True, "items": {2771: "S1:1:1:1", 9999: "S7:2:7:1"}},
+            {"t": T0 - 10 * 86400, "kind": "full", "items": {2771: "150:900"}},
+            {"t": T0 + 3600, "kind": "full", "items": {2771: "130:5"}}]}},
+            "chars": {"Tester-Forever": {"t": 1, "gold": 5}}}}
+        ax.ingest(db, other, "PC2")
+        assert ax.scan_ladders(db, sid) == {2771: TIN_ORE, 3576: TIN_BAR}  # a summary never replaces detail
+        old = db.execute("SELECT id, summary FROM scans WHERE t=?", (T0 - 10 * 86400,)).fetchone()
+        assert old[1] == 0 and ax.scan_ladders(db, old[0]) == {2771: "150:900"}  # detail upgrades a summary
+        assert db.execute("SELECT pc FROM scans WHERE t=?", (T0 + 3600,)).fetchone()[0] == "PC2"
+        assert db.execute("SELECT ladder FROM latest WHERE item_id=2771").fetchone()[0] == TIN_ORE_LATER
+        assert json.loads(db.execute("SELECT json FROM chars").fetchone()[0])["gold"] == 320000  # older record ignored
+        day = db.execute("SELECT min, qty, median, n FROM daily WHERE item_id=2771 AND day=?", (T0 // 86400,)).fetchone()
+        assert day[0] == 119 and day[3] == 3, day
+        pts = ax.history_points(db, "Alliance-18", T0 + 5 * 3600)[2771]
+        assert [p[0] for p in pts] == [(T0 - 10 * 86400) // 86400 * 86400 + 43200, T0, T0 + 3600, T0 + 4 * 3600], pts
+        lua = ax.history_lua(db, T0)
+        assert "AuctionX_History = { v = 1" in lua and '[2771]="' in lua
+        assert ax.b36(0) == "0" and ax.b36(1295) == "zz"
+        assert ax.write_history(db, [d]) > 0
+        assert os.path.exists(os.path.join(d, "AuctionX_History", "AuctionX_History.toc"))
+        # TSM snapshots: full copy, then only changed rows; states rebuild the whole table
+        assert ax.snapshot_tsm(db, app) == 2 and ax.snapshot_tsm(db, app) == 0
+        app2 = os.path.join(d, "AppData2.lua")
+        with open(app2, "w", encoding="utf-8") as f:
+            f.write(open(app, encoding="utf-8").read().replace("downloadTime=5", "downloadTime=3605")
+                    .replace("{2319,35,2V,36}", "{2319,36,2V,36},{2320,1,1,1}"))
+        assert ax.snapshot_tsm(db, app2) == 1
+        delta = db.execute("SELECT full, data FROM tsm_snaps WHERE t=3605").fetchone()
+        assert delta[0] == 0 and ax.unpack(delta[1], str) == {"2319": "36,2V,36", "2320": "1,1,1"}
+        assert ax.tsm_series(db, 2319, "min_buyout") == [(5, 101), (3605, 102)]
+        assert ax.tsm_series(db, 2319, "region_sold_per_day") == [(9, 0.636)]
+        db.close()
+        # a database from before compression migrates in place
+        v1 = os.path.join(d, "v1.db")
+        old_db = __import__("sqlite3").connect(v1)
+        old_db.executescript("""
+            CREATE TABLE scans (house TEXT, t INTEGER, kind TEXT, source TEXT, auctions INTEGER, summary INTEGER);
+            CREATE TABLE ladders (house TEXT, t INTEGER, kind TEXT, item_id INTEGER, ladder TEXT,
+                min INTEGER, qty INTEGER, median INTEGER, tiers INTEGER);""")
+        old_db.execute("INSERT INTO scans VALUES ('Alliance-18', 100, 'full', 'AuctionX', 5, 0)")
+        old_db.execute("INSERT INTO ladders VALUES ('Alliance-18', 100, 'full', 2771, '5:3', 5, 3, 5, 1)")
+        old_db.commit()
+        old_db.close()
+        db = ax.connect(v1)
+        sid = db.execute("SELECT id FROM scans").fetchone()[0]
+        assert ax.scan_ladders(db, sid) == {2771: "5:3"}
+        assert os.path.exists(os.path.join(d, "auctionx-v1-backup.db"))
+        assert "ladders" not in [r[0] for r in db.execute("SELECT name FROM sqlite_master")]
         db.close()
 
     # the parser must also read other addons' real SavedVariables
