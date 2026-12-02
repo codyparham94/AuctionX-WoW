@@ -317,12 +317,22 @@ start A-Z); `missing` rows always last; nil values last.
   file change; `--serve [port]` (8765) is the LAN sync server (private IPs only): `POST /upload?pc=`,
   `GET /ping`, `/history/stamp`, `/history/*.{toc,lua}`, `/client.ps1`, `/install-sync.ps1`.
   Hard-coded WoW paths `WOWS` (C: and D: installs).
+  **Blizzard Game Data API** (`api_config` reads `data/blizzard_api.json` = {client_id, client_secret,
+  region, ruleset, auction_house, house}, defaults `API_DEFAULTS` us/15/123/Alliance-18; Forever house ids in
+  the comment above it). `main` runs `api_tick` at start and in the watch loop every `API_EVERY` (3600 s,
+  `If-Modified-Since` -> 304 when unchanged): `api_snapshot` (OAuth client credentials ->
+  `/data/wow/ruleset/{ruleset}/auctions/{house}` + `/commodities`, namespace `dynamic-forever-{region}`)
+  -> `api_ladders` (per item id, all variants merged; unit_price or buyout/qty; bid-only rows dropped) ->
+  `store_api` = detailed scan `kind='api'`, `source='Blizzard API'`, updates `latest`. `prune_api` deletes
+  `kind='api'` scans, ladders, stats and `latest` rows older than `API_KEEP` (30 d, Blizzard's terms) and
+  rebuilds their `daily` days. `history_points` folds 'api' scans in the per-scan week into one point per
+  `HIST_SLOT` (6 h). `gone_per_day` still uses `kind='full'` only.
   `import_history(db, sv)` (run by `run` for each `history_files(sv_dir)` match next to an ingested
   `AuctionX.lua`, once per file change; read-only): another addon's market history, found by shape:
   SavedVariables whose head has `["realms"]` and `["indexVersion"]`, `realms[market].items[id].h` (stride 4:
   t, market price, qty, sold) + `AddOns/*/Data.lua` packs `{market, base, items="d,price,qty;..."}` (base 36,
   t = (base+d)*86400+43200) for the same markets. Market -> house by faction (`_import_house`, only if
-  exactly one house). Stored as summary scans `kind='import'`, `source='other addon'`, ladder
+  exactly one house). Stored as summary scans `kind='import'` (pack days: `kind='api'`, they are Blizzard data), `source='other addon'`, ladder
   `S<mkt>:<qty>:<mkt>:1`, never written to `latest` (`_store_scan(latest=False)`); an item-day already
   covered by a non-import scan is skipped. They feed `daily`, `history_points`/`AuctionX_History` and the
   7-day usual in `export`. Its "market price" = average of the cheapest 15 %, slightly above our min.

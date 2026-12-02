@@ -9,7 +9,10 @@ Importable (e.g. by a future MCP server): load_sv, ingest, export, ladder, buy_u
 load_recipes, craft_ranking.
 """
 import argparse
+import base64
+import email.utils
 import glob
+import gzip
 import json
 import os
 import re
@@ -17,6 +20,8 @@ import shutil
 import sqlite3
 import sys
 import time
+import urllib.error
+import urllib.request
 import zlib
 
 WOW = r"C:\Program Files (x86)\World of Warcraft\_forever_"
@@ -367,8 +372,9 @@ def ingest(db, sv, pc=None):
 # Another AH addon's price history (read-only import), found by shape, not by name:
 # a SavedVariables table with realms[market].items[id].h = flat {time, market price, qty, sold, ...},
 # and AddOns/*/Data.lua packs {market = "...", base = <day>, items = {[id] = "d,price,qty;..."}}
-# (base 36, day = base + d). Stored as summary scans of kind 'import' (history and charts only,
-# never `latest`); an item-day the database already has from AuctionX's own scans is skipped.
+# (base 36, day = base + d). Stored as summary scans of kind 'import' (packs: kind 'api', since they
+# are Blizzard API data and expire like it), history and charts only, never `latest`; an item-day the
+# database already has from AuctionX's own scans is skipped.
 # --------------------------------------------------------------------------
 def history_files(sv_dir):
     """SavedVariables files in `sv_dir` that look like another addon's market history."""
@@ -387,7 +393,7 @@ def _table_with(sv, key):
 
 
 def _history_points(sv_path):
-    """{market: {item_id: {t: (price, qty)}}} from the SavedVariables plus the same addon's daily packs
+    """{market: {item_id: {t: (price, qty, kind)}}} from the SavedVariables plus the same addon's daily packs
     for those markets (found in the AddOns folder of the same WoW install)."""
     out = {}
     for market, r in (_table_with(load_sv(sv_path), "realms").get("realms") or {}).items():
@@ -396,7 +402,7 @@ def _history_points(sv_path):
             h = [h[k] for k in sorted(h)] if isinstance(h, dict) else h
             for i in range(0, len(h) - 2, 4):
                 if h[i + 1] > 0:
-                    out.setdefault(market, {}).setdefault(int(item_id), {})[int(h[i])] = (int(h[i + 1]), int(h[i + 2]))
+                    out.setdefault(market, {}).setdefault(int(item_id), {})[int(h[i])] = (int(h[i + 1]), int(h[i + 2]), "import")
     addons = os.path.join(os.path.dirname(sv_path), *[os.pardir] * 4, "Interface", "AddOns")
     for path in glob.glob(os.path.join(addons, "*", "Data.lua")):
         with open(path, encoding="latin-1") as f:
@@ -410,7 +416,7 @@ def _history_points(sv_path):
                 f = entry.split(",")
                 if len(f) == 3 and int(f[1], 36) > 0:  # the 2-field head is "now", already a day entry
                     items.setdefault(int(item_id), {}).setdefault((base + int(f[0], 36)) * 86400 + 43200,
-                                                                   (int(f[1], 36), int(f[2] or "0", 36)))
+                                                                   (int(f[1], 36), int(f[2] or "0", 36), "api"))
     return out
 
 
@@ -431,16 +437,16 @@ def import_history(db, sv_path):
             log(f"history import: no single AuctionX house for {market}, skipped")
             continue
         own = set()
-        for sid, t in db.execute("SELECT id, t FROM scans WHERE house=? AND kind != 'import'", (house,)).fetchall():
+        for sid, t in db.execute("SELECT id, t FROM scans WHERE house=? AND summary=0", (house,)).fetchall():
             own.update((k, t // 86400) for k in scan_stats(db, sid))
         by_t = {}
         for item_id, pts in items.items():
-            for t, (p, q) in pts.items():
+            for t, (p, q, kind) in pts.items():
                 if (item_id, t // 86400) not in own:
-                    by_t.setdefault(t, {})[item_id] = "S%d:%d:%d:1" % (p, q, p)
+                    by_t.setdefault((t, kind), {})[item_id] = "S%d:%d:%d:1" % (p, q, p)
         touched = set()
-        for t, lad in sorted(by_t.items()):
-            row = db.execute("SELECT id FROM scans WHERE house=? AND t=? AND kind='import'", (house, t)).fetchone()
+        for (t, kind), lad in sorted(by_t.items()):
+            row = db.execute("SELECT id FROM scans WHERE house=? AND t=? AND kind=?", (house, t, kind)).fetchone()
             if row:
                 old = scan_ladders(db, row[0])
                 new = {k: v for k, v in lad.items() if old.get(k) != v}
@@ -449,14 +455,118 @@ def import_history(db, sv_path):
                 sid, lad = row[0], {**old, **new}
             else:
                 new = lad
-                sid = db.execute("INSERT INTO scans (house, t, kind, source, summary, pc) VALUES (?,?,'import',"
-                                 "'other addon',1,?)", (house, t, PC)).lastrowid
-            _store_scan(db, sid, house, t, "import", lad, latest=False)
+                sid = db.execute("INSERT INTO scans (house, t, kind, source, summary, pc) VALUES (?,?,?,"
+                                 "'other addon',1,?)", (house, t, kind, PC)).lastrowid
+            _store_scan(db, sid, house, t, kind, lad, latest=False)
             touched.add((house, t // 86400))
             added += len(new)
         _rebuild_daily(db, touched)
     db.commit()
     return added
+
+
+# --------------------------------------------------------------------------
+# Blizzard's Game Data API: snapshots of the Forever auction house, fetched off-game (no game
+# requests, so no ban risk), stored as detailed scans of kind 'api'. Needs a free API client in
+# data/blizzard_api.json (data/ is never committed). Blizzard's terms allow keeping its data at most
+# 30 days: `prune_api` deletes older 'api' scans and rebuilds `daily` without them.
+# --------------------------------------------------------------------------
+API_FILE = os.path.join(DATA, "blizzard_api.json")
+API_EVERY = 3600  # the API refreshes about hourly; an unchanged snapshot costs one 304
+API_KEEP = 30 * 86400
+# US Roleplay PvP Alliance. Forever's house ids: PvP 110/113/116, Normal 111/114/117,
+# Roleplay 119/120/121, Roleplay PvP 123/124/125 (Alliance/Horde/neutral); ruleset ids 1, 2, 3, 15.
+API_DEFAULTS = {"region": "us", "ruleset": 15, "auction_house": 123, "house": "Alliance-18"}
+
+
+def api_config(path=API_FILE):
+    """{client_id, client_secret, region, ruleset, auction_house, house}, or None without the file."""
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8-sig") as f:
+        return {**API_DEFAULTS, **json.load(f)}
+
+
+def _get_json(url, headers, data=None):
+    req = urllib.request.Request(url, data=data, headers={**headers, "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        body = r.read()
+        if r.headers.get("Content-Encoding") == "gzip":
+            body = gzip.decompress(body)
+        return json.loads(body), r.headers
+
+
+def api_ladders(auctions):
+    """Blizzard auction rows -> {item_id: "unit:qty,..."} (all variants of an item share a ladder)."""
+    tiers = {}
+    for a in auctions:
+        item = a.get("item")
+        item = item.get("id") if isinstance(item, dict) else item
+        qty = a.get("quantity") or 1
+        unit = round(a.get("unit_price") or (a.get("buyout") or 0) / qty)  # bid-only auctions have no price
+        if item and qty > 0 and unit > 0:
+            t = tiers.setdefault(int(item), {})
+            t[unit] = t.get(unit, 0) + qty
+    return {k: ",".join("%d:%d" % pq for pq in sorted(v.items())) for k, v in tiers.items()}
+
+
+def api_snapshot(cfg, since=None):
+    """(ladders, auctions, t, Last-Modified) of the auction house now, or None if unchanged since `since`."""
+    auth = base64.b64encode(("%s:%s" % (cfg["client_id"], cfg["client_secret"])).encode()).decode()
+    token = _get_json("https://oauth.battle.net/token", {"Authorization": "Basic " + auth},
+                      b"grant_type=client_credentials")[0]["access_token"]
+    url = "https://%s.api.blizzard.com/data/wow/ruleset/%d/auctions/%d" % (
+        cfg["region"], int(cfg["ruleset"]), int(cfg["auction_house"]))
+    q = "?namespace=dynamic-forever-%s&locale=en_US" % cfg["region"]
+    h = {"Authorization": "Bearer " + token}
+    try:
+        data, headers = _get_json(url + q, {**h, **({"If-Modified-Since": since} if since else {})})
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            return None
+        raise
+    rows = list(data.get("auctions") or [])
+    com = data.get("commodities")
+    rows += com if isinstance(com, list) else _get_json(url + "/commodities" + q, h)[0].get("auctions") or []
+    lm = headers.get("Last-Modified")
+    t = int(email.utils.parsedate_to_datetime(lm).timestamp()) if lm else int(time.time())
+    return api_ladders(rows), len(rows), t, lm
+
+
+def store_api(db, house, t, lad, n=None, now=None):
+    """Stores one snapshot as a detailed 'api' scan (once per t) and prunes expired Blizzard data."""
+    if lad and not db.execute("SELECT 1 FROM scans WHERE house=? AND t=? AND kind='api'", (house, t)).fetchone():
+        sid = db.execute("INSERT INTO scans (house, t, kind, source, auctions, summary, pc) VALUES "
+                         "(?,?,'api','Blizzard API',?,0,?)", (house, t, n, PC)).lastrowid
+        _store_scan(db, sid, house, t, "api", lad)
+        _rebuild_daily(db, {(house, t // 86400)})
+    prune_api(db, now or int(time.time()))
+    db.commit()
+
+
+def prune_api(db, now):
+    """Deletes Blizzard data older than API_KEEP: its scans, their `latest` rows and their part of `daily`."""
+    old = db.execute("SELECT id, house, t FROM scans WHERE kind='api' AND t<?", (now - API_KEEP,)).fetchall()
+    for sid, _, _ in old:
+        for table, col in (("scan_ladders", "scan_id"), ("scan_stats", "scan_id"), ("scans", "id")):
+            db.execute("DELETE FROM %s WHERE %s=?" % (table, col), (sid,))
+    db.execute("DELETE FROM latest WHERE kind='api' AND t<?", (now - API_KEEP,))
+    _rebuild_daily(db, {(house, t // 86400) for _, house, t in old})
+    return len(old)
+
+
+def fetch_api(db_path, cfg, since=None):
+    """One snapshot into the database: (items stored, or 0 if unchanged; Last-Modified for next time)."""
+    snap = api_snapshot(cfg, since)
+    if not snap:
+        return 0, since
+    lad, n, t, lm = snap
+    db = connect(db_path)
+    try:
+        store_api(db, cfg["house"], t, lad, n)
+    finally:
+        db.close()
+    return len(lad), lm
 
 
 # --------------------------------------------------------------------------
@@ -804,6 +914,7 @@ def export(db, path=os.path.join(DATA, "latest.json"), now=None):
 # --------------------------------------------------------------------------
 HISTORY_ADDON = "AuctionX_History"
 HIST_SCANS = 7 * 86400  # one point per scan this far back
+HIST_SLOT = 6 * 3600  # Blizzard API snapshots in that week: one point per 6 hours
 HIST_DAILY = 60 * 86400  # then one point per day (lowest min, median of medians, average units)
 HIST_WEEKLY = 365 * 86400  # then one point per week; older history stays in the database only
 _B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -822,16 +933,24 @@ def b36(n):
 
 
 def history_points(db, house, now):
-    """{item_id: [(t, min, qty, median), ...] oldest first}: every scan of the last HIST_SCANS, then one
+    """{item_id: [(t, min, qty, median), ...] oldest first}: every scan of the last HIST_SCANS (Blizzard API
+    snapshots: one per HIST_SLOT), then one
     point per UTC day (at its middle) back to HIST_DAILY, then one per week back to HIST_WEEKLY.
     Scans of the same second count once."""
-    pts = {}
+    pts, slots = {}, {}
     cut = now - HIST_SCANS
-    for t, _, st in recent_stats(db, house, cut):
+    for t, kind, st in recent_stats(db, house, cut):
         for item_id, (mn, qty, med, _) in st.items():
+            if kind == "api":  # hourly: one point per HIST_SLOT keeps History.lua small
+                slots.setdefault((item_id, t // HIST_SLOT), []).append((mn, qty, med))
+                continue
             lst = pts.setdefault(item_id, [])
             if not lst or lst[-1][0] != t:
                 lst.append((t, mn, qty, med))
+    for (item_id, slot), vals in slots.items():
+        meds = sorted(v[2] for v in vals)
+        pts.setdefault(item_id, []).append((slot * HIST_SLOT + HIST_SLOT // 2, min(v[0] for v in vals),
+                                            round(sum(v[1] for v in vals) / len(vals)), meds[(len(meds) - 1) // 2]))
     weeks = {}
     for item_id, day, mn, qty, med in db.execute(
             "SELECT item_id, day, min, qty, median FROM daily WHERE house=? AND day>=? AND day<?",
@@ -1064,7 +1183,24 @@ def main():
         history.append(os.path.join(os.path.dirname(sv), *[os.pardir] * 4, "Interface", "AddOns"))
     if a.serve:
         history.append(share)
+    api = {"next": 0, "since": None}
+
+    def api_tick():
+        """A Blizzard API snapshot when one is due and data/blizzard_api.json exists. True if new data."""
+        cfg = api_config()  # read each time, so a newly saved file just works
+        if not cfg or time.time() < api["next"]:
+            return False
+        api["next"] = time.time() + API_EVERY
+        try:
+            n, api["since"] = fetch_api(a.db, cfg, api["since"])
+        except Exception as e:  # network or API trouble: try again next hour
+            log(f"Blizzard API: {e}")
+            return False
+        log(f"Blizzard API: {n} items" if n else "Blizzard API: no new snapshot")
+        return n > 0
+
     first = [p for p in (sv, sv and sv + ".bak") if p and os.path.exists(p)]  # .bak: ladders not yet thinned
+    api_tick()
     run(first, a.db, a.json, inbox if a.serve else None, history)
     if not (a.watch or a.serve):
         return
@@ -1090,7 +1226,8 @@ def main():
         if tsm_new:
             time.sleep(1)
             last_tsm = tsm
-        if changed or tsm_new or (a.serve and glob.glob(os.path.join(inbox, "*.lua"))):
+        api_new = api_tick()
+        if changed or tsm_new or api_new or (a.serve and glob.glob(os.path.join(inbox, "*.lua"))):
             try:
                 run(changed, a.db, a.json, inbox if a.serve else None, history)
             except Exception as e:  # a half-written file: try again on the next change
