@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **2.7.0**.
+covers every feature of version **2.8.1**.
 
 Contents
 
@@ -52,14 +52,13 @@ AuctionX never acts on its own. Every scan, purchase and post starts from your c
 2. Start the game, and make sure AuctionX is ticked in the AddOns list on the character screen.
 3. Type `/ax` in game. The AuctionX window opens.
 
-**Optional addons that make prices better.** AuctionX works on its own, but it reads these when present:
+**Optional addon that makes prices better.** AuctionX works on its own, but it reads this when present:
 
 | Addon | What AuctionX gets from it |
 |---|---|
 | **TradeSkillMaster** (with the TSM desktop app keeping its AuctionDB synced) | market value (used as the "usual" price), region sale rate and sold per day, and a lowest-buyout price for anything you have not searched in the last two hours |
-| **BootyBay Broker** | its full scans count toward the 15-minute full-scan limit, and the companion desktop app can read them |
 
-If either is missing, AuctionX shows a one-time popup after login listing what is missing. Click OK and it
+If it is missing, AuctionX shows a one-time popup after login listing what is missing. Click OK and it
 won't ask again.
 
 **Updating.** Replace the `AuctionX` folder with the new one while the game is closed. Your saved data is
@@ -379,7 +378,7 @@ remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah
 `/ax ah` shows the current state.
 
 **Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
-the results use the whole width; click it again to bring it back. `/ax ah filters` does the same.
+the results and their columns stretch across the whole width; click it again to bring it back. `/ax ah filters` does the same.
 
 **AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns
 it off or on.
@@ -394,7 +393,7 @@ the buy controls and never cover the Buy button. `/ax chart` turns the chart off
 
 **Candlestick window.** **Pop Out Chart** on the auction house's top row (beside Back and "N Available"),
 or `/ax candles <item link or id>` (or `/ax candles` with an item page open), opens a separate price chart
-window styled like a trading terminal: one candle per time slot (open, high, low, close of the lowest ask),
+window styled like a stock-market chart: one candle per time slot (open, high, low, close of the lowest ask),
 flat grey candles carrying the last price between scans, units listed underneath, a range menu (**6 hours** to
 **1 year**), a style menu (**Candles / Line / Area**), **MA 7/25** and **TSM market** check boxes, a crosshair
 with an O/H/L/C legend, the current price tag on the axis, the price ladder ("Market Depth", with the biggest
@@ -411,8 +410,9 @@ Bid Price column is removed. If anything goes wrong, Blizzard's columns come bac
 with its market price per item (TSM market value, else usual, in whole copper), most valuable first.
 Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and each click of
 **Post next** posts one ticked item: all of it for stackable goods, one stack for others. If the game asks
-for confirmation (a price far from usual), the button turns into **Confirm post**. Close it with `x`; a
-small "AuctionX: post from bags" button takes its place, or use `/ax post`.
+for confirmation (a price far from usual), the button turns into **Confirm post**. Close it with `x`. The
+**Post from bags** button on the auction house title bar (next to the close button) opens or closes it, as
+does `/ax post`.
 
 **Browse tints.** Items in your imported plan are tinted in the browse list: green = buy, blue = sell,
 yellow = watch.

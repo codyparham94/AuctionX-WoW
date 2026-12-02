@@ -348,20 +348,25 @@ local function Create()
     GameTooltip:Hide()
   end)
   win:SetScript("OnShow", function()
-    win.opener:Hide()
     Rebuild()
   end)
-  -- closed: a small button in its place brings it back
-  win.opener = U.Button(ah, "AuctionX: post from bags", 170, function()
-    Settings().postHidden = nil
-    win:Show()
-  end, 22)
-  win.opener:SetPoint("TOPLEFT", ah, "TOPRIGHT", 4, 0)
-  win.opener:Hide()
-  win:SetScript("OnHide", function()
-    if ah:IsShown() then
-      win.opener:Show()
-    end
+  -- "Post from bags" button on the AH title bar, left of the close button: toggles the window.
+  -- Frame level above Window.lua's drag bar (ah+20) so it gets the clicks.
+  win.opener = U.Button(ah, "Post from bags", 110, function()
+    AX.TogglePost()
+  end, 20)
+  win.opener:SetPoint("TOPRIGHT", ah, "TOPRIGHT", -30, -1)
+  if ah.GetFrameLevel then
+    win.opener:SetFrameLevel(ah:GetFrameLevel() + 25)
+  end
+  win.opener:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("AuctionX: post from bags")
+    GameTooltip:AddLine("Opens or closes the post window (/ax post).", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  win.opener:SetScript("OnLeave", function()
+    GameTooltip:Hide()
   end)
 end
 
@@ -386,7 +391,6 @@ AX.On("AUCTION_HOUSE_SHOW", function()
   end
   posting = nil
   win:SetShown(not Settings().postHidden)
-  win.opener:SetShown(Settings().postHidden and true or false)
   Rebuild()
 end)
 
