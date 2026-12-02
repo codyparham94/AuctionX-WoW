@@ -441,8 +441,11 @@ does `/ax post`.
 **Browse tints.** Items in your imported plan are tinted in the browse list: green = buy, blue = sell,
 yellow = watch.
 
-**The terminal.** When the auction house opens, the AuctionX terminal opens beside it (turn that off with
-`/axt dock off`; `/axt` opens or closes it anywhere). It has a sidebar of pages:
+**The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
+auction house window is moved out of sight while the terminal shows (it stays open behind it, so buying and
+posting still work). Close the terminal to get the game's window back; `/axt` opens the terminal again.
+`/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. The **AX**
+button in its title bar opens the AuctionX window (`/ax`). It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
   every item with its price, 24h % and 7d % change, listings and how many sold. Filter by name, price,
   category and movers.

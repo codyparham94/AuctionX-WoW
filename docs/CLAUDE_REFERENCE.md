@@ -336,7 +336,12 @@ holder over `CategoriesList`, shown with the list and hidden when collapsed (`ho
 
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
-`UI/Main.lua`, 1200x654, min 1050x614) docked beside the AH when it opens (`settings.dock`), with a sidebar:
+`UI/Main.lua`, 1200x654, min 1050x614). When the AH opens (`settings.dock`) it takes the game AH window's
+top-left spot and `AX.TuckAH(true)` (Window.lua) moves the game window out of sight: alpha 0, unclamped,
+anchored off the left edge of the screen; `Apply` keeps it there while `tucked`. It stays shown, so the AH
+session, buying, posting and scans keep working. The terminal's OnHide calls `AX.TuckAH(false)` (alpha 1,
+clamped, the saved points back, `Apply`), so closing the terminal at the AH shows the game window again;
+showing the terminal at the AH tucks it again. Title bar: Options, then **AX** (`AX.ToggleCrafts`). Sidebar:
 Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab), Portfolio (Auctions, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
 price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
@@ -348,7 +353,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 - Left out on purpose: guild sync (upstream Sync.lua), price-history sharing (Share.lua), the guild
   leaderboard (UI/Leaderboard.lua). Partner.lua stays because the Ledger tab sums trades with it, but its
   `Y` is a local stub: nothing is sent, `P.ready = false`, and the Ledger's link box is hidden
-  (`showLink` returns early). Pack.lua stays (it defines `FI:Item`/`FI:Price`) but never loads the separate
+  (`showLink` returns early); only the "You" summary card shows and the who picker is hidden. Pack.lua stays (it defines `FI:Item`/`FI:Price`) but never loads the separate
   daily-price addons: `P:Load` returns "AuctionX uses your own scans and the shipped history".
 - Ban safety changes from upstream: no full scan on AH open and no 15-minute auto rescan (Scanner.lua); the
   header button reads "Full scan ready" and scans on click (`FI.Scanner:Start(true)`), `/axt scan` too. A
@@ -357,6 +362,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua), never on the 10 s
   redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
+- Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
+  `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
 - Portrait: the AX coin (`Media/Logo`) on the portrait's center; the minimap button uses it too.
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
   `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.
