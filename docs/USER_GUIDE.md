@@ -389,7 +389,9 @@ than usual, red dearer, gray about the same, and `-` when there is no usual pric
 in your newest full scan, its item count and age), **Items tracked** (items with a price from your scans),
 **Your auctions** (live listings on all your characters here, and how many are undercut), **Gold** (this
 character) and **Full scan** (the countdown, or Ready). Click the Full scan card to run a full scan; like the
-button, it is refused while the 15-minute window is closed. The results move down to make room. `/ax ah cards`
+button, it is refused while the 15-minute window is closed. When the 15 minutes are up while the auction house
+is open, the Full scan card turns gold, pulses and plays a short chime: one click runs the scan. It never
+scans on its own. The results move down to make room. `/ax ah cards`
 turns the cards off or back on.
 
 **AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns

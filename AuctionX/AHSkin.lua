@@ -114,6 +114,18 @@ local function Draw(all)
     c.value:SetText(v[1])
     c.note:SetText(v[2])
   end
+  -- Full scan ready: the card lights up gold and pulses, with one chime when the
+  -- cooldown ends while the AH is open. Only a click on the card scans.
+  local ready = AX.FullScanWait() <= 0
+  local scan = cards.list[#cards.list]
+  if ready ~= scan.ready then
+    if ready and scan.ready == false and PlaySound then
+      pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or 8960)
+    end
+    scan.ready = ready
+    scan:SetBackdropBorderColor(1, ready and 0.82 or 0.62, ready and 0 or 0.62, 1)
+    scan.glow:SetShown(ready)
+  end
 end
 
 local function LayoutCards()
@@ -182,6 +194,11 @@ local function CreateCards()
     cards.list[i] = c
   end
   local scan = cards.list[#cards.list]
+  scan.glow = scan:CreateTexture(nil, "ARTWORK")
+  scan.glow:SetPoint("TOPLEFT", 3, -3)
+  scan.glow:SetPoint("BOTTOMRIGHT", -3, 3)
+  scan.glow:SetColorTexture(1, 0.82, 0, 0.18)
+  scan.glow:Hide()
   scan:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
   scan:SetScript("OnClick", function()
     AX.StartFullScan() -- a click: one ReplicateItems, refused inside the 15 min window
@@ -200,6 +217,10 @@ local function CreateCards()
   local elapsed, heavy = 0, 0
   cards:SetScript("OnUpdate", function(_, dt)
     elapsed, heavy = elapsed + dt, heavy + dt
+    local glow = cards.list[#cards.list].glow
+    if glow:IsShown() then
+      glow:SetAlpha(0.45 + 0.55 * math.abs(math.sin(GetTime() * 2)))
+    end
     if elapsed >= 1 then
       elapsed = 0
       Draw(heavy >= 10)

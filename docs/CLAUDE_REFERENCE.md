@@ -295,7 +295,10 @@ from the saved points when hidden (results OnShow/OnHide, `settings.ahCards`). V
 `AX.AHCardValues()`: listings = newest `kind="full"` scan of this house (`n`, item count, age), tracked =
 `#AX.latest`, mine = `AX.MyAuctions` live rows / undercut (`r.by`), gold = `GetMoney`, scan =
 `FullScanWait`. OnUpdate redraws the countdown each second and the rest every 10 s (no AH requests). The
-Full scan card's click calls `AX.StartFullScan` (hardware click). "Categories" heading: font string on a
+Full scan card's click calls `AX.StartFullScan` (hardware click). When `FullScanWait() <= 0` the card gets a
+gold border and a pulsing gold `scan.glow` (alpha on OnUpdate), and plays one `PlaySound(SOUNDKIT.READY_CHECK)`
+on the not-ready -> ready change while the cards show (`scan.ready` false -> true; not on first draw). It never
+starts a scan by itself. "Categories" heading: font string on a
 holder over `CategoriesList`, shown with the list and hidden when collapsed (`hooksecurefunc(AX,
 "ToggleAHCategories")`).
 
