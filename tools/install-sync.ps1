@@ -5,7 +5,8 @@
 # It runs "pythonw axparse.py --watch --serve" (database in data\auctionx.db, log in data\sync.log).
 #
 # On the other PC (Downstairs), with the server running, in PowerShell:
-#   iwr http://DESKTOP-8V4H930:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client
+#   iwr http://<database PC's IPv4 address>:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client
+# (use the IP: the PC name can resolve to IPv6 addresses first, which the server does not listen on)
 # It copies axsync-client.ps1 to %LOCALAPPDATA%\AuctionX and runs it hidden.
 #
 # -Remove deletes the task again. Neither side talks to WoW or the auction house.
@@ -56,7 +57,16 @@ if ($Role -eq "Server") {
   if (Test-Path $local) {
     Copy-Item $local $client -Force
   } else {
-    Invoke-WebRequest -UseBasicParsing "http://${Server}:$Port/client.ps1" -OutFile $client
+    # IPv4 only: the server's name may also resolve to addresses it does not answer on
+    $ips = @([System.Net.Dns]::GetHostAddresses($Server) | Where-Object { $_.AddressFamily -eq "InterNetwork" } |
+        ForEach-Object { $_.ToString() })
+    foreach ($ip in $ips) {
+      try {
+        Invoke-WebRequest -UseBasicParsing "http://${ip}:$Port/client.ps1" -OutFile $client -TimeoutSec 5
+        break
+      } catch { }
+    }
+    if (-not (Test-Path $client)) { throw "Could not download the client from $Server ($($ips -join ', '))" }
   }
   $argLine = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$client`" -Server $Server -Port $Port"
   if ($Wow) { $argLine += " -Wow `"$Wow`"" }
