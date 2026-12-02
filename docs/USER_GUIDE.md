@@ -441,6 +441,24 @@ does `/ax post`.
 **Browse tints.** Items in your imported plan are tinted in the browse list: green = buy, blue = sell,
 yellow = watch.
 
+**The terminal.** When the auction house opens, the AuctionX terminal opens beside it (turn that off with
+`/axt dock off`; `/axt` opens or closes it anywhere). It has a sidebar of pages:
+- **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
+  every item with its price, 24h % and 7d % change, listings and how many sold. Filter by name, price,
+  category and movers.
+- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move), Market Depth
+  and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
+  to buy up to it (two clicks: price, then confirm) or right-click to post under it. The Profile view shows
+  everything known about the item.
+- **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
+  selling) and **Lab** (test trading ideas on past prices).
+- **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
+
+The button at the top right shows the time to the next full scan and turns into **Full scan ready** when
+you can run one: click it to scan. The terminal never scans by itself, and a scan from the market cards
+or `/ax scan` fills it too. Your auctions refresh when you open the game's Auctions tab or click Refresh on
+the terminal's Auctions page. `/axt help` lists the terminal's commands.
+
 ## 10. Everywhere else in the game
 
 - **Item tooltips**: "AuctionX: low X, N listed (age)" on every item AuctionX has seen; on items you own, a

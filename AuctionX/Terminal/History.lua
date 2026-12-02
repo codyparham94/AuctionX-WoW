@@ -1,0 +1,872 @@
+-- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- AuctionX: price history, statistics and the AuctionX Index level
+---@type string, AuctionXTerminal
+local FI = select(2, ...).Terminal
+---@class GT.History
+local H = {}
+FI.History = H
+
+---One item's price data on one realm (GT.Realm.items[itemID]). Prices in copper.
+---@class GT.Item
+---@field h number[]       history, STRIDE numbers per scan: time, market price (0 = none listed), quantity listed, est. sold
+---@field mkt integer?     market price the last time it was listed
+---@field min integer?     lowest unit price in the latest scan (nil when not listed)
+---@field qty integer?     units listed in the latest scan
+---@field cnt integer?     auctions in the latest scan
+---@field d number[]?      market depth: flat price, quantity pairs, cheapest first
+---@field dt integer?      when `d` was taken; only trusted when it equals `seen`
+---@field seen integer?    last time it was listed
+---@field adds integer?    points added since the history was last compacted
+---@field n string?        cached name
+---@field imported integer? newest point from Auctionator or seed
+---@field shared boolean?  the latest price came from a guildmate's scan
+---@field src string?      where an `imported` price came from
+---@field packT integer?   (views only, see Pack.lua) the price is the pack's, from this time
+
+---@class GT.LongTerm
+---@field historical number  60-day median of daily prices ("usual price")
+---@field typicalLow number  10th-percentile daily low ("cheapest typical")
+---@field days integer       separate days it was seen
+---@field market number?     14-day market value
+
+-- Each item keeps a flat history array, 4 numbers per scan:
+--   time, market price (copper, 0 = nothing listed), quantity listed, est. sold since previous scan
+H.STRIDE = 4
+local STRIDE = H.STRIDE
+local DAY = 86400
+H.DAY = DAY
+
+-- Units that left the AH at point i of a history (i: the index of its time): the drop
+-- recorded there, unless the next scan, within 3 hours, has (nearly) all of them back.
+-- Such a dip is a scan that missed listings (cut short, or a guildmate's that didn't
+-- see everything), not sales: counted, they made "sold" two to four times too high.
+-- What's left still counts listings cancelled or expired as sold: it's an upper bound.
+local REBOUND_WITHIN, REBOUND_SHARE = 3 * 3600, 0.9
+function H.SoldAt(h, i)
+  local s = h[i + 3]
+  if not s or s <= 0 then return 0 end
+  -- the quantity before the dip, from the drop itself (points merged in later, like
+  -- the shared history's daily ones, may sit between the two scans)
+  local before = h[i + 2] + s
+  local j = i + STRIDE
+  while h[j] and h[j] - h[i] <= REBOUND_WITHIN do
+    if h[j + 2] >= before * REBOUND_SHARE then return 0 end
+    j = j + STRIDE
+  end
+  return s
+end
+
+-- A troll price: a scan that saw 3 or fewer listed whose price is 4x above (or a quarter
+-- of) the scans on both sides of it (within 2 days). One leftover 200g listing of a 50s
+-- item used to become "the market price" for that scan, spike the chart and drag the
+-- 14-day market value up, turning ordinary listings into fake deals (1 item in 6 had
+-- one). History readers skip these prices; what's listed now is never skipped.
+local SPIKE, SPIKE_QTY, SPIKE_NEAR = 4, 3, 2 * DAY
+function H.Spike(h, i)
+  local m, q = h[i + 1], h[i + 2]
+  if m <= 0 or q > SPIKE_QTY then return false end
+  local before, after
+  local j = i - STRIDE
+  while j >= 1 and h[i] - h[j] <= SPIKE_NEAR do
+    if h[j + 1] > 0 then before = h[j + 1]; break end
+    j = j - STRIDE
+  end
+  j = i + STRIDE
+  while h[j] and h[j] - h[i] <= SPIKE_NEAR do
+    if h[j + 1] > 0 then after = h[j + 1]; break end
+    j = j + STRIDE
+  end
+  if not before and not after then return false end
+  local hi = math.max(before or after, after or before)
+  local lo = math.min(before or after, after or before)
+  return m > hi * SPIKE or m * SPIKE < lo
+end
+
+-- Are sales rising or falling? Est. sold per watched hour over the last 3 days against
+-- the 7 days before them (1 = steady, 2 = twice as many). nil without scans in both.
+function H.VolumeTrend(it, now)
+  local h = it and it.h
+  if not h then return nil end
+  local soldA, watchA, soldB, watchB = 0, 0, 0, 0
+  local split, from = now - 3 * DAY, now - 10 * DAY
+  for i = #h - STRIDE + 1, STRIDE + 1, -STRIDE do
+    local t = h[i]
+    if t < from then break end
+    local gap = t - h[i - STRIDE]
+    if gap <= 12 * 3600 then
+      if t >= split then soldA, watchA = soldA + H.SoldAt(h, i), watchA + gap
+      else soldB, watchB = soldB + H.SoldAt(h, i), watchB + gap end
+    end
+  end
+  if watchA < 6 * 3600 or watchB < 12 * 3600 or soldB <= 0 then return nil end
+  return (soldA / watchA) / (soldB / watchB)
+end
+
+-- Market price: average unit price of the cheapest 15% of units listed (at least 1).
+-- Steadier than the single lowest listing, which one troll posting can swing.
+-- `pairs` is a sorted flat array: unitPrice, count, unitPrice, count...
+---@param pairsArr number[]  unit price, count pairs, cheapest first
+---@param totalQty integer
+---@return integer copper
+-- It stops at a jump: a listing priced over 1.5x the one before it isn't counted, nor
+-- anything above it. Otherwise a wall (10,000 posted at 50g over 100 at 1g) became most
+-- of "the cheapest 15%" and moved the market price to ~47g without a single sale.
+H.MARKET_JUMP = 1.5
+function H.MarketPrice(pairsArr, totalQty)
+  local want = math.max(1, math.ceil(totalQty * 0.15))
+  local got, sum = 0, 0
+  for i = 1, #pairsArr, 2 do
+    if got > 0 and pairsArr[i] > pairsArr[i - 2] * H.MARKET_JUMP then break end
+    local take = math.min(pairsArr[i + 1], want - got)
+    sum = sum + pairsArr[i] * take
+    got = got + take
+    if got >= want then break end
+  end
+  if got == 0 then return 0 end
+  return math.floor(sum / got + 0.5)
+end
+
+-- Groups listings into price levels, cheapest first, up to `max` levels: flat price, qty, ...
+function H.Depth(pairsArr, max)
+  local out = {}
+  for i = 1, #pairsArr, 2 do
+    local p, q = pairsArr[i], pairsArr[i + 1]
+    local n = #out
+    if n >= 2 and out[n - 1] == p then
+      out[n] = out[n] + q
+    elseif n / 2 < max then
+      out[n + 1] = p
+      out[n + 2] = q
+    else
+      break
+    end
+  end
+  return out
+end
+
+-- Thins old history so saved data stays small:
+-- every scan for 2 days, one point per 6 hours up to 14 days, one per day up to 90 days.
+-- Merged points keep the latest price and quantity and add up est. sold.
+function H.Compact(h, now, stride, sumField)
+  stride = stride or STRIDE
+  local out = {}
+  local lastBucket, lastIdx
+  for i = 1, #h, stride do
+    local t = h[i]
+    local age = now - t
+    if age <= 90 * DAY then
+      -- buckets are numbers (days negative, 6-hour slots positive): building a
+      -- string per point made garbage on every compaction
+      local bucket
+      if age > 14 * DAY then bucket = -1 - math.floor(t / DAY)
+      elseif age > 2 * DAY then bucket = math.floor(t / 21600) end
+      if bucket and bucket == lastBucket then
+        local prevSum = sumField and out[lastIdx + sumField - 1] or 0
+        for k = 0, stride - 1 do
+          local v = h[i + k]
+          if k == 1 and stride == STRIDE and v == 0 then v = out[lastIdx + 1] end
+          out[lastIdx + k] = v
+        end
+        if sumField then out[lastIdx + sumField - 1] = prevSum + h[i + sumField - 1] end
+      else
+        lastIdx = #out + 1
+        for k = 0, stride - 1 do out[lastIdx + k] = h[i + k] end
+        lastBucket = bucket
+      end
+    end
+  end
+  return out
+end
+
+-- Counts a new point and thins the history every 24 or so. Every item gets a point
+-- per scan, so a plain "every 24th" made thousands of items compact on the same
+-- scan; restarting the count at a different place per item spreads them out.
+local function countAdd(it, itemID, now)
+  it.adds = (it.adds or 0) + 1
+  if it.adds >= 24 then
+    it.h = H.Compact(it.h, now, STRIDE, 4)
+    it.adds = itemID % 12
+  end
+end
+
+-- Adds one scan's result for an item. qty 0 means it wasn't listed this scan.
+---@param realm GT.Realm
+---@param itemID integer
+---@param now integer
+---@param mkt integer
+---@param minPrice integer?
+---@param qty integer
+---@param listings integer
+---@param depth number[]?
+---@return GT.Item
+function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth)
+  local it = realm.items[itemID]
+  if not it then
+    it = { h = {} }
+    realm.items[itemID] = it
+  end
+  local h = it.h
+  local n = #h
+  local sold = 0
+  if n >= STRIDE then
+    local prevT, prevQ = h[n - STRIDE + 1], h[n - STRIDE + 3]
+    -- Units that vanished since the last scan were bought (or cancelled/expired).
+    -- Only trusted when scans are close together.
+    if now - prevT <= 12 * 3600 and prevQ > qty then sold = prevQ - qty end
+  end
+  h[n + 1] = now
+  h[n + 2] = mkt
+  h[n + 3] = qty
+  h[n + 4] = sold
+
+  if qty > 0 then
+    it.mkt = mkt
+    it.min = minPrice
+    it.seen = now
+    it.src = nil
+  else
+    it.min = nil
+  end
+  it.qty = qty
+  it.cnt = listings
+  it.d = depth
+  it.dt = depth and now or nil -- depth is only trusted from the scan that made it
+
+  countAdd(it, itemID, now)
+  return it
+end
+
+-- An item that isn't listed any more at time t, though we have it as listed. Returns true
+-- when that was news. What's newer than t stays.
+function H.RecordGone(realm, itemID, t)
+  local it = realm.items[itemID]
+  if not it or (it.qty or 0) == 0 or not it.seen or it.seen >= t then return false end
+  local h = it.h
+  if #h > 0 and h[#h - STRIDE + 1] >= t then return false end
+  H.Record(realm, itemID, t, 0, nil, 0, 0, nil)
+  return true
+end
+
+-- Price at or before time `t` (the last point with something listed)
+-- Index of the last point at or before t (history is in time order): a binary
+-- search, so looking up old prices stays fast however long the history gets.
+local function lastAtOrBefore(h, t)
+  local n = #h / STRIDE
+  if n < 1 or h[1] > t then return nil end
+  local lo, hi = 1, n
+  while lo < hi do
+    local mid = math.floor((lo + hi + 1) / 2)
+    if h[(mid - 1) * STRIDE + 1] <= t then lo = mid else hi = mid - 1 end
+  end
+  return (lo - 1) * STRIDE + 1
+end
+
+-- the last price (> 0) at or before t, and not older than `oldest` if given
+local function priceAt(h, t, oldest)
+  local i = lastAtOrBefore(h, t)
+  while i and i >= 1 do
+    if oldest and h[i] < oldest then return nil end
+    if h[i + 1] > 0 then return h[i + 1] end
+    i = i - STRIDE
+  end
+  return nil
+end
+
+-- Market price of an item as it was at time t (nil if no data that old). With
+-- maxAge, the point must be no older than t - maxAge (no stale stand-ins).
+---@param it GT.Item
+---@param t integer
+---@param maxAge integer?
+---@return integer?
+function H.PriceAt(it, t, maxAge)
+  if not it then return nil end
+  return priceAt(it.h or {}, t, maxAge and (t - maxAge) or nil)
+end
+
+local function change(from, to)
+  if not from or not to or from <= 0 or to <= 0 then return nil end
+  return (to - from) / from * 100
+end
+
+H.WINDOWS = { c15 = 900, c1 = 3600, c6 = 6 * 3600, c12 = 12 * 3600, c24 = DAY, c7 = 7 * DAY }
+-- the same windows, shortest first, for the single pass in Stats
+local WIN_LIST = {}
+for key, w in pairs(H.WINDOWS) do WIN_LIST[#WIN_LIST + 1] = { key, w } end
+table.sort(WIN_LIST, function(a, b) return a[2] < b[2] end)
+local LONGEST = WIN_LIST[#WIN_LIST][2]
+
+-- Everything the tooltip, overview and chart header need for one item.
+-- One backward pass over the last 14 days of history (older points are never
+-- touched), which matters with thousands of items.
+---@param it GT.Item
+---@param now integer?
+---@return table stats  price, min, qty, listings, seen, change per window (c15, c1, ...), sold per window, soldPerDay
+function H.Stats(it, now)
+  now = now or time()
+  local h = it.h or {}
+  local s = { price = it.mkt, min = it.min, qty = it.qty or 0, listings = it.cnt or 0, seen = it.seen }
+  -- Changes are measured back from the item's latest price (not from "now"), so an
+  -- item last seen yesterday shows how it moved up to then. The reference price for
+  -- a window of length w is the last point at or before ref - w but no older than
+  -- ref - 2w; too old a point would turn a "1h change" into a "3 days change".
+  local ref = it.packT or it.seen or it.imported or now
+  s.age = now - ref
+  s.stale = s.age > 6 * 3600
+
+  -- Est. sold: units that left the AH between two scans no more than 12 hours
+  -- apart. "Per day" divides by the time actually watched that way.
+  local sold15, sold1, sold6, sold12, sold24, sold7, watched = 0, 0, 0, 0, 0, 0, 0
+  local found, nextW, nWin = {}, 1, #WIN_LIST
+  local stopT = math.min(ref - 2 * LONGEST, now - 7 * DAY)
+  local n = #h
+  local i = n - STRIDE + 1
+  while i >= 1 do
+    local t = h[i]
+    if t < stopT then break end
+    local m, sold = h[i + 1], H.SoldAt(h, i)
+    local age = now - t
+    if age <= 7 * DAY then
+      sold7 = sold7 + sold
+      if age <= DAY then sold24 = sold24 + sold end
+      if age <= 12 * 3600 then sold12 = sold12 + sold end
+      if age <= 6 * 3600 then sold6 = sold6 + sold end
+      if age <= 3600 then sold1 = sold1 + sold end
+      if age <= 900 then sold15 = sold15 + sold end
+      if i > STRIDE then
+        local gap = t - h[i - STRIDE]
+        -- (a price pack's point says nothing about what sold since your scan)
+        if gap <= 12 * 3600 and t ~= it.packT then watched = watched + gap end
+      end
+    end
+    -- windows are sorted shortest first, so only the next unresolved one can match
+    while nextW <= nWin and m > 0 and t <= ref - WIN_LIST[nextW][2] and not H.Spike(h, i) do
+      local w = WIN_LIST[nextW][2]
+      found[WIN_LIST[nextW][1]] = (t >= ref - 2 * w) and m or false
+      nextW = nextW + 1
+    end
+    if nextW > nWin and age > 7 * DAY then break end
+    i = i - STRIDE
+  end
+  for k = 1, #WIN_LIST do
+    local key = WIN_LIST[k][1]
+    s[key] = found[key] and change(found[key], it.mkt) or nil
+  end
+  s.sold15, s.sold1, s.sold6, s.sold12, s.sold24, s.sold7 = sold15, sold1, sold6, sold12, sold24, sold7
+  s.watched = watched
+  s.soldPerDay = watched >= 3 * 3600 and (sold7 / (watched / DAY)) or nil
+  return s
+end
+
+-- Candles on a fixed time grid: each candle covers [t, t + slot) with t a multiple
+-- of `slot` (offset by `tz` so daily candles start at local midnight). Because the
+-- grid doesn't move with the view, panning slides candles instead of re-grouping
+-- them. The whole history is built once per candle size and cached until new data
+-- arrives; drawing then only picks the visible ones (see H.CandleRange).
+-- Each candle: { t, o, hi, lo, c, v } (open = previous close, like a stock chart).
+local seriesCache = setmetatable({}, { __mode = "k" })
+function H.CandleSeries(it, slot, tz)
+  local h = it.h or {}
+  tz = tz or 0
+  local sig = #h .. ":" .. (h[#h - STRIDE + 1] or 0) .. ":" .. (h[#h - STRIDE + 2] or 0) .. ":" .. tz
+  local byItem = seriesCache[it]
+  if not byItem then byItem = {}; seriesCache[it] = byItem end
+  local cached = byItem[slot]
+  if cached and cached.sig == sig then return cached.list end
+  local list, cur, prev, prevT = {}, nil, nil, nil
+  for i = 1, #h, STRIDE do
+    local t, m, s = h[i], h[i + 1], H.SoldAt(h, i)
+    local b = math.floor((t + tz) / slot) * slot - tz
+    if not cur or cur.t ~= b then
+      if cur and cur.c then list[#list + 1] = cur; prev, prevT = cur.c, cur.t end
+      cur = { t = b, v = 0 }
+      -- it opens where the candle right before it closed; after a gap with no scans
+      -- it opens at its own first price (a body from a days-old close would be made up)
+      if prev and b - prevT <= slot then cur.o, cur.hi, cur.lo, cur.c = prev, prev, prev, nil end
+    end
+    cur.v = cur.v + (s or 0)
+    if m > 0 and not H.Spike(h, i) then
+      if not cur.o then cur.o, cur.hi, cur.lo = m, m, m end
+      cur.c = m
+      if m > cur.hi then cur.hi = m end
+      if m < cur.lo then cur.lo = m end
+    elseif m == 0 and prev and not cur.c and b - prevT <= slot then
+      cur.c = prev -- sold out all slot: flat at the last price
+    end
+  end
+  if cur and cur.c then list[#list + 1] = cur end
+  byItem[slot] = { sig = sig, list = list }
+  return list
+end
+
+-- The candles of a series that touch [from, to] (binary search, no copying of the rest)
+function H.CandleRange(list, from, to, slot)
+  local lo, hi = 1, #list + 1
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if list[mid].t + slot <= from then lo = mid + 1 else hi = mid end
+  end
+  local out = {}
+  for i = lo, #list do
+    local c = list[i]
+    if c.t >= to then break end
+    out[#out + 1] = c
+  end
+  return out, lo
+end
+
+-- The span of history an item has, for the "All" timeframe
+function H.Span(it, now)
+  local h = it.h or {}
+  if not h[1] then return DAY end
+  return math.max(DAY, now - h[1])
+end
+
+-- ---------------------------------------------------------------------------
+-- The AuctionX Index: a chain-linked index of the realm's busiest trade goods,
+-- starting at 100. Each scan moves it by the weighted geometric average of those
+-- items' price changes since the previous scan (weights = gold traded over 7 days).
+-- Geometric, not arithmetic: a price going +25% then -20% is back where it was, and
+-- so is the index, where an arithmetic average of 1.25 and 0.8 (1.025) made pure
+-- noise drift it upward a little every scan.
+-- Only deep, liquid markets count (no gear, 20+ listed in both scans, 20+ sold
+-- in a week), and each item's move is capped at -20%/+25% per scan, so a few
+-- one-off listings can't drag the whole index around.
+-- ---------------------------------------------------------------------------
+H.INDEX_SIZE = 25
+H.INDEX_VERSION = 3
+local INDEX_MIN_QTY, INDEX_MIN_SOLD = 20, 20
+
+-- Units sold in the last 7 days: the same sum H.Stats gives as sold7, without
+-- reading further back (Stats looks up to two months back for its % changes). The
+-- index needs only this, for thousands of items at the end of every scan.
+local function sold7(h, now)
+  local stop, total = now - 7 * DAY, 0
+  local i = #h - STRIDE + 1
+  while i >= 1 do
+    local t = h[i]
+    if t < stop then break end
+    total = total + H.SoldAt(h, i)
+    i = i - STRIDE
+  end
+  return total
+end
+
+function H.UpdateIndex(realm, prevPrices, now)
+  local idx = realm.index
+  local last = idx[#idx] or 100
+  local cands = {}
+  for itemID, prev in pairs(prevPrices) do
+    local it = realm.items[itemID]
+    if it and it.seen == now and it.mkt and it.mkt > 0 and prev > 0 and (it.qty or 0) >= INDEX_MIN_QTY then
+      local _, _, _, _, _, classID = FI.GetItemInfoInstant(itemID)
+      local h = it.h
+      local prevQty = h and #h >= 2 * STRIDE and h[#h - 2 * STRIDE + 3] or 0
+      if classID ~= 2 and classID ~= 4 and prevQty >= INDEX_MIN_QTY then
+        local sold = sold7(h, now)
+        if sold >= INDEX_MIN_SOLD then
+          cands[#cands + 1] = { w = prev * sold, r = math.max(0.8, math.min(1.25, it.mkt / prev)) }
+        end
+      end
+    end
+  end
+  table.sort(cands, function(a, b) return a.w > b.w end)
+  local sw, sr = 0, 0
+  for i = 1, math.min(H.INDEX_SIZE, #cands) do
+    sw = sw + cands[i].w
+    sr = sr + cands[i].w * math.log(cands[i].r)
+  end
+  local level = last
+  if sw > 0 then level = last * math.exp(sr / sw) end
+  idx[#idx + 1] = now
+  idx[#idx + 1] = level
+  realm.indexAdds = (realm.indexAdds or 0) + 1
+  if realm.indexAdds >= 24 then
+    realm.index = H.Compact(idx, now, 2)
+    realm.indexAdds = 0
+  end
+  return level
+end
+
+-- The index method changed: start every realm's index again from 100
+FI:On("ADDON_LOADED", function(_, name)
+  if not FI.db or FI.db.indexVersion == H.INDEX_VERSION then return end
+  for _, r in pairs(FI.db.realms or {}) do r.index, r.indexAdds = {}, 0 end
+  FI.db.indexVersion = H.INDEX_VERSION
+end)
+
+function H.IndexLevel(realm)
+  local idx = realm.index
+  return idx[#idx]
+end
+
+function H.IndexChange(realm, now, window)
+  local idx = realm.index
+  if #idx < 2 then return nil end
+  local ref
+  for i = 1, #idx, 2 do
+    if idx[i] <= now - window then ref = idx[i + 1] else break end
+  end
+  ref = ref or idx[2]
+  return change(ref, idx[#idx])
+end
+
+-- Rows for the overview, rebuilt once per scan (it walks every item)
+local function newBuild(realm, now)
+  return { realm = realm, scan = realm.lastScan, now = now, rows = {}, listed = 0,
+    gold = { sold15 = 0, sold1 = 0, sold6 = 0, sold12 = 0, sold24 = 0, sold7 = 0 } }
+end
+
+local function addItem(b, itemID, it)
+  local now, realm = b.now, b.realm
+  it = FI.Pack:Walk(realm, itemID, it, now - 16 * DAY) -- Stats looks back 14 days
+  local s = H.Stats(it, now)
+  -- listed now, sold lately, or (imported) seen within the week
+  local recent = (it.seen and now - it.seen < 7 * DAY) or (it.imported and now - it.imported < 7 * DAY)
+  if (s.qty > 0 or s.sold7 > 0 or recent) and s.price then
+    s.id = itemID
+    s.cat = FI:Category(itemID)
+    b.rows[#b.rows + 1] = s
+    -- "on the AH now": listed in a recent scan. Items that aren't have no
+    -- current price to compare, so their changes are blank ("-"), not stale moves.
+    s.onAH = s.qty > 0 and (it.packT ~= nil or (it.seen ~= nil and (realm.lastScan or 0) - it.seen < 3 * 3600))
+    if s.onAH then
+      b.listed = b.listed + s.qty
+    else
+      for key in pairs(H.WINDOWS) do s[key] = nil end
+    end
+    s.thin = s.qty < 3 -- one or two listings: a price "move" may just be one seller
+    local gold = b.gold
+    for k in pairs(gold) do gold[k] = gold[k] + s.price * s[k] end
+  end
+end
+
+local function finishBuild(b)
+  H.cache = {
+    realm = b.realm, scan = b.scan, rows = b.rows,
+    listed = b.listed, gold = b.gold, gold24 = b.gold.sold24, gold7 = b.gold.sold7,
+  }
+  return H.cache
+end
+
+function H.Overview(realm, now)
+  if H.cache and H.cache.realm == realm and H.cache.scan == realm.lastScan then return H.cache end
+  local b = newBuild(realm, now)
+  for itemID, it in pairs(realm.items) do addItem(b, itemID, it) end
+  return finishBuild(b)
+end
+
+-- Same as Overview, but spread over several frames (~8 ms each) so opening the
+-- window or finishing a scan never freezes the game. Returns the current rows if
+-- they're up to date; otherwise returns the previous rows (or nil the first time)
+-- and fires FI_OVERVIEW_READY when the new ones are done.
+local builder = CreateFrame("Frame")
+builder:Hide()
+local BUILD_MS = 8
+builder:SetScript("OnUpdate", function(self)
+  local b = H.building
+  if not b or b.realm ~= FI:Realm() then H.building = nil; self:Hide(); return end
+  local stopAt = FI:WorkUntil(BUILD_MS)
+  local items = b.realm.items
+  local n = 0
+  while true do
+    b.i = b.i + 1
+    local id = b.ids[b.i]
+    if id == nil then
+      H.building = nil
+      self:Hide()
+      finishBuild(b)
+      FI:Fire("FI_OVERVIEW_READY")
+      return
+    end
+    local it = items[id]
+    if it then addItem(b, id, it) end
+    n = n + 1
+    if n % 25 == 0 and debugprofilestop() > stopAt then return end
+  end
+end)
+
+function H.OverviewAsync(realm, now)
+  local c = H.cache
+  if c and c.realm == realm and c.scan == realm.lastScan then return c, false end
+  local b = H.building
+  -- small realms: just build it now, it takes no time
+  local count = 0
+  for _ in pairs(realm.items) do count = count + 1; if count > 1500 then break end end
+  if count <= 1500 then H.building = nil; return H.Overview(realm, now), false end
+  if not (b and b.realm == realm and b.scan == realm.lastScan) then
+    -- snapshot the item IDs: scans and syncs may add items while we work
+    b = newBuild(realm, now)
+    b.ids, b.i = {}, 0
+    for id in pairs(realm.items) do b.ids[#b.ids + 1] = id end
+    H.building = b
+    builder:Show()
+  end
+  return (c and c.realm == realm) and c or nil, true
+end
+
+-- Adds outside history to an item. `points` is a list of { t, mkt, qty }.
+-- By default (Auctionator, daily data) a point is skipped when the item already has
+-- data that day. With opts.fine (guild catch-up, intraday data) a point is skipped
+-- only when one already exists within 10 minutes of it. Importing twice, or next to
+-- your own scans, never double counts. Returns how many points were added.
+local OWN_PRICE_WINS = 2 * DAY -- a scan of yours (or a guildmate's) this recent is the price
+local function byTime(a, b) return a[1] < b[1] end
+-- (Imports call this for thousands of items in a row, so it builds no lookup tables
+-- and no table per point: the history and the points are both in time order, and one
+-- walk along each does the job. The old way's garbage showed up as stutters later.)
+function H.Merge(realm, itemID, points, opts)
+  local fine = opts and opts.fine
+  local it = realm.items[itemID]
+  if not it then
+    it = { h = {} }
+    realm.items[itemID] = it
+  end
+  local h = it.h
+  local nh = #h
+  for k = 2, #points do
+    if points[k][1] < points[k - 1][1] then table.sort(points, byTime); break end
+  end
+
+  -- Which points are new. j walks the history: the first point at or after this one
+  -- (fine) or on or after its day (daily).
+  local accept, j, lastAdded = nil, 1, nil
+  for k = 1, #points do
+    local p = points[k]
+    if p[2] and p[2] > 0 then
+      local t, taken = p[1], false
+      if fine then
+        -- skipped when any point we have (or just added) is within 10 minutes of it
+        while j <= nh and h[j] < t do j = j + STRIDE end
+        taken = (j <= nh and h[j] - t < 600) or (j > STRIDE and t - h[j - STRIDE] < 600)
+          or (lastAdded ~= nil and t - lastAdded < 600)
+      else
+        -- skipped when that day already has a point
+        local day = math.floor(t / DAY)
+        while j <= nh and math.floor(h[j] / DAY) < day do j = j + STRIDE end
+        taken = (j <= nh and math.floor(h[j] / DAY) == day)
+          or (lastAdded ~= nil and math.floor(lastAdded / DAY) == day)
+      end
+      if not taken then
+        accept = accept or {}
+        accept[#accept + 1] = k
+        lastAdded = t
+      end
+    end
+  end
+  if not accept then return 0 end
+
+  -- The merged history, in time order
+  local out, n, i, a = {}, 0, 1, 1
+  local prevT, prevQ
+  while i <= nh or a <= #accept do
+    local p = accept[a] and points[accept[a]]
+    local t, m, q, s
+    if p and (i > nh or p[1] < h[i]) then
+      t, m, q, s = p[1], p[2], p[3] or 0, 0
+      a = a + 1
+    else
+      t, m, q, s = h[i], h[i + 1], h[i + 2], h[i + 3]
+      i = i + STRIDE
+    end
+    if fine then
+      -- sales between close points can be estimated across the merged series
+      if prevT then s = (t - prevT <= 12 * 3600 and prevQ > q) and (prevQ - q) or 0 end
+      prevT, prevQ = t, q
+    end
+    out[n + 1], out[n + 2], out[n + 3], out[n + 4] = t, m, q, s
+    n = n + STRIDE
+  end
+  it.h = out
+  local lastT, lastM, lastQ = out[n - 3], out[n - 2], out[n - 1]
+  if fine then
+    -- guild data: the newest point becomes the current price (lowest-now is unknown)
+    if not it.seen or lastT > it.seen then
+      it.mkt, it.qty, it.seen, it.min, it.shared, it.src = lastM, lastQ, lastT, nil, true, nil
+    end
+  elseif lastT > (it.seen or 0) and not (it.seen and time() - it.seen < OWN_PRICE_WINS) then
+    -- Daily data from elsewhere (Auctionator, older guild history) only becomes the
+    -- current price when you have no recent price of your own: Auctionator keeps the
+    -- lowest single listing it saw that day, which can be one cheap auction that was
+    -- bought right away, so it must never replace a real scan's market price.
+    it.mkt = lastM
+    it.imported = math.min(lastT, time()) -- (points sit at midday: never "newer than now")
+    it.src = opts and opts.source or "import"
+  end
+  return #accept
+end
+
+-- A point from a guildmate's scan at time t. Skipped if we already have a point
+-- within 10 minutes of it (our own scan, or another guildmate's of the same moment).
+-- Returns true when it was added.
+function H.RecordShared(realm, itemID, t, mkt, minPrice, qty, listings)
+  local it = realm.items[itemID]
+  if not it then
+    it = { h = {} }
+    realm.items[itemID] = it
+  end
+  local h = it.h
+  local n = #h
+  -- (one that just sold out and is listed again is news, however soon)
+  local back = n > 0 and h[n - STRIDE + 3] == 0 and h[n - STRIDE + 1] < t
+  if not back then
+    for i = n - STRIDE + 1, math.max(1, n - STRIDE * 8), -STRIDE do
+      if h[i] and math.abs(h[i] - t) < 600 then return false end
+    end
+  end
+  if n > 0 and h[n - STRIDE + 1] > t then
+    -- older than what we have: slot it in by day
+    return H.Merge(realm, itemID, { { t, mkt, qty } }) > 0
+  end
+  local sold = 0
+  if n >= STRIDE then
+    local prevT, prevQ = h[n - STRIDE + 1], h[n - STRIDE + 3]
+    if t - prevT <= 12 * 3600 and prevQ > qty then sold = prevQ - qty end
+  end
+  h[n + 1], h[n + 2], h[n + 3], h[n + 4] = t, mkt, qty, sold
+  it.mkt, it.min, it.qty, it.cnt, it.seen = mkt, minPrice, qty, listings, t
+  it.shared = true
+  it.src = nil
+  countAdd(it, itemID, t)
+  return true
+end
+
+-- ---------------------------------------------------------------------------
+-- Baselines, the way TradeSkillMaster does it:
+--   Market     - a 14-day average of daily values, weighting the last 3 days more
+--   Historical - the 60-day median of daily values (for rare items, which may only
+--                show up a few days a month)
+-- A "daily value" is the average market price of that day's scans. The latest scan
+-- is left out, so a cheap listing being judged can't drag its own yardstick down.
+-- ---------------------------------------------------------------------------
+local function dailyValues(it, now, days)
+  local h = it.h
+  if not h then return {} end
+  local byDay, order = {}, {}
+  for i = 1, #h, STRIDE do
+    local t, m = h[i], h[i + 1]
+    if m > 0 and now - t <= days * DAY and t ~= it.seen and not H.Spike(h, i) then
+      local d = math.floor(t / DAY)
+      local e = byDay[d]
+      if not e then
+        e = { day = d, sum = 0, n = 0, low = m }
+        byDay[d] = e
+        order[#order + 1] = e
+      end
+      e.sum, e.n = e.sum + m, e.n + 1
+      if m < e.low then e.low = m end
+    end
+  end
+  for _, e in ipairs(order) do e.value = e.sum / e.n end
+  -- a day 4x above (or a quarter of) the item's median day is left out: a run of troll
+  -- listings (a new item listed only at 400,000g for its first days) isn't its price
+  if #order >= 3 then
+    local vals = {}
+    for i, e in ipairs(order) do vals[i] = e.value end
+    table.sort(vals)
+    local med = vals[math.floor((#vals + 1) / 2)]
+    local kept = {}
+    for _, e in ipairs(order) do
+      if e.value <= med * 4 and e.value * 4 >= med then kept[#kept + 1] = e end
+    end
+    order = kept
+  end
+  return order
+end
+
+local function median(list)
+  local n = #list
+  if n == 0 then return nil end
+  table.sort(list)
+  local mid = math.floor((n + 1) / 2)
+  if n % 2 == 1 then return list[mid] end
+  return (list[mid] + list[mid + 1]) / 2
+end
+
+-- Market value (14 days, recent 3 days count triple). Needs at least 3 earlier
+-- points spanning 12 hours; nil otherwise. (Called "fair value" on the Deals tab.)
+---@param it GT.Item
+---@param now integer
+---@return number? copper
+-- Its price lately: the median of its daily prices over the last `days` (3 by default)
+function H.RecentValue(it, now, days)
+  if not it or not it.h then return nil end
+  local list = dailyValues(it, now, days or 3)
+  if #list == 0 then return nil end
+  local v = {}
+  for i, e in ipairs(list) do v[i] = e.value end
+  table.sort(v)
+  return v[math.floor((#v + 1) / 2)]
+end
+
+function H.FairValue(it, now)
+  local h = it.h
+  if not h then return nil end
+  local first, last, points = nil, nil, 0
+  for i = 1, #h, STRIDE do
+    if h[i + 1] > 0 and now - h[i] <= 14 * DAY and h[i] ~= it.seen then
+      first = first or h[i]
+      last = h[i]
+      points = points + 1
+    end
+  end
+  if points < 3 or (last - first) < 12 * 3600 then return nil end
+  local today = math.floor(now / DAY)
+  local sum, weight = 0, 0
+  for _, e in ipairs(dailyValues(it, now, 14)) do
+    local w = (today - e.day <= 2) and 3 or 1
+    sum, weight = sum + e.value * w, weight + w
+  end
+  return weight > 0 and sum / weight or nil
+end
+
+-- Long-term picture for rare finds: the 60-day median of daily values, the item's
+-- "cheapest typical" price (its 10th-percentile daily low: cheaper than 90% of its
+-- days), how many separate days it was seen, and the 14-day market value for trend.
+---@param it GT.Item
+---@param now integer
+---@return GT.LongTerm?
+function H.LongTerm(it, now)
+  local days = dailyValues(it, now, 60)
+  if #days == 0 then return nil end
+  local values, lows = {}, {}
+  for _, e in ipairs(days) do
+    values[#values + 1] = e.value
+    lows[#lows + 1] = e.low
+  end
+  table.sort(lows)
+  local idx = math.max(1, math.floor(#lows * 0.10 + 0.5))
+  return {
+    historical = median(values),
+    typicalLow = lows[idx],
+    days = #days,
+    market = H.FairValue(it, now),
+  }
+end
+
+-- One-time repair (0.26.2): before, a day of Auctionator data newer than your last
+-- scan replaced the scan's market price with Auctionator's lowest listing of that day.
+-- Where a scan of yours from within 2 days of it is in the history, its price comes back.
+function H.RepairImportedPrices(realm)
+  local fixed = 0
+  for _, it in pairs(realm.items) do
+    if it.imported and it.seen and it.imported > it.seen and it.imported - it.seen < OWN_PRICE_WINS and not it.src then
+      local h = it.h or {}
+      for i = #h - STRIDE + 1, 1, -STRIDE do
+        if h[i] == it.seen then
+          if h[i + 1] and h[i + 1] > 0 and h[i + 1] ~= it.mkt then it.mkt = h[i + 1]; fixed = fixed + 1 end
+          break
+        end
+      end
+      it.imported = nil
+    end
+  end
+  return fixed
+end
+FI:On("PLAYER_LOGIN", function()
+  if not FI.db or FI.db.repairedImports then return end
+  local ok, fixed = pcall(H.RepairImportedPrices, FI:Market("home"))
+  FI.db.repairedImports = true
+  if ok and fixed > 0 then
+    FI:Print("Fixed %s prices that an Auctionator import had replaced with a single cheap listing.", FI.Number(fixed))
+  end
+end)

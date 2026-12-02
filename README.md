@@ -155,6 +155,12 @@ History: everything from the last 24 h; one full scan per 6 h for days 2-3; one 
 for days 4-30; at most 40 detailed full scans. The parser keeps everything it ever saw in SQLite, and the
 shared price database (below) brings both PCs' history back into the item page chart (ranges up to 1y).
 
+## Terminal (`/axt`)
+
+A trading terminal that opens beside the auction house: market overview with movers, candle charts with
+market depth and price alerts, deals, crafting, loot, a strategy lab, auctions, P&L and a ledger. Full scans
+only run when you click **Full scan ready**. `/axt help` lists its commands.
+
 ## Plan string (what Claude writes)
 
 ```
@@ -238,3 +244,8 @@ CI checks (luacheck, `stylua --check .`, Lua and parser tests, app `go test`) to
 python tests/test_parser.py
 pip install lupa && python tests/run_lua_tests.py   # addon logic against a mocked game API
 ```
+
+## License
+
+GPL-2.0 (see `LICENSE`). The terminal in `AuctionX/Terminal/` is adapted from GPL-2.0 code; each of its
+files notes that it was modified for AuctionX.
