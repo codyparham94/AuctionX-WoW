@@ -312,8 +312,26 @@ FI:On("AUCTION_ITEM_LIST_UPDATE", function()
   end
 end)
 
--- AuctionX: no scan starts by itself. Every full scan is a click (the header's
--- "Full scan ready" button or /axt scan): AuctionX's ban-safety rule.
+-- AuctionX: automatic full scans, by the user's choice (2026-12-02): one when the AH
+-- opens and again each time Blizzard's 15-minute limit allows while it stays open.
+-- /axt autoscan off goes back to clicking "Full scan ready".
+FI:On("FI_AH_OPEN", function()
+  if FI.settings.autoScan then
+    -- Give the AH a moment to finish opening
+    C_Timer.After(1, function() S:Start(false) end)
+  end
+end)
+
+local auto = CreateFrame("Frame")
+auto.acc = 0
+auto:SetScript("OnUpdate", function(self, e)
+  self.acc = self.acc + e
+  if self.acc < 5 then return end
+  self.acc = 0
+  if FI.ahOpen and FI.settings and FI.settings.autoScan and S.state == "idle" and S:CooldownLeft() == 0 then
+    S:Start(false)
+  end
+end)
 
 FI:On("FI_AH_CLOSED", function()
   if S.state == "waiting" then setState("idle") end

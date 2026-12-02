@@ -151,7 +151,7 @@ local function buildCard(tab)
   end
 
   local brand = W.Text(card, 13, C.gold)
-  brand:SetText("AXTERMINAL TERMINAL")
+  brand:SetText("AUCTIONX")
   brand:SetPoint("TOPLEFT", 26, -24)
   card.period = W.Text(card, 13, C.muted)
   card.period:SetPoint("LEFT", brand, "RIGHT", 10, 0)

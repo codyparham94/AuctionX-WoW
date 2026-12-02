@@ -236,12 +236,14 @@ end
 local function layoutCards()
   local w = T.sum and T.sum:GetWidth() or 0
   if w < 100 then return end
+  -- AuctionX: no partner (guild sync is left out): only your own card, a quarter wide
   local cw = math.floor(w / #CARDS)
   for i, key in ipairs(CARDS) do
     local c = T.cards[key]
     c:ClearAllPoints()
     c:SetPoint("TOPLEFT", T.sum, "TOPLEFT", (i - 1) * cw, 0)
     c:SetSize(cw, SUM_H)
+    c:SetShown(key == "me")
   end
 end
 
@@ -270,6 +272,7 @@ function T:Build(parent)
   local who = W.Dropdown(f, WHO, function(v) T.who = v; T:Refresh() end, 160)
   who:SetPoint("RIGHT", periods, "LEFT", -10, 0)
   who:Select(self.who)
+  who:Hide() -- AuctionX: no partner, so always your own trades
   self.whoChoice = who
 
   -- the link: who you're linked with, or how to link up
