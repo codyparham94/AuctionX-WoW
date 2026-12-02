@@ -215,19 +215,19 @@ local function Grip(header, key, list)
         return
       end
       self.from = CursorX()
-      local list = self.list
-      local guide = list.axGuide
+      local lst = self.lst
+      local guide = lst.axGuide
       if not guide then
-        guide = list:CreateTexture(nil, "OVERLAY")
+        guide = lst:CreateTexture(nil, "OVERLAY")
         guide:SetColorTexture(1, 0.82, 0, 0.8)
         guide:SetWidth(2)
-        list.axGuide = guide
+        lst.axGuide = guide
       end
-      local base = self:GetCenter() - list:GetLeft()
+      local base = self:GetCenter() - lst:GetLeft()
       local function Place()
         guide:ClearAllPoints()
-        guide:SetPoint("TOPLEFT", list, "TOPLEFT", base + CursorX() - self.from - 1, 0)
-        guide:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", base + CursorX() - self.from - 1, 0)
+        guide:SetPoint("TOPLEFT", lst, "TOPLEFT", base + CursorX() - self.from - 1, 0)
+        guide:SetPoint("BOTTOMLEFT", lst, "BOTTOMLEFT", base + CursorX() - self.from - 1, 0)
       end
       Place()
       guide:Show()
@@ -263,7 +263,7 @@ local function Build(owner, list, tb)
   local cols = {}
   cols[#cols + 1] = { nil, tb:AddFillColumn(owner, 0, 1.0, 10, 0, S.Name, "AuctionHouseTableCellAuctionsItemDisplayTemplate") }
   for _, c in ipairs(COLS) do
-    local key, col = c[1], nil
+    local key, col = c[1]
     if key == "buyout" then
       col = tb:AddFixedWidthColumn(owner, 0, W(key), 10, 0, S.Buyout, "AuctionHouseTableCellAllAuctionsBuyoutTemplate")
     elseif key == "time" then
