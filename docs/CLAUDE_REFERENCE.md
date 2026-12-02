@@ -115,7 +115,7 @@ goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
              postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, ahCards (false = market cards off), depsNoticed, backfillId, ladderFix,
-             theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.85) }
+             theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.97) }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -275,7 +275,7 @@ which recolors everything registered by `Tex`/`Flat` with a palette table or by 
 `ApplyTheme(nil, true)` first. Use palette tables (not literal colors) in new /ax-window widgets so they
 follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) are not themed.
 Derived palette keys `win` (bg at the window opacity) and `track` (tab at .55) are also filled by ApplyTheme;
-`AX.SetOpacity(v)` clamps to 0.6-1, rounds to 5%, saves (nil at the 0.85 default) and re-applies the theme.
+`AX.SetOpacity(v)` clamps to 0.6-1, rounds to 1%, saves (nil at the 0.97 default) and re-applies the theme.
 
 ### Rounded look (Round.lua + Crafts.lua `Flat`)
 No corner radius in the client, so `AX.RoundRect(frame, r, layer, noEdge)` builds one: 4 quarter-circle
@@ -288,6 +288,7 @@ reaches `AuctionHouseFrame` (Post.lua) keep the square backdrop. Edge color rule
 = faint white hairline (.09), `ACCENT` = bright accent edge ("on"; a `U.Button` also gets an accent-tinted
 fill), anything else as given. `U.Button(parent, text, w, onClick, h, radius)`: radius h/2 = pill/circle
 (title-bar buttons use 11). Hover shapes are fill-only RoundRects on the HIGHLIGHT layer (`RoundHover`).
+The Settings button shows Media/Gear.tga (white glyph, vertex-tinted); a spell icon with `SetMask` rendered garbled in game (2.9.0), so no masks.
 Regenerate the textures with `python tools/gen_round.py` (needs Pillow).
 
 ### AH window (Window.lua)
