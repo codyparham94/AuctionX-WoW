@@ -1408,7 +1408,19 @@ do
   ah.SetSize = function(_, w, h)
     st.w, st.h = w, h
   end
+  ah.SetAlpha = function(_, a)
+    st.a = a
+  end
+  -- the terminal asks to hide the game's window before the AH's code has loaded
+  eq(AX.TuckAH(true), true, "tuck waits for the AH window")
   AuctionHouseFrame = ah
+  fire("AUCTION_HOUSE_SHOW")
+  runTimers()
+  eq(st.a, 0, "game AH window hidden once it exists")
+  eq(AX.AHTucked(), true, "tucked")
+  fire("AUCTION_HOUSE_CLOSED")
+  eq(st.a, 1, "game AH window back after the AH closes")
+  eq(AX.AHTucked(), false, "untucked")
   AX.db.settings.ahWin = { x = 300, y = 650, s = 0.8 }
   fire("AUCTION_HOUSE_SHOW")
   runTimers()

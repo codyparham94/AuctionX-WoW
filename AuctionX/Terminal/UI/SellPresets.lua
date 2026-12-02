@@ -6,6 +6,7 @@
 -- a row removes it. Alt + drag moves the panel; /axt sell panel off hides it.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
+local AX = select(2, ...)
 local SP = {}
 FI.SellPanel = SP
 local W = FI.Widgets
@@ -123,7 +124,8 @@ end
 
 function SP:Update()
   local ah = ahFrame()
-  if not ah or not FI.ahOpen or FI.settings.sellPanel == false then
+  -- AuctionX: it belongs to the game's Sell view, out of sight behind the terminal
+  if not ah or not FI.ahOpen or FI.settings.sellPanel == false or (AX.AHTucked and AX.AHTucked()) then
     if self.frame then self.frame:Hide() end
     return
   end
