@@ -35,6 +35,7 @@ read_globals = {
   "GetCraftNumReagents",
   "GetCraftReagentInfo",
   "GetCraftReagentItemLink",
+  "GetCoinTextureString",
   "GetCursorPosition",
   "GetInboxHeaderInfo",
   "GetInboxInvoiceInfo",

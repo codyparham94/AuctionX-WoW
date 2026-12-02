@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.7.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.7.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -75,7 +75,7 @@ docs/                this file, USER_GUIDE.md
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
-| Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
+| Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `PriceWall`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
 | Window.lua | movable/scalable Blizzard AH frame, saved position | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand` |
 | OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
@@ -105,7 +105,7 @@ vendor[id] = copper                   -- merchant capture (unlimited stock, plai
 ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, ch}}, seen = {[key]=n} }
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
-settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style},
+settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
              postDuration (1|2|3), postHidden, ahWin={x,y,s}, ahLocked, depsNoticed, backfillId, ladderFix }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
@@ -227,8 +227,14 @@ Hooks `ItemBuyFrame` (`SetItemKey`) and `CommoditiesBuyFrame` (`SetItemIDAndPric
 list to fit a box under it (item page: price chart + units chart + stats; commodity page: combined chart,
 stats under the buy controls, never over the Buy button). Series = `AuctionX_History` points + own scans,
 deduped by second. Ranges 24h/3d/7d/1mo/3mo/1y (`settings.chartRange`, default 7d). `/ax chart` toggles
-`settings.chart`. "Pop out" -> candle window: ranges 6h/24h/3d/1w/1mo (default 1w), Candles/Line,
-MA 7/25, TSM line, wheel zoom (capped at 31 days), drag pan, double-click reset, market depth ladder, stats.
+`settings.chart`. Fills under the lowest-ask line, dashed TSM line, grid, last-price dot + value, legend in
+the footer. "Pop Out Chart" (`page.pop`, UIPanelButtonTemplate, made in `Hook`, placed by `PlacePop`: centred
+on the page, level with `frame.BackButton`; fallback above the frame) shows even with the chart off ->
+candle window (dialog-box backdrop, tooltip-border panels): range dropdown 6 hours..1 year (default 1 week),
+style dropdown Candles/Line/Area, MA 7/25 + TSM check boxes, `AX.Candles(pts, slot, tz, fillTo)` carries the
+last close through empty slots (n = 0, grey, no volume bar), coin-icon labels (`GetCoinTextureString`),
+`AX.PriceWall` in the depth ladder, wheel zoom up to 366 days, drag pan, double-click reset. Position/size
+saved in `settings.candles.pos/size`; default anchors right of `AuctionXPost` or the AH; `/ax candles reset`.
 
 ### AH window (Window.lua)
 Drag bar over the title + whole-frame drag; grip bottom right or Ctrl+wheel scales 0.5-1.6; saved
