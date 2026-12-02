@@ -87,8 +87,8 @@ profession window (which also selects that profession). Escape closes it. Gold i
     AuctionX, or macro `/ax buy`. It stops when the cart is done, the auction house closes, or 3 buys fail. **Add tracked** adds what the tracked crafts are short of (the old Shopping
     list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
     Shift-right-click -1, right-click removes. Kept per auction house.
-- **Post window** (docked right of the auction house, `/ax post` hides/shows it): every auctionable item in your
-  bags with its market price (TSM market value rounded to whole silver). Tick items (**All**/**None**), pick a
+- **Post window** (docked right of the auction house; closed, a small "post from bags" button in its place or `/ax post` brings it back): every auctionable item in your
+  bags with its market price (TSM market value, in copper). Tick items (**All**/**None**), pick a
   duration, and each click of **Post next** posts one ticked item at that price: all of it for stackable goods,
   one stack for others.
   - **Auctions**: your listings (all characters, as of each one's last Auctions tab visit) against the
