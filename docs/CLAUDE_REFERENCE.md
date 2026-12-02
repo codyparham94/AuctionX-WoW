@@ -80,6 +80,9 @@ docs/                this file, USER_GUIDE.md
 | OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
 
+`AX.SortRows` is stable (ties keep input order) so rows don't swap between refreshes; PanelKit `Fill` redoes
+the row tooltip when a refresh changes the item under the mouse (`row.tipId`).
+
 `AX.Refresh` chain: UI.lua defines it (tint + `RefreshCrafts`); Chart.lua and Candles.lua each wrap the
 previous one. Anything that changes prices calls `AX.PricesChanged()` (marks Crafts dirty) then `AX.Refresh()`.
 
@@ -142,12 +145,13 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRa
   1.5 x usual -> spike, use usual. `sale = unit * units * 0.95`. Deposit = vendor sell x 0.6 x units (24 h);
   `depositCost = deposit x (1 - TSM dbregionsalerate or 0.5)`. `profit = sale - cost - depositCost`.
   `missing` = not enough listed/vendor to cover materials (sorted last, shows "no price").
-- `AX.Signal`: Wait if missing, profit <= 0, spike, or cost > 1.2 x usualCost; Buy if cost <= 1.05 x
-  usualCost (or no usual); else Fair.
+- `AX.Signal`: Wait if missing, profit <= 0, spike, or cost > 1.2 x usualCost; Fair if `r.sold` (GonePerDay)
+  < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`.
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
-- `AX.Deals(skill, days)`: reagents (used by any recipe, not vendor-priced) with lowest ask <= 0.8 x
-  `ScanUsual(days)` (or TSM dbmarket).
+- `AX.Deals(skill, days)`: items used by >= 1 recipe of *this* profession (`used > 0`; its own products are
+  in `ProfessionItems` too), not vendor-priced, whose lowest ask by someone else (tiers minus own units
+  `tier[3]`) is <= 0.8 x `ScanUsual(days)` (or TSM dbmarket). `n`, `cost`, `listed` exclude own units.
 - `AX.CheapestFill` (Crates.lua): min of buy (UnitCost) vs craft with a known (me/alt) recipe, recursive
   3 levels, cycle guard; cheaper unknown recipe returned as `learn`. Used by Crates, Writs, chart stats box.
 - Skill Up (`AX.SkillPlan`, greedy per point): chance = 1 below yellow, linear to 0 at grey; score =
@@ -190,11 +194,24 @@ Statistics matched by words (gold, auction, vendor, ...). Recipes merged (never 
 `TRADE_SKILL_SHOW/LIST_UPDATE/UPDATE` and `CRAFT_SHOW/UPDATE` (modern `C_TradeSkillUI` first, else classic
 API; skips linked/guild/NPC windows). Mail contents on mailbox open (Ledger.lua).
 
+### My auctions / holdings (Panels.lua)
+`AX.MyAuctions`: `r.left = a.left - (now - auctionsAt)`; `r.gone` when it reaches 0 and not sold ("ended?",
+no undercut/repost, left out of the boxes). `Holdings` (Inventory "On AH", Cart/shopping) skips such listings.
+Sort: undercut desc, then live before ended, then name, character.
+
 ### Ledger (Ledger.lua)
 `MAIL_SHOW`/`MAIL_INBOX_UPDATE` -> `ReadMail` (never takes/deletes mail): invoices seller/buyer
 (`bid - consignment` for sales), subjects matched against `AUCTION_EXPIRED_MAIL_SUBJECT` /
 `AUCTION_REMOVED_MAIL_SUBJECT`. Dedupe key `kind|name|qty|amount|arrival/600` with a count, so identical
 mails each count once.
+`AX.LedgerSummary`: sold and expired count **units** (`e.q`), cancelled counts mails, `sales` = sale mails;
+`expirePct = expired / (sold + expired)` in units (2.7.x; before it mixed auctions and units). Same in app.js.
+
+### Main window chrome (Crafts.lua)
+`RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
+the scan buttons and profession switcher always. A black underlay texture under the window backdrop keeps
+windows behind from showing through. Gold tab boxes compare with the newest `goldLog` day on or before
+1 / 7 days back (note "vs <date>"); day box blank when that entry is the same as the week one.
 
 ### Ticks and cart (Cart.lua)
 - Tick keys: Crafts rows `c:<spell>` (output, `r.units`) and `m:<spell>:<id>` (material qty); PanelKit

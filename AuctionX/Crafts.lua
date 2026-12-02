@@ -10,6 +10,7 @@ local SPIKE = 1.5 -- post price this far above usual = spike, priced at usual
 local DEPOSIT = 0.6 -- 24 h deposit = 60% of vendor sell price per unit (2 h: 1/12 of that)
 local SALE_RATE = 0.5 -- chance a listing sells, when TSM has no region sale rate
 local DEAL = 0.8 -- reagent at or below 80% of usual = deal
+local SLOW = 0.1 -- products selling fewer units a day than this are never a Buy signal
 
 -- Vendor prices (copper per item) that hold everywhere. Merchant windows you
 -- open add to and override these (db.vendor).
@@ -411,6 +412,9 @@ function AX.Signal(r)
   if r.missing or r.profit <= 0 or r.spike or (r.usualCost > 0 and r.cost > r.usualCost * 1.2) then
     return "Wait"
   end
+  if r.sold and r.sold < SLOW then
+    return "Fair" -- profitable on paper, but it hardly sells
+  end
   if r.usualCost <= 0 or r.cost <= r.usualCost * 1.05 then
     return "Buy"
   end
@@ -455,26 +459,35 @@ function AX.Deals(skill, days)
   BuildHistory(idCache[skill])
   local out = {}
   for id in pairs(idCache[skill]) do
+    -- only reagents of this profession (its own products are in idCache too)
+    local used = 0
+    for _, rec in pairs(AX.RECIPES[skill].recipes) do
+      if rec[4]:find("%f[%d]" .. id .. ":") then
+        used = used + 1
+      end
+    end
     local tiers, src, t = AX.Current(id)
     local usual = AX.ScanUsual(id, days) or AX.TSM("dbmarket", id)
-    local mn = tiers[1] and tiers[1][1]
-    if mn and usual and IsReagent(id) and mn <= usual * DEAL and not AX.VendorPrice(id) then
+    -- your own units are not a deal: skip them (tier[3] = own units in that tier)
+    local mn
+    for _, tier in ipairs(tiers) do
+      if tier[2] - (tier[3] or 0) > 0 then
+        mn = tier[1]
+        break
+      end
+    end
+    if used > 0 and mn and usual and mn <= usual * DEAL and not AX.VendorPrice(id) then
       local n, cost, qty = 0, 0, 0
       for _, tier in ipairs(tiers) do
-        qty = qty + tier[2]
+        local others = tier[2] - (tier[3] or 0)
+        qty = qty + others
         if tier[1] <= usual * DEAL then
-          n, cost = n + tier[2], cost + tier[1] * tier[2]
+          n, cost = n + others, cost + tier[1] * others
         end
       end
       if qty == math.huge then
         n, cost, qty = nil, nil, nil
       end -- TSM gives a price, not a ladder
-      local used = 0
-      for _, rec in pairs(AX.RECIPES[skill].recipes) do
-        if rec[4]:find("%f[%d]" .. id .. ":") then
-          used = used + 1
-        end
-      end
       out[#out + 1] = {
         id = id,
         now = mn,
@@ -583,15 +596,15 @@ local ranked, flat, deals = {}, {}, {}
 -- title, width, justify, sort key
 local COLS = {
   { "", 58 },
-  { "Craft", 172, "LEFT", "name" },
+  { "Craft", 170, "LEFT", "name" },
   { "Qty", 76, "CENTER", "crafts" },
   { "Cost", 82, nil, "cost" },
   { "Sells for", 82, nil, "sale" },
-  { "Profit", 82, nil, "profit" },
+  { "Profit", 94, nil, "profit" },
   { "Profit %", 58, nil, "pct" },
   { "Sold/d", 52, nil, "sold" },
-  { "Last sold", 70, nil, "lastSold" },
-  { "Learn", 44, nil, "learn" },
+  { "Last sold", 64, nil, "lastSold" },
+  { "Learn", 40, nil, "learn" },
   { "Signal", 52, "CENTER", "signal" },
   { "", 20 },
   { "", 20 },
@@ -699,10 +712,12 @@ function AX.SortRows(list, s)
   if not s.key then
     return list
   end
-  local out = {}
+  local out, pos = {}, {}
   for i, r in ipairs(list) do
-    out[i] = r
+    out[i], pos[r] = r, i
   end
+  -- ties keep their original order (table.sort is not stable), so rows don't
+  -- swap places between refreshes
   table.sort(out, function(a, b)
     -- crafts missing materials have no real cost or profit: always last
     if (a.missing or false) ~= (b.missing or false) then
@@ -711,12 +726,12 @@ function AX.SortRows(list, s)
     local va, vb = Value(a, s.key), Value(b, s.key)
     if va == nil or vb == nil then
       if va == vb then
-        return false
+        return pos[a] < pos[b]
       end
       return vb == nil
     end
     if va == vb then
-      return false
+      return pos[a] < pos[b]
     end
     if s.desc then
       return va > vb
@@ -1114,6 +1129,12 @@ function AX.RefreshCrafts()
   win.tabFav.bar:SetShown(state.tab == "favorites")
   local panel = win.panels[state.tab]
   win.body:SetShown(panel == nil)
+  -- craft-list filters only where they act: Known only also filters Skill Up
+  local listTab = panel == nil
+  for _, b in ipairs({ win.expandBtn, win.trackBtn, win.profitBtn, win.sbox }) do
+    b:SetShown(listTab)
+  end
+  win.knownBtn:SetShown(listTab or state.tab == "skillup")
   for key, f in pairs(win.panels) do
     f:SetShown(key == state.tab)
     f.tab.bar:SetShown(key == state.tab)
@@ -1129,7 +1150,7 @@ function AX.RefreshCrafts()
   DrawArrows(win.header, state.sort)
   win.empty:SetShown(#flat == 0)
   win.empty:SetText(
-    state.tab == "favorites" and "No favorites in this profession. Click the heart on a craft to add it."
+    state.tab == "favorites" and "No favorites in this profession. Click the star on a craft to add it."
       or "Nothing here. Run a Scan at the auction house, or change the filters."
   )
   local shown = math.min(#flat, state.offset + LIST_ROWS)
@@ -1574,7 +1595,8 @@ function AX.CreateGoldPanel(parent, top)
   return p
 end
 
-local function Change(box, now, before)
+local function Change(box, now, before, day)
+  box.note:SetText(day and ("vs " .. day) or "")
   if not before then
     box.value:SetText("|cff777777not enough history yet|r")
     return
@@ -1597,11 +1619,23 @@ function AX.RefreshGold(p)
   p.total.value:SetText(Money(total))
   p.total.note:SetText(#chars .. " characters")
   local log = AX.db.goldLog or {}
+  -- newest logged total on or before the day `daysAgo` days back (days without a login have no entry)
   local function on(daysAgo)
-    return log[date("%Y-%m-%d", time() - daysAgo * 86400)]
+    local want, best = date("%Y-%m-%d", time() - daysAgo * 86400), nil
+    for day in pairs(log) do
+      if day <= want and (not best or day > best) then
+        best = day
+      end
+    end
+    return best and log[best], best
   end
-  Change(p.day, total, on(1))
-  Change(p.week, total, on(7))
+  local dayTotal, dayKey = on(1)
+  local weekTotal, weekKey = on(7)
+  if weekKey and dayKey == weekKey then
+    dayTotal, dayKey = nil, nil -- the only entry is a week old: no day-on-day change to show
+  end
+  Change(p.day, total, dayTotal, dayKey)
+  Change(p.week, total, weekTotal, weekKey)
   local top = chars[1] and chars[1].c.gold or 1
   local me = AX.CharKey()
   for i, row in ipairs(p.rows) do
@@ -1648,6 +1682,11 @@ local function CreateWindow()
   win:SetPoint("CENTER")
   win:SetFrameStrata("HIGH")
   Flat(win, BG, EDGE)
+  -- solid underlay: the slightly see-through backdrop let windows behind show through
+  local under = win:CreateTexture(nil, "BACKGROUND", nil, -8)
+  under:SetColorTexture(0, 0, 0, 1)
+  under:SetPoint("TOPLEFT", 1, -1)
+  under:SetPoint("BOTTOMRIGHT", -1, 1)
   win:SetMovable(true)
   win:EnableMouse(true)
   win:RegisterForDrag("LeftButton")
@@ -1828,6 +1867,7 @@ local function CreateWindow()
   end)
   win.profitBtn:SetPoint("LEFT", win.knownBtn, "RIGHT", 6, 0)
   local sbox = CreateFrame("Frame", nil, win, "BackdropTemplate")
+  win.sbox = sbox
   sbox:SetSize(150, 24)
   sbox:SetPoint("TOPRIGHT", -PAD, -74)
   Flat(sbox, { 0, 0, 0, 0.6 }, EDGE)
