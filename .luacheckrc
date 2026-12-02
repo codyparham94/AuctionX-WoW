@@ -22,6 +22,7 @@ read_globals = {
   "C_MerchantFrame",
   "C_SuperTrack",
   "C_Timer",
+  "C_XMLUtil",
   "C_TradeSkillUI",
   "CreateFont",
   "CreateFrame",
