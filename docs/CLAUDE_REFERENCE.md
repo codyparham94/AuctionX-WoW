@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.8.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.8.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -280,6 +280,10 @@ and calls `UpdateTableBuilderLayout` (Blizzard only re-sizes columns to the Scro
 is set; without it the columns kept their old width and left an empty strip on the right), then refreshes
 the AH lists and calls
 `AX.ChartRelayout()` (Chart.lua: re-runs Layout for shown pages).
+AX tab (2.8.2): `ah.axTab` (global `AuctionXAHTab`, `PanelTabButtonTemplate` with fallbacks) on the bottom tab
+row, click = `AX.ToggleCrafts()`. Not added to `ah.Tabs` (no Blizzard tab-selection taint); `PlaceAXTab`
+anchors it right of the rightmost shown tab (`ah.Tabs` + `AuctionHouseFrameTab1..20`), on hook and 0.2 s
+after every `AUCTION_HOUSE_SHOW` (other addons add tabs late).
 Logo: our own texture `Media/Logo.tga` (128x128 coin) on a child frame over the NPC portrait;
 `settings.ahLogo = false` hides it. Category filter collapse: button above `CategoriesList`; collapsed =
 width 1, alpha 0, mouse off (`settings.ahCatsHidden`), so frames anchored to its right edge take the room.
