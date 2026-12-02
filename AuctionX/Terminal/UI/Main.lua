@@ -400,8 +400,17 @@ function UI:Build()
   f:HookScript("OnHide", function()
     if not f.quiet then W.Sound("IG_CHARACTER_INFO_CLOSE") end
     f.quiet = nil
-    -- AuctionX: the game's AH window comes back while the AH stays open without the terminal
-    if AX.TuckAH then AX.TuckAH(false) end
+    -- AuctionX: the game's AH window never shows: closing the terminal closes the AH
+    -- (Window.lua puts the game's window back once it has closed)
+    if FI.ahOpen and FI.settings.dock and AX.AHTucked and AX.AHTucked() then
+      if C_AuctionHouse and C_AuctionHouse.CloseAuctionHouse then
+        C_AuctionHouse.CloseAuctionHouse()
+      elseif CloseAuctionHouse then
+        CloseAuctionHouse()
+      end
+    elseif AX.TuckAH then
+      AX.TuckAH(false)
+    end
   end)
   -- refresh the status line every few seconds (cooldown countdown)
   f.elapsed = 0

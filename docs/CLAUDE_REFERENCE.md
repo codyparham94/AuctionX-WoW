@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.11.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.11.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -349,9 +349,12 @@ A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own wi
 `UI/Main.lua`, 1200x654, min 1050x614). When the AH opens (`settings.dock`) it takes the game AH window's
 top-left spot and `AX.TuckAH(true)` (Window.lua) moves the game window out of sight: alpha 0, unclamped,
 anchored off the left edge of the screen; `Apply` keeps it there while `tucked`. It stays shown, so the AH
-session, buying, posting and scans keep working. The terminal's OnHide calls `AX.TuckAH(false)` (alpha 1,
-clamped, the saved points back, `Apply`), so closing the terminal at the AH shows the game window again;
-showing the terminal at the AH tucks it again. Title bar: Options, then **AX** (opens the AuctionX tab); **Refresh**
+session, buying, posting and scans keep working. A tuck asked before `AuctionHouseFrame` exists (first AH open
+of a session) is kept as pending and applied by `Apply` once `Hook` finds the frame. The game window never
+shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
+and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
+`UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
+while tucked. Title bar: Options, then **AX** (opens the AuctionX tab); **Refresh**
 left of the close X (`UI.refreshButton`: `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the
 tab). Sidebar: Market (AuctionX, Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab), Portfolio (Auctions,
 Post from bags, P&L, Ledger).
