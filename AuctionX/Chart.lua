@@ -22,6 +22,8 @@ local C_MIN = { 1, 0.78, 0.2, 1 } -- lowest ask
 local C_MED = { 0.6, 0.6, 0.65, 0.9 } -- median ask
 local C_TSM = { 0.4, 0.8, 1, 0.7 } -- TSM market value
 local C_QTY = { 0.3, 0.75, 0.6, 0.55 } -- units listed
+local C_FILL = { 1, 0.78, 0.2, 0.09 } -- area under the lowest ask
+local GRID = { 1, 1, 1, 0.06 }
 local GAP = 6
 
 local function M(v)
@@ -287,7 +289,7 @@ local function Seg(plot, x1, y1, x2, y2, c, thick)
   l:Show()
 end
 
-local function Bar(plot, x, w, h, c)
+local function Bar(plot, x, w, h, c, y)
   local pool = Pool(plot)
   pool.nb = pool.nb + 1
   local b = pool.bars[pool.nb]
@@ -297,7 +299,7 @@ local function Bar(plot, x, w, h, c)
   end
   b:SetColorTexture(c[1], c[2], c[3], c[4])
   b:ClearAllPoints()
-  b:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, 0)
+  b:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", x, y or 0)
   b:SetSize(math.max(1, w), math.max(1, h))
   b:Show()
 end
@@ -335,6 +337,8 @@ local function CreateChart(parent)
   f.to:SetPoint("BOTTOMRIGHT", -8, 4)
   f.empty = Font(f, "GameFontDisableSmall")
   f.empty:SetPoint("CENTER", 0, 0)
+  f.lastTag = Font(f, "GameFontHighlightSmall")
+  f.lastTag:SetTextColor(1, 0.85, 0.35)
   f.plot = CreateFrame("Frame", nil, f)
   f.plot:SetPoint("TOPLEFT", 8, -36)
   f.plot:SetPoint("BOTTOMRIGHT", -8, 32)
@@ -392,12 +396,14 @@ local function DrawChart(f, kind, id, pts, secs, now)
   f.to:SetText(#pts .. " scans  |  now")
   if #pts == 0 or w < 10 or h < 10 then
     f.empty:SetText(#pts == 0 and "No AuctionX scans of this item\nin this range yet." or "")
+    f.lastTag:SetText("")
     f.hi:SetText("")
     f.lo:SetText("")
     f.X = nil
     return
   end
   f.empty:SetText(#pts == 1 and "|cff777777one scan only|r" or "")
+  f.lastTag:SetText("")
   local t0 = now - secs
   local X = function(t)
     return math.max(0, math.min(w, (t - t0) / secs * w))
@@ -407,17 +413,27 @@ local function DrawChart(f, kind, id, pts, secs, now)
   for _, p in ipairs(pts) do
     qmax = math.max(qmax, p[3])
   end
+  -- faint horizontal grid
+  for k = 1, 3 do
+    Bar(plot, 0, w, 1, GRID, h * k / 4)
+  end
   local bw = math.max(2, math.min(10, w / math.max(#pts, 1) - 1))
   if kind == "qty" or kind == "both" then
-    local bh = kind == "qty" and h or h * 0.3
-    local c = kind == "qty" and { C_QTY[1], C_QTY[2], C_QTY[3], 0.85 } or C_QTY
+    local bh = kind == "qty" and h * 0.92 or h * 0.3
+    local c = kind == "qty" and { C_QTY[1], C_QTY[2], C_QTY[3], 0.7 } or C_QTY
+    local top = { C_QTY[1] + 0.25, C_QTY[2] + 0.2, C_QTY[3] + 0.25, 1 }
     for _, p in ipairs(pts) do
-      Bar(plot, X(p[1]) - bw / 2, bw, p[3] / qmax * bh, c)
+      local bh2 = p[3] / qmax * bh
+      Bar(plot, X(p[1]) - bw / 2, bw, bh2, c)
+      if kind == "qty" and bh2 >= 3 then
+        Bar(plot, X(p[1]) - bw / 2, bw, 2, top, bh2 - 2) -- a bright cap on each bar
+      end
     end
   end
   if kind == "qty" then
     f.hi:SetText(tostring(qmax))
     f.lo:SetText("0")
+    f.to:SetText(#pts .. " scans  |  now")
     return
   end
   local lo, hi
@@ -432,16 +448,42 @@ local function DrawChart(f, kind, id, pts, secs, now)
   else
     tsm = nil
   end
-  local pad = math.max(1, (hi - lo) * 0.08)
+  local pad = math.max(1, (hi - lo) * 0.12)
   lo, hi = math.max(0, lo - pad), hi + pad
+  local function Y(v)
+    return (v - lo) / math.max(1, hi - lo) * h
+  end
+  -- soft fill under the lowest-ask line, in 3px columns
+  if #pts >= 2 then
+    local i = 1
+    for x = math.max(0, X(pts[1][1])), X(pts[#pts][1]), 3 do
+      while i < #pts - 1 and X(pts[i + 1][1]) < x do
+        i = i + 1
+      end
+      local x1, x2 = X(pts[i][1]), X(pts[i + 1][1])
+      local f2 = x2 > x1 and (x - x1) / (x2 - x1) or 0
+      local y = Y(pts[i][2] + (pts[i + 1][2] - pts[i][2]) * math.max(0, math.min(1, f2)))
+      Bar(plot, x, 3, y, C_FILL)
+    end
+  end
   if tsm then
-    local y = (tsm - lo) / math.max(1, hi - lo) * h
-    Seg(plot, 0, y, w, y, C_TSM, 1)
+    local y = Y(tsm)
+    for x = 0, w - 4, 8 do -- dashed
+      Bar(plot, x, 5, 1, C_TSM, y)
+    end
   end
   Poly(plot, pts, 4, X, lo, hi, h, C_MED, 1)
   Poly(plot, pts, 2, X, lo, hi, h, C_MIN, 2)
+  -- the latest price: a dot and its value
+  local last = pts[#pts]
+  local lx, ly = X(last[1]), Y(last[2])
+  Bar(plot, lx - 2.5, 5, 5, C_MIN, ly - 2.5)
+  f.lastTag:ClearAllPoints()
+  f.lastTag:SetPoint("BOTTOMRIGHT", plot, "BOTTOMLEFT", math.max(60, lx - 4), math.min(h - 12, ly + 4))
+  f.lastTag:SetText(M(last[2]))
   f.hi:SetText(M(hi))
   f.lo:SetText(M(lo))
+  f.to:SetText("|cffffc733lowest|r  |cff999999median|r" .. (tsm and "  |cff66ccffTSM|r" or "") .. "   " .. #pts .. " scans")
 end
 
 local function CreateStats(parent)
@@ -553,31 +595,6 @@ local function RangeButtons(page, parent)
     end
     page.btns[i] = b
   end
-  -- pop the item out into the candlestick window (Candles.lua)
-  local pop = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  pop:SetSize(58, 16)
-  Flat(pop, { 0.11, 0.11, 0.13, 1 }, ACCENT)
-  pop:SetNormalFontObject("GameFontNormalSmall")
-  pop:SetText("Pop out")
-  local hl = pop:CreateTexture(nil, "HIGHLIGHT")
-  hl:SetColorTexture(1, 1, 1, 0.08)
-  hl:SetAllPoints()
-  pop:SetPoint("RIGHT", page.btns[1], "LEFT", -8, 0)
-  pop:SetScript("OnClick", function()
-    if page.id and AX.ShowCandles then
-      AX.ShowCandles(page.id)
-    end
-  end)
-  pop:SetScript("OnEnter", function()
-    GameTooltip:SetOwner(pop, "ANCHOR_TOP")
-    GameTooltip:SetText("Candlestick chart", 1, 1, 1)
-    GameTooltip:AddLine("Opens this item's price history in its own window.", 0.8, 0.8, 0.8, true)
-    GameTooltip:Show()
-  end)
-  pop:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
-  page.pop = pop
 end
 
 -- The commodity page's Buy button (BuyDisplay.BuyButton on the retail-style UI).
@@ -678,7 +695,54 @@ local function Draw(page)
   DrawStats(page.stats, AX.ChartInfo(id, pts, st))
 end
 
+-- "Pop Out Chart": opens the item in the candlestick window (Candles.lua). It sits on
+-- the auction house's top row (beside Back / "N Available"), centred on the page,
+-- and shows even when the item page chart is turned off.
+local function PlacePop(page)
+  local pop, f = page.pop, page.frame
+  pop:ClearAllPoints()
+  local back = rawget(f, "BackButton")
+  local ok = false
+  if type(back) == "table" and back.GetCenter then
+    local bx = back:GetCenter()
+    local fx = f:GetCenter()
+    if type(bx) == "number" and type(fx) == "number" then
+      pop:SetPoint("CENTER", back, "CENTER", fx - bx, 0)
+      ok = true
+    end
+  end
+  if not ok then
+    pop:SetPoint("BOTTOM", f, "TOP", 0, 4)
+  end
+end
+
+local function MakePop(page)
+  local pop = CreateFrame("Button", nil, page.frame, "UIPanelButtonTemplate")
+  pop:SetSize(124, 22)
+  pop:SetText("Pop Out Chart")
+  pop:SetFrameLevel(page.frame:GetFrameLevel() + 25)
+  pop:SetScript("OnClick", function()
+    local id = page.id or ShownItem(page)
+    if id and AX.ShowCandles then
+      AX.ShowCandles(id)
+    end
+  end)
+  pop:SetScript("OnEnter", function()
+    GameTooltip:SetOwner(pop, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Price chart", 1, 1, 1)
+    GameTooltip:AddLine("Opens this item's candlestick chart in its own window.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  pop:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  page.pop = pop
+end
+
 local function Show(page)
+  if page.pop then
+    pcall(PlacePop, page)
+  end
   if not (AX.db and AX.db.settings.chart ~= false) then
     return
   end
@@ -747,6 +811,7 @@ local function Hook(frame, kind, setter)
   end
   local page = { frame = frame, kind = kind, list = frame.ItemList }
   pages[frame] = page
+  MakePop(page)
   frame:HookScript("OnShow", function()
     C_Timer.After(0, function()
       if frame:IsShown() then

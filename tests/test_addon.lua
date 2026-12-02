@@ -1004,6 +1004,7 @@ do
   eq(AX.chartPages[comm].id, 4479, "commodity page drawn")
   eq(#AX.chartPages[item].charts, 2, "item page: price + qty charts")
   eq(#AX.chartPages[comm].charts, 1, "commodity page: one combined chart")
+  assert(AX.chartPages[item].pop and AX.chartPages[comm].pop, "Pop Out Chart buttons made")
   local cs = AX.chartPages[comm].stats
   assert(cs.pt[5] + cs.size[2] <= 150, "commodity stats stay under the Buy button")
   assert(cs.size[2] >= 60, "commodity stats keep their room")
@@ -1041,6 +1042,14 @@ do
   eq(ma[2], nil, "no average before n candles")
   eq(ma[3], 2, "ma 3")
   eq(ma[4], 3, "ma 3 rolls")
+  local filled = AX.Candles(pts, H, 0, 5 * H + 10)
+  eq(#filled, 6, "hours 0-5, gaps filled")
+  eq(filled[3].n, 0, "hour 2 has no scan")
+  eq(filled[3].c, 110, "carries the last close")
+  eq(filled[4].o, 110, "next real candle opens at the carried close")
+  eq(filled[6].c, 80, "carried to the end")
+  eq(AX.PriceWall({ { 100, 5 }, { 110, 60 }, { 120, 4 } }), 2, "a wall")
+  eq(AX.PriceWall({ { 100, 5 }, { 110, 6 }, { 120, 4 } }), nil, "no wall")
   local st = AX.CandleStats(cs, 0, 2 * H)
   eq(st.high, 120, "stats high")
   eq(st.low, 90, "stats low")
@@ -1081,11 +1090,26 @@ do
   local w = AX.candleWin
   assert(w, "candle window built")
   eq(w.id, 4479, "candle window item")
-  eq(#w.vis, 3, "three candles in the default week")
-  eq(w.vis[3].c, 250, "last close")
-  eq(w.vis[3].o, 260, "last opens at previous close")
-  assert(w.bodies.n >= 4, "candle bodies and wicks drawn")
-  eq(w.vols.n, 3, "volume bars drawn")
+  local real = 0
+  for _, c in ipairs(w.vis) do
+    real = real + (c.n > 0 and 1 or 0)
+  end
+  eq(real, 3, "three scanned candles in the default week")
+  assert(#w.vis > 3, "gaps between scans filled with flat candles")
+  local lastReal
+  for _, c in ipairs(w.vis) do
+    if c.n > 0 then
+      lastReal = c
+    end
+  end
+  eq(lastReal.c, 250, "last close")
+  eq(lastReal.o, 260, "last opens at previous close")
+  eq(w.vis[#w.vis].c, 250, "last price carried to now")
+  assert(w.bodies.n >= #w.vis, "candle bodies drawn")
+  eq(w.vols.n, 3, "volume bars only for scanned candles")
+  AX.db.settings.candles.style = "Area"
+  AX.ShowCandles(4479)
+  assert(w.area.n > 0, "area fill drawn")
   AX.db.settings.candles.style = "Line"
   AX.ShowCandles(4479)
   assert(w.lines.n >= 1, "line drawn")
@@ -1095,6 +1119,8 @@ do
   eq(#w.vis, 0, "no scans of another item")
   AX.CandlesCommand(4479)
   eq(w.id, 4479, "/ax candles <id>")
+  AX.CandlesCommand(nil, "reset")
+  eq(AX.db.settings.candles.pos, nil, "window position reset")
   AX.Refresh()
   CreateFrame = realCreate
   hs.scans = saved
