@@ -180,7 +180,7 @@ Ladders are `unit:qty[:own],...` in copper per item, ascending; `S<min>:<qty>:<m
 
 ## Shared price database (two PCs)
 
-One PC (the database PC, <server>) holds `data\auctionx.db`; the other uploads its scans to it and gets
+One PC (the database PC) holds `data\auctionx.db`; the other uploads its scans to it and gets
 the combined history back. Nothing here talks to WoW or the auction house: it only copies files that WoW
 already wrote.
 
@@ -190,7 +190,7 @@ already wrote.
   whenever the TSM app has refreshed it, rewrites `latest.json`, and writes the `AuctionX_History` addon
   into this PC's AddOns folder.
 - **Other PC**: with the database PC on, run in PowerShell
-  `iwr http://<server-ip>:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client`
+  `iwr http://<database-PC-IPv4>:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client -Server <database-PC-IPv4>`
   (the database PC's IPv4 address; its name can resolve to IPv6 first, which the server does not listen on).
   Its task (`%LOCALAPPDATA%\AuctionX\axsync-client.ps1`) uploads `AuctionX.lua` after each save and
   downloads `AuctionX_History` when it changes. If the database PC is off, it retries every 15 s.

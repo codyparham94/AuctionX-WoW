@@ -47,7 +47,8 @@ docs/                this file, USER_GUIDE.md
    formatting big copper values (WoW's `%d` overflows past 2^31).
 6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
 7. **No personal data in shipped/public text** (user guide, addon strings, release notes): no PC names,
-   IPs, account names. README currently still names the database PC and a LAN IP in the sync section.
+   IPs, account names. `tools/install-sync.ps1` and `axsync-client.ps1` still default `-Server` to the
+   owner's database PC name; pass `-Server` explicitly in any public instructions.
 8. CI must pass: `luacheck` (new globals go in `.luacheckrc` `globals`/`read_globals`), `stylua --check .`
    (v2.6.0, `stylua.toml`), Lua + parser tests, `go vet/test` in `app/`.
 
@@ -327,4 +328,4 @@ and open a single PR to integration (faster with strict protection).
 - Backfill house hard-coded `Alliance-18`.
 - Candle window only spans the last ~31 days even though the page chart can show 1 y of shared history.
 - Addon text still says "Claude" in the import box title and a Core.lua comment.
-- README predates the Writs tab in its tab list and lists a PC name and LAN IP.
+- README predates the Writs tab in its tab list.
