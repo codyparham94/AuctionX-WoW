@@ -9,7 +9,7 @@ AX.Terminal = AX.Terminal or {}
 local ns = AX.Terminal
 ---The addon's shared table: `FI` in every file. Each module adds itself here.
 ---@class AuctionXTerminal
----@field db GT.DB                 saved data (AuctionXTerminalDB), set at ADDON_LOADED
+---@field db GT.DB                 saved data (AuctionXDB.terminal), set at ADDON_LOADED
 ---@field settings GT.Settings     FI.db.settings
 ---@field realmKey string?         "US PvP - Horde" (Markets.lua)
 ---@field neutralKey string?       "US PvP - Neutral AH"
@@ -394,7 +394,7 @@ end
 -- Saved data
 -- ---------------------------------------------------------------------------
 
----AuctionXTerminalDB, shared by every character on the account.
+---AuctionXDB.terminal, shared by every character on the account.
 ---@class GT.DB
 ---@field settings GT.Settings
 ---@field newestVersion string?   Sync.lua: the newest AuctionX version a guildmate runs
@@ -597,9 +597,17 @@ end
 
 FI:On("ADDON_LOADED", function(_, name)
   if name ~= ADDON then return end
-  if type(AuctionXTerminalDB) ~= "table" then AuctionXTerminalDB = {} end
-  fill(AuctionXTerminalDB, defaults)
-  FI.db = AuctionXTerminalDB
+  -- one store: the terminal's data lives in AuctionXDB.terminal. AuctionXTerminalDB
+  -- (its own saved variable before 3.0.0) is moved in once, then cleared.
+  -- ponytail: AuctionXTerminalDB stays in the toc until every PC has run 3.0.0 once
+  if type(AuctionXDB) ~= "table" then AuctionXDB = {} end
+  local db = AuctionXDB.terminal
+  if type(db) ~= "table" then
+    db = type(AuctionXTerminalDB) == "table" and AuctionXTerminalDB or {}
+  end
+  AuctionXDB.terminal, AuctionXTerminalDB = db, nil
+  fill(db, defaults)
+  FI.db = db
   FI.settings = FI.db.settings
   FI.settings.pnlHideOld = nil -- the "leave out trades from before 0.25" toggle is gone: they always count
 end)
