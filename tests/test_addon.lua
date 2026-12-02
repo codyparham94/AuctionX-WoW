@@ -204,6 +204,7 @@ for _, file in ipairs({
   "Writs.lua",
   "Cart.lua",
   "Post.lua",
+  "OwnedColumns.lua",
 }) do
   local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
   chunk("AuctionX", AX)
@@ -884,6 +885,39 @@ do
   eq(pts[1][4], 320, "summary median")
   eq(pts[2][3], 10, "qty")
   eq(#AX.ChartSeries(4479, DAY, now), 1, "chart points in 24h")
+  -- shared history (AuctionX_History addon): base-36 gaps, merged with saved scans, same second once
+  local function b36(n)
+    local d, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    repeat
+      local r = n % 36
+      out = d:sub(r + 1, r + 1) .. out
+      n = math.floor(n / 36)
+    until n == 0
+    return out
+  end
+  local t1, t2 = math.floor(now - 200 * DAY), math.floor(now - 2 * DAY)
+  _G.AuctionX_History = {
+    v = 1,
+    t = 1,
+    houses = {
+      ["Alliance-18"] = {
+        [4479] = ("%s,%s,%s,%s;%s,%s,%s,%s"):format(b36(t1), b36(700), b36(5), b36(710), b36(t2 - t1), b36(1), b36(1), b36(1)),
+      },
+    },
+  }
+  hs.scans[3].t, hs.scans[4].t = t2, t2 -- whole seconds, as WoW saves them
+  local hp = AX.HistoryPoints(4479)
+  eq(#hp, 2, "history points")
+  eq(hp[1][1], t1, "history time")
+  eq(hp[1][2], 700, "history min")
+  eq(hp[1][4], 710, "history median")
+  eq(#AX.ChartSeries(4479, 30 * DAY, now), 3, "history point of a saved scan's second counts once")
+  local year = AX.ChartSeries(4479, 365 * DAY, now)
+  eq(#year, 5, "1y range adds old history")
+  eq(year[1][2], 700, "oldest point from history")
+  eq(AX.HistoryPoints(9999), nil, "no history for item")
+  _G.AuctionX_History = nil
+  eq(AX.HistoryPoints(4479), nil, "no history addon")
   local st = AX.ChartStats(pts)
   eq(st.low, 250, "range low")
   eq(st.high, 300, "range high")
@@ -980,6 +1014,89 @@ do
   eq(AX.db.settings.chart, true, "chart toggled back on")
   CreateFrame = realCreate
   AuctionHouseFrame = nil
+  hs.scans = saved
+  AX.RebuildLatest()
+end
+
+-- 2.7.0: candlestick window
+assert(loadfile(ADDON_DIR .. "/Candles.lua"))("AuctionX", AX)
+do
+  local H = 3600
+  local pts = { { 0, 100, 5, 100 }, { 600, 120, 4, 120 }, { 1200, 90, 6, 90 }, { H + 10, 110, 3, 110 }, { 3 * H, 80, 2, 80 } }
+  local cs = AX.Candles(pts, H, 0)
+  eq(#cs, 3, "three hourly candles")
+  eq(cs[1].o, 100, "first candle opens at first scan")
+  eq(cs[1].h, 120, "high")
+  eq(cs[1].l, 90, "low")
+  eq(cs[1].c, 90, "close = last scan")
+  eq(cs[1].n, 3, "scans in candle")
+  eq(cs[1].q, 6, "units at close")
+  eq(cs[2].o, 90, "next opens at previous close")
+  eq(cs[2].l, 90, "low includes the open")
+  eq(cs[2].h, 110, "high")
+  eq(cs[3].t, 3 * H, "gap hour skipped")
+  eq(cs[3].o, 110, "opens at last close across a gap")
+  eq(#AX.Candles({}, H, 0), 0, "no points, no candles")
+  local ma = AX.MovingAvg({ { c = 1 }, { c = 2 }, { c = 3 }, { c = 4 } }, 3)
+  eq(ma[2], nil, "no average before n candles")
+  eq(ma[3], 2, "ma 3")
+  eq(ma[4], 3, "ma 3 rolls")
+  local st = AX.CandleStats(cs, 0, 2 * H)
+  eq(st.high, 120, "stats high")
+  eq(st.low, 90, "stats low")
+  eq(st.n, 4, "stats scans")
+  assert(math.abs(st.change - 0.1) < 1e-9, "change open->close")
+  eq(AX.CandleSlot(7 * 86400, 600), 3 * H, "1 week over 600px: 3-hour candles")
+  eq(AX.CandleSlot(86400, 600), 1800, "24h: half-hour candles")
+  eq(AX.CandleSlot(30 * 86400, 100), 3 * 86400, "1mo on a tiny plot: 3-day candles")
+
+  -- the window: built and drawn with real geometry
+  local DAY = 86400
+  local hs = AX.House()
+  local saved = hs.scans
+  hs.scans = {
+    { t = now - 5 * DAY, kind = "full", items = { [4479] = "S300:10:320:2" } },
+    { t = now - 2 * DAY, kind = "watch", items = { [4479] = "260:4,300:6" } },
+    { t = now - 3600, kind = "browse", items = { [4479] = "250:3,280:1" } },
+  }
+  AX.latest[4479] = { t = now - 3600, s = "250:3,280:1" }
+  local realCreate = CreateFrame
+  CreateFrame = function(...)
+    local f = realCreate(...)
+    f.GetWidth = function()
+      return 500
+    end
+    f.GetHeight = function()
+      return 300
+    end
+    f.IsShown = function()
+      return true
+    end
+    f.GetFrameLevel = function()
+      return 1
+    end
+    return f
+  end
+  AX.ShowCandles(4479)
+  local w = AX.candleWin
+  assert(w, "candle window built")
+  eq(w.id, 4479, "candle window item")
+  eq(#w.vis, 3, "three candles in the default week")
+  eq(w.vis[3].c, 250, "last close")
+  eq(w.vis[3].o, 260, "last opens at previous close")
+  assert(w.bodies.n >= 4, "candle bodies and wicks drawn")
+  eq(w.vols.n, 3, "volume bars drawn")
+  AX.db.settings.candles.style = "Line"
+  AX.ShowCandles(4479)
+  assert(w.lines.n >= 1, "line drawn")
+  AX.db.settings.candles.range = 1
+  AX.db.settings.candles.style = "Candles"
+  AX.ShowCandles(4480)
+  eq(#w.vis, 0, "no scans of another item")
+  AX.CandlesCommand(4479)
+  eq(w.id, 4479, "/ax candles <id>")
+  AX.Refresh()
+  CreateFrame = realCreate
   hs.scans = saved
   AX.RebuildLatest()
 end
@@ -1162,5 +1279,109 @@ do
   AX.db.settings.postHidden = nil
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
+end
+-- AH window: move and scale, saved across sessions
+assert(loadfile(ADDON_DIR .. "/Window.lua"))("AuctionX", AX)
+do
+  eq(AX.ClampAHScale(0.1), 0.5, "scale min")
+  eq(AX.ClampAHScale(9), 1.6, "scale max")
+  eq(AX.ClampAHScale(0.874), 0.87, "scale rounded")
+  local x, y = AX.RescaleOffsets(100, 600, 1, 0.5)
+  eq(x, 200, "rescale x")
+  eq(y, 1200, "rescale y")
+  MOCK_SHOWN = true
+  local ah = CreateFrame()
+  local st = { scale = 1, l = 10, t = 700 }
+  ah.GetScale = function()
+    return st.scale
+  end
+  ah.SetScale = function(_, v)
+    st.scale = v
+  end
+  ah.GetLeft = function()
+    return st.l
+  end
+  ah.GetTop = function()
+    return st.t
+  end
+  ah.SetPoint = function(_, _, _, _, px, py)
+    st.l, st.t = px, py
+  end
+  ah.HookScript = function(self, k, fn)
+    self.scripts[k] = fn
+  end
+  ah.GetFrameLevel = function()
+    return 1
+  end
+  AuctionHouseFrame = ah
+  AX.db.settings.ahWin = { x = 300, y = 650, s = 0.8 }
+  fire("AUCTION_HOUSE_SHOW")
+  runTimers()
+  eq(st.scale, 0.8, "saved scale applied")
+  eq(st.l, 300, "saved x applied")
+  -- drag to a new spot
+  ah.scripts.OnDragStart()
+  st.l, st.t = 420, 500
+  ah.scripts.OnDragStop()
+  eq(AX.db.settings.ahWin.x, 420, "moved x saved")
+  eq(AX.db.settings.ahWin.s, 0.8, "scale kept")
+  AX.AHWindowCommand("scale 1.2")
+  eq(AX.db.settings.ahWin.s, 1.2, "scale command")
+  eq(st.l, 280, "top-left kept on rescale")
+  AX.AHWindowCommand("lock")
+  eq(AX.db.settings.ahLocked, true, "locked")
+  ah.scripts.OnDragStart()
+  eq(rawget(ah, "axMoving"), nil, "no drag while locked")
+  AX.AHWindowCommand("lock")
+  AX.AHWindowCommand("reset")
+  eq(AX.db.settings.ahWin, nil, "reset")
+  eq(st.scale, 1, "reset scale")
+  AuctionHouseFrame = nil
+  MOCK_SHOWN = false
+end
+-- Auctions tab columns: market, gap from lowest, total
+do
+  local realTSM = AX.TSM
+  AX.TSM = function(key, id)
+    if id ~= 2454 then
+      return nil
+    end
+    return key == "dbmarket" and 450 or key == "dbminbuyout" and 400 or nil
+  end
+  -- commodity: buyout is per unit (31 x 4s29c = 1g32s99c)
+  local r = AX.OwnedFigures({ itemKey = { itemID = 2454 }, quantity = 31, buyoutAmount = 429 }, true)
+  eq(r.unit, 429, "commodity unit")
+  eq(r.total, 13299, "commodity total")
+  eq(r.market, 450, "market from TSM")
+  eq(r.lowest, 400, "lowest from TSM")
+  eq(AX.GapText(r.gap), "|cffff6666+7%|r", "above lowest")
+  -- item: buyout is for the whole auction
+  r = AX.OwnedFigures({ itemKey = { itemID = 2454 }, quantity = 2, buyoutAmount = 760 }, false)
+  eq(r.unit, 380, "item unit")
+  eq(r.total, 760, "item total")
+  eq(AX.GapText(r.gap), "|cff66ff66-5%|r", "below lowest")
+  eq(AX.GapText(0.2), "|cff66ff660%|r", "at lowest")
+  eq(AX.GapText(nil), "|cff555555-|r", "no lowest")
+  -- a fresh search beats TSM and skips your own units
+  AX.latest[2454] = { t = time(), s = AX.Encode({ [300] = 5, [350] = 10 }, { [300] = 5 }) }
+  eq((AX.LowestOther(2454)), 350, "lowest other from search")
+  AX.latest[2454].t = time() - 3 * 3600
+  eq((AX.LowestOther(2454)), 400, "stale search: TSM")
+  AX.latest[2454] = nil
+  -- the cell fills its text from the row
+  local text
+  local cell = setmetatable(
+    { Text = {
+      SetText = function(_, v)
+        text = v
+      end,
+      SetFontObject = function() end,
+    } },
+    { __index = AuctionXOwnedCellMixin }
+  )
+  cell:Init(nil, "total")
+  cell:Populate({ itemKey = { itemID = 2454 }, quantity = 31, buyoutAmount = 429 })
+  eq(text, AX.Money(13299), "total cell text")
+  AX.TSM = realTSM
 end
 print("all addon tests passed")

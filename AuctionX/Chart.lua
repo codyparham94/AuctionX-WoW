@@ -6,7 +6,14 @@
 local _, AX = ...
 
 local DAY = 86400
-AX.CHART_RANGES = { { "24h", DAY }, { "3d", 3 * DAY }, { "7d", 7 * DAY }, { "1mo", 30 * DAY } }
+AX.CHART_RANGES = {
+  { "24h", DAY },
+  { "3d", 3 * DAY },
+  { "7d", 7 * DAY },
+  { "1mo", 30 * DAY },
+  { "3mo", 91 * DAY },
+  { "1y", 365 * DAY },
+}
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local BG = { 0.06, 0.06, 0.07, 0.92 }
 local EDGE = { 0.28, 0.28, 0.32, 1 }
@@ -38,11 +45,42 @@ end
 ---------------------------------------------------------------------------
 -- Data (pure, tested)
 ---------------------------------------------------------------------------
+-- History from the shared price database (both PCs), written by axparse.py into the
+-- AuctionX_History addon: per item "dt,min,qty,median;..." in base 36, dt = seconds
+-- since the previous point. Decoded on first use: { { t, min, qty, median }, ... }.
+local histCache = {}
+function AX.HistoryPoints(id)
+  local h = _G.AuctionX_History
+  local house = h and h.houses and h.houses[AX.HouseKey()]
+  local s = house and house[id]
+  if not s then
+    return nil
+  end
+  local key = h.t .. ":" .. id
+  if histCache[id] and histCache[id].key == key then
+    return histCache[id].pts
+  end
+  local pts, t = {}, 0
+  for dt, mn, q, md in s:gmatch("(%w+),(%w+),(%w+),(%w+)") do
+    t = t + tonumber(dt, 36)
+    pts[#pts + 1] = { t, tonumber(mn, 36), tonumber(q, 36), tonumber(md, 36) }
+  end
+  histCache[id] = { key = key, pts = pts }
+  return pts
+end
+
 -- Points of one item over the last `secs` seconds: { t, min, qty, median }, oldest first.
--- Scans of the same second (a watch and a browse record) count once.
+-- Scans of the same second (a watch and a browse record, or the same scan saved here and
+-- in the shared history) count once.
 function AX.ChartSeries(id, secs, now)
   now = now or time()
   local pts, seen = {}, {}
+  for _, p in ipairs(AX.HistoryPoints(id) or {}) do
+    if now - p[1] <= secs and not seen[p[1]] then
+      seen[p[1]] = true
+      pts[#pts + 1] = { p[1], p[2], p[3], p[4] }
+    end
+  end
   for _, scan in ipairs(AX.House().scans) do
     local s = scan.items[id]
     if s and now - scan.t <= secs and not seen[scan.t] then
@@ -496,7 +534,7 @@ local function RangeButtons(page, parent)
   for i = #AX.CHART_RANGES, 1, -1 do
     local r = AX.CHART_RANGES[i]
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetSize(32, 16)
+    b:SetSize(27, 16)
     Flat(b, { 0.11, 0.11, 0.13, 1 }, EDGE)
     b:SetNormalFontObject("GameFontHighlightSmall")
     b:SetText(r[1])
@@ -515,6 +553,31 @@ local function RangeButtons(page, parent)
     end
     page.btns[i] = b
   end
+  -- pop the item out into the candlestick window (Candles.lua)
+  local pop = CreateFrame("Button", nil, parent, "BackdropTemplate")
+  pop:SetSize(58, 16)
+  Flat(pop, { 0.11, 0.11, 0.13, 1 }, ACCENT)
+  pop:SetNormalFontObject("GameFontNormalSmall")
+  pop:SetText("Pop out")
+  local hl = pop:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetColorTexture(1, 1, 1, 0.08)
+  hl:SetAllPoints()
+  pop:SetPoint("RIGHT", page.btns[1], "LEFT", -8, 0)
+  pop:SetScript("OnClick", function()
+    if page.id and AX.ShowCandles then
+      AX.ShowCandles(page.id)
+    end
+  end)
+  pop:SetScript("OnEnter", function()
+    GameTooltip:SetOwner(pop, "ANCHOR_TOP")
+    GameTooltip:SetText("Candlestick chart", 1, 1, 1)
+    GameTooltip:AddLine("Opens this item's price history in its own window.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  pop:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  page.pop = pop
 end
 
 -- The commodity page's Buy button (BuyDisplay.BuyButton on the retail-style UI).
