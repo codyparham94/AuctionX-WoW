@@ -15,6 +15,7 @@ UI.lua
 Recipes.lua
 Sources.lua
 Crafts.lua
+Theme.lua
 Ledger.lua
 Panels.lua
 Crates.lua

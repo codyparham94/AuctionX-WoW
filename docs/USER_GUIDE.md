@@ -153,6 +153,11 @@ Open with `/ax`, the **AuctionX** button on any profession window (which also se
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
 - **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every tab.
+- **Settings** (gear): opens the theme list. Pick one of ten color themes for this window: Gold & Steel
+  (the default), Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
+  a preview of its colors. The change is instant, and the choice is saved for every character on your
+  account. Click the gear again to close the list. `/ax theme` lists them, `/ax theme ember` or
+  `/ax theme 7` picks one.
 - **back / front**: sends the window behind other windows (the auction house, your bags) or brings it to the
   front. Remembered.
 - **x**: close.
@@ -444,6 +449,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock` | auction house window position and size |
 | `/ax chart` | item page chart on or off |
 | `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
+| `/ax theme [name or number]` | list the window themes, or pick one |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 

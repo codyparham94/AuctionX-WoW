@@ -198,6 +198,7 @@ for _, file in ipairs({
   "Recipes.lua",
   "Sources.lua",
   "Crafts.lua",
+  "Theme.lua",
   "Ledger.lua",
   "Panels.lua",
   "Crates.lua",
@@ -1409,5 +1410,48 @@ do
   cell:Populate({ itemKey = { itemID = 2454 }, quantity = 31, buyoutAmount = 429 })
   eq(text, AX.Money(13299), "total cell text")
   AX.TSM = realTSM
+end
+-- themes: ten palettes, saved account-wide, palette tables filled in place
+do
+  eq(#AX.THEMES, 10, "ten themes")
+  local seen = {}
+  for _, t in ipairs(AX.THEMES) do
+    assert(not seen[t.key], "duplicate theme " .. t.key)
+    seen[t.key] = true
+    for _, k in ipairs({ "bg", "bar", "edge", "line", "tab", "accent", "head" }) do
+      eq(#t[k], 4, t.key .. " " .. k)
+    end
+  end
+  local P = AX.UI.PALETTE
+  eq(AX.ThemeKey(), "goldsteel", "default theme")
+  eq(P.accent, AX.UI.ACCENT, "palette shares the accent table")
+  -- a painted texture follows the theme
+  local painted
+  local tex = setmetatable({
+    SetColorTexture = function(_, r, g, b, a)
+      painted = { r, g, b, a }
+    end,
+  }, frameMeta)
+  local parent = setmetatable({
+    CreateTexture = function()
+      return tex
+    end,
+  }, frameMeta)
+  AX.UI.Tex(parent, P.edge)
+  AX.ApplyTheme("midnight")
+  eq(AX.db.settings.theme, "midnight", "theme saved")
+  eq(P.accent[3], 1, "midnight accent blue")
+  eq(P.accentFill[4], 0.3, "derived alpha kept")
+  eq(painted[3], AX.FindTheme("midnight").edge[3], "texture repainted")
+  eq(AX.FindTheme("3").key, "emerald", "find by number")
+  eq(AX.FindTheme("Gold & Steel").key, "goldsteel", "find by name")
+  AX.ThemeCommand("nope")
+  eq(AX.ThemeKey(), "midnight", "unknown theme keeps current")
+  AX.ThemeCommand("1")
+  eq(AX.db.settings.theme, nil, "default theme clears the setting")
+  eq(P.accent[2], 0.78, "back to gold")
+  AX.db.settings.theme = "bogus"
+  eq(AX.ThemeKey(), "goldsteel", "unknown saved theme falls back")
+  AX.db.settings.theme = nil
 end
 print("all addon tests passed")

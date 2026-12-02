@@ -66,6 +66,7 @@ docs/                this file, USER_GUIDE.md
 | Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `OpenTab`, `ToggleCrafts`, `PANELS`, `UI` (shared widgets) |
+| Theme.lua | 10 color themes for the /ax window, gear-button picker, `/ax theme` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand` |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
 | Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
@@ -106,7 +107,8 @@ ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, 
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
-             postDuration (1|2|3), postHidden, ahWin={x,y,s}, ahLocked, depsNoticed, backfillId, ladderFix }
+             postDuration (1|2|3), postHidden, ahWin={x,y,s}, ahLocked, depsNoticed, backfillId, ladderFix,
+             theme (THEMES key; nil = "goldsteel") }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -236,6 +238,16 @@ last close through empty slots (n = 0, grey, no volume bar), coin-icon labels (`
 `AX.PriceWall` in the depth ladder, wheel zoom up to 366 days, drag pan, double-click reset. Position/size
 saved in `settings.candles.pos/size`; default anchors right of `AuctionXPost` or the AH; `/ax candles reset`.
 
+### Themes (Theme.lua)
+Palette tables live in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
+`ACCENT_BAR` .55, `ACCENT_HL` .12, `ACCENT_ROW` .08), exposed as `AX.UI.PALETTE` (keys bg, bar, line, edge,
+accent, tab, head, accentFill, accentBar, accentHL, accentRow). `AX.ApplyTheme(key)` copies the theme's
+values INTO those tables (never replace them: every widget holds references) and calls `AX.UI.Repaint()`,
+which recolors everything registered by `Tex`/`Flat` with a palette table or by `Ink(fs, color)` (weak-keyed
+`painted` map), then `RefreshCrafts` for state-dependent borders. `CreateWindow` calls
+`ApplyTheme(nil, true)` first. Use palette tables (not literal colors) in new /ax-window widgets so they
+follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) are not themed.
+
 ### AH window (Window.lua)
 Drag bar over the title + whole-frame drag; grip bottom right or Ctrl+wheel scales 0.5-1.6; saved
 `settings.ahWin = {x, y, s}` (top-left in UIParent coords) and re-applied on show and after
@@ -244,7 +256,7 @@ Drag bar over the title + whole-frame drag; grip bottom right or Ctrl+wheel scal
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
 `` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
-scale <n> | lock]`; `buy` Buy all step; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+scale <n> | lock]`; `buy` Buy all step; `theme [name|number|list]`; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse
@@ -323,6 +335,7 @@ and open a single PR to integration (faster with strict protection).
 | Auctions tab columns (Blizzard UI) | OwnedColumns.lua `Build` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
+| Window themes / colors | Theme.lua `AX.THEMES`; palette roles in Crafts.lua "palette" block |
 
 ## 13. Known gaps / quirks
 
