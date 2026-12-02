@@ -47,8 +47,8 @@ docs/                this file, USER_GUIDE.md
    formatting big copper values (WoW's `%d` overflows past 2^31).
 6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
 7. **No personal data in shipped/public text** (user guide, addon strings, release notes): no PC names,
-   IPs, account names. `tools/install-sync.ps1` and `axsync-client.ps1` still default `-Server` to the
-   owner's database PC name; pass `-Server` explicitly in any public instructions.
+   IPs, account names. The sync scripts have no `-Server` default: `-Role Client` and `axsync-client.ps1`
+   require `-Server <IPv4 or name>` (existing client tasks already pass it, so they keep working).
 8. CI must pass: `luacheck` (new globals go in `.luacheckrc` `globals`/`read_globals`), `stylua --check .`
    (v2.6.0, `stylua.toml`), Lua + parser tests, `go vet/test` in `app/`.
 
@@ -268,8 +268,8 @@ start A-Z); `missing` rows always last; nil values last.
   file change; `--serve [port]` (8765) is the LAN sync server (private IPs only): `POST /upload?pc=`,
   `GET /ping`, `/history/stamp`, `/history/*.{toc,lua}`, `/client.ps1`, `/install-sync.ps1`.
   Hard-coded WoW paths `WOWS` (C: and D: installs).
-- **tools/install-sync.ps1** (`-Role Server|Client`, `-Remove`) registers the "AuctionX Sync" logon task;
-  **axsync-client.ps1** uploads `AuctionX.lua` after each save, downloads History when newer, 15 s poll.
+- **tools/install-sync.ps1** (`-Role Server|Client`, `-Server` required for Client, `-Remove`) registers the "AuctionX Sync" logon task;
+  **axsync-client.ps1** (`-Server` mandatory, `-Wow`, `-Once`) uploads `AuctionX.lua` after each save, downloads History when newer, 15 s poll.
 - **tools/update.ps1**: installs the latest GitHub release if newer (skips a junctioned dev install).
 - **app/** (Go, WebView2): reads SavedVariables, Recipes/Sources.lua, TSM AppData, BootyBay Broker
   exports; `-serve :8765`, `-wow <path>`; rereads every 5 s. Ports the maths to `web/app.js` (its tab

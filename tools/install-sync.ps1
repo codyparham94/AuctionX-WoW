@@ -1,18 +1,18 @@
 # Sets up the shared AuctionX price database sync as a task that starts when you log in to Windows.
 #
-# On the PC that holds the database (Upstairs), from the AuctionX source folder:
+# On the PC that holds the database, from the AuctionX source folder:
 #   powershell -ExecutionPolicy Bypass -File tools\install-sync.ps1 -Role Server
 # It runs "pythonw axparse.py --watch --serve" (database in data\auctionx.db, log in data\sync.log).
 #
-# On the other PC (Downstairs), with the server running, in PowerShell:
-#   iwr http://<database PC's IPv4 address>:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client
+# On each other PC, with the server running, in PowerShell:
+#   iwr http://<database PC's IPv4 address>:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client -Server <database PC's IPv4 address>
 # (use the IP: the PC name can resolve to IPv6 addresses first, which the server does not listen on)
 # It copies axsync-client.ps1 to %LOCALAPPDATA%\AuctionX and runs it hidden.
 #
 # -Remove deletes the task again. Neither side talks to WoW or the auction house.
 param(
   [Parameter(Mandatory = $true)][ValidateSet("Server", "Client")][string]$Role,
-  [string]$Server = "DESKTOP-8V4H930",
+  [string]$Server,
   [int]$Port = 8765,
   [string]$Wow,
   [switch]$Remove
@@ -50,6 +50,7 @@ if ($Role -eq "Server") {
     Write-Host "Firewall rule not added (needs an administrator PowerShell). If Windows asks whether to allow Python on private networks, click Allow."
   }
 } else {
+  if (-not $Server) { throw "Pass -Server <database PC's IPv4 address or name>" }
   $dir = Join-Path $env:LOCALAPPDATA "AuctionX"
   New-Item -ItemType Directory -Force $dir | Out-Null
   $client = Join-Path $dir "axsync-client.ps1"

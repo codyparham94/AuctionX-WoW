@@ -4,9 +4,9 @@
 # price history (AuctionX_History addon) whenever the database PC has a newer one.
 # It only reads and copies local files; it never talks to WoW or the auction house.
 #
-#   powershell -ExecutionPolicy Bypass -File axsync-client.ps1 [-Server DESKTOP-8V4H930] [-Wow "D:\Games\World of Warcraft\_forever_"] [-Once]
+#   powershell -ExecutionPolicy Bypass -File axsync-client.ps1 -Server <database PC's IPv4 address or name> [-Wow "<WoW _forever_ folder>"] [-Once]
 param(
-  [string]$Server = "DESKTOP-8V4H930",
+  [Parameter(Mandatory = $true)][string]$Server,
   [int]$Port = 8765,
   [string]$Wow,
   [switch]$Once
