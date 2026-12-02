@@ -1611,10 +1611,10 @@ do
   eq(P.win[4], 0.7, "window fill follows")
   eq(P.win[1], P.bg[1], "window fill is the theme background")
   eq(AX.SetOpacity(0.2), 0.6, "clamped to 60%")
-  eq(AX.SetOpacity(0.93), 0.95, "rounded to 5%")
+  eq(AX.SetOpacity(0.934), 0.93, "rounded to 1%")
   AX.OpacityCommand("100")
   eq(AX.WindowOpacity(), 1, "/ax opacity 100 = solid")
-  AX.OpacityCommand("85")
+  AX.OpacityCommand("97")
   eq(AX.db.settings.opacity, nil, "default opacity clears the setting")
   -- a rounded frame keeps the backdrop color API: the edge color means "on"
   local fills, edges = {}, {}
@@ -1641,5 +1641,37 @@ do
   eq(fills[#fills][4], 0.2, "toggle on gets an accent tint")
   f:SetBackdropBorderColor(unpack(AX.UI.EDGE))
   eq(fills[#fills][1], P.bar[1], "off again: normal fill")
+end
+-- The terminal (AuctionX/Terminal): every file loads, and login runs without errors
+do
+  local errors = {}
+  geterrorhandler = function()
+    return function(e)
+      errors[#errors + 1] = tostring(e)
+    end
+  end
+  local toc = assert(io.open(ADDON_DIR .. "/AuctionX.toc")):read("*a")
+  local n = 0
+  for line in toc:gmatch("[^\r\n]+") do
+    local file = line:match("^Terminal\\(.+%.lua)$")
+    if file then
+      local chunk = assert(loadfile(ADDON_DIR .. "/Terminal/" .. (file:gsub("\\", "/"))))
+      local ok, err = pcall(chunk, "AuctionX", AX)
+      if not ok then
+        errors[#errors + 1] = file .. ": " .. tostring(err)
+      end
+      n = n + 1
+    end
+  end
+  eq(n > 40, true, "terminal files listed in the toc")
+  fire("ADDON_LOADED", "AuctionX")
+  fire("PLAYER_LOGIN")
+  runTimers()
+  for _, e in ipairs(errors) do
+    print("  terminal error: " .. e)
+  end
+  eq(#errors, 0, "terminal loads without errors")
+  eq(type(AX.Terminal.UI), "table", "terminal UI module")
+  eq(SLASH_AXTERMINAL1, "/axt", "terminal slash command")
 end
 print("all addon tests passed")

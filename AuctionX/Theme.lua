@@ -134,7 +134,7 @@ function AX.ThemeKey()
 end
 
 -- Window opacity: 0.6 (very see-through) to 1 (solid). nil in the settings = default.
-AX.OPACITY_DEFAULT, AX.OPACITY_MIN, AX.OPACITY_MAX = 0.85, 0.6, 1
+AX.OPACITY_DEFAULT, AX.OPACITY_MIN, AX.OPACITY_MAX = 0.97, 0.6, 1
 
 function AX.WindowOpacity()
   local v = tonumber(AX.db and AX.db.settings and AX.db.settings.opacity)
@@ -205,7 +205,7 @@ local function CreateOpacity(m, y)
   s:SetSize(190, 16)
   s:SetPoint("TOPLEFT", 15, y - 20)
   s:SetMinMaxValues(AX.OPACITY_MIN * 100, AX.OPACITY_MAX * 100)
-  s:SetValueStep(5)
+  s:SetValueStep(1)
   if s.SetObeyStepOnDrag then
     s:SetObeyStepOnDrag(true)
   end
@@ -225,13 +225,13 @@ local function CreateOpacity(m, y)
   m.opacityFill:SetPoint("TOPLEFT")
   m.opacityFill:SetPoint("BOTTOMLEFT")
   s:SetScript("OnValueChanged", function(_, v)
-    v = math.floor(v / 5 + 0.5) * 5
+    v = math.floor(v + 0.5)
     if math.abs(v / 100 - AX.WindowOpacity()) > 0.001 then
       AX.SetOpacity(v / 100)
     end
   end)
   s:SetScript("OnMouseWheel", function(self, delta)
-    self:SetValue(self:GetValue() + delta * 5)
+    self:SetValue(self:GetValue() + delta)
   end)
   local lo = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   lo:SetPoint("TOPLEFT", 12, y - 40)
@@ -307,13 +307,13 @@ function AX.RefreshThemeMenu()
   menu.opacityFill:SetWidth(math.max(1, 190 * frac))
 end
 
--- Set the window opacity (0.6-1, rounded to 5%), save it, repaint.
+-- Set the window opacity (0.6-1, rounded to 1%), save it, repaint.
 function AX.SetOpacity(v)
   v = tonumber(v)
   if not v then
     return
   end
-  v = math.floor(math.max(AX.OPACITY_MIN, math.min(AX.OPACITY_MAX, v)) * 20 + 0.5) / 20
+  v = math.floor(math.max(AX.OPACITY_MIN, math.min(AX.OPACITY_MAX, v)) * 100 + 0.5) / 100
   AX.db.settings.opacity = math.abs(v - AX.OPACITY_DEFAULT) > 0.001 and v or nil
   AX.ApplyTheme()
   return v
