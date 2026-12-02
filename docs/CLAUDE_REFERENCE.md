@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.7.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.8.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -239,7 +239,8 @@ unbound, `IsSellItemValid` bag items grouped by id, sorted by value. Durations i
 `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved `postDuration`. `PostStep`: first ticked item with a
 price; commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur, oneStack, nil,
 unit*qty)`. If the call returns true (client wants confirmation), next press calls `ConfirmPost*`.
-Closing it sets `postHidden` and shows an "AuctionX: post from bags" opener button.
+Closing it sets `postHidden`. `win.opener` = "Post from bags" button on the AH title bar (TOPRIGHT -30,-1,
+left of the close X, frame level ah+25 so it sits above the drag bar), always shown, calls `AX.TogglePost`.
 
 ### AH page chart (Chart.lua) and candles (Candles.lua)
 Hooks `ItemBuyFrame` (`SetItemKey`) and `CommoditiesBuyFrame` (`SetItemIDAndPrice`). Shrinks Blizzard's
@@ -267,12 +268,16 @@ follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) 
 
 ### AH window (Window.lua)
 Drag bar over the title (frame level ah+20; anything clickable on the title bar must sit above it) +
-whole-frame drag. Gold grip hanging below the bottom-right corner: native `StartSizing("BOTTOMRIGHT")`,
+whole-frame drag. The drag bar has no hover tooltip (removed in 2.8.1: it covered the window top); only the
+grip has one. Gold grip hanging below the bottom-right corner: native `StartSizing("BOTTOMRIGHT")`,
 bounds Blizzard's size (captured on first show = minimum) to 2x. Ctrl+wheel on the title bar scales 0.5-1.6.
 Saved `settings.ahWin = {x, y, s, w?, h?}` (top-left in UIParent coords; w/h only when not Blizzard's
 size), re-applied on show and after `UpdateUIPanelPositions`, but never while moving or sizing (that caused
 the window to jump back and forth mid-drag). `SetUserPlaced(false)` so the client layout cache is not used.
-`AX.AHReflow()` (debounced, on `OnSizeChanged` and filter toggle) refreshes the AH lists and calls
+`AX.AHReflow()` (debounced, on `OnSizeChanged` and filter toggle) sets `list.tableBuilderLayoutDirty = true`
+and calls `UpdateTableBuilderLayout` (Blizzard only re-sizes columns to the ScrollBox width when that flag
+is set; without it the columns kept their old width and left an empty strip on the right), then refreshes
+the AH lists and calls
 `AX.ChartRelayout()` (Chart.lua: re-runs Layout for shown pages).
 Logo: our own texture `Media/Logo.tga` (128x128 coin) on a child frame over the NPC portrait;
 `settings.ahLogo = false` hides it. Category filter collapse: button above `CategoriesList`; collapsed =
