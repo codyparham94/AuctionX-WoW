@@ -160,7 +160,7 @@ end
 -- ---------------------------------------------------------------------------
 function FI:Print(msg, ...)
   if select("#", ...) > 0 then msg = msg:format(...) end
-  DEFAULT_CHAT_FRAME:AddMessage("|cffffd100AuctionX|r: " .. tostring(msg))
+  DEFAULT_CHAT_FRAME:AddMessage("|cffffd100AuctionX Terminal|r: " .. tostring(msg))
 end
 
 ---"3g 50s" from copper; `full` always shows every unit ("3g 50s 00c").
@@ -371,13 +371,21 @@ function FI:FindItem(text)
   local realm = self:Realm()
   local needle = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
   local prefix
+  -- AuctionX: names the game hasn't loaded yet come from AuctionX's saved item names
+  local known = AX.db and AX.db.items or {}
   for itemID, it in pairs(realm.items) do
-    local name = (FI.GetItemInfo(itemID)) or it.n
+    local name = (FI.GetItemInfo(itemID)) or it.n or (known[itemID] and known[itemID].n)
     if name then
       local lower = name:lower()
       if lower == needle then return itemID end
       if not prefix and lower:sub(1, #needle) == needle then prefix = itemID end
     end
+  end
+  if prefix then return prefix end
+  for itemID, it in pairs(known) do
+    local lower = type(it) == "table" and it.n and it.n:lower()
+    if lower == needle then return itemID end
+    if lower and not prefix and lower:sub(1, #needle) == needle then prefix = itemID end
   end
   return prefix
 end
@@ -644,7 +652,7 @@ local help = {
   "/axt alert <item> clear",
   "/axt post <item> [guild|party|raid|say]  - share a price",
   "/axt loot  - dungeon drops worth selling: where they drop, chance and value",
-  "/axt dock|sound|tooltip on|off",
+  "/axt autoscan|dock|sound|tooltip on|off",
   "/axt options  - what AuctionX adds to item tooltips, line by line (also the Options button in the window)",
   "/axt minimap on|off|reset  - the button under the minimap",
   "/axt bank  - your bank at market  |  bank on|off|reset (the panel on the bank window; Alt + drag moves it)",
@@ -963,8 +971,8 @@ SlashCmdList.AXTERMINAL = function(msg)
     FI.UI:CheckLayout()
   elseif cmd == "options" then
     FI.UI:ShowOptions()
-  elseif cmd == "dock" or cmd == "sound" or cmd == "tooltip" then
-    local key = cmd
+  elseif cmd == "autoscan" or cmd == "dock" or cmd == "sound" or cmd == "tooltip" then
+    local key = cmd == "autoscan" and "autoScan" or cmd
     FI.settings[key] = onOff(rest:lower(), FI.settings[key])
     FI:Print("%s is now %s.", cmd, FI.settings[key] and "on" or "off")
   else

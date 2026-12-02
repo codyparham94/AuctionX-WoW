@@ -45,9 +45,21 @@ local function Place(x, y)
   ah:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
 end
 
+-- While the terminal shows, the game's AH window is out of sight (see AX.TuckAH).
+local tucked, tuckedPoints
+local function TuckAway()
+  ah:SetAlpha(0)
+  ah:SetClampedToScreen(false)
+  ah:ClearAllPoints()
+  ah:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", -500, 0)
+end
+
 -- Put the window where it was saved. Blizzard's panel manager re-places it on every
 -- show and whenever another panel opens, so this runs after each of those.
 local function Apply()
+  if ah and tucked then
+    return TuckAway()
+  end
   local w = Saved()
   -- never fight a drag or resize in progress: snapping back to the saved spot here
   -- while the client moves the window to the cursor made it jump back and forth
@@ -486,6 +498,34 @@ local function Hook()
     end)
   end
   Apply()
+end
+
+-- The terminal takes the AH window's place: on = move the game's window out of sight
+-- (still open, so buying, posting and scans work), off = put it back where it was.
+-- Only moves and fades it; nothing of Blizzard's is replaced.
+function AX.TuckAH(on)
+  Hook()
+  if not ah or (on and tucked) or (not on and not tucked) then
+    return tucked
+  end
+  if on then
+    tuckedPoints = {}
+    for i = 1, ah:GetNumPoints() do
+      tuckedPoints[i] = { ah:GetPoint(i) }
+    end
+    tucked = true
+    TuckAway()
+  else
+    tucked = nil
+    ah:SetAlpha(1)
+    ah:SetClampedToScreen(true)
+    ah:ClearAllPoints()
+    for _, p in ipairs(tuckedPoints or {}) do
+      ah:SetPoint(unpack(p))
+    end
+    Apply()
+  end
+  return tucked
 end
 
 AX.On("AUCTION_HOUSE_SHOW", function()
