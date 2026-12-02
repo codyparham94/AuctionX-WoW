@@ -32,10 +32,6 @@ function AX.LastReplicate()
   if type(am) == "table" and tonumber(am.lastScan) and am.lastScan > t then
     t, by = am.lastScan, "AuctionMaster"
   end
-  local bbb = type(BootyBayBrokerDB) == "table" and type(BootyBayBrokerDB.global) == "table" and BootyBayBrokerDB.global.scanner
-  if type(bbb) == "table" and tonumber(bbb.lastReplicateAt) and bbb.lastReplicateAt > t then
-    t, by = bbb.lastReplicateAt, "BootyBay Broker"
-  end
   return t, by
 end
 
