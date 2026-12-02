@@ -66,9 +66,7 @@ end
 
 local function MarkDays(p, cur)
   for _, b in ipairs(p.dayBtns) do
-    local on, A = b.days == cur, U.ACCENT
-    b:SetBackdropBorderColor(unpack(on and A or U.EDGE))
-    b:GetFontString():SetTextColor(on and A[1] or 1, on and A[2] or 1, on and A[3] or 1)
+    U.Select(b, b.days == cur)
   end
 end
 
@@ -1379,9 +1377,7 @@ local function ShowView(p)
   p.crafts:SetShown(raidView == "crafts")
   p.raw:SetShown(raidView == "raw")
   for _, b in ipairs(p.viewBtns) do
-    local on, A = b.view == raidView, U.ACCENT
-    b:SetBackdropBorderColor(unpack(on and A or U.EDGE))
-    b:GetFontString():SetTextColor(on and A[1] or 1, on and A[2] or 1, on and A[3] or 1)
+    U.Select(b, b.view == raidView)
   end
 end
 function AX.RaidView(v)

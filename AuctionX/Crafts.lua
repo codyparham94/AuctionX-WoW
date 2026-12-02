@@ -658,6 +658,20 @@ end
 -- textures, backdrops and font strings drawn with a palette color: object -> {kind, color, color2}
 local painted = setmetatable({}, { __mode = "k" })
 local FLAT = "Interface\\Buttons\\WHITE8X8"
+local TIP_EDGE = "Interface\\Tooltips\\UI-Tooltip-Border"
+
+-- Does the client have this Blizzard template / interface art? The window uses the game's
+-- own frame, buttons and panels where it can, and the flat look where it can't.
+local function HasTemplate(name)
+  if C_XMLUtil and C_XMLUtil.GetTemplateInfo then
+    return C_XMLUtil.GetTemplateInfo(name) ~= nil
+  end
+  return DoesTemplateExist and DoesTemplateExist(name) and true or false
+end
+local function HasAtlas(name)
+  return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil or false
+end
+local NATIVE = HasTemplate("UIPanelButtonTemplate") and HasTemplate("PortraitFrameTemplate") and HasTemplate("InsetFrameTemplate")
 
 local function Prefs()
   local p = AX.db.settings.crafts or { qty = {}, tracked = {}, hidden = {} }
@@ -853,8 +867,13 @@ local function HLine(parent, y, color, x, w)
   return t
 end
 
-local function Flat(frame, bg, edge)
-  frame:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
+-- round = the game's tooltip edge (panels and cards) where the client has its art
+local function Flat(frame, bg, edge, round)
+  if round and NATIVE then
+    frame:SetBackdrop({ bgFile = FLAT, edgeFile = TIP_EDGE, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  else
+    frame:SetBackdrop({ bgFile = FLAT, edgeFile = FLAT, edgeSize = 1 })
+  end
   frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
   frame:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4])
   if IS_PALETTE[bg] or IS_PALETTE[edge] then
@@ -877,16 +896,45 @@ local function Repaint()
   end
 end
 
+-- The game's own red button where the client has it, else a flat one.
 local function Button(parent, text, width, onClick, height)
-  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  b:SetSize(width, height or 24)
-  Flat(b, BAR, EDGE)
-  local hl = Tex(b, { 1, 1, 1, 0.08 }, "HIGHLIGHT")
-  hl:SetAllPoints()
-  b:SetNormalFontObject("GameFontHighlightSmall")
+  local b
+  if NATIVE then
+    b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b.native = true
+    b:SetSize(width, height or 24)
+    b:SetNormalFontObject("GameFontNormalSmall")
+    b:SetHighlightFontObject("GameFontHighlightSmall")
+    b:SetDisabledFontObject("GameFontDisableSmall")
+  else
+    b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(width, height or 24)
+    Flat(b, BAR, EDGE)
+    local hl = Tex(b, { 1, 1, 1, 0.08 }, "HIGHLIGHT")
+    hl:SetAllPoints()
+    b:SetNormalFontObject("GameFontHighlightSmall")
+  end
   b:SetText(text)
   b:SetScript("OnClick", onClick)
   return b
+end
+
+-- A toggle or one-of-several button on (lit, white label) or off.
+local function Select(b, on)
+  if b.native then
+    if on then
+      b:LockHighlight()
+    else
+      b:UnlockHighlight()
+    end
+    b:SetNormalFontObject(on and "GameFontHighlightSmall" or "GameFontNormalSmall")
+    return
+  end
+  b:SetBackdropBorderColor(unpack(on and ACCENT or EDGE))
+  local fs = b:GetFontString()
+  if fs then
+    fs:SetTextColor(on and ACCENT[1] or 1, on and ACCENT[2] or 1, on and ACCENT[3] or 1)
+  end
 end
 
 local function SmallButton(parent, text, x, onClick)
@@ -900,26 +948,50 @@ local function SmallButton(parent, text, x, onClick)
   return b
 end
 
--- Boxed tabs; the active one (b.bar shown) is filled gold with a bright edge.
+-- Sidebar tab: the auction house's own category button art where the client has it,
+-- else a flat box. Gold label; the open tab is lit with a white label (b:SetOn).
+local NAV_W, NAV_H = 132, 24
 local function Tab(parent, text, onClick)
-  local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-  b:SetSize(73, 24)
-  Flat(b, TABBG, EDGE)
-  b:SetNormalFontObject("GameFontHighlightSmall")
-  b:SetHighlightFontObject("GameFontNormalSmall")
-  b:SetText(text)
-  local hl = Tex(b, ACCENT_HL, "HIGHLIGHT")
-  hl:SetPoint("TOPLEFT", 1, -1)
-  hl:SetPoint("BOTTOMRIGHT", -1, 1)
-  b.bar = CreateFrame("Frame", nil, b)
-  b.bar:SetPoint("TOPLEFT", 1, -1)
-  b.bar:SetPoint("BOTTOMRIGHT", -1, 1)
-  b.bar:SetFrameLevel(b:GetFrameLevel())
-  Tex(b.bar, ACCENT_FILL, "BACKGROUND"):SetAllPoints()
-  local edge = Tex(b.bar, ACCENT, "ARTWORK")
-  edge:SetHeight(2)
-  edge:SetPoint("BOTTOMLEFT")
-  edge:SetPoint("BOTTOMRIGHT")
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(NAV_W, NAV_H)
+  local sel, hl
+  if HasAtlas("auctionhouse-nav-button") then
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAtlas("auctionhouse-nav-button", false)
+    bg:SetPoint("TOPLEFT", -2, 0)
+    bg:SetSize(NAV_W + 4, NAV_H * 32 / 21) -- the art's shadow hangs below the button
+    sel = b:CreateTexture(nil, "BORDER")
+    sel:SetAtlas("auctionhouse-nav-button-select", false)
+    sel:SetBlendMode("ADD")
+    hl = b:CreateTexture(nil, "BORDER")
+    hl:SetAtlas("auctionhouse-nav-button-highlight", false)
+  else
+    Tex(b, TABBG):SetAllPoints()
+    sel = Tex(b, ACCENT_FILL, "BORDER")
+    hl = Tex(b, ACCENT_HL, "BORDER")
+  end
+  sel:SetAllPoints()
+  hl:SetAllPoints()
+  sel:Hide()
+  hl:Hide()
+  -- shown by hand: the HIGHLIGHT layer would draw over the label
+  b:SetScript("OnEnter", function()
+    hl:Show()
+  end)
+  b:SetScript("OnLeave", function()
+    hl:Hide()
+  end)
+  local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  fs:SetPoint("LEFT", 10, 0)
+  fs:SetPoint("RIGHT", -6, 0)
+  fs:SetJustifyH("LEFT")
+  fs:SetText(text)
+  function b.SetOn(_, on)
+    sel:SetShown(on)
+    local c = on and { 1, 1, 1 } or HEAD
+    fs:SetTextColor(c[1], c[2], c[3])
+  end
+  b:SetOn(false)
   b:SetScript("OnClick", onClick)
   return b
 end
@@ -1177,11 +1249,11 @@ function AX.RefreshCrafts()
   MarkProfIcons()
   win.trackBtn:SetText(state.trackedOnly and "All crafts" or "Track crafts")
   win.knownBtn:SetText(state.knownOnly and "All recipes" or "Known only")
-  win.profitBtn:SetBackdropBorderColor(unpack(state.profitOnly and ACCENT or EDGE))
+  Select(win.profitBtn, state.profitOnly)
   win.expandBtn:SetText(state.expandAll and "Collapse all" or "Expand all")
   local list = Visible()
-  win.tabCrafts.bar:SetShown(state.tab == "crafts")
-  win.tabFav.bar:SetShown(state.tab == "favorites")
+  win.tabCrafts:SetOn(state.tab == "crafts")
+  win.tabFav:SetOn(state.tab == "favorites")
   local panel = win.panels[state.tab]
   win.body:SetShown(panel == nil)
   -- craft-list filters only where they act: Known only also filters Skill Up
@@ -1192,7 +1264,7 @@ function AX.RefreshCrafts()
   win.knownBtn:SetShown(listTab or state.tab == "skillup")
   for key, f in pairs(win.panels) do
     f:SetShown(key == state.tab)
-    f.tab.bar:SetShown(key == state.tab)
+    f.tab:SetOn(key == state.tab)
   end
   if panel then
     return panel.def.refresh(panel)
@@ -1222,9 +1294,7 @@ function AX.RefreshCrafts()
     )
   )
   for _, b in ipairs(win.dayBtns) do
-    local on = b.days == state.dealDays
-    b:SetBackdropBorderColor(unpack(on and ACCENT or EDGE))
-    b:GetFontString():SetTextColor(on and ACCENT[1] or 1, on and ACCENT[2] or 1, on and ACCENT[3] or 1)
+    Select(b, b.days == state.dealDays)
   end
   win.count:SetText(
     ("%d crafts  |cff777777rows %d-%d of %d, mouse wheel scrolls|r"):format(#list, #flat > 0 and state.offset + 1 or 0, shown, #flat)
@@ -1279,11 +1349,11 @@ function AX.ProfessionIcon(skill)
   return tex or ("Interface\\Icons\\" .. (PROF_ICON[skill] or "INV_Misc_QuestionMark"))
 end
 
-local function ProfShortcuts(after)
+local function ProfShortcuts(after, parent)
   win.profIcons = {}
   local prev = after
   for _, skill in ipairs(Skills()) do
-    local b = CreateFrame("Button", nil, win, "BackdropTemplate")
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(22, 22)
     b:SetPoint("LEFT", prev, "RIGHT", prev == after and 14 or 3, 0)
     Flat(b, BAR, EDGE)
@@ -1573,7 +1643,7 @@ local function Box(parent, x, y, w, label)
   local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
   f:SetSize(w, 56)
   f:SetPoint("TOPLEFT", x, y)
-  Flat(f, BAR, EDGE)
+  Flat(f, BAR, EDGE, true)
   local l = Ink(f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"), HEAD)
   l:SetPoint("TOPLEFT", 10, -8)
   l:SetText(label)
@@ -1728,21 +1798,57 @@ function AX.RefreshGold(p)
   end
 end
 
-local TAB_ORDER =
-  { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "auctions", "ledger", "gold", "inventory", "cart" }
+-- Sidebar groups, top to bottom, in the tab order the user picked. A tab not listed goes
+-- under the last heading.
+local NAV_GROUPS = {
+  { "Crafting", { "crafts", "raid" } },
+  { "Opportunities", { "finds", "crates", "writs" } },
+  { "Planning", { "skillup", "favorites" } },
+  { "Portfolio", { "auctions", "ledger", "gold", "inventory", "cart" } },
+}
+local TAB_ORDER = {}
+for _, g in ipairs(NAV_GROUPS) do
+  for _, key in ipairs(g[2]) do
+    TAB_ORDER[#TAB_ORDER + 1] = key
+  end
+end
 AX.TAB_ORDER = TAB_ORDER
+
+-- Layout: the game's portrait frame (title strip, round portrait, close button), a header
+-- row, the sidebar down the left and the body (an inset panel) beside it. Tab content
+-- keeps its own coordinates on `c`, a frame laid over the body so that the toolbar row
+-- (y -74) sits just inside the body's top edge.
+local HEAD_H, SIDE_W, BODY_W = 60, NAV_W + 14, W - 12
+local WIN_W = 4 + SIDE_W + 4 + BODY_W + 6
 
 local function CreateWindow()
   AX.ApplyTheme(nil, true) -- fill the palette from the saved theme before drawing
-  win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "BackdropTemplate")
+  if NATIVE then
+    win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "PortraitFrameTemplate")
+    if win.SetTitle then
+      win:SetTitle("AuctionX")
+    end
+    if win.SetPortraitToAsset then
+      win:SetPortraitToAsset("Interface\\AddOns\\AuctionX\\Media\\Logo")
+    end
+  else
+    win = CreateFrame("Frame", "AuctionXCrafts", UIParent, "BackdropTemplate")
+    Flat(win, BG, EDGE)
+    -- solid underlay: the slightly see-through backdrop let windows behind show through
+    local under = win:CreateTexture(nil, "BACKGROUND", nil, -8)
+    under:SetColorTexture(0, 0, 0, 1)
+    under:SetPoint("TOPLEFT", 1, -1)
+    under:SetPoint("BOTTOMRIGHT", -1, 1)
+    local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormal"), HEAD)
+    title:SetPoint("TOP", 0, -6)
+    title:SetText("AuctionX")
+    HLine(win, -24, EDGE, 1, WIN_W - 2)
+    Button(win, "x", 22, function()
+      win:Hide()
+    end, 20):SetPoint("TOPRIGHT", -3, -2)
+  end
   win:SetPoint("CENTER")
   win:SetFrameStrata("HIGH")
-  Flat(win, BG, EDGE)
-  -- solid underlay: the slightly see-through backdrop let windows behind show through
-  local under = win:CreateTexture(nil, "BACKGROUND", nil, -8)
-  under:SetColorTexture(0, 0, 0, 1)
-  under:SetPoint("TOPLEFT", 1, -1)
-  under:SetPoint("BOTTOMRIGHT", -1, 1)
   win:SetMovable(true)
   win:EnableMouse(true)
   win:RegisterForDrag("LeftButton")
@@ -1751,68 +1857,79 @@ local function CreateWindow()
   win:SetClampedToScreen(true)
   tinsert(UISpecialFrames, "AuctionXCrafts")
 
-  -- title bar
-  local tbar = Tex(win, BAR, "BORDER")
-  tbar:SetPoint("TOPLEFT", 1, -1)
-  tbar:SetPoint("TOPRIGHT", -1, -1)
-  tbar:SetHeight(32)
-  HLine(win, -33, EDGE, 1, W - 2)
-  local title = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), HEAD)
-  title:SetPoint("TOPLEFT", PAD, -9)
-  title:SetText("AuctionX")
-  ProfShortcuts(title)
-  -- bottom ribbon: gold and scan status
-  local ribbon = Tex(win, BAR, "BORDER")
-  ribbon:SetPoint("BOTTOMLEFT", 1, 1)
-  ribbon:SetPoint("BOTTOMRIGHT", -1, 1)
-  ribbon:SetHeight(24)
-  local rline = Tex(win, EDGE, "ARTWORK")
-  rline:SetHeight(1)
-  rline:SetPoint("BOTTOMLEFT", ribbon, "TOPLEFT")
-  rline:SetPoint("BOTTOMRIGHT", ribbon, "TOPRIGHT")
-  win.gold = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  win.gold:SetPoint("LEFT", ribbon, "LEFT", PAD, 0)
-  win.status = win:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  win.status:SetPoint("LEFT", win.gold, "RIGHT", 24, 0)
-  win.status:SetWidth(W - 400)
-  win.cartBtn = Button(win, "Add to cart", 130, function()
-    AX.AddPicksToCart()
-  end, 20)
-  win.cartBtn:SetPoint("BOTTOMRIGHT", -4, 3)
-  win.cartBtn:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("Add to cart")
-    GameTooltip:AddLine("Puts every ticked item and material, on any tab, in the Cart, then clears the ticks.", 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  win.cartBtn:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
-  win.status:SetJustifyH("LEFT")
-  win.status:SetWordWrap(false)
+  -- sidebar and body panels
+  local side = CreateFrame("Frame", nil, win, NATIVE and "InsetFrameTemplate" or "BackdropTemplate")
+  side:SetPoint("TOPLEFT", 4, -HEAD_H)
+  side:SetPoint("BOTTOMLEFT", 4, 4)
+  side:SetWidth(SIDE_W)
+  local panel = CreateFrame("Frame", nil, win, NATIVE and "InsetFrameTemplate" or "BackdropTemplate")
+  panel:SetPoint("TOPLEFT", side, "TOPRIGHT", 4, 0)
+  panel:SetPoint("BOTTOMRIGHT", -6, 4)
+  if NATIVE then
+    if HasAtlas("auctionhouse-background-categories") then
+      local art = side:CreateTexture(nil, "BACKGROUND", nil, 2)
+      art:SetAtlas("auctionhouse-background-categories", false)
+      art:SetPoint("TOPLEFT", 3, -3)
+      art:SetPoint("BOTTOMRIGHT", -3, 3)
+    end
+  else
+    Flat(side, BAR, EDGE)
+    Flat(panel, { 0, 0, 0, 0.25 }, EDGE)
+  end
+  local c = CreateFrame("Frame", nil, win)
+  c:SetPoint("TOPLEFT", panel, "TOPLEFT", -6, 66)
+  c:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 6, 2)
+  c:SetFrameLevel(panel:GetFrameLevel() + 10)
+  win.content, win.side = c, side
+
+  -- header row (and the title strip's Theme button): above the game frame's border
+  -- pieces, which have frame levels of their own
+  local head = CreateFrame("Frame", nil, win)
+  head:SetAllPoints()
+  local top = win:GetFrameLevel() + 2
+  for _, key in ipairs({ "NineSlice", "TitleContainer", "CloseButton", "PortraitContainer" }) do
+    local part = win[key]
+    if type(part) == "table" and part.GetFrameLevel then
+      top = math.max(top, part:GetFrameLevel() + 1)
+    end
+  end
+  head:SetFrameLevel(top)
+  -- profession shortcuts, after the portrait
+  local pin = head:CreateTexture(nil, "ARTWORK")
+  pin:SetSize(1, 1)
+  pin:SetPoint("TOPLEFT", NATIVE and 46 or -6, -42)
+  ProfShortcuts(pin, head)
+  -- full scan countdown, top right
+  local pill = CreateFrame("Frame", nil, head, "BackdropTemplate")
+  pill:SetSize(132, 22)
+  pill:SetPoint("TOPRIGHT", -10, -31)
+  Flat(pill, { 0, 0, 0, 0.5 }, EDGE, true)
+  pill.text = pill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pill.text:SetPoint("CENTER")
   local elapsed = 1
-  win:SetScript("OnUpdate", function(_, dt)
+  head:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed < 1 then
       return
     end
     elapsed = 0
     local wait = AX.FullScanWait()
-    win.status:SetText(
-      (wait > 0 and ("|cff999999Full scan in %dm %02ds|r"):format(wait / 60, wait % 60) or "|cff66ff66Full scan ready|r")
-        .. "  |cff999999"
-        .. (AX.status or "")
-        .. "|r"
-    )
+    pill.text:SetText(wait > 0 and ("|cff999999Full scan in %d:%02d|r"):format(wait / 60, wait % 60) or "|cff66ff66Full scan ready|r")
+    win.status:SetText("|cff999999" .. (AX.status or "") .. "|r")
   end)
-  local close = Button(win, "x", 24, function()
-    win:Hide()
-  end, 22)
-  close:SetPoint("TOPRIGHT", -6, -6)
+  pill:EnableMouse(true)
+  pill:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Full scan")
+    GameTooltip:AddLine("The server allows one full scan per 15 minutes per account. Full Scan is in the toolbar.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  pill:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
   -- send the window behind other windows (the auction house, bags) or bring it to the front
-  local layer = Button(win, "back", 38, nil, 22)
-  layer:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  layer:SetNormalFontObject("GameFontDisableSmall")
+  local layer = Button(head, "back", 44, nil, 22)
+  layer:SetPoint("RIGHT", pill, "LEFT", -8, 0)
   local function SetLayer(back)
     AX.db.settings.back = back or nil
     win:SetFrameStrata(back and "LOW" or "HIGH")
@@ -1830,39 +1947,15 @@ local function CreateWindow()
     GameTooltip:Hide()
   end)
   SetLayer(AX.db.settings.back)
-  -- theme picker (Theme.lua)
-  local gear = Button(win, "", 22, function(self)
-    AX.ToggleThemeMenu(self)
-  end, 22)
-  gear:SetPoint("RIGHT", layer, "LEFT", -4, 0)
-  local gicon = gear:CreateTexture(nil, "ARTWORK")
-  gicon:SetPoint("TOPLEFT", 3, -3)
-  gicon:SetPoint("BOTTOMRIGHT", -3, 3)
-  gicon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
-  gicon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  gear:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Settings")
-    GameTooltip:AddLine("Pick a color theme for this window. Saved for every character on the account.", 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  gear:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
-  win.gear = gear
   -- reread bags, gold and skills now and recompute every tab (prices from the latest scans)
-  local refresh = Button(win, "", 22, function()
+  local refresh = Button(head, "Refresh", 64, function()
     AX.Snapshot()
     AX.RebuildLatest()
     AX.PricesChanged()
     AX.RefreshCrafts()
     AX.Print("refreshed: bags, gold and skills reread, every tab recomputed.")
   end, 22)
-  refresh:SetPoint("RIGHT", gear, "LEFT", -4, 0)
-  local ricon = refresh:CreateTexture(nil, "ARTWORK")
-  ricon:SetPoint("TOPLEFT", 3, -3)
-  ricon:SetPoint("BOTTOMRIGHT", -3, 3)
-  ricon:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+  refresh:SetPoint("RIGHT", layer, "LEFT", -4, 0)
   refresh:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Refresh")
@@ -1872,19 +1965,64 @@ local function CreateWindow()
   refresh:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
-  local nxt = Button(win, ">", 24, function()
+  local nxt = Button(head, ">", 24, function()
     CycleSkill(1)
   end, 22)
   nxt:SetPoint("RIGHT", refresh, "LEFT", -12, 0)
-  win.prof = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormal"), HEAD)
+  win.prof = Ink(head:CreateFontString(nil, "OVERLAY", "GameFontNormal"), HEAD)
   win.prof:SetPoint("RIGHT", nxt, "LEFT", -4, 0)
-  win.prof:SetWidth(120)
-  Button(win, "<", 24, function()
+  win.prof:SetWidth(110)
+  Button(head, "<", 24, function()
     CycleSkill(-1)
   end, 22):SetPoint("RIGHT", win.prof, "LEFT", -4, 0)
+  -- theme picker (Theme.lua), in the title strip
+  local gear = Button(head, "Theme", 64, function(self)
+    AX.ToggleThemeMenu(self)
+  end, 20)
+  gear:SetPoint("TOPLEFT", NATIVE and 60 or 6, -1)
+  gear:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Theme")
+    GameTooltip:AddLine("Pick a color theme for this window. Saved for every character on the account.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  gear:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
+  win.gear = gear
+
+  -- bottom ribbon: gold, scan status, Add to cart
+  local ribbon = Tex(c, BAR, "BORDER")
+  ribbon:SetPoint("BOTTOMLEFT", 9, 1)
+  ribbon:SetPoint("BOTTOMRIGHT", -9, 1)
+  ribbon:SetHeight(24)
+  local rline = Tex(c, EDGE, "ARTWORK")
+  rline:SetHeight(1)
+  rline:SetPoint("BOTTOMLEFT", ribbon, "TOPLEFT")
+  rline:SetPoint("BOTTOMRIGHT", ribbon, "TOPRIGHT")
+  win.gold = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  win.gold:SetPoint("LEFT", ribbon, "LEFT", 8, 0)
+  win.status = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  win.status:SetPoint("LEFT", win.gold, "RIGHT", 24, 0)
+  win.status:SetWidth(W - 400)
+  win.status:SetJustifyH("LEFT")
+  win.status:SetWordWrap(false)
+  win.cartBtn = Button(c, "Add to cart", 130, function()
+    AX.AddPicksToCart()
+  end, 20)
+  win.cartBtn:SetPoint("RIGHT", ribbon, "RIGHT", -2, 0)
+  win.cartBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Add to cart")
+    GameTooltip:AddLine("Puts every ticked item and material, on any tab, in the Cart, then clears the ticks.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  win.cartBtn:SetScript("OnLeave", function()
+    GameTooltip:Hide()
+  end)
 
   -- toolbar
-  local full = Button(win, "Full Scan", 76, function()
+  local full = Button(c, "Full Scan", 76, function()
     AX.StartFullScan()
   end)
   full:SetPoint("TOPLEFT", PAD, -74)
@@ -1897,7 +2035,7 @@ local function CreateWindow()
   full:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
-  local scan = Button(win, "Scan profession", 108, ScanProfession)
+  local scan = Button(c, "Scan profession", 108, ScanProfession)
   scan:SetPoint("LEFT", full, "RIGHT", 6, 0)
   scan:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -1914,39 +2052,39 @@ local function CreateWindow()
   scan:SetScript("OnLeave", function()
     GameTooltip:Hide()
   end)
-  local stop = Button(win, "Stop", 50, function()
+  local stop = Button(c, "Stop", 50, function()
     AX.StopScans()
   end)
   stop:SetPoint("LEFT", scan, "RIGHT", 6, 0)
-  win.expandBtn = Button(win, "Expand all", 86, function()
+  win.expandBtn = Button(c, "Expand all", 86, function()
     state.expandAll = not state.expandAll
     wipe(state.expanded)
     Redraw()
   end)
   win.expandBtn:SetPoint("LEFT", stop, "RIGHT", 16, 0)
-  win.trackBtn = Button(win, "Track crafts", 90, function()
+  win.trackBtn = Button(c, "Track crafts", 90, function()
     state.trackedOnly = not state.trackedOnly
     state.offset = 0
     Redraw()
   end)
   win.trackBtn:SetPoint("LEFT", win.expandBtn, "RIGHT", 6, 0)
-  win.knownBtn = Button(win, "Known only", 86, function()
+  win.knownBtn = Button(c, "Known only", 86, function()
     state.knownOnly = not state.knownOnly
     state.offset = 0
     Redraw(true)
   end)
   win.knownBtn:SetPoint("LEFT", win.trackBtn, "RIGHT", 6, 0)
-  win.profitBtn = Button(win, "Profitable", 80, function()
+  win.profitBtn = Button(c, "Profitable", 80, function()
     state.profitOnly = not state.profitOnly
     state.offset = 0
     Redraw()
   end)
   win.profitBtn:SetPoint("LEFT", win.knownBtn, "RIGHT", 6, 0)
-  local sbox = CreateFrame("Frame", nil, win, "BackdropTemplate")
+  local sbox = CreateFrame("Frame", nil, c, "BackdropTemplate")
   win.sbox = sbox
   sbox:SetSize(150, 24)
   sbox:SetPoint("TOPRIGHT", -PAD, -74)
-  Flat(sbox, { 0, 0, 0, 0.6 }, EDGE)
+  Flat(sbox, { 0, 0, 0, 0.6 }, EDGE, true)
   local search = CreateFrame("EditBox", nil, sbox)
   search:SetPoint("TOPLEFT", 8, 0)
   search:SetPoint("BOTTOMRIGHT", -8, 0)
@@ -1968,22 +2106,20 @@ local function CreateWindow()
     self:ClearFocus()
   end)
 
-  -- tabs
-  win.tabCrafts = Tab(win, "Crafts", function()
+  -- Crafts and Favorites tabs (the rest come with their panels)
+  win.tabCrafts = Tab(side, "Crafts", function()
     state.tab = "crafts"
     state.offset = 0
     Redraw()
   end)
-  win.tabCrafts:SetPoint("TOPLEFT", PAD, -38)
-  HLine(win, -64, LINE)
-  win.tabFav = Tab(win, "Favorites", function()
+  win.tabFav = Tab(side, "Favorites", function()
     state.tab = "favorites"
     state.offset = 0
     Redraw()
   end)
-  HLine(win, -102, EDGE)
+  HLine(c, -102, EDGE)
 
-  local body = CreateFrame("Frame", nil, win) -- everything of the Crafts and Favorites tabs
+  local body = CreateFrame("Frame", nil, c) -- everything of the Crafts and Favorites tabs
   body:SetAllPoints()
   win.body = body
   -- list
@@ -2082,37 +2218,48 @@ local function CreateWindow()
     end)
     win.deals[i] = row
   end
-  win:SetSize(W, -(dealTop - 54 - DEAL_ROWS * DEAL_H) + PAD + 26)
+  win:SetSize(WIN_W, -(dealTop - 54 - DEAL_ROWS * DEAL_H) + PAD + 26 - 4)
 
   -- other tabs: each a panel registered in AX.PANELS
   win.panels = {}
   local tabs = { crafts = win.tabCrafts, favorites = win.tabFav }
   for _, def in ipairs(AX.PANELS) do
-    local f = def.create(win, -110)
+    local f = def.create(c, -110)
     f.def = def
-    f.tab = Tab(win, def.label, function()
+    f.tab = Tab(side, def.label, function()
       AX.OpenTab(def.key)
     end)
     tabs[def.key] = f.tab
     win.panels[def.key] = f
   end
-  -- tab order (the user's); tabs not named here follow in load order
-  local order, placed = {}, {}
-  for _, key in ipairs(TAB_ORDER) do
-    if tabs[key] then
-      order[#order + 1] = tabs[key]
+  -- sidebar: headings with their tabs; tabs not named in NAV_GROUPS go under the last one
+  local placed, order, y = {}, {}, -10
+  for gi, g in ipairs(NAV_GROUPS) do
+    local keys = {}
+    for _, key in ipairs(g[2]) do
+      keys[#keys + 1] = key
       placed[key] = true
     end
-  end
-  for _, def in ipairs(AX.PANELS) do
-    if not placed[def.key] then
-      order[#order + 1] = tabs[def.key]
+    if gi == #NAV_GROUPS then
+      for _, def in ipairs(AX.PANELS) do
+        if not placed[def.key] then
+          keys[#keys + 1] = def.key
+        end
+      end
     end
-  end
-  for i, b in ipairs(order) do
-    if i > 1 then
-      b:SetPoint("LEFT", order[i - 1], "RIGHT", 3, 0)
+    local h = Ink(side:CreateFontString(nil, "OVERLAY", "GameFontNormal"), HEAD)
+    h:SetPoint("TOPLEFT", 9, y)
+    h:SetText(g[1])
+    y = y - 19
+    for _, key in ipairs(keys) do
+      local b = tabs[key]
+      if b then
+        b:SetPoint("TOPLEFT", 7, y)
+        y = y - NAV_H - 2
+        order[#order + 1] = b
+      end
     end
+    y = y - 12
   end
   AX.tabOrder = order
   win:SetScript("OnShow", function()
@@ -2185,6 +2332,8 @@ AX.UI = {
   Tex = Tex,
   Flat = Flat,
   Button = Button,
+  Select = Select,
+  NATIVE = NATIVE,
   Cells = Cells,
   Header = Header,
   DrawArrows = DrawArrows,

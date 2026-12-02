@@ -405,7 +405,7 @@ end
 local function RefreshWrits(p)
   local rows = AX.WritRows()
   p.rows = rows
-  p.filterBtn:SetBackdropBorderColor(unpack(filter and U.ACCENT or U.EDGE))
+  U.Select(p.filterBtn, filter)
   local listed, best, cheapest, held = 0, nil, nil, 0
   for _, e in ipairs(rows) do
     if e.now and not e.sealed then

@@ -1507,9 +1507,9 @@ do
   eq(text, AX.Money(13299), "total cell text")
   AX.TSM = realTSM
 end
--- themes: ten palettes, saved account-wide, palette tables filled in place
+-- themes: eleven palettes, saved account-wide, palette tables filled in place
 do
-  eq(#AX.THEMES, 10, "ten themes")
+  eq(#AX.THEMES, 11, "eleven themes")
   local seen = {}
   for _, t in ipairs(AX.THEMES) do
     assert(not seen[t.key], "duplicate theme " .. t.key)
@@ -1519,7 +1519,7 @@ do
     end
   end
   local P = AX.UI.PALETTE
-  eq(AX.ThemeKey(), "goldsteel", "default theme")
+  eq(AX.ThemeKey(), "obsidian", "default theme")
   eq(P.accent, AX.UI.ACCENT, "palette shares the accent table")
   -- a painted texture follows the theme
   local painted
@@ -1539,15 +1539,17 @@ do
   eq(P.accent[3], 1, "midnight accent blue")
   eq(P.accentFill[4], 0.3, "derived alpha kept")
   eq(painted[3], AX.FindTheme("midnight").edge[3], "texture repainted")
-  eq(AX.FindTheme("3").key, "emerald", "find by number")
+  eq(AX.FindTheme("3").key, "midnight", "find by number")
   eq(AX.FindTheme("Gold & Steel").key, "goldsteel", "find by name")
   AX.ThemeCommand("nope")
   eq(AX.ThemeKey(), "midnight", "unknown theme keeps current")
   AX.ThemeCommand("1")
   eq(AX.db.settings.theme, nil, "default theme clears the setting")
-  eq(P.accent[2], 0.78, "back to gold")
+  eq(P.accent[2], 0.82, "back to gold")
   AX.db.settings.theme = "bogus"
-  eq(AX.ThemeKey(), "goldsteel", "unknown saved theme falls back")
+  eq(AX.ThemeKey(), "obsidian", "unknown saved theme falls back")
   AX.db.settings.theme = nil
+  -- sidebar: every tab is placed once (Crafts, Favorites and one per panel)
+  eq(#AX.tabOrder, #AX.PANELS + 2, "every tab in the sidebar")
 end
 print("all addon tests passed")

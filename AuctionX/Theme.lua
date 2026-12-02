@@ -1,10 +1,21 @@
--- Color themes for the /ax window: ten palettes, picked from the gear (Settings) button
+-- Color themes for the /ax window: eleven palettes, picked from the gear (Settings) button
 -- in the title bar or with /ax theme. Saved account-wide in AX.db.settings.theme.
 local _, AX = ...
 
 -- bg = window, bar = title/ribbon/buttons/header bars, edge = borders, line = row dividers,
 -- tab = inactive tab fill, accent = active tab, selected borders and bars, head = title and header text.
 AX.THEMES = {
+  {
+    key = "obsidian",
+    name = "Obsidian",
+    bg = { 0.05, 0.05, 0.05, 0.98 },
+    bar = { 0, 0, 0, 0.4 },
+    edge = { 0.42, 0.4, 0.36, 1 },
+    line = { 1, 0.95, 0.85, 0.06 },
+    tab = { 0.17, 0.17, 0.17, 1 },
+    accent = { 1, 0.82, 0, 1 },
+    head = { 1, 0.82, 0, 1 },
+  },
   {
     key = "goldsteel",
     name = "Gold & Steel",
@@ -116,7 +127,7 @@ AX.THEMES = {
     head = { 1, 0.65, 0.82, 1 },
   },
 }
-AX.DEFAULT_THEME = "goldsteel"
+AX.DEFAULT_THEME = "obsidian"
 
 function AX.FindTheme(key)
   key = key and key:lower()
@@ -164,7 +175,7 @@ function AX.ApplyTheme(key, quiet)
 end
 
 ---------------------------------------------------------------------------
--- Settings menu: a list of the ten themes under the gear button.
+-- Theme menu: a list of the themes under the Theme button.
 ---------------------------------------------------------------------------
 local menu
 local ROW_H = 24
@@ -181,7 +192,7 @@ local function CreateMenu(anchor)
   local U = AX.UI
   menu = CreateFrame("Frame", "AuctionXThemeMenu", _G.AuctionXCrafts, "BackdropTemplate")
   menu:SetSize(200, 36 + #AX.THEMES * ROW_H)
-  menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
+  menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
   menu:SetFrameStrata("DIALOG")
   menu:EnableMouse(true)
   U.Flat(menu, U.PALETTE.bg, U.PALETTE.accent)

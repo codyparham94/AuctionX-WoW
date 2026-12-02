@@ -350,7 +350,7 @@ end
 local function RefreshCrates(p)
   local rows = AX.CrateRows()
   p.rows = rows
-  p.listedBtn:SetBackdropBorderColor(unpack(listedOnly and U.ACCENT or U.EDGE))
+  U.Select(p.listedBtn, listedOnly)
   local listed, best, cheapest, held = 0, nil, nil, 0
   for _, e in ipairs(rows) do
     if e.now then

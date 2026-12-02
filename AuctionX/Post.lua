@@ -213,9 +213,7 @@ function Draw()
   end
   local dur = Settings().postDuration
   for _, b in ipairs(win.durBtns) do
-    local on, A = b.dur == dur, U.ACCENT
-    b:SetBackdropBorderColor(unpack(on and A or U.EDGE))
-    b:GetFontString():SetTextColor(on and A[1] or 1, on and A[2] or 1, on and A[3] or 1)
+    U.Select(b, b.dur == dur)
   end
   win.sum:SetText(("%d ticked, about %s at market"):format(n, AX.Money(total)))
   local nxt = Next()
@@ -230,16 +228,22 @@ local function Create()
   win:SetPoint("TOPLEFT", ah, "TOPRIGHT", 4, 0)
   win:SetPoint("BOTTOMLEFT", ah, "BOTTOMRIGHT", 4, 0)
   win:SetWidth(WIN_W)
-  U.Flat(win, { 0.06, 0.06, 0.07, 1 }, U.EDGE) -- opaque: no AH text showing through
+  U.Flat(win, { 0.06, 0.06, 0.07, 1 }, U.EDGE, true) -- opaque: no AH text showing through
   win:EnableMouse(true)
   local title = win:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 10, -10)
   title:SetText("AuctionX: post from bags")
-  local close = U.Button(win, "x", 20, function()
+  local function Close()
     Settings().postHidden = true
     win:Hide()
-  end, 20)
-  close:SetPoint("TOPRIGHT", -6, -6)
+  end
+  if U.NATIVE then
+    local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -1, -1)
+    close:SetScript("OnClick", Close)
+  else
+    U.Button(win, "x", 20, Close, 20):SetPoint("TOPRIGHT", -6, -6)
+  end
   -- all / none
   local all = U.Button(win, "All", 44, function()
     for _, e in ipairs(items) do
