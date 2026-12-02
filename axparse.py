@@ -265,8 +265,8 @@ def _items(d):
     return d or {}
 
 
-def _store_scan(db, sid, house, t, kind, lad):
-    """Writes a scan's ladders {item_id: ladder} and stats blobs and updates `latest`."""
+def _store_scan(db, sid, house, t, kind, lad, latest=True):
+    """Writes a scan's ladders {item_id: ladder} and stats blobs and updates `latest` (unless told not to)."""
     st = {}
     for item_id, s in lad.items():
         x = stats(s)
@@ -275,7 +275,7 @@ def _store_scan(db, sid, house, t, kind, lad):
     db.execute("INSERT OR REPLACE INTO scan_ladders VALUES (?,?)", (sid, pack(lad)))
     db.execute("INSERT OR REPLACE INTO scan_stats VALUES (?,?)", (sid, pack(st)))
     db.execute("UPDATE scans SET items=? WHERE id=?", (len(lad), sid))
-    for item_id, s in lad.items():
+    for item_id, s in lad.items() if latest else ():
         summary = s.startswith("S")
         # newest detailed ladder wins; a summary only replaces another summary (or nothing)
         db.execute("INSERT INTO latest VALUES (?,?,?,?,?) ON CONFLICT(house, item_id) DO UPDATE SET "
@@ -361,6 +361,90 @@ def ingest(db, sv, pc=None):
                    "WHERE COALESCE(excluded.t, 0) >= COALESCE(plan.t, 0)", (plan.get("t"), plan.get("raw")))
     db.commit()
     return len(touched)
+
+
+# --------------------------------------------------------------------------
+# Goonberg Terminal (another AH addon): read-only import of its price history.
+# GoonbergTerminalDB.realms[market].items[id].h = flat {time, market price, qty, sold, ...};
+# GoonbergData_*/Data.lua (GoonbergPack) = daily prices "d,price,qty;..." base 36, day = base + d.
+# Stored as summary scans of kind 'import' (history and charts only, never `latest`), and an
+# item-day the database already has from AuctionX's own scans is skipped.
+# --------------------------------------------------------------------------
+GOONBERG_SV = "GoonbergTerminal.lua"
+
+
+def _goonberg_points(sv_path):
+    """{market: {item_id: {t: (price, qty)}}} from Goonberg's SavedVariables plus its data pack for
+    the same markets (found in the AddOns folder of the same WoW install)."""
+    out = {}
+    root = load_sv(sv_path).get("GoonbergTerminalDB") or {}
+    for market, r in (root.get("realms") or {}).items():
+        for item_id, it in _items(r.get("items")).items():
+            h = it.get("h") or []
+            h = [h[k] for k in sorted(h)] if isinstance(h, dict) else h
+            for i in range(0, len(h) - 2, 4):
+                if h[i + 1] > 0:
+                    out.setdefault(market, {}).setdefault(int(item_id), {})[int(h[i])] = (int(h[i + 1]), int(h[i + 2]))
+    addons = os.path.join(os.path.dirname(sv_path), *[os.pardir] * 4, "Interface", "AddOns")
+    for path in glob.glob(os.path.join(addons, "GoonbergData_*", "Data.lua")):
+        with open(path, encoding="latin-1") as f:
+            m = re.search(r'market\s*=\s*"([^"]*)"', f.read(2000))
+        if not m or m.group(1) not in out:
+            continue
+        pack = load_sv(path).get("GoonbergPack") or {}
+        items, base = out[m.group(1)], int(pack.get("base") or 0)
+        for item_id, s in _items(pack.get("items")).items():
+            for entry in s.split(";"):
+                f = entry.split(",")
+                if len(f) == 3 and int(f[1], 36) > 0:  # the 2-field head is "now", already a day entry
+                    items.setdefault(int(item_id), {}).setdefault((base + int(f[0], 36)) * 86400 + 43200,
+                                                                   (int(f[1], 36), int(f[2] or "0", 36)))
+    return out
+
+
+def _goonberg_house(db, market):
+    """'US Roleplay PvP - Alliance' -> the one AuctionX house of that faction ('Alliance-18'), else None."""
+    faction = market.rsplit(" - ", 1)[-1]
+    houses = [h for (h,) in db.execute("SELECT DISTINCT house FROM scans WHERE kind != 'import'")
+              if h.split("-")[0] == faction]
+    return houses[0] if len(houses) == 1 else None
+
+
+def import_goonberg(db, sv_path):
+    """Merges Goonberg's history into the database. Re-running is safe. Returns points added."""
+    added = 0
+    for market, items in _goonberg_points(sv_path).items():
+        house = _goonberg_house(db, market)
+        if not house:
+            log(f"Goonberg: no single AuctionX house for {market}, skipped")
+            continue
+        own = set()
+        for sid, t in db.execute("SELECT id, t FROM scans WHERE house=? AND kind != 'import'", (house,)).fetchall():
+            own.update((k, t // 86400) for k in scan_stats(db, sid))
+        by_t = {}
+        for item_id, pts in items.items():
+            for t, (p, q) in pts.items():
+                if (item_id, t // 86400) not in own:
+                    by_t.setdefault(t, {})[item_id] = "S%d:%d:%d:1" % (p, q, p)
+        touched = set()
+        for t, lad in sorted(by_t.items()):
+            row = db.execute("SELECT id FROM scans WHERE house=? AND t=? AND kind='import'", (house, t)).fetchone()
+            if row:
+                old = scan_ladders(db, row[0])
+                new = {k: v for k, v in lad.items() if old.get(k) != v}
+                if not new:
+                    continue
+                sid, lad = row[0], {**old, **new}
+            else:
+                new = lad
+                sid = db.execute("INSERT INTO scans (house, t, kind, source, summary, pc) VALUES (?,?,'import',"
+                                 "'Goonberg',1,?)", (house, t, PC)).lastrowid
+            _store_scan(db, sid, house, t, "import", lad, latest=False)
+            touched.add((house, t // 86400))
+            added += len(new)
+        _rebuild_daily(db, touched)
+    db.commit()
+    return added
 
 
 # --------------------------------------------------------------------------
@@ -822,6 +906,9 @@ def log(msg):
             f.write(line + "\n")
 
 
+_GOONBERG_SEEN = {}  # Goonberg SavedVariables path -> mtime last imported (once per change)
+
+
 def run(sv_paths, db_path, json_path, inbox=None, history=()):
     """Ingests local SavedVariables files and every upload waiting in `inbox`, then rewrites
     latest.json and the AuctionX_History addon in each folder of `history`."""
@@ -830,6 +917,10 @@ def run(sv_paths, db_path, json_path, inbox=None, history=()):
         for path in sv_paths:
             ingest(db, load_sv(path), PC)
             log(f"ingested {path}")
+            gb = os.path.join(os.path.dirname(path), GOONBERG_SV)
+            if os.path.exists(gb) and _GOONBERG_SEEN.get(gb) != os.path.getmtime(gb):
+                _GOONBERG_SEEN[gb] = os.path.getmtime(gb)
+                log(f"Goonberg: {import_goonberg(db, gb)} new price points from {gb}")
         for path in sorted(glob.glob(os.path.join(inbox, "*.lua"))) if inbox else []:
             pc = os.path.basename(path).split("__")[0]
             try:
