@@ -158,7 +158,7 @@ function AX.LedgerSummary(days, now)
       elseif e.k == "bought" then
         r.bought, r.spent = r.bought + e.q, r.spent + e.g
       elseif e.k == "expired" then
-        r.expired = r.expired + 1
+        r.expired = r.expired + (e.q or 1) -- units, like Sold
       elseif e.k == "cancelled" then
         r.cancelled = r.cancelled + 1
       end
@@ -166,13 +166,14 @@ function AX.LedgerSummary(days, now)
   end
   for _, r in ipairs(rows) do
     r.net = r.revenue - r.spent
-    r.expirePct = (r.sales + r.expired) > 0 and r.expired / (r.sales + r.expired) or nil
+    -- share of the units you listed that came back unsold (units, so it matches Sold and Expired)
+    r.expirePct = (r.sold + r.expired) > 0 and r.expired / (r.sold + r.expired) or nil
     for k in pairs(total) do
       total[k] = total[k] + r[k]
     end
   end
   total.net = total.revenue - total.spent
-  total.expirePct = (total.sales + total.expired) > 0 and total.expired / (total.sales + total.expired) or nil
+  total.expirePct = (total.sold + total.expired) > 0 and total.expired / (total.sold + total.expired) or nil
   table.sort(rows, function(a, b)
     return a.net > b.net
   end)
