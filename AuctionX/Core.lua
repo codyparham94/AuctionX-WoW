@@ -438,9 +438,8 @@ AX.On("ADDON_LOADED", function(name)
   AX.db = db
 end)
 
--- One-time notice when the optional price sources are missing. AuctionX works
--- without them, but TSM adds market values and sale rates, and BootyBay Broker's
--- full scans feed the desktop app.
+-- One-time notice when the optional price source is missing. AuctionX works
+-- without it, but TSM adds market values and sale rates.
 local function MissingDeps()
   local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
   if not loaded then
@@ -449,9 +448,6 @@ local function MissingDeps()
   local missing = {}
   if not (loaded("TradeSkillMaster") or TSM_API) then
     missing[#missing + 1] = "TradeSkillMaster (with its desktop app)"
-  end
-  if not loaded("BootyBayBroker") then
-    missing[#missing + 1] = "BootyBay Broker"
   end
   return missing
 end
@@ -589,9 +585,9 @@ AX.On("PLAYER_ENTERING_WORLD", function()
     return
   end
   StaticPopupDialogs.AUCTIONX_DEPS = {
-    text = "AuctionX works on its own, but these optional addons make its prices better:\n\n"
+    text = "AuctionX works on its own, but this optional addon makes its prices better:\n\n"
       .. table.concat(missing, "\n")
-      .. "\n\nInstall them for TSM market values, sale rates and BootyBay full scans.",
+      .. "\n\nInstall it for TSM market values and sale rates.",
     button1 = OKAY,
     timeout = 0,
     whileDead = true,
