@@ -229,9 +229,16 @@ local function AddLogo()
   local tex = holder:CreateTexture(nil, "OVERLAY")
   tex:SetTexture(LOGO)
   if portrait and portrait.GetLeft then
+    -- a square coin on the portrait's center: the portrait can be taller than wide, which
+    -- stretched the coin and pushed "AX" low
     holder:SetAllPoints(portrait)
-    tex:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
-    tex:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
+    tex:SetPoint("CENTER", holder, "CENTER", 0, 0)
+    local function Fit(_, w, h)
+      local side = math.min(w or 0, h or 0) - 2
+      tex:SetSize(side > 0 and side or 56, side > 0 and side or 56)
+    end
+    holder:SetScript("OnSizeChanged", Fit)
+    Fit(nil, portrait:GetWidth(), portrait:GetHeight())
   else
     holder:SetSize(58, 58)
     holder:SetPoint("TOPLEFT", ah, "TOPLEFT", -5, 7)

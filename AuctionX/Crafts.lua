@@ -1926,13 +1926,11 @@ local function CreateWindow()
   end, 22, 11)
   gear:SetPoint("RIGHT", layer, "LEFT", -4, 0)
   local gicon = gear:CreateTexture(nil, "ARTWORK")
-  gicon:SetPoint("TOPLEFT", 4, -4)
-  gicon:SetPoint("BOTTOMRIGHT", -4, 4)
-  gicon:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
-  gicon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  if gicon.SetMask then
-    gicon:SetMask(AX.ROUND_TEX) -- round icon in the round button
-  end
+  -- our own white gear glyph (Media/Gear.tga), not a masked spell icon (masking garbled it)
+  gicon:SetSize(14, 14)
+  gicon:SetPoint("CENTER")
+  gicon:SetTexture("Interface\\AddOns\\AuctionX\\Media\\Gear")
+  gicon:SetVertexColor(0.85, 0.85, 0.88, 1)
   gear:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Settings")
