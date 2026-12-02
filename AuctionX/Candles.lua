@@ -11,7 +11,6 @@ local _, AX = ...
 local DAY = 86400
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local TIP_EDGE = "Interface\\Tooltips\\UI-Tooltip-Border"
-local GOLD = { 1, 0.82, 0, 1 }
 local UP = { 0.25, 0.85, 0.35, 1 }
 local DOWN = { 0.92, 0.27, 0.27, 1 }
 local FLATC = { 0.55, 0.62, 0.72, 0.9 } -- carried-forward candles
