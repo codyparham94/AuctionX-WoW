@@ -48,6 +48,7 @@ Terminal\Tooltip.lua
 Terminal\Ledger.lua
 Terminal\Crafting.lua
 Terminal\Import.lua
+Terminal\AXHistory.lua
 Terminal\TSM.lua
 Terminal\Partner.lua
 Terminal\Auctions.lua

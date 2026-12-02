@@ -2235,6 +2235,41 @@ function AX.OpenTab(key)
   Redraw()
 end
 
+-- The terminal's "AuctionX" tab shows this window inside itself, scaled down to
+-- fit; nil puts it back on its own (hidden, centered). False without recipe data.
+function AX.CraftsDock(parent)
+  if not AX.RECIPES then
+    return false
+  end
+  if not parent and not (win and win.hosted) then
+    return true -- not in the tab: leave the window as it is
+  end
+  if not win then
+    CreateWindow()
+  end
+  win.hosted = parent
+  win:ClearAllPoints()
+  if parent then
+    win:SetParent(parent)
+    win:SetFrameStrata(parent:GetFrameStrata())
+    win:SetFrameLevel(parent:GetFrameLevel() + 5)
+    local h = tonumber(win:GetHeight()) or 0
+    local s = math.min(1, (tonumber(parent:GetWidth()) or W) / W, h > 0 and (tonumber(parent:GetHeight()) or h) / h or 1)
+    win:SetScale(s > 0.3 and s or 1)
+    win:SetPoint("TOP", parent, "TOP", 0, 0)
+    win:SetMovable(false)
+    win:Show()
+  else
+    win:SetParent(UIParent)
+    win:SetFrameStrata("HIGH")
+    win:SetScale(1)
+    win:SetPoint("CENTER")
+    win:SetMovable(true)
+    win:Hide()
+  end
+  return true
+end
+
 function AX.ToggleCrafts()
   if not AX.RECIPES then
     return AX.Print("recipe data missing (Recipes.lua).")

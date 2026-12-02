@@ -652,7 +652,7 @@ local help = {
   "/axt alert <item> clear",
   "/axt post <item> [guild|party|raid|say]  - share a price",
   "/axt loot  - dungeon drops worth selling: where they drop, chance and value",
-  "/axt dock|sound|tooltip on|off",
+  "/axt autoscan|dock|sound|tooltip on|off",
   "/axt options  - what AuctionX adds to item tooltips, line by line (also the Options button in the window)",
   "/axt minimap on|off|reset  - the button under the minimap",
   "/axt bank  - your bank at market  |  bank on|off|reset (the panel on the bank window; Alt + drag moves it)",
@@ -971,8 +971,8 @@ SlashCmdList.AXTERMINAL = function(msg)
     FI.UI:CheckLayout()
   elseif cmd == "options" then
     FI.UI:ShowOptions()
-  elseif cmd == "dock" or cmd == "sound" or cmd == "tooltip" then
-    local key = cmd
+  elseif cmd == "autoscan" or cmd == "dock" or cmd == "sound" or cmd == "tooltip" then
+    local key = cmd == "autoscan" and "autoScan" or cmd
     FI.settings[key] = onOff(rest:lower(), FI.settings[key])
     FI:Print("%s is now %s.", cmd, FI.settings[key] and "on" or "off")
   else
