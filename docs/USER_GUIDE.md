@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **2.8.1**.
+covers every feature of version **2.9.0**.
 
 Contents
 
@@ -147,16 +147,23 @@ background at 10 per second.
 Open with `/ax`, the **AuctionX** button on any profession window (which also selects that profession), or
 `/ax cart` (opens straight on the Cart). Escape closes it. Drag it anywhere.
 
+**Look**: the window has rounded corners, a soft shadow and a see-through background (set with Window
+opacity in the gear menu). The tabs sit in one rounded bar with the open tab highlighted. Full Scan and Add to
+cart are filled with the theme color as the main actions; filter buttons such as Profitable light up in the
+theme color while they are on.
+
 **Title bar**
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
 - **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every tab.
-- **Settings** (gear): opens the theme list. Pick one of ten color themes for this window: Gold & Steel
+- **Settings** (gear): opens the settings menu. Pick one of ten color themes for this window: Gold & Steel
   (the default), Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
-  a preview of its colors. The change is instant, and the choice is saved for every character on your
-  account. Click the gear again to close the list. `/ax theme` lists them, `/ax theme ember` or
-  `/ax theme 7` picks one.
+  a preview of its colors. Below the themes, **Window opacity** sets how see-through the window is, from 60%
+  (the game world shows through clearly) to 100% (solid, no see-through); the default is 85%. Drag the
+  slider or use the mouse wheel on it. Changes are instant and saved for every character on your account.
+  Click the gear again to close the menu. `/ax theme` lists the themes, `/ax theme ember` or `/ax theme 7`
+  picks one; `/ax opacity 70` sets the opacity (`/ax opacity` alone shows it).
 - **back / front**: sends the window behind other windows (the auction house, your bags) or brings it to the
   front. Remembered.
 - **x**: close.
@@ -377,8 +384,25 @@ size. Hold Ctrl and scroll on the title bar to zoom everything (0.5 to 1.6). The
 remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah lock` locks or unlocks it,
 `/ax ah` shows the current state.
 
+**AX tab.** The **AX** tab at the end of the auction house's bottom tab row (after Buy, Sell, Auctions and
+any tabs other addons add) opens or closes the AuctionX window, same as typing `/ax`.
+
 **Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
 the results and their columns stretch across the whole width; click it again to bring it back. `/ax ah filters` does the same.
+A gold **Categories** heading sits beside the arrow while the list shows.
+
+**7d % column.** The Browse results get a **7d %** column at the right: the lowest price listed now against
+the item's usual price over the last 7 days (from your scans, else TSM's market value). Green means cheaper
+than usual, red dearer, gray about the same, and `-` when there is no usual price yet.
+
+**Market cards.** On the Browse page a row of five cards sits over the results: **Listings on AH** (auctions
+in your newest full scan, its item count and age), **Items tracked** (items with a price from your scans),
+**Your auctions** (live listings on all your characters here, and how many are undercut), **Gold** (this
+character) and **Full scan** (the countdown, or Ready). Click the Full scan card to run a full scan; like the
+button, it is refused while the 15-minute window is closed. When the 15 minutes are up while the auction house
+is open, the Full scan card turns gold, pulses and plays a short chime: one click runs the scan. It never
+scans on its own. The results move down to make room. `/ax ah cards`
+turns the cards off or back on.
 
 **AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns
 it off or on.
@@ -458,10 +482,11 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax cart` | open the Cart tab |
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | show or hide the post window |
-| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo` | auction house window position, size, zoom, category list, logo |
+| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo`, `/ax ah cards` | auction house window position, size, zoom, category list, logo, market cards |
 | `/ax chart` | item page chart on or off |
 | `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
 | `/ax theme [name or number]` | list the window themes, or pick one |
+| `/ax opacity [60-100]` | show or set how see-through the window is (100 = solid) |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 
@@ -510,6 +535,11 @@ auction house; they only read files the game already wrote.
   it copies that history into the database whenever the addon's saved file changes, so it shows in the item
   page chart. It only reads that addon's files. Days AuctionX already scanned an item keep AuctionX's own
   prices; imported points are history only and never count as a current price.
+- **Hourly Blizzard prices** (optional, database PC): with a free Blizzard developer API client saved in
+  `data\blizzard_api.json` (see the README), the parser also checks every 15 minutes for a new snapshot of your auction house (Blizzard publishes about one an hour)
+  from Blizzard's official web API, so the chart has hourly history even when you are not online. This is a
+  web request outside the game, so it cannot trip the auction house's limits. Blizzard only allows its data to
+  be kept 30 days, so these snapshots are deleted after that; your own scans are kept.
 - **Updater** (`tools/update.ps1`): installs the latest release if it is newer.
 
 ## 16. Troubleshooting and FAQ

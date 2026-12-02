@@ -129,10 +129,26 @@ def main():
         assert ax.history_files(os.path.dirname(gsv)) == [gsv]
         assert ax.import_history(db, gsv) == 3  # 2771 day-3 (pack) and day-2 (SV); 777 day-3; T0 day is own
         assert ax.import_history(db, gsv) == 0
-        imp = db.execute("SELECT t, items FROM scans WHERE kind='import' ORDER BY t").fetchall()
-        assert imp == [((day - 3) * 86400 + 43200, 2), (T0 - 2 * 86400, 1)], imp
+        imp = db.execute("SELECT t, kind, items FROM scans WHERE kind IN ('import', 'api') ORDER BY t").fetchall()
+        assert imp == [((day - 3) * 86400 + 43200, "api", 2), (T0 - 2 * 86400, "import", 1)], imp  # pack = Blizzard
         assert db.execute("SELECT COUNT(*) FROM latest WHERE item_id=777").fetchone()[0] == 0  # history only
         assert db.execute("SELECT min, qty FROM daily WHERE item_id=2771 AND day=?", (day - 3,)).fetchone() == (160, 5)
+        # Blizzard API snapshots: variants and commodity rows merge per item; 6-hour history points; 30-day limit
+        rows = [{"item": {"id": 2771, "bonus_lists": [1]}, "quantity": 2, "buyout": 250},
+                {"item": {"id": 2771}, "quantity": 3, "unit_price": 125}, {"item": {"id": 3576}, "bid": 50},
+                {"item": {"id": 3576}, "quantity": 1, "buyout": 900}]
+        lad = ax.api_ladders(rows)
+        assert lad == {2771: "125:5", 3576: "900:1"}, lad
+        for t in (T0 + 5 * 3600, T0 + 6 * 3600, T0 + 6 * 3600):
+            ax.store_api(db, "Alliance-18", t, lad, 4, now=T0 + 6 * 3600)
+        assert db.execute("SELECT COUNT(*) FROM scans WHERE kind='api' AND summary=0").fetchone()[0] == 2
+        assert db.execute("SELECT ladder FROM latest WHERE item_id=2771").fetchone()[0] == "125:5"
+        slot = ax.HIST_SLOT
+        api_pts = [p for p in ax.history_points(db, "Alliance-18", T0 + 7 * 3600)[3576] if p[1] == 900]
+        assert api_pts and all(p[0] % slot == slot // 2 for p in api_pts), api_pts  # 6-hour slots
+        assert ax.prune_api(db, T0 + 6 * 3600 + ax.API_KEEP + 1) == 3  # both snapshots and the pack day
+        assert not db.execute("SELECT 1 FROM daily WHERE item_id=2771 AND day=?", (day - 3,)).fetchone()
+        assert not db.execute("SELECT 1 FROM latest WHERE kind='api'").fetchone()
         # TSM snapshots: full copy, then only changed rows; states rebuild the whole table
         assert ax.snapshot_tsm(db, app) == 2 and ax.snapshot_tsm(db, app) == 0
         app2 = os.path.join(d, "AppData2.lua")

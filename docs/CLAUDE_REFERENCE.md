@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.8.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.9.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -42,7 +42,9 @@ docs/                this file, USER_GUIDE.md
    6 s per-item timeout. Item name loads 10/s. Cart searches >= 1.5 s apart (`SEARCH_GAP`).
 4. **Never replace Blizzard or other addons' frames.** Only add frames, overlay textures, `hooksecurefunc`,
    `HookScript`. Exception: `OwnedColumns.lua` swaps the AH Auctions tab table *layout* via
-   `SetTableBuilderLayout` and falls back to Blizzard's layout on any error.
+   `SetTableBuilderLayout` and falls back to Blizzard's layout on any error; it also wraps every Browse
+   results layout the game sets (`hooksecurefunc(ItemList, "SetTableBuilderLayout")`, re-set once with a
+   `wrapping` guard) to append the "7d %" column after Blizzard's own columns.
 5. **Prices are copper per item** everywhere (ladders, plan, cart, post). Use `%.0f` not `%d` when
    formatting big copper values (WoW's `%d` overflows past 2^31).
 6. **Read-only tabs.** Tabs only compute and display; the only writes to the game are the cart and post steps.
@@ -65,8 +67,9 @@ docs/                this file, USER_GUIDE.md
 | UI.lua | `AX.Refresh`, browse-list plan tints, tooltips, import box, `/ax` slash handler | `Refresh`, `Tint`, `ShowImport` |
 | Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
+| Round.lua | rounded rectangles from textures (Media/Round, Ring4..Ring12, Shadow; drawn by tools/gen_round.py) | `RoundRect`, `RoundRadius`, `RoundShadow`, `ROUND_TEX` |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `OpenTab`, `ToggleCrafts`, `PANELS`, `UI` (shared widgets) |
-| Theme.lua | 10 color themes for the /ax window, gear-button picker, `/ax theme` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand` |
+| Theme.lua | 10 color themes for the /ax window, window opacity, gear-button Settings menu (themes + opacity slider), `/ax theme`, `/ax opacity` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand`, `OPACITY_DEFAULT/MIN/MAX`, `WindowOpacity`, `SetOpacity`, `OpacityCommand` |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
 | Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
@@ -78,7 +81,8 @@ docs/                this file, USER_GUIDE.md
 | Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
 | Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `PriceWall`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
 | Window.lua | movable/resizable/scalable Blizzard AH frame, saved spot and size, logo, collapsible filters | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand`, `AHReflow`, `ToggleAHCategories` |
-| OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
+| AHSkin.lua | AH Browse page market cards, "Categories" heading, `/ax ah cards` (wraps `AHWindowCommand`) | `Thousands`, `LastFullScan`, `AHCardValues`, `ToggleAHCards` |
+| OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed); Browse results "7d %" column (cell kind `chg`: `minPrice` vs `ScanUsual(id, 7)` or `Usual(id)`, green below / red above, gray within 0.5%) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, `WeekChange`, `ChangeText`, `InstallBrowseColumn`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
 
 `AX.SortRows` is stable (ties keep input order) so rows don't swap between refreshes; PanelKit `Fill` redoes
@@ -110,8 +114,8 @@ ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, 
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
-             postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, depsNoticed, backfillId, ladderFix,
-             theme (THEMES key; nil = "goldsteel") }
+             postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, ahCards (false = market cards off), depsNoticed, backfillId, ladderFix,
+             theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.85) }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -212,8 +216,12 @@ mails each count once.
 
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
-the scan buttons and profession switcher always. A black underlay texture under the window backdrop keeps
-windows behind from showing through. Gold tab boxes compare with the newest `goldLog` day on or before
+the scan buttons and profession switcher always. The window is see-through on purpose (fill `WINBG` = theme
+bg at `AX.WindowOpacity()`, 100% = solid; the old black underlay is gone), with `AX.RoundShadow`. Title bar and
+bottom ribbon have no fill of their own (hairline `LINE` above the ribbon). Tabs sit on a rounded `TRACK`
+frame (tabs one frame level above it); `Card(parent, y, h)` draws the rounded card behind the Crafts list and
+Deals tables; `Primary(b)` = accent-filled main button with dark text (`AuctionXFontDark`): Full Scan and Add
+to cart. Gold tab boxes compare with the newest `goldLog` day on or before
 1 / 7 days back (note "vs <date>"); day box blank when that entry is the same as the week one.
 
 ### Ticks and cart (Cart.lua)
@@ -266,6 +274,21 @@ which recolors everything registered by `Tex`/`Flat` with a palette table or by 
 `painted` map), then `RefreshCrafts` for state-dependent borders. `CreateWindow` calls
 `ApplyTheme(nil, true)` first. Use palette tables (not literal colors) in new /ax-window widgets so they
 follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) are not themed.
+Derived palette keys `win` (bg at the window opacity) and `track` (tab at .55) are also filled by ApplyTheme;
+`AX.SetOpacity(v)` clamps to 0.6-1, rounds to 5%, saves (nil at the 0.85 default) and re-applies the theme.
+
+### Rounded look (Round.lua + Crafts.lua `Flat`)
+No corner radius in the client, so `AX.RoundRect(frame, r, layer, noEdge)` builds one: 4 quarter-circle
+corners (Media/Round.tga) + 3 strips for the fill at BACKGROUND -7, 4 quarter-ring corners (Media/Ring<r>.tga,
+a 1px ring at radius r) + 4 1px lines for the edge at -6; tinted with SetVertexColor (alpha works, no overlap).
+r is clamped to 4-12 (the rings shipped) and to half the frame's size, so size a frame before rounding it.
+`U.Flat(frame, bg, edge, radius)` (default radius 6) uses it for every /ax-window widget and replaces the
+frame's `SetBackdropColor` / `SetBackdropBorderColor` so old calls keep working; widgets whose parent chain
+reaches `AuctionHouseFrame` (Post.lua) keep the square backdrop. Edge color rules (`RoundPaint`): theme `EDGE`
+= faint white hairline (.09), `ACCENT` = bright accent edge ("on"; a `U.Button` also gets an accent-tinted
+fill), anything else as given. `U.Button(parent, text, w, onClick, h, radius)`: radius h/2 = pill/circle
+(title-bar buttons use 11). Hover shapes are fill-only RoundRects on the HIGHLIGHT layer (`RoundHover`).
+Regenerate the textures with `python tools/gen_round.py` (needs Pillow).
 
 ### AH window (Window.lua)
 Drag bar over the title (frame level ah+20; anything clickable on the title bar must sit above it) +
@@ -280,14 +303,33 @@ and calls `UpdateTableBuilderLayout` (Blizzard only re-sizes columns to the Scro
 is set; without it the columns kept their old width and left an empty strip on the right), then refreshes
 the AH lists and calls
 `AX.ChartRelayout()` (Chart.lua: re-runs Layout for shown pages).
+AX tab (2.8.2): `ah.axTab` (global `AuctionXAHTab`, `PanelTabButtonTemplate` with fallbacks) on the bottom tab
+row, click = `AX.ToggleCrafts()`. Not added to `ah.Tabs` (no Blizzard tab-selection taint); `PlaceAXTab`
+anchors it right of the rightmost shown tab (`ah.Tabs` + `AuctionHouseFrameTab1..20`), on hook and 0.2 s
+after every `AUCTION_HOUSE_SHOW` (other addons add tabs late).
 Logo: our own texture `Media/Logo.tga` (128x128 coin) on a child frame over the NPC portrait;
 `settings.ahLogo = false` hides it. Category filter collapse: button above `CategoriesList`; collapsed =
 width 1, alpha 0, mouse off (`settings.ahCatsHidden`), so frames anchored to its right edge take the room.
 
+### AH market cards (AHSkin.lua)
+On `AUCTION_HOUSE_SHOW` (after Window.lua's hook): five cards (tooltip-border panels, bg 0,0,0,.55, gold
+label, large value, grey note) in a frame anchored above `BrowseResultsFrame` (BOTTOMLEFT/RIGHT to its TOP +6);
+while shown, every TOP* anchor of `BrowseResultsFrame` is moved down `CARD_H + GAP` (54 + 6) and restored
+from the saved points when hidden (results OnShow/OnHide, `settings.ahCards`). Values from
+`AX.AHCardValues()`: listings = newest `kind="full"` scan of this house (`n`, item count, age), tracked =
+`#AX.latest`, mine = `AX.MyAuctions` live rows / undercut (`r.by`), gold = `GetMoney`, scan =
+`FullScanWait`. OnUpdate redraws the countdown each second and the rest every 10 s (no AH requests). The
+Full scan card's click calls `AX.StartFullScan` (hardware click). When `FullScanWait() <= 0` the card gets a
+gold border and a pulsing gold `scan.glow` (alpha on OnUpdate), and plays one `PlaySound(SOUNDKIT.READY_CHECK)`
+on the not-ready -> ready change while the cards show (`scan.ready` false -> true; not on first draw). It never
+starts a scan by itself. "Categories" heading: font string on a
+holder over `CategoriesList`, shown with the list and hidden when collapsed (`hooksecurefunc(AX,
+"ToggleAHCategories")`).
+
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
 `` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
-scale <n> | lock | filters | logo]`; `buy` Buy all step; `theme [name|number|list]`; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+scale <n> | lock | filters | logo | cards]`; `buy` Buy all step; `theme [name|number|list]`; `opacity [60-100]` (or `alpha`); `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse
@@ -317,12 +359,22 @@ start A-Z); `missing` rows always last; nil values last.
   file change; `--serve [port]` (8765) is the LAN sync server (private IPs only): `POST /upload?pc=`,
   `GET /ping`, `/history/stamp`, `/history/*.{toc,lua}`, `/client.ps1`, `/install-sync.ps1`.
   Hard-coded WoW paths `WOWS` (C: and D: installs).
+  **Blizzard Game Data API** (`api_config` reads `data/blizzard_api.json` = {client_id, client_secret,
+  region, ruleset, auction_house, house}, defaults `API_DEFAULTS` us/15/123/Alliance-18; Forever house ids in
+  the comment above it). `main` runs `api_tick` at start and in the watch loop every `API_EVERY` (900 s; Blizzard refreshes ~hourly,
+  `If-Modified-Since` -> 304 when unchanged): `api_snapshot` (OAuth client credentials ->
+  `/data/wow/ruleset/{ruleset}/auctions/{house}` + `/commodities`, namespace `dynamic-forever-{region}`)
+  -> `api_ladders` (per item id, all variants merged; unit_price or buyout/qty; bid-only rows dropped) ->
+  `store_api` = detailed scan `kind='api'`, `source='Blizzard API'`, updates `latest`. `prune_api` deletes
+  `kind='api'` scans, ladders, stats and `latest` rows older than `API_KEEP` (30 d, Blizzard's terms) and
+  rebuilds their `daily` days. `history_points` folds 'api' scans in the per-scan week into one point per
+  `HIST_SLOT` (6 h). `gone_per_day` still uses `kind='full'` only.
   `import_history(db, sv)` (run by `run` for each `history_files(sv_dir)` match next to an ingested
   `AuctionX.lua`, once per file change; read-only): another addon's market history, found by shape:
   SavedVariables whose head has `["realms"]` and `["indexVersion"]`, `realms[market].items[id].h` (stride 4:
   t, market price, qty, sold) + `AddOns/*/Data.lua` packs `{market, base, items="d,price,qty;..."}` (base 36,
   t = (base+d)*86400+43200) for the same markets. Market -> house by faction (`_import_house`, only if
-  exactly one house). Stored as summary scans `kind='import'`, `source='other addon'`, ladder
+  exactly one house). Stored as summary scans `kind='import'` (pack days: `kind='api'`, they are Blizzard data), `source='other addon'`, ladder
   `S<mkt>:<qty>:<mkt>:1`, never written to `latest` (`_store_scan(latest=False)`); an item-day already
   covered by a non-import scan is skipped. They feed `daily`, `history_points`/`AuctionX_History` and the
   7-day usual in `export`. Its "market price" = average of the cheapest 15 %, slightly above our min.
