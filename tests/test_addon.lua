@@ -204,6 +204,7 @@ for _, file in ipairs({
   "Writs.lua",
   "Cart.lua",
   "Post.lua",
+  "OwnedColumns.lua",
 }) do
   local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
   chunk("AuctionX", AX)
@@ -1162,5 +1163,50 @@ do
   AX.db.settings.postHidden = nil
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
+end
+-- Auctions tab columns: market, gap from lowest, total
+do
+  local realTSM = AX.TSM
+  AX.TSM = function(key, id)
+    if id ~= 2454 then
+      return nil
+    end
+    return key == "dbmarket" and 450 or key == "dbminbuyout" and 400 or nil
+  end
+  -- commodity: buyout is per unit (31 x 4s29c = 1g32s99c)
+  local r = AX.OwnedFigures({ itemKey = { itemID = 2454 }, quantity = 31, buyoutAmount = 429 }, true)
+  eq(r.unit, 429, "commodity unit")
+  eq(r.total, 13299, "commodity total")
+  eq(r.market, 450, "market from TSM")
+  eq(r.lowest, 400, "lowest from TSM")
+  eq(AX.GapText(r.gap), "|cffff6666+7%|r", "above lowest")
+  -- item: buyout is for the whole auction
+  r = AX.OwnedFigures({ itemKey = { itemID = 2454 }, quantity = 2, buyoutAmount = 760 }, false)
+  eq(r.unit, 380, "item unit")
+  eq(r.total, 760, "item total")
+  eq(AX.GapText(r.gap), "|cff66ff66-5%|r", "below lowest")
+  eq(AX.GapText(0.2), "|cff66ff660%|r", "at lowest")
+  eq(AX.GapText(nil), "|cff555555-|r", "no lowest")
+  -- a fresh search beats TSM and skips your own units
+  AX.latest[2454] = { t = time(), s = AX.Encode({ [300] = 5, [350] = 10 }, { [300] = 5 }) }
+  eq((AX.LowestOther(2454)), 350, "lowest other from search")
+  AX.latest[2454].t = time() - 3 * 3600
+  eq((AX.LowestOther(2454)), 400, "stale search: TSM")
+  AX.latest[2454] = nil
+  -- the cell fills its text from the row
+  local text
+  local cell = setmetatable(
+    { Text = {
+      SetText = function(_, v)
+        text = v
+      end,
+      SetFontObject = function() end,
+    } },
+    { __index = AuctionXOwnedCellMixin }
+  )
+  cell:Init(nil, "total")
+  cell:Populate({ itemKey = { itemID = 2454 }, quantity = 31, buyoutAmount = 429 })
+  eq(text, AX.Money(13299), "total cell text")
+  AX.TSM = realTSM
 end
 print("all addon tests passed")
