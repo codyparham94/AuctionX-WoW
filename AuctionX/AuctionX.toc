@@ -2,7 +2,7 @@
 ## Title: AuctionX
 ## Notes: Crafting profit finder: scans the auction house, prices every profession recipe (material cost vs sale), ranks by profit. Cart buys and bag posting at market price, one click per step. Movable, resizable auction house window. Type /ax.
 ## Author: Skulldozer
-## Version: 2.11.0
+## Version: 2.11.1
 ## Category: Auction House
 ## SavedVariables: AuctionXDB, AuctionXTerminalDB
 ## OptionalDeps: TradeSkillMaster, AuctionX_History, Auctionator
