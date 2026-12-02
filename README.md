@@ -199,7 +199,7 @@ already wrote.
 
 **Blizzard API snapshots (optional).** With a free API client from https://develop.battle.net/access/clients
 saved as `data\blizzard_api.json` (`{"client_id": "...", "client_secret": "..."}`; `data\` is never
-committed), the database PC also stores an hourly snapshot of the auction house from Blizzard's Game Data API.
+committed), the database PC also checks every 15 minutes for a new snapshot of the auction house (Blizzard publishes about one an hour) from Blizzard's Game Data API.
 It is an ordinary web request, not a game request. Optional keys: `region` (`us`), `ruleset` (15 = Roleplay
 PvP), `auction_house` (123 = its Alliance house), `house` (`Alliance-18`). Blizzard's terms allow keeping its
 data 30 days, so these snapshots (and the days they made) are deleted after 30 days; your own scans stay.

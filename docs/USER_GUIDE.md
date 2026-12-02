@@ -511,7 +511,7 @@ auction house; they only read files the game already wrote.
   page chart. It only reads that addon's files. Days AuctionX already scanned an item keep AuctionX's own
   prices; imported points are history only and never count as a current price.
 - **Hourly Blizzard prices** (optional, database PC): with a free Blizzard developer API client saved in
-  `data\blizzard_api.json` (see the README), the parser also stores an hourly snapshot of your auction house
+  `data\blizzard_api.json` (see the README), the parser also checks every 15 minutes for a new snapshot of your auction house (Blizzard publishes about one an hour)
   from Blizzard's official web API, so the chart has hourly history even when you are not online. This is a
   web request outside the game, so it cannot trip the auction house's limits. Blizzard only allows its data to
   be kept 30 days, so these snapshots are deleted after that; your own scans are kept.
