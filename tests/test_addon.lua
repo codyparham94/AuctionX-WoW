@@ -1313,6 +1313,13 @@ do
   ah.GetFrameLevel = function()
     return 1
   end
+  st.w, st.h = 800, 540
+  ah.GetSize = function()
+    return st.w, st.h
+  end
+  ah.SetSize = function(_, w, h)
+    st.w, st.h = w, h
+  end
   AuctionHouseFrame = ah
   AX.db.settings.ahWin = { x = 300, y = 650, s = 0.8 }
   fire("AUCTION_HOUSE_SHOW")
@@ -1346,6 +1353,23 @@ do
   AX.AHWindowCommand("reset")
   eq(AX.db.settings.ahWin, nil, "reset")
   eq(st.scale, 1, "reset scale")
+  -- real resize: a bigger saved size is applied, Blizzard's size is the minimum
+  AX.db.settings.ahWin = { x = 10, y = 700, s = 1, w = 1000, h = 700 }
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.w, 1000, "saved width applied")
+  eq(st.h, 700, "saved height applied")
+  AX.db.settings.ahWin = { x = 10, y = 700, s = 1, w = 300, h = 200 }
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.w, 800, "never smaller than Blizzard's size")
+  AX.AHWindowCommand("reset")
+  eq(st.w, 800, "reset size")
+  -- filter list toggle is saved
+  AX.AHWindowCommand("filters")
+  eq(AX.db.settings.ahCatsHidden, true, "categories hidden")
+  AX.AHWindowCommand("filters")
+  eq(AX.db.settings.ahCatsHidden, nil, "categories shown")
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end

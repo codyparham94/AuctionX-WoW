@@ -363,9 +363,17 @@ won't buy while a watch scan is running.
 ## 9. At the auction house
 
 **Movable, resizable window.** Drag the auction house by its title bar (or any empty part) to move it.
-Drag the grip in the bottom right corner, or hold Ctrl and scroll on the title bar, to resize (scale 0.5 to
-1.6). AuctionX's own panels move and scale with it. The spot is remembered. `/ax ah reset` puts it back,
-`/ax ah scale 0.9` sets a size, `/ax ah lock` locks or unlocks it, `/ax ah` shows the current state.
+Drag the gold square just below the bottom right corner to make the window bigger: the result lists get
+more rows and wider columns, and AuctionX's chart and stats re-fit. It can't go smaller than Blizzard's
+size. Hold Ctrl and scroll on the title bar to zoom everything (0.5 to 1.6). The spot, size and zoom are
+remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah lock` locks or unlocks it,
+`/ax ah` shows the current state.
+
+**Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
+the results use the whole width; click it again to bring it back. `/ax ah filters` does the same.
+
+**AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns
+it off or on.
 
 **Item page chart.** Click an item in Browse and a chart appears under the price list: lowest ask (gold
 line), median ask (grey), TSM market value (blue, when close to the data) and units listed (bars). Ranges
@@ -438,7 +446,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax cart` | open the Cart tab |
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | show or hide the post window |
-| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock` | auction house window position and size |
+| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo` | auction house window position, size, zoom, category list, logo |
 | `/ax chart` | item page chart on or off |
 | `/ax candles [link or id]` | candlestick window |
 | `/ax import` | paste a plan |

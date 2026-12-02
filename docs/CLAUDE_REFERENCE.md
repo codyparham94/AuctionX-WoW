@@ -76,7 +76,7 @@ docs/                this file, USER_GUIDE.md
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
 | Candles.lua | pop-out candlestick window | `CANDLE_RANGES`, `CANDLE_SLOTS`, `TzOffset`, `CandleSlot`, `Candles`, `MovingAvg`, `CandleStats`, `ShowCandles`, `CandlesCommand`, `HideCandles`; wraps `AX.Refresh` |
-| Window.lua | movable/scalable Blizzard AH frame, saved position | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand` |
+| Window.lua | movable/resizable/scalable Blizzard AH frame, saved spot and size, logo, collapsible filters | `ClampAHScale`, `RescaleOffsets`, `AHWindowCommand`, `AHReflow`, `ToggleAHCategories` |
 | OwnedColumns.lua/.xml | AH Auctions tab: Buyout, Market, Gap, Total columns (Bid removed) | `LowestOther`, `OwnedFigures`, `GapText`, `InstallOwnedColumns`, global `AuctionXOwnedCellMixin`, template `AuctionXOwnedCellTemplate` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
 
@@ -106,7 +106,7 @@ ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, 
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style},
-             postDuration (1|2|3), postHidden, ahWin={x,y,s}, ahLocked, depsNoticed, backfillId, ladderFix }
+             postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, depsNoticed, backfillId, ladderFix }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -231,14 +231,22 @@ deduped by second. Ranges 24h/3d/7d/1mo/3mo/1y (`settings.chartRange`, default 7
 MA 7/25, TSM line, wheel zoom (capped at 31 days), drag pan, double-click reset, market depth ladder, stats.
 
 ### AH window (Window.lua)
-Drag bar over the title + whole-frame drag; grip bottom right or Ctrl+wheel scales 0.5-1.6; saved
-`settings.ahWin = {x, y, s}` (top-left in UIParent coords) and re-applied on show and after
-`UpdateUIPanelPositions`. `SetUserPlaced(false)` so the client layout cache is not used.
+Drag bar over the title (frame level ah+20; anything clickable on the title bar must sit above it) +
+whole-frame drag. Gold grip hanging below the bottom-right corner: native `StartSizing("BOTTOMRIGHT")`,
+bounds Blizzard's size (captured on first show = minimum) to 2x. Ctrl+wheel on the title bar scales 0.5-1.6.
+Saved `settings.ahWin = {x, y, s, w?, h?}` (top-left in UIParent coords; w/h only when not Blizzard's
+size), re-applied on show and after `UpdateUIPanelPositions`, but never while moving or sizing (that caused
+the window to jump back and forth mid-drag). `SetUserPlaced(false)` so the client layout cache is not used.
+`AX.AHReflow()` (debounced, on `OnSizeChanged` and filter toggle) refreshes the AH lists and calls
+`AX.ChartRelayout()` (Chart.lua: re-runs Layout for shown pages).
+Logo: our own texture `Media/Logo.tga` (128x128 coin) on a child frame over the NPC portrait;
+`settings.ahLogo = false` hides it. Category filter collapse: button above `CategoriesList`; collapsed =
+width 1, alpha 0, mouse off (`settings.ahCatsHidden`), so frames anchored to its right edge take the room.
 
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
 `` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
-scale <n> | lock]`; `buy` Buy all step; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+scale <n> | lock | filters | logo]`; `buy` Buy all step; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse
