@@ -379,6 +379,14 @@ remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah
 
 **Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
 the results and their columns stretch across the whole width; click it again to bring it back. `/ax ah filters` does the same.
+A gold **Categories** heading sits beside the arrow while the list shows.
+
+**Market cards.** On the Browse page a row of five cards sits over the results: **Listings on AH** (auctions
+in your newest full scan, its item count and age), **Items tracked** (items with a price from your scans),
+**Your auctions** (live listings on all your characters here, and how many are undercut), **Gold** (this
+character) and **Full scan** (the countdown, or Ready). Click the Full scan card to run a full scan; like the
+button, it is refused while the 15-minute window is closed. The results move down to make room. `/ax ah cards`
+turns the cards off or back on.
 
 **AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns
 it off or on.
@@ -458,7 +466,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax cart` | open the Cart tab |
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | show or hide the post window |
-| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo` | auction house window position, size, zoom, category list, logo |
+| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo`, `/ax ah cards` | auction house window position, size, zoom, category list, logo, market cards |
 | `/ax chart` | item page chart on or off |
 | `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
 | `/ax theme [name or number]` | list the window themes, or pick one |

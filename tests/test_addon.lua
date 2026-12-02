@@ -1507,6 +1507,27 @@ do
   eq(text, AX.Money(13299), "total cell text")
   AX.TSM = realTSM
 end
+-- AH market cards (AHSkin.lua)
+assert(loadfile(ADDON_DIR .. "/AHSkin.lua"))("AuctionX", AX)
+do
+  eq(AX.Thousands(55309), "55,309", "thousands")
+  eq(AX.Thousands(1234567), "1,234,567", "millions")
+  eq(AX.Thousands(12), "12", "small number")
+  table.insert(AX.House().scans, { t = time() - 60, kind = "full", n = 55309, items = { [2771] = "x", [2772] = "y" } })
+  local n, items = AX.LastFullScan()
+  eq(n, 55309, "last full scan auctions")
+  eq(items, 2, "last full scan items")
+  local v = AX.AHCardValues()
+  eq(v.listings[1], "55,309", "listings card")
+  for _, key in ipairs({ "listings", "tracked", "mine", "gold", "scan" }) do
+    assert(type(v[key][1]) == "string" and type(v[key][2]) == "string", "card " .. key)
+  end
+  eq(AX.ToggleAHCards(), false, "cards off")
+  eq(AX.db.settings.ahCards, false, "cards off saved")
+  AX.AHWindowCommand("cards")
+  eq(AX.db.settings.ahCards, nil, "cards back on")
+  table.remove(AX.House().scans)
+end
 -- themes: ten palettes, saved account-wide, palette tables filled in place
 do
   eq(#AX.THEMES, 10, "ten themes")
