@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **2.11.1**.
+covers every feature of version **2.12.0**.
 
 Contents
 
@@ -75,8 +75,8 @@ kept (it lives in `WTF\Account\<account>\SavedVariables\AuctionX.lua`, not in th
    profitable and the materials are cheap right now.
 5. Tick the crafts you want (the box on the left of each row), click **Add to cart** (bottom right), open
    the **Cart** tab and press **Buy all** once per purchase.
-6. Craft, then post from the **post window** on the right side of the auction house: tick, pick a
-   duration, click **Post next** once per item.
+6. Craft, then post from the terminal's **Post from bags** page at the auction house: tick, pick a
+   duration, click **Post** once per item.
 7. Type `/reload` (or log out) now and then. The game only writes addon data to disk then.
 
 ## 4. How AuctionX thinks about prices
@@ -94,7 +94,7 @@ under 2 hours old. Older than that, and TSM is installed, TSM's lowest buyout is
 **Usual price.** What the item normally costs. In order of preference: TSM's market value, then the median
 of the lowest price over your own scans of the last 7 days, then TSM's region average.
 
-**Market price.** In the Cart, the post window and the Auctions tab columns, "market" means TSM's market
+**Market price.** In the Cart, Post from bags and the Auctions tab columns, "market" means TSM's market
 value, or the usual price when TSM has none.
 
 **Post price (what an item sells for).** One copper under the cheapest listing, except that a tiny lowest
@@ -144,32 +144,18 @@ background at 10 per second.
 
 ## 6. The AuctionX window
 
-Open with `/ax`, the **AuctionX** button on any profession window (which also selects that profession), or
-`/ax cart` (opens straight on the Cart). Escape closes it. Drag it anywhere.
-
-**Look**: the window has rounded corners, a soft shadow and a see-through background (set with Window
-opacity in the gear menu). The tabs sit in one rounded bar with the open tab highlighted. Full Scan and Add to
-cart are filled with the theme color as the main actions; filter buttons such as Profitable light up in the
-theme color while they are on.
+Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** button on any profession
+window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
+the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
+page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Raid Items, Vendor) and You
+(Gold, Inventory). Your auctions and the ledger are on the terminal's Auction House side.
 
 **Title bar**
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
-- **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every tab.
-- **Settings** (gear): opens the settings menu. Pick one of ten color themes for this window: Gold & Steel
-  (the default), Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
-  a preview of its colors. Below the themes, **Window opacity** sets how see-through the window is, from 60%
-  (the game world shows through clearly) to 100% (solid, no see-through); the default is 97% (barely see-through). Drag the
-  slider or use the mouse wheel on it. Changes are instant and saved for every character on your account.
-  Click the gear again to close the menu. `/ax theme` lists the themes, `/ax theme ember` or `/ax theme 7`
-  picks one; `/ax opacity 70` sets the opacity (`/ax opacity` alone shows it).
-- **back / front**: sends the window behind other windows (the auction house, your bags) or brings it to the
-  front. Remembered.
-- **x**: close.
+- **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every page.
 
-**Tabs** (second row): Crafts, Raid Items, Vendor, Crates, Writs, Skill Up, Favorites, Auctions, Ledger,
-Gold, Inventory, Cart.
 
 **Bottom ribbon**: your gold, the full-scan countdown and what the current scan is doing, and **Add to cart**
 (shows how many rows are ticked).
@@ -430,15 +416,13 @@ with an O/H/L/C legend, the current price tag on the axis, the price ladder ("Ma
 search under 2 hours old, else TSM's lowest buyout) and **Total** (what the whole listing sells for). The
 Bid Price column is removed. If anything goes wrong, Blizzard's columns come back.
 
-**Post window** (docked to the right of the auction house, and the terminal's **Post from bags** page). Every
-item in your bags that can be auctioned, priced at the lowest listing someone else has up now (from your
-last scan, else TSM's lowest buyout; market value if nobody lists it), most valuable first.
-Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and each click of
-**Post next** posts one ticked item: all of it for stackable goods, one stack for others. If the game asks
-for confirmation (a price far from usual), the button turns into **Confirm post**. The game only lets an
-addon post inside a click, so it is one click per item: it can't list everything in one go. Close it with `x`. The
-**Post from bags** button on the auction house title bar (next to the close button) opens or closes it, as
-does `/ax post`.
+**Post from bags** (a page of the terminal, under Portfolio; `/ax post` opens it). Every item in your bags
+that can be auctioned, priced at the lowest listing someone else has up now (from your last scan, else TSM's
+lowest buyout; market value if nobody lists it), with how that compares to its usual price and the total.
+Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and
+each click of **Post** posts one ticked item: all of it for stackable goods, one stack for others. If the game
+asks for confirmation (a price far from usual), the button turns into **Confirm post**. The game only lets an
+addon post inside a click, so it is one click per item: it can't list everything in one go.
 
 **Browse tints.** Items in your imported plan are tinted in the browse list: green = buy, blue = sell,
 yellow = watch.
@@ -446,9 +430,10 @@ yellow = watch.
 **The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
 auction house window never shows (it stays open out of sight, so buying and posting still work), and the
 Quick sell panel is hidden with it. Closing the terminal closes the auction house.
-`/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. The **AX**
-button in its title bar (or **AuctionX** at the top of the sidebar) shows the AuctionX window (`/ax`) inside
-the terminal; `/ax` still opens it on its own anywhere else. **Refresh** (next to the close button) pulls in
+`/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. Two tabs on top
+of the window switch it between **Auction House** (the pages below) and **AuctionX** (crafting profit,
+favorites, skill up, writs, crates, the cart, raid items, vendor flips, gold and inventory; see section 6).
+`/ax` opens it straight on AuctionX, anywhere. **Refresh** (next to the close button) pulls in
 AuctionX's newest prices, reads your auctions again and redraws the page. The terminal starts with all of
 AuctionX's price history (your scans and the shared history), added a little at a time after you log in and
 again after each auction house visit. It has a sidebar of pages:
@@ -462,8 +447,7 @@ again after each auction house visit. It has a sidebar of pages:
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices).
 - **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
-- **Post from bags**: the post window above, inside the terminal. Tick items, pick 2h / 8h / 24h, and click
-  **Post next** once per item.
+- **Post from bags**: see above.
 
 The button at the top right shows the time to the next full scan and turns into **Full scan ready** when
 you can run one. The terminal runs a full scan by itself when the auction house opens and again every 15
@@ -511,12 +495,10 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax watch recipes` | include or leave out your known recipes' items |
 | `/ax cart` | open the Cart tab |
 | `/ax buy` | one Buy all step (put it in a macro) |
-| `/ax post` | show or hide the post window |
+| `/ax post` | open the Post from bags page |
 | `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo`, `/ax ah cards` | auction house window position, size, zoom, category list, logo, market cards |
 | `/ax chart` | item page chart on or off |
 | `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
-| `/ax theme [name or number]` | list the window themes, or pick one |
-| `/ax opacity [60-100]` | show or set how see-through the window is (100 = solid) |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 

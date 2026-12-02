@@ -192,10 +192,6 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.TogglePost()
   elseif cmd == "ah" then
     AX.AHWindowCommand(rest)
-  elseif cmd == "theme" or cmd == "themes" then
-    AX.ThemeCommand(rest)
-  elseif cmd == "opacity" or cmd == "alpha" then
-    AX.OpacityCommand(rest)
   elseif cmd == "buy" then
     AX.CartBuyAll()
   elseif cmd == "cart" then
@@ -231,7 +227,7 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.Refresh()
   else
     AX.Print(
-      "/ax (crafts window), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (bag posting window on/off), /ax ah [reset|scale <n>|lock|filters|logo] (AH window), /ax chart (item page chart on/off), /ax candles [link or id] (candlestick window), /ax theme [name or number] (window colors), /ax opacity [60-100] (window see-through), /ax watch [add|del <link or id>|clear|recipes]"
+      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax ah [reset|scale <n>|lock|filters|logo] (AH window), /ax chart (item page chart on/off), /ax candles [link or id] (candlestick window), /ax watch [add|del <link or id>|clear|recipes]"
     )
   end
 end
