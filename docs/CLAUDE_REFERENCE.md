@@ -66,7 +66,7 @@ docs/                this file, USER_GUIDE.md
 | Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `OpenTab`, `ToggleCrafts`, `PANELS`, `UI` (shared widgets) |
-| Theme.lua | 10 color themes for the /ax window, gear-button picker, `/ax theme` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand` |
+| Theme.lua | 11 color themes for the /ax window, Theme-button picker, `/ax theme` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand` |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
 | Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
@@ -111,7 +111,7 @@ goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
              postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, depsNoticed, backfillId, ladderFix,
-             theme (THEMES key; nil = "goldsteel") }
+             theme (THEMES key; nil = "obsidian") }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -211,6 +211,24 @@ mails each count once.
 `expirePct = expired / (sold + expired)` in units (2.7.x; before it mixed auctions and units). Same in app.js.
 
 ### Main window chrome (Crafts.lua)
+`NATIVE` = client has `UIPanelButtonTemplate`, `PortraitFrameTemplate` and `InsetFrameTemplate` (checked with
+`C_XMLUtil.GetTemplateInfo` / `DoesTemplateExist`; the test mock has neither, so tests run the flat path).
+Native: `AuctionXCrafts` is a `PortraitFrameTemplate` (title "AuctionX", portrait `Media/Logo` via
+`SetPortraitToAsset`, the template's close button); else a flat box with its own title and x. Layout
+(`HEAD_H` 60, `SIDE_W` = `NAV_W` 132 + 14, `BODY_W` = W - 12, `WIN_W` = 4 + SIDE_W + 4 + BODY_W + 6): title
+strip with the **Theme** button (x 60, red), header row on `head` (frame level above the template's
+NineSlice/TitleContainer/CloseButton/PortraitContainer): profession icons (`ProfShortcuts(pin, head)`),
+`< prof >`, Refresh, back/front, full-scan countdown box (`head` OnUpdate, 1 s; also writes `win.status` =
+`AX.status`). `win.side` = sidebar inset (atlas `auctionhouse-background-categories` if present), headings
+from `NAV_GROUPS` (Crafting/Opportunities/Planning/Portfolio; unlisted panel keys go under the last one;
+`TAB_ORDER` is flattened from it), tabs `Tab()` = 132x24 buttons with the `auctionhouse-nav-button` atlas
+(+ `-select`/`-highlight`; flat fallback), `b:SetOn(on)` lights the open one. Body = inset panel right of the
+sidebar. `win.content` (`c`) is laid over the body at (-6, +66) so tab content keeps the old coordinates
+(toolbar y -74, headers -108, panels `def.create(c, -110)`); the ribbon (gold, status, Add to cart) is on `c`
+at the bottom. Buttons: `Button()` = `UIPanelButtonTemplate` (red, `b.native`) or flat; toggles and
+one-of-several buttons use `AX.UI.Select(b, on)` (native: LockHighlight + white label; flat: accent edge
+and text), never `SetBackdropBorderColor` directly. `Flat(frame, bg, edge, round)`: `round` = tooltip-border
+edge when NATIVE (cards from `Box`, search box, full-scan box, Post window).
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
 the scan buttons and profession switcher always. A black underlay texture under the window backdrop keeps
 windows behind from showing through. Gold tab boxes compare with the newest `goldLog` day on or before
@@ -298,8 +316,8 @@ rows (B green, S blue, W yellow) and adds a tooltip line.
 Each panel def: `{key, label, create(parent, top) -> frame, refresh(frame), onShow?}`; frame may set
 `Scroll(delta)`. Order from `AX.TAB_ORDER` in Crafts.lua:
 `crafts, raid, finds(label "Vendor"), crates, writs, skillup, favorites, auctions, ledger, gold, inventory, cart`.
-Window width `W = 942`, tab 73 px + 3 gap: **the bar is full at 12; a 13th tab will not fit** (needs a
-redesign, e.g. a second row or a "More" menu). Crafts and Favorites are drawn by Crafts.lua itself
+Tabs live in the sidebar (`NAV_GROUPS`, see Main window chrome); about 6 more fit below the current 12.
+Content width is still `W = 942` (panels lay out on `win.content`). Crafts and Favorites are drawn by Crafts.lua itself
 (`win.body`); the rest use `AX.PanelKit` (`Panel, Title, Foot, Boxes, Table, Fill, Scrolls, Name, M, N, Pct`).
 `Table` rows: left click -> `t.click(e, button)` hook or search AH; tick box if `t.pick`; "?" button if
 `AX.RowSpell(e)`; child rows (`e.child`) indent and tint, `e.open` tints the parent.
@@ -361,7 +379,7 @@ and open a single PR to integration (faster with strict protection).
 | Profit maths (cut, deposit, spike, signal) | Crafts.lua top constants, `PriceRecipe`, `Signal`; mirror in axparse.py `craft_ranking` and app/web/app.js |
 | Usual / current price sources | Crafts.lua `Usual`, `Current`, `TSM`, `FRESH` |
 | Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
-| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` (bar is full: see section 8) |
+| A new tab | new file registering `AX.PANELS`, add to `.toc`, add its key to a group in Crafts.lua `NAV_GROUPS` |
 | Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
 | Crate / writ data | Crates.lua `CRATES`, `CRATE_TIERS`; Writs.lua `WRITS`, `WRIT_TIERS` |
 | Recipe or source data | regenerate with tools/gen_recipes.py / gen_sources.py, never hand-edit |
@@ -375,6 +393,7 @@ and open a single PR to integration (faster with strict protection).
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
 | Window themes / colors | Theme.lua `AX.THEMES`; palette roles in Crafts.lua "palette" block |
+| Window frame, sidebar, header row | Crafts.lua `CreateWindow`, `NAV_GROUPS`, `Tab`, `Button`, `Select` |
 
 ## 13. Known gaps / quirks
 

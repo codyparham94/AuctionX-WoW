@@ -68,7 +68,7 @@ kept (it lives in `WTF\Account\<account>\SavedVariables\AuctionX.lua`, not in th
 
 1. **Open your profession window once** on each crafting character, so AuctionX learns which recipes you
    know (needed for "Known only", Crates, Writs and the Skill Up plan).
-2. **Go to the auction house** and type `/ax`. Pick your profession with the icons in the title bar.
+2. **Go to the auction house** and type `/ax`. Pick your profession with the icons at the top.
 3. Click **Full Scan** (allowed once every 15 minutes) or **Scan profession** (searches this profession's
    materials and products one by one).
 4. Read the list: the most profitable crafts are at the top. **Buy** in the Signal column means it is
@@ -122,7 +122,7 @@ AuctionX learns prices in four ways. All of them need the auction house open.
 
 | Way | How | Notes |
 |---|---|---|
-| **Full Scan** | button on the Crafts tab, or `/ax scan` | Every auction at once. The server allows one per 15 minutes per account, shared with other scanning addons. AuctionX checks their last-scan times and refuses while the window is closed. The bottom ribbon counts down ("Full scan in 12m 30s" / "Full scan ready"). |
+| **Full Scan** | button on the Crafts tab, or `/ax scan` | Every auction at once. The server allows one per 15 minutes per account, shared with other scanning addons. AuctionX checks their last-scan times and refuses while the window is closed. The box at the top right of the window counts down ("Full scan in 12:30" / "Full scan ready"). |
 | **Scan profession** | button on the Crafts tab | Searches the selected profession's materials and products one at a time, stalest first, at most 150 per click (click again for the rest). |
 | **Watch scan** | `/ax watchscan` | Searches your watchlist one item at a time, at most 150 per click. |
 | **Passive** | nothing to do | Any search you make in Blizzard's auction house, and any full scan another addon makes, is recorded for free. |
@@ -147,25 +147,37 @@ background at 10 per second.
 Open with `/ax`, the **AuctionX** button on any profession window (which also selects that profession), or
 `/ax cart` (opens straight on the Cart). Escape closes it. Drag it anywhere.
 
+The window uses the game's own frame, red buttons and dark panels, with the AuctionX coin in the round
+portrait at the top left.
+
 **Title bar**
+- **Theme**: opens the theme list. Pick one of eleven color themes for this window: Obsidian (the default),
+  Gold & Steel, Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
+  a preview of its colors. The change is instant, and the choice is saved for every character on your
+  account. Click Theme again to close the list. `/ax theme` lists them, `/ax theme ember` or
+  `/ax theme 8` picks one. Themes color the tables, headings and panels; the frame, buttons and sidebar
+  keep the game's look.
+- **X**: close.
+
+**Header row**
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
-- **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every tab.
-- **Settings** (gear): opens the theme list. Pick one of ten color themes for this window: Gold & Steel
-  (the default), Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
-  a preview of its colors. The change is instant, and the choice is saved for every character on your
-  account. Click the gear again to close the list. `/ax theme` lists them, `/ax theme ember` or
-  `/ax theme 7` picks one.
+- **Refresh**: rereads your bags, gold and skills and recomputes every tab.
 - **back / front**: sends the window behind other windows (the auction house, your bags) or brings it to the
   front. Remembered.
-- **x**: close.
+- **Full scan in m:ss**: the full-scan countdown ("Full scan ready" when you can run one).
 
-**Tabs** (second row): Crafts, Raid Items, Vendor, Crates, Writs, Skill Up, Favorites, Auctions, Ledger,
-Gold, Inventory, Cart.
+**Sidebar** (the tabs, down the left side, in groups):
+- **Crafting**: Crafts, Raid Items
+- **Opportunities**: Vendor, Crates, Writs
+- **Planning**: Skill Up, Favorites
+- **Portfolio**: Auctions, Ledger, Gold, Inventory, Cart
 
-**Bottom ribbon**: your gold, the full-scan countdown and what the current scan is doing, and **Add to cart**
-(shows how many rows are ticked).
+The open tab is lit with a white label.
+
+**Bottom ribbon**: your gold, what the current scan is doing, and **Add to cart** (shows how many rows are
+ticked).
 
 **Tables.** Click any column header to sort: highest first, click again for lowest first, a third time
 for the default order (names sort A to Z first). The mouse wheel scrolls. On most tables, left click on a
@@ -410,7 +422,7 @@ Bid Price column is removed. If anything goes wrong, Blizzard's columns come bac
 with its market price per item (TSM market value, else usual, in whole copper), most valuable first.
 Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and each click of
 **Post next** posts one ticked item: all of it for stackable goods, one stack for others. If the game asks
-for confirmation (a price far from usual), the button turns into **Confirm post**. Close it with `x`. The
+for confirmation (a price far from usual), the button turns into **Confirm post**. Close it with the X. The
 **Post from bags** button on the auction house title bar (next to the close button) opens or closes it, as
 does `/ax post`.
 
@@ -518,7 +530,7 @@ auction house; they only read files the game already wrote.
 auction house. "no price" means not enough of a material is listed to cover the craft.
 
 **"Full scan is on cooldown".** The server allows one full scan per 15 minutes per account, and another
-addon may have used it. The ribbon shows the time left. Scan profession works in the meantime.
+addon may have used it. The box at the top right of the window shows the time left. Scan profession works in the meantime.
 
 **Known only shows nothing / Crates say nobody knows a recipe.** Open each profession window once on each
 character so AuctionX can read your recipes.
