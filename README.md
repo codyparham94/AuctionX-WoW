@@ -188,7 +188,8 @@ already wrote.
   whenever the TSM app has refreshed it, rewrites `latest.json`, and writes the `AuctionX_History` addon
   into this PC's AddOns folder.
 - **Other PC**: with the database PC on, run in PowerShell
-  `iwr http://<server>:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client`.
+  `iwr http://<server-ip>:8765/install-sync.ps1 -OutFile $env:TEMP\ax.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\ax.ps1 -Role Client`
+  (the database PC's IPv4 address; its name can resolve to IPv6 first, which the server does not listen on).
   Its task (`%LOCALAPPDATA%\AuctionX\axsync-client.ps1`) uploads `AuctionX.lua` after each save and
   downloads `AuctionX_History` when it changes. If the database PC is off, it retries every 15 s.
 - `-Remove` on either command deletes the task.

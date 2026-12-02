@@ -23,7 +23,25 @@ $state = Join-Path $env:LOCALAPPDATA "AuctionX"
 New-Item -ItemType Directory -Force $state | Out-Null
 $stateFile = Join-Path $state "sync-state.json"
 $logFile = Join-Path $state "sync.log"
-$base = "http://${Server}:$Port"
+$script:base = $null
+
+# The database PC's name can resolve to IPv6 or virtual-adapter addresses the server does not
+# answer on: use the first IPv4 address that replies to /ping (or -Server given as an IP).
+function Find-Server {
+  $ips = @()
+  try {
+    $ips = [System.Net.Dns]::GetHostAddresses($Server) | Where-Object { $_.AddressFamily -eq "InterNetwork" } |
+      ForEach-Object { $_.ToString() }
+  } catch { }
+  if ($Server -match '^\d+\.\d+\.\d+\.\d+$') { $ips = @($Server) }
+  foreach ($ip in $ips) {
+    try {
+      $r = Invoke-WebRequest -UseBasicParsing "http://${ip}:$Port/ping" -TimeoutSec 3
+      if ($r.Content -like "AuctionX sync*") { return "http://${ip}:$Port" }
+    } catch { }
+  }
+  throw "no AuctionX sync server answered at $Server ($($ips -join ', '))"
+}
 $addon = Join-Path $Wow "Interface\AddOns\AuctionX_History"
 
 function Log($msg) {
@@ -51,7 +69,7 @@ function Push {
     $tmp = Join-Path $state "upload.lua"
     Copy-Item $f.FullName $tmp -Force
     Invoke-WebRequest -UseBasicParsing -Method Post -InFile $tmp -ContentType "application/octet-stream" `
-      -Uri "$base/upload?pc=$env:COMPUTERNAME" -TimeoutSec 120 | Out-Null
+      -Uri "$script:base/upload?pc=$env:COMPUTERNAME" -TimeoutSec 120 | Out-Null
     $st.pushed[$f.FullName] = $stamp
     Save
     Log "uploaded $($f.Name) ($([math]::Round($f.Length / 1MB, 1)) MB)"
@@ -59,12 +77,12 @@ function Push {
 }
 
 function Pull {
-  $remote = (Invoke-WebRequest -UseBasicParsing "$base/history/stamp" -TimeoutSec 15).Content.Trim()
+  $remote = (Invoke-WebRequest -UseBasicParsing "$script:base/history/stamp" -TimeoutSec 15).Content.Trim()
   if ($remote -eq "0" -or $remote -eq $st.history) { return }
   $tmp = Join-Path $state "AuctionX_History"
   New-Item -ItemType Directory -Force $tmp | Out-Null
   foreach ($n in @("AuctionX_History.toc", "History.lua")) {
-    Invoke-WebRequest -UseBasicParsing "$base/history/$n" -OutFile (Join-Path $tmp $n) -TimeoutSec 120
+    Invoke-WebRequest -UseBasicParsing "$script:base/history/$n" -OutFile (Join-Path $tmp $n) -TimeoutSec 120
   }
   New-Item -ItemType Directory -Force $addon | Out-Null
   foreach ($n in @("AuctionX_History.toc", "History.lua")) {
@@ -75,17 +93,19 @@ function Pull {
   Log "price history updated ($([math]::Round((Get-Item (Join-Path $addon 'History.lua')).Length / 1MB, 1)) MB)"
 }
 
-Log "AuctionX sync client: $Wow <-> $base"
+Log "AuctionX sync client: $Wow <-> ${Server}:$Port"
 $down = $false
 while ($true) {
   try {
+    if (-not $script:base) { $script:base = Find-Server }
     Push
     Pull
-    if ($down) { Log "database PC reachable again" }
+    if ($down) { Log "database PC reachable again at $script:base" }
     $down = $false
   } catch {
     if (-not $down) { Log "database PC not reachable ($($_.Exception.Message)); will keep trying" }
     $down = $true
+    $script:base = $null
   }
   if ($Once) { break }
   Start-Sleep -Seconds 15
