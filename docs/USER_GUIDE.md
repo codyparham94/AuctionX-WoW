@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.0.0**.
+covers every feature of version **3.0.1**.
 
 Contents
 
@@ -165,9 +165,9 @@ the recipe source box (section 10).
 
 ## 7. The tabs, one by one
 
-These are the pages of the AuctionX tab at the top of the terminal. They fill the terminal at full size;
+These are AuctionX's pages in the terminal's sidebar (Crafting, Shopping, and Gold and Inventory under Portfolio). They fill the terminal at full size;
 on a short terminal window the lists show fewer rows (scroll for the rest). Your auctions and the ledger of
-sales and purchases are the terminal's own **Auctions** and **Ledger** pages under the Auction House tab.
+sales and purchases are the terminal's own **Auctions** and **Ledger** pages.
 
 ### 7.1 Crafts
 
@@ -360,17 +360,18 @@ addon post inside a click, so it is one click per item: it can't list everything
 **The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
 auction house window never shows (it stays open out of sight, so buying and posting still work), and the
 Quick sell panel is hidden with it. Closing the terminal closes the auction house.
-`/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. Two tabs on top
-of the window switch it between **Auction House** (the pages below) and **AuctionX** (crafting profit,
-favorites, skill up, writs, crates, the cart, raid items, vendor flips, gold and inventory; see section 6).
-`/ax` opens it straight on AuctionX, anywhere. **Refresh** (next to the close button) pulls in
+`/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. One sidebar holds
+every page: the market pages below and AuctionX's own (crafting profit, favorites, skill up, writs, crates,
+the cart, raid items, vendor flips, gold and inventory; see section 7). `/ax` opens it on the last AuctionX
+page you used, anywhere. **Refresh** (next to the close button) pulls in
 AuctionX's newest prices, reads your auctions again and redraws the page. The terminal starts with all of
 AuctionX's price history (your scans and the shared history), added a little at a time after you log in and
 again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
   every item with its price, 24h % and 7d % change, listings and how many sold. Filter by name, price,
   category and movers.
-- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move), Market Depth
+- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; a time slot with
+  no scan shows a grey candle at the last price), Market Depth
   and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
   to buy up to it (two clicks: price, then confirm) or right-click to post under it. The Profile view shows
   everything known about the item.
