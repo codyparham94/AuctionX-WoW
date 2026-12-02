@@ -15,21 +15,18 @@ UI.MIN_W, UI.MIN_H = 1102, 614
 UI.TITLE = 22 -- the title bar
 UI.TOP = 60   -- title bar and header row: the sidebar and body start below this (where the game's own panels start theirs)
 
--- The sidebar, top to bottom: { heading, { { tab, label }, ... } }
+-- The sidebar, top to bottom: { heading, { { tab, label }, ... } }. One window: the
+-- auction house pages and AuctionX's own ("ax:<key>" = AX.SelectTab(key), all shown
+-- in the "ax" page: Crafts.lua and its panels) in one list.
 UI.GROUPS = {
-  { "Market", { { "overview", "Overview" }, { "chart", "Chart" } } },
-  { "Opportunities", { { "deals", "Deals" }, { "craft", "Crafting" }, { "loot", "Loot" }, { "lab", "Lab" } } },
-  { "Portfolio", { { "auctions", "Auctions" }, { "post", "Post from bags" }, { "pnl", "P&L" }, { "ledger", "Ledger" } } },
-}
--- AuctionX mode (the tab at the very top): the pages of AuctionX's own window
--- (Crafts.lua and its panels), shown in the "ax" page. "ax:<key>" = AX.SelectTab(key).
-UI.AX_GROUPS = {
-  { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:favorites", "Favorites" }, { "ax:skillup", "Skill Up" },
-    { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
+  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "loot", "Loot" }, { "lab", "Lab" } } },
+  { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:favorites", "Favorites" }, { "craft", "Craft deals" },
+    { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" } } },
-  { "You", { { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
+  { "Portfolio", { { "auctions", "Auctions" }, { "post", "Post from bags" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
+    { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
-UI.lastTab = { ah = "overview", ax = "ax:crafts" }
+UI.lastAX = "ax:crafts" -- the AuctionX page /ax opens
 
 local function savePosition(f)
   if f.docked then return end
@@ -257,29 +254,6 @@ function UI:Build()
   options:SetPoint("TOPLEFT", f, "TOPLEFT", f.native and 62 or 8, -1)
   self.optionsButton = options
 
-  -- AuctionX: two tabs on top of the window switch it between the Auction House pages
-  -- and AuctionX's own (crafting, cart, skill up and more)
-  self.modeTabs = {}
-  local prevTab
-  for _, m in ipairs({ { "ah", "Auction House" }, { "ax", "AuctionX" } }) do
-    local t
-    if W.HasTemplate("PanelTopTabButtonTemplate") then
-      t = CreateFrame("Button", nil, f, "PanelTopTabButtonTemplate")
-      t.native = true
-      t:SetText(m[2])
-      if PanelTemplates_TabResize then PanelTemplates_TabResize(t, 20, nil, 110) end
-    else
-      t = W.Button(f, m[2], 120, 24, "pill")
-    end
-    if prevTab then
-      t:SetPoint("LEFT", prevTab, "RIGHT", 2, 0)
-    else
-      t:SetPoint("BOTTOMLEFT", f, "TOPLEFT", f.native and 64 or 8, -2)
-    end
-    t:SetScript("OnClick", function() UI:Show(UI.lastTab[m[1]]) end)
-    self.modeTabs[m[1]], prevTab = t, t
-  end
-
   -- AuctionX: Refresh, left of the close button: pulls in AuctionX's newest prices,
   -- reads your auctions again at the AH and redraws the open tab (one click, one read)
   local refresh = W.Button(f, "Refresh", 64, 20)
@@ -306,15 +280,9 @@ function UI:Build()
   side:SetPoint("TOPLEFT", edge, -self.TOP)
   side:SetPoint("BOTTOMLEFT", edge, edge)
   self.sidebar = side
-  local sideAX = W.Sidebar(f, self.AX_GROUPS, function(tab) UI:Show(tab) end)
-  sideAX:SetAllPoints(side)
-  sideAX:Hide()
-  self.sidebarAX = sideAX
   self.tabLabels = {}
-  for _, groups in ipairs({ self.GROUPS, self.AX_GROUPS }) do
-    for _, group in ipairs(groups) do
-      for _, entry in ipairs(group[2]) do self.tabLabels[entry[1]] = entry[2] end
-    end
+  for _, group in ipairs(self.GROUPS) do
+    for _, entry in ipairs(group[2]) do self.tabLabels[entry[1]] = entry[2] end
   end
 
   -- The body, beside it: the game's dark inset panel; every screen fills it
@@ -394,8 +362,19 @@ function UI:Build()
     t:SetAllPoints()
     t.note = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     t.note:SetPoint("CENTER")
+    t.note:SetWidth(600)
     t.note:SetText(missing)
-    function t.Refresh() t.note:SetShown(not (AX[dock] and AX[dock](t))) end
+    function t.Refresh()
+      -- an error shows on the page (and in the error frame) instead of a blank page
+      local ok, shown = pcall(function() return AX[dock] and AX[dock](t) end)
+      if not ok then
+        geterrorhandler()(shown)
+        t.note:SetText("AuctionX page error: " .. tostring(shown))
+      else
+        t.note:SetText(missing)
+      end
+      t.note:SetShown(not (ok and shown))
+    end
     t:SetScript("OnHide", function() if AX[dock] then AX[dock](nil) end end)
     return t
   end
@@ -558,23 +537,17 @@ function UI:Show(tab, noOpen)
   self:Build()
   tab = tab or self.current or "overview"
   local axKey = tab:match("^ax:(.+)")
-  local mode = axKey and "ax" or "ah"
-  self.current, self.mode, self.lastTab[mode] = tab, mode, tab
+  self.current = tab
+  if axKey then self.lastAX = tab end
   local page = self:Page(tab)
   for _, t in pairs(self.tabs) do t:SetShown(t == page) end
-  self.sidebar:SetShown(mode == "ah")
-  self.sidebarAX:SetShown(mode == "ax")
-  ;(mode == "ax" and self.sidebarAX or self.sidebar):Select(tab)
-  for m, t in pairs(self.modeTabs) do
-    if t.native then
-      if m == mode then PanelTemplates_SelectTab(t) else PanelTemplates_DeselectTab(t) end
-    else
-      t:SetSelected(m == mode)
-    end
-  end
+  self.sidebar:Select(tab)
   if not noOpen then self.frame:Show() end
   if page.Refresh then page:Refresh() end
-  if axKey and AX.SelectTab then AX.SelectTab(axKey) end
+  if axKey and AX.SelectTab then
+    local ok, err = pcall(AX.SelectTab, axKey)
+    if not ok then geterrorhandler()(err) end
+  end
 end
 
 function UI:Toggle()
@@ -582,11 +555,11 @@ function UI:Toggle()
   if self.frame:IsShown() then self.frame:Hide() else self:Show() end
 end
 
--- /ax: open in `mode`, or close if the window shows that mode already
-function UI:ToggleMode(mode)
+-- /ax: open on the last AuctionX page, or close if one shows already
+function UI:ToggleAX()
   self:Build()
-  if self.frame:IsShown() and self.mode == mode then return self.frame:Hide() end
-  self:Show(self.lastTab[mode])
+  if self.frame:IsShown() and (self.current or ""):match("^ax:") then return self.frame:Hide() end
+  self:Show(self.lastAX)
 end
 
 function UI:ShowItem(itemID)

@@ -20,9 +20,8 @@ on login. AuctionX does not use BootyBay Broker (support removed in 2.8.1).
 
 ## AuctionX pages (`/ax`)
 
-One window: the terminal. Its **AuctionX** tab on top (or `/ax`, or the **AuctionX** button on a profession
-window, which also selects that profession) shows these pages; the **Auction House** tab shows the market
-pages. Gold is shown in the bottom ribbon.
+One window: the terminal. Its sidebar lists these pages next to the market pages; `/ax` (or the **AuctionX**
+button on a profession window, which also selects that profession) opens it on the last one you used. Gold is shown in the bottom ribbon.
 
 - `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
   game's own tables).
@@ -54,8 +53,8 @@ pages. Gold is shown in the bottom ribbon.
   Hover it for each sale's time; click it for price history. The **Last sold** column shows how long ago
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
-- Tabs, in order: **Crafts**, **Raid Items**, **Vendor**, **Crates**, **Skill Up**, **Favorites**, **Auctions**,
-  **Ledger**, **Gold**, **Inventory**, **Cart**.
+- Pages: **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting); **Cart**, **Raid Items**,
+  **Vendor** (Shopping); **Gold**, **Inventory** (Portfolio).
 - **Gold** tab: gold across all your characters (from each one's last login), the change since yesterday and
   over 7 days (the addon logs the account total once a day), and the game's gold and auction statistics for
   the logged-in character, where this client provides them.
