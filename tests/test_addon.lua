@@ -1017,6 +1017,89 @@ do
   AX.RebuildLatest()
 end
 
+-- 2.7.0: candlestick window
+assert(loadfile(ADDON_DIR .. "/Candles.lua"))("AuctionX", AX)
+do
+  local H = 3600
+  local pts = { { 0, 100, 5, 100 }, { 600, 120, 4, 120 }, { 1200, 90, 6, 90 }, { H + 10, 110, 3, 110 }, { 3 * H, 80, 2, 80 } }
+  local cs = AX.Candles(pts, H, 0)
+  eq(#cs, 3, "three hourly candles")
+  eq(cs[1].o, 100, "first candle opens at first scan")
+  eq(cs[1].h, 120, "high")
+  eq(cs[1].l, 90, "low")
+  eq(cs[1].c, 90, "close = last scan")
+  eq(cs[1].n, 3, "scans in candle")
+  eq(cs[1].q, 6, "units at close")
+  eq(cs[2].o, 90, "next opens at previous close")
+  eq(cs[2].l, 90, "low includes the open")
+  eq(cs[2].h, 110, "high")
+  eq(cs[3].t, 3 * H, "gap hour skipped")
+  eq(cs[3].o, 110, "opens at last close across a gap")
+  eq(#AX.Candles({}, H, 0), 0, "no points, no candles")
+  local ma = AX.MovingAvg({ { c = 1 }, { c = 2 }, { c = 3 }, { c = 4 } }, 3)
+  eq(ma[2], nil, "no average before n candles")
+  eq(ma[3], 2, "ma 3")
+  eq(ma[4], 3, "ma 3 rolls")
+  local st = AX.CandleStats(cs, 0, 2 * H)
+  eq(st.high, 120, "stats high")
+  eq(st.low, 90, "stats low")
+  eq(st.n, 4, "stats scans")
+  assert(math.abs(st.change - 0.1) < 1e-9, "change open->close")
+  eq(AX.CandleSlot(7 * 86400, 600), 3 * H, "1 week over 600px: 3-hour candles")
+  eq(AX.CandleSlot(86400, 600), 1800, "24h: half-hour candles")
+  eq(AX.CandleSlot(30 * 86400, 100), 3 * 86400, "1mo on a tiny plot: 3-day candles")
+
+  -- the window: built and drawn with real geometry
+  local DAY = 86400
+  local hs = AX.House()
+  local saved = hs.scans
+  hs.scans = {
+    { t = now - 5 * DAY, kind = "full", items = { [4479] = "S300:10:320:2" } },
+    { t = now - 2 * DAY, kind = "watch", items = { [4479] = "260:4,300:6" } },
+    { t = now - 3600, kind = "browse", items = { [4479] = "250:3,280:1" } },
+  }
+  AX.latest[4479] = { t = now - 3600, s = "250:3,280:1" }
+  local realCreate = CreateFrame
+  CreateFrame = function(...)
+    local f = realCreate(...)
+    f.GetWidth = function()
+      return 500
+    end
+    f.GetHeight = function()
+      return 300
+    end
+    f.IsShown = function()
+      return true
+    end
+    f.GetFrameLevel = function()
+      return 1
+    end
+    return f
+  end
+  AX.ShowCandles(4479)
+  local w = AX.candleWin
+  assert(w, "candle window built")
+  eq(w.id, 4479, "candle window item")
+  eq(#w.vis, 3, "three candles in the default week")
+  eq(w.vis[3].c, 250, "last close")
+  eq(w.vis[3].o, 260, "last opens at previous close")
+  assert(w.bodies.n >= 4, "candle bodies and wicks drawn")
+  eq(w.vols.n, 3, "volume bars drawn")
+  AX.db.settings.candles.style = "Line"
+  AX.ShowCandles(4479)
+  assert(w.lines.n >= 1, "line drawn")
+  AX.db.settings.candles.range = 1
+  AX.db.settings.candles.style = "Candles"
+  AX.ShowCandles(4480)
+  eq(#w.vis, 0, "no scans of another item")
+  AX.CandlesCommand(4479)
+  eq(w.id, 4479, "/ax candles <id>")
+  AX.Refresh()
+  CreateFrame = realCreate
+  hs.scans = saved
+  AX.RebuildLatest()
+end
+
 -- 2.4.0: stored gear-style ladders divided by the grouped count are repaired; backfill import
 do
   local scans = {
