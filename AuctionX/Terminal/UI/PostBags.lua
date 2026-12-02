@@ -1,0 +1,191 @@
+-- AuctionX: the Post from bags page. Everything in your bags that can go on the
+-- auction house, priced at the lowest listing up now (Post.lua, AX.Post). Tick items,
+-- pick a duration and click Post once per item: the game only lets an addon post
+-- inside a click.
+local AX = select(2, ...)
+local FI = AX.Terminal
+---@class GT.PostTab
+local T = { sort = { sort = "total", dir = -1 } }
+FI.PostTab = T
+local W = FI.Widgets
+local C = FI.colors
+
+local ROW_H = 28
+local NAME_RIGHT = -470
+local COLS = {
+  { key = "q", label = "Qty", r = -400, dir = -1 },
+  { key = "each", label = "Lowest listing", r = -270, dir = -1 },
+  { key = "vs", label = "vs usual", r = -160, dir = -1 },
+  { key = "total", label = "Total", r = -16, dir = -1 },
+}
+local MONEY = { each = W.MoneyColumn(), total = W.MoneyColumn() }
+
+local function setColor(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
+
+local function makeRow(parent)
+  local r = CreateFrame("Button", nil, parent)
+  r.bg = W.RowBg(r)
+  local rule = W.Tex(r, C.border, 0.6, "BORDER")
+  rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
+  r.check = CreateFrame("CheckButton", nil, r, "UICheckButtonTemplate")
+  r.check:SetSize(22, 22)
+  r.check:SetPoint("LEFT", 8, 0)
+  r.icon = r:CreateTexture(nil, "ARTWORK")
+  r.icon:SetSize(20, 20)
+  r.icon:SetPoint("LEFT", 36, 0)
+  r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  r.name = W.Text(r, 12, C.text)
+  r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+  r.name:SetPoint("RIGHT", r, "RIGHT", NAME_RIGHT, 0)
+  r.cells = {}
+  for _, c in ipairs(COLS) do
+    if MONEY[c.key] then
+      r.cells[c.key] = W.MoneyCell(r, c.r, MONEY[c.key])
+    else
+      local fs = W.Text(r, W.SIZE.cell, C.text, true)
+      fs:SetPoint("RIGHT", r, "RIGHT", c.r, 0)
+      fs:SetJustifyH("RIGHT")
+      r.cells[c.key] = fs
+    end
+  end
+  local function toggle()
+    local e = r.entry
+    if e and e.unit then
+      AX.Post.ticked[e.id] = not AX.Post.ticked[e.id] or nil
+      T:Refresh()
+    end
+  end
+  r.check:SetScript("OnClick", toggle)
+  r:SetScript("OnClick", toggle)
+  r:SetScript("OnEnter", function(self)
+    if not self.entry then return end
+    GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+    GameTooltip:SetItemByID(self.entry.id)
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", GameTooltip_Hide)
+  return r
+end
+
+local function updateRow(r, i)
+  local row = T.rows[i]
+  local e = row.e
+  r.entry = e
+  if r.bg.SetStripe then r.bg:SetStripe(i) end
+  r.icon:SetTexture(FI:ItemIcon(e.id) or 134400)
+  r.name:SetText(row.name)
+  r.name:SetTextColor(FI:ItemQualityColor(e.id))
+  r.check:SetChecked(AX.Post.ticked[e.id] and true or false)
+  r.check:SetEnabled(e.unit ~= nil)
+  r.cells.q:SetText(FI.Number(e.count))
+  r.cells.each:SetMoney(row.each)
+  setColor(r.cells.each, row.each and C.text or C.muted)
+  if row.vs then
+    r.cells.vs:SetText(FI.ColoredPercent(row.vs))
+  else
+    r.cells.vs:SetText("-")
+  end
+  r.cells.total:SetMoney(row.total)
+end
+
+function T:Build(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetAllPoints()
+  self.frame = f
+
+  self.summary = W.Text(f, 13, C.text)
+  self.summary:SetPoint("TOPLEFT", 18, -20)
+  self.summary:SetPoint("RIGHT", -420, 0)
+
+  -- durations, right; All / None beside them
+  self.durs = {}
+  local prev
+  for i = 3, 1, -1 do
+    local b = W.Button(f, AX.Post.DurationLabel(i), 56, 24, "pill")
+    if prev then b:SetPoint("RIGHT", prev, "LEFT", -4, 0) else b:SetPoint("TOPRIGHT", -16, -14) end
+    b:SetScript("OnClick", function() AX.Post.Duration(i); T:Refresh() end)
+    self.durs[i], prev = b, b
+  end
+  local none = W.Button(f, "None", 60, 24)
+  none:SetPoint("RIGHT", prev, "LEFT", -16, 0)
+  none:SetScript("OnClick", function() wipe(AX.Post.ticked); T:Refresh() end)
+  local all = W.Button(f, "All", 60, 24)
+  all:SetPoint("RIGHT", none, "LEFT", -4, 0)
+  all:SetScript("OnClick", function()
+    for _, e in ipairs(AX.Post.items) do
+      if e.unit then AX.Post.ticked[e.id] = true end
+    end
+    T:Refresh()
+  end)
+
+  local tbl = W.Box(f, C.panel, C.border)
+  tbl:SetPoint("TOPLEFT", 16, -50)
+  tbl:SetPoint("BOTTOMRIGHT", -16, 60)
+  local head = W.TableHeader(tbl, 30)
+  local cols = { { key = "name", label = "In your bags", x = 68, dir = 1 } }
+  for _, c in ipairs(COLS) do cols[#cols + 1] = c end
+  self.headers = W.SortHeaders(head, cols, self.sort, function() T:Refresh() end)
+  local holder = CreateFrame("Frame", nil, tbl)
+  holder:SetPoint("TOPLEFT", 1, -31)
+  holder:SetPoint("BOTTOMRIGHT", -1, 1)
+  self.list = W.List(holder, 20, ROW_H, makeRow, updateRow)
+  self.list:SetAllPoints(holder)
+  holder:SetScript("OnSizeChanged", function() T.list:SetCount(#(T.rows or {})) end)
+  self.empty = W.Text(tbl, 12, C.soft)
+  self.empty:SetPoint("TOPLEFT", 24, -50)
+  self.empty:SetPoint("RIGHT", -24, 0)
+  self.empty:SetWordWrap(true)
+
+  self.msg = W.Text(f, 12, C.soft)
+  self.msg:SetPoint("BOTTOMLEFT", 18, 24)
+  self.msg:SetPoint("RIGHT", -270, 0)
+  self.msg:SetWordWrap(true)
+
+  self.post = W.Button(f, "Post", 240, 32, "gold")
+  self.post:SetPoint("BOTTOMRIGHT", -16, 16)
+  self.post:SetScript("OnClick", function() AX.PostStep() end)
+  self.post:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_TOP")
+    GameTooltip:AddLine("Post")
+    GameTooltip:AddLine("Each click posts one ticked item at the lowest price listed now, for the chosen duration: all of it for stackable goods, one stack otherwise. The game only lets an addon post inside a click.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  self.post:HookScript("OnLeave", GameTooltip_Hide)
+
+  AX.Post.onChange = function()
+    if f:IsVisible() then T:Refresh() end
+  end
+  f:SetScript("OnShow", function() AX.Post.Rebuild() end)
+  self.rows = {}
+  return f
+end
+
+function T:Refresh()
+  if not self.frame then return end
+  local P = AX.Post
+  local rows, n, sum = {}, 0, 0
+  for _, e in ipairs(P.items) do
+    local usual = AX.Usual and AX.Usual(e.id)
+    local row = {
+      e = e, name = AX.ItemName(e.id), q = e.count, each = e.unit,
+      vs = (e.unit and usual and usual > 0) and (e.unit / usual - 1) or nil,
+      total = e.unit and e.unit * e.count or nil,
+    }
+    rows[#rows + 1] = row
+    if P.ticked[e.id] and e.unit then n, sum = n + 1, sum + row.total end
+  end
+  W.SortRows(rows, self.sort.sort, self.sort.dir)
+  self.rows = rows
+  for k, col in pairs(MONEY) do col:Fit(rows, k) end
+  self.headers:Update()
+  self.list:SetCount(#rows)
+  self.empty:SetShown(#rows == 0)
+  self.empty:SetText(FI.ahOpen and "Nothing in your bags can go on the auction house."
+    or "Open the auction house to post. Your bags show here once it's open.")
+  self.summary:SetText(("%d ticked, about %s at the lowest listings"):format(n, FI.Coins(sum)))
+  local dur = P.Duration()
+  for i, b in pairs(self.durs) do b:SetSelected(i == dur) end
+  local nxt = P.Next()
+  self.post:SetLabel(P.Confirming() and "Confirm post" or nxt and ("Post " .. AX.ItemName(nxt.id)) or "Post")
+  self.msg:SetText(P.msg or "")
+end

@@ -17,10 +17,19 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 
 -- The sidebar, top to bottom: { heading, { { tab, label }, ... } }
 UI.GROUPS = {
-  { "Market", { { "ax", "AuctionX" }, { "overview", "Overview" }, { "chart", "Chart" } } },
+  { "Market", { { "overview", "Overview" }, { "chart", "Chart" } } },
   { "Opportunities", { { "deals", "Deals" }, { "craft", "Crafting" }, { "loot", "Loot" }, { "lab", "Lab" } } },
   { "Portfolio", { { "auctions", "Auctions" }, { "post", "Post from bags" }, { "pnl", "P&L" }, { "ledger", "Ledger" } } },
 }
+-- AuctionX mode (the tab at the very top): the pages of AuctionX's own window
+-- (Crafts.lua and its panels), shown in the "ax" page. "ax:<key>" = AX.SelectTab(key).
+UI.AX_GROUPS = {
+  { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:favorites", "Favorites" }, { "ax:skillup", "Skill Up" },
+    { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
+  { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" } } },
+  { "You", { { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
+}
+UI.lastTab = { ah = "overview", ax = "ax:crafts" }
 
 local function savePosition(f)
   if f.docked then return end
@@ -248,19 +257,28 @@ function UI:Build()
   options:SetPoint("TOPLEFT", f, "TOPLEFT", f.native and 62 or 8, -1)
   self.optionsButton = options
 
-  -- AuctionX: "AX" opens the /ax window (crafting profit, cart, plans)
-  local axBtn = W.Button(f, "AX", 40, 20)
-  axBtn:SetFrameLevel(top)
-  axBtn:SetPoint("LEFT", options, "RIGHT", 4, 0)
-  axBtn:SetScript("OnClick", function() UI:Show("ax") end)
-  axBtn:HookScript("OnEnter", function(b)
-    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("AuctionX window")
-    GameTooltip:AddLine("Shows the /ax window here: crafting profit, raid items, cart and more.", 0.8, 0.8, 0.8, true)
-    GameTooltip:Show()
-  end)
-  axBtn:HookScript("OnLeave", GameTooltip_Hide)
-  self.axButton = axBtn
+  -- AuctionX: two tabs on top of the window switch it between the Auction House pages
+  -- and AuctionX's own (crafting, cart, skill up and more)
+  self.modeTabs = {}
+  local prevTab
+  for _, m in ipairs({ { "ah", "Auction House" }, { "ax", "AuctionX" } }) do
+    local t
+    if W.HasTemplate("PanelTopTabButtonTemplate") then
+      t = CreateFrame("Button", nil, f, "PanelTopTabButtonTemplate")
+      t.native = true
+      t:SetText(m[2])
+      if PanelTemplates_TabResize then PanelTemplates_TabResize(t, 20, nil, 110) end
+    else
+      t = W.Button(f, m[2], 120, 24, "pill")
+    end
+    if prevTab then
+      t:SetPoint("LEFT", prevTab, "RIGHT", 2, 0)
+    else
+      t:SetPoint("BOTTOMLEFT", f, "TOPLEFT", f.native and 64 or 8, -2)
+    end
+    t:SetScript("OnClick", function() UI:Show(UI.lastTab[m[1]]) end)
+    self.modeTabs[m[1]], prevTab = t, t
+  end
 
   -- AuctionX: Refresh, left of the close button: pulls in AuctionX's newest prices,
   -- reads your auctions again at the AH and redraws the open tab (one click, one read)
@@ -288,9 +306,15 @@ function UI:Build()
   side:SetPoint("TOPLEFT", edge, -self.TOP)
   side:SetPoint("BOTTOMLEFT", edge, edge)
   self.sidebar = side
+  local sideAX = W.Sidebar(f, self.AX_GROUPS, function(tab) UI:Show(tab) end)
+  sideAX:SetAllPoints(side)
+  sideAX:Hide()
+  self.sidebarAX = sideAX
   self.tabLabels = {}
-  for _, group in ipairs(self.GROUPS) do
-    for _, entry in ipairs(group[2]) do self.tabLabels[entry[1]] = entry[2] end
+  for _, groups in ipairs({ self.GROUPS, self.AX_GROUPS }) do
+    for _, group in ipairs(groups) do
+      for _, entry in ipairs(group[2]) do self.tabLabels[entry[1]] = entry[2] end
+    end
   end
 
   -- The body, beside it: the game's dark inset panel; every screen fills it
@@ -376,7 +400,7 @@ function UI:Build()
     return t
   end
   self.tabs.ax = hostTab("CraftsDock", "AuctionX's recipe data is missing.")
-  self.tabs.post = hostTab("PostDock", "Open the auction house to post from your bags.")
+  self.tabs.post = FI.PostTab:Build(body)
   -- The newest tab is built on its own: if it fails, the error is reported and the
   -- other tabs still work (an empty Ledger tab instead of a broken window).
   local built, ledger = pcall(function() return FI.LedgerTab:Build(body) end)
@@ -400,8 +424,17 @@ function UI:Build()
   f:HookScript("OnHide", function()
     if not f.quiet then W.Sound("IG_CHARACTER_INFO_CLOSE") end
     f.quiet = nil
-    -- AuctionX: the game's AH window comes back while the AH stays open without the terminal
-    if AX.TuckAH then AX.TuckAH(false) end
+    -- AuctionX: the game's AH window never shows: closing the terminal closes the AH
+    -- (Window.lua puts the game's window back once it has closed)
+    if FI.ahOpen and FI.settings.dock and AX.AHTucked and AX.AHTucked() then
+      if C_AuctionHouse and C_AuctionHouse.CloseAuctionHouse then
+        C_AuctionHouse.CloseAuctionHouse()
+      elseif CloseAuctionHouse then
+        CloseAuctionHouse()
+      end
+    elseif AX.TuckAH then
+      AX.TuckAH(false)
+    end
   end)
   -- refresh the status line every few seconds (cooldown countdown)
   f.elapsed = 0
@@ -497,7 +530,7 @@ end
 -- Redraw the current tab at the window's new size
 function UI:Relayout()
   if not self.frame or not self.frame:IsShown() then return end
-  local t = self.current and self.tabs[self.current]
+  local t = self:Page()
   if t and t.Refresh then t:Refresh() end
 end
 
@@ -515,19 +548,45 @@ function UI:ResetSize()
   end
 end
 
+-- The page frame showing `tab` ("ax:<key>" pages all live in the "ax" page)
+function UI:Page(tab)
+  tab = tab or self.current
+  return tab and self.tabs[tab:match("^ax:") and "ax" or tab]
+end
+
 function UI:Show(tab, noOpen)
   self:Build()
   tab = tab or self.current or "overview"
-  self.current = tab
-  for name, t in pairs(self.tabs) do t:SetShown(name == tab) end
-  self.sidebar:Select(tab)
+  local axKey = tab:match("^ax:(.+)")
+  local mode = axKey and "ax" or "ah"
+  self.current, self.mode, self.lastTab[mode] = tab, mode, tab
+  local page = self:Page(tab)
+  for _, t in pairs(self.tabs) do t:SetShown(t == page) end
+  self.sidebar:SetShown(mode == "ah")
+  self.sidebarAX:SetShown(mode == "ax")
+  ;(mode == "ax" and self.sidebarAX or self.sidebar):Select(tab)
+  for m, t in pairs(self.modeTabs) do
+    if t.native then
+      if m == mode then PanelTemplates_SelectTab(t) else PanelTemplates_DeselectTab(t) end
+    else
+      t:SetSelected(m == mode)
+    end
+  end
   if not noOpen then self.frame:Show() end
-  if self.tabs[tab].Refresh then self.tabs[tab]:Refresh() end
+  if page.Refresh then page:Refresh() end
+  if axKey and AX.SelectTab then AX.SelectTab(axKey) end
 end
 
 function UI:Toggle()
   self:Build()
   if self.frame:IsShown() then self.frame:Hide() else self:Show() end
+end
+
+-- /ax: open in `mode`, or close if the window shows that mode already
+function UI:ToggleMode(mode)
+  self:Build()
+  if self.frame:IsShown() and self.mode == mode then return self.frame:Hide() end
+  self:Show(self.lastTab[mode])
 end
 
 function UI:ShowItem(itemID)
@@ -581,9 +640,8 @@ for _, e in ipairs({ "FI_SCAN_DONE", "FI_DATA_MERGED", "FI_MARKET_CHANGED" }) do
     if e == "FI_MARKET_CHANGED" then UI:UpdateStatus(); if UI.marketChoice then UI.marketChoice:Select(FI.market) end end
     -- several guildmates' scans (or an import and a scan) can land together: one redraw
     FI:Debounce("mainRefresh", 0.3, function()
-      if UI.frame and UI.frame:IsShown() and UI.current and UI.tabs[UI.current].Refresh then
-        UI.tabs[UI.current]:Refresh()
-      end
+      local page = UI.frame and UI.frame:IsShown() and UI:Page()
+      if page and page.Refresh then page:Refresh() end
     end)
   end)
 end

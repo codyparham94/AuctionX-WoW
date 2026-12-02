@@ -2,7 +2,7 @@
 
 WoW: Forever (interface 16001) crafting profit finder: it scans the auction house, prices every
 profession recipe (materials vs sale) and ranks them by profit. A local parser hands the same data to Claude.
-It buys (Cart) and posts (post window) only one step per click, never on its own; every scan starts from a click.
+It buys (Cart) and posts (Post from bags) only one step per click, never on its own; every scan starts from a click.
 
 Full feature guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Code reference for Claude: [docs/CLAUDE_REFERENCE.md](docs/CLAUDE_REFERENCE.md).
 
@@ -18,16 +18,14 @@ Optional addon that improves prices: **TradeSkillMaster** (with the TSM desktop 
 market values and region sale rates. It is not required. If it is missing, the addon shows a one-time popup
 on login. AuctionX does not use BootyBay Broker (support removed in 2.8.1).
 
-## Crafts window (`/ax`)
+## AuctionX pages (`/ax`)
 
-Opens from `/ax`, the **AX** tab at the end of the auction house's bottom tab row, or the **AuctionX** button on a
-profession window (which also selects that profession). Escape closes it. Gold is shown next to the title.
+One window: the terminal. Its **AuctionX** tab on top (or `/ax`, or the **AuctionX** button on a profession
+window, which also selects that profession) shows these pages; the **Auction House** tab shows the market
+pages. Gold is shown in the bottom ribbon.
 
 - `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
   game's own tables).
-- The window has rounded corners and a see-through background. The gear button in the title bar picks one
-  of 10 color themes (Gold & Steel is the default) and the window opacity (60-100%), saved per account;
-  `/ax theme [name or number]` and `/ax opacity [60-100]` do the same.
 - Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
   material to search it), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
@@ -75,7 +73,7 @@ profession window (which also selects that profession). Escape closes it. Gold i
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
   unlimited-stock reagent prices.
 - **Other tabs**. On any table, left click searches the auction house and right click opens the item's
-  price history. Only the Cart's **Buy next** and the post window's **Post next** buy or post, one step per click.
+  price history. Only the Cart's **Buy next** and Post from bags' **Post** buy or post, one step per click.
   - **Ticks and Add to cart**: every craft and material row on Crafts, Favorites, Raid Items (both views), Skill Up,
     Crates and Writs has a tick box on its left (the item itself, with the row's quantity: crafts x yield for a
     craft, the needed count for a material). **Add to cart** (bottom right of the window) puts every ticked row in
@@ -91,10 +89,9 @@ profession window (which also selects that profession). Escape closes it. Gold i
     AuctionX, or macro `/ax buy`. It stops when the cart is done, the auction house closes, or 3 buys fail. **Add tracked** adds what the tracked crafts are short of (the old Shopping
     list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
     Shift-right-click -1, right-click removes. Kept per auction house.
-- **Post window** (docked right of the auction house; the "Post from bags" button on the auction house title bar or `/ax post` opens and closes it): every auctionable item in your
-  bags with its market price (TSM market value, in copper). Tick items (**All**/**None**), pick a
-  duration, and each click of **Post next** posts one ticked item at that price: all of it for stackable goods,
-  one stack for others.
+- **Post from bags** (terminal page, or `/ax post`): every auctionable item in your bags at the lowest
+  listing up now. Tick items (**All**/**None**), pick a duration, and each click of **Post** posts one
+  ticked item at that price: all of it for stackable goods, one stack for others.
   - **Auctions**: your listings (all characters, as of each one's last Auctions tab visit) against the
     cheapest listing of someone else in your latest search: undercut by, units ahead, time left and a
     suggested repost price.
