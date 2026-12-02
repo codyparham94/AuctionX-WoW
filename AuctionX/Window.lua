@@ -505,7 +505,13 @@ end
 -- Only moves and fades it; nothing of Blizzard's is replaced.
 function AX.TuckAH(on)
   Hook()
-  if not ah or (on and tucked) or (not on and not tucked) then
+  if (on and tucked) or (not on and not tucked) then
+    return tucked
+  end
+  if not ah then
+    -- the AH's code isn't loaded yet (first open of a session): tuck it as soon as
+    -- Hook finds it (its OnShow and the panel manager run Apply)
+    tucked = on or nil
     return tucked
   end
   if on then
@@ -523,10 +529,24 @@ function AX.TuckAH(on)
     for _, p in ipairs(tuckedPoints or {}) do
       ah:SetPoint(unpack(p))
     end
+    if not (tuckedPoints and tuckedPoints[1]) and UpdateUIPanelPositions then
+      pcall(UpdateUIPanelPositions, ah) -- tucked before it had a spot: Blizzard's
+    end
+    tuckedPoints = nil
     Apply()
   end
   return tucked
 end
+
+function AX.AHTucked()
+  return tucked and true or false
+end
+
+-- The game's AH window never shows on its own: closing the terminal closes the AH
+-- (Terminal/UI/Main.lua), and the window is put back only once the AH has closed.
+AX.On("AUCTION_HOUSE_CLOSED", function()
+  AX.TuckAH(false)
+end)
 
 AX.On("AUCTION_HOUSE_SHOW", function()
   Hook()

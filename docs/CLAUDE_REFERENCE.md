@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **2.11.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **2.12.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -75,15 +75,13 @@ docs/                this file, USER_GUIDE.md
 | UI.lua | `AX.Refresh`, browse-list plan tints, tooltips, import box, `/ax` slash handler | `Refresh`, `Tint`, `ShowImport` |
 | Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
-| Round.lua | rounded rectangles from textures (Media/Round, Ring4..Ring12, Shadow; drawn by tools/gen_round.py) | `RoundRect`, `RoundRadius`, `RoundShadow`, `ROUND_TEX` |
-| Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `OpenTab`, `ToggleCrafts`, `PANELS`, `UI` (shared widgets) |
-| Theme.lua | 10 color themes for the /ax window, window opacity, gear-button Settings menu (themes + opacity slider), `/ax theme`, `/ax opacity` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand`, `OPACITY_DEFAULT/MIN/MAX`, `WindowOpacity`, `SetOpacity`, `OpacityCommand` |
+| Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `SelectTab`, `OpenTab`, `ToggleCrafts`, `CraftsDock`, `PANELS`, `UI` (shared widgets) |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
 | Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
 | Writs.lua | Craftsman's Writs tab | `WRITS`, `WRIT_TIERS`, `WritList`, `WritRows` |
 | Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
-| Post.lua | bag post window docked right of the AH or in the terminal's Post from bags tab | `PostAt`, `BagPostPrice`, `BagItems`, `PostStep`, `TogglePost`, `PostDock` |
+| Post.lua | bag post list and the one-click post step behind the terminal's Post from bags page (Terminal/UI/PostBags.lua) | `PostAt`, `BagPostPrice`, `BagItems`, `PostStep`, `TogglePost`, `Post` (`items`, `ticked`, `msg`, `Rebuild`, `Next`, `Duration`, `DurationLabel`, `Confirming`, `onChange`) |
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Chart.lua | item-page price chart + stats box on AH ItemBuyFrame / CommoditiesBuyFrame; reads `AuctionX_History` | `CHART_RANGES`, `HistoryPoints`, `ChartSeries`, `ChartStats`, `ChartInfo`, `ChartRefresh`, `ToggleChart`, `chartPages`; wraps `AX.Refresh` |
@@ -122,8 +120,7 @@ ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, 
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
-             postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, ahCards (false = market cards off), depsNoticed, backfillId, ladderFix,
-             theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.97) }
+             postDuration (1|2|3), ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, ahCards (false = market cards off), depsNoticed, backfillId, ladderFix }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -185,7 +182,7 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRa
   name (`found`). `WRIT_TIERS = {name, rep, coinCopper, sealedWritId}`. Net = writ ask (0 if held) + fill -
   coin; ranked per 100 rep. Sealed Writs use the tier's average fill.
 - Cart max price `AX.CartMax` = TSM dbmarket -> Usual. Market post price `AX.PostAt` = TSM dbmarket -> Usual,
-  whole copper, min 1c (2.6.2; 2.6.0 rounded to silver, wrong). The post window asks `AX.BagPostPrice` =
+  whole copper, min 1c (2.6.2; 2.6.0 rounded to silver, wrong). Post from bags asks `AX.BagPostPrice` =
   `AX.LowestOther` (lowest listing by someone else: fresh scan, TSM dbminbuyout, older scan), rounded to
   copper, else `AX.PostAt`.
 
@@ -226,12 +223,16 @@ mails each count once.
 
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
-the scan buttons and profession switcher always. The window is see-through on purpose (fill `WINBG` = theme
-bg at `AX.WindowOpacity()`, 100% = solid; the old black underlay is gone), with `AX.RoundShadow`. Title bar and
-bottom ribbon have no fill of their own (hairline `LINE` above the ribbon). Tabs sit on a rounded `TRACK`
-frame (tabs one frame level above it); `Card(parent, y, h)` draws the rounded card behind the Crafts list and
-Deals tables; `Primary(b)` = accent-filled main button with dark text (`AuctionXFontDark`): Full Scan and Add
-to cart. Gold tab boxes compare with the newest `goldLog` day on or before
+the scan buttons and profession switcher always. The window (`AuctionXCrafts`) only ever shows inside the
+terminal's AuctionX pages (`AX.CraftsDock(page)`: reparented, scaled to fit, never above 1; `nil` hides it).
+It has no frame of its own (`WINBG` clear, no close/back/settings buttons, not movable) and its tab bar is
+hidden: the terminal sidebar picks pages through `AX.SelectTab(key)`. `AX.OpenTab(key)` and `AX.ToggleCrafts()`
+go through the terminal (`UI:Show("ax:" .. key)`, `UI:ToggleMode("ax")`) once it is loaded. Look: the
+terminal's (palette in Crafts.lua = terminal colors, gold accent; `Flat` = square 1px backdrop; `Button` =
+the game's red `UIPanelButtonTemplate` where the client has it, where `SetBackdropBorderColor(ACCENT)` locks
+its highlight as the "on" state; flat fallback in tests). `Card(parent, y, h)` draws the card behind the Crafts
+list and Deals tables; `Primary(b)` = main button (red button as is; accent fill in the flat fallback): Full
+Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or before
 1 / 7 days back (note "vs <date>"); day box blank when that entry is the same as the week one.
 
 ### Ticks and cart (Cart.lua)
@@ -252,21 +253,17 @@ to cart. Gold tab boxes compare with the newest `goldLog` day on or before
   ready), on commodity results immediately asks the price (pcall, 4 s fallback to `ready`); each press
   performs the pending ready/confirm step. Stops: cart done, AH closed, 3 failures in a row, watch scan.
 
-### Post (Post.lua)
-Window `AuctionXPost` parented/anchored right of `AuctionHouseFrame` (so it moves/scales with it). Lists
-unbound, `IsSellItemValid` bag items grouped by id, sorted by value, each priced `AX.BagPostPrice` (lowest
-current listing). `AX.PostDock(parent)` moves the window into the terminal's "Post from bags" tab
-(`UI.tabs.post` in Terminal/UI/Main.lua, Refresh docks it, OnHide calls `PostDock(nil)` to put it back beside
-the AH); `win.hosted` keeps it shown on AH open and its close x hidden. Rows stretch to the window width.
-The terminal's "AuctionX" tab (`UI.tabs.ax`) does the same with the /ax window: `AX.CraftsDock(parent)`
-(Crafts.lua) reparents `AuctionXCrafts` into the tab, scaled to fit (never above 1), not movable;
-`CraftsDock(nil)` puts it back on UIParent (HIGH, centered, hidden). Both docks do nothing on `nil` unless
-the window is hosted, so a standalone window is left alone. Tab hosts: `hostTab(dock, note)` in UI/Main.lua. Durations index 1/2/3 labelled from
+### Post (Post.lua + Terminal/UI/PostBags.lua)
+No window of its own: `AX.Post.items` = unbound, `IsSellItemValid` bag items grouped by id, sorted by value,
+each priced `AX.BagPostPrice` (lowest current listing), rebuilt on AH open, `BAG_UPDATE_DELAYED` and
+`AUCTION_HOUSE_AUCTION_CREATED`; `AX.Post.ticked[id]`; `AX.Post.onChange` redraws the page. The terminal page
+(`FI.PostTab`, sidebar "Post from bags") is a sortable table (check, item, Qty, Lowest listing, vs usual =
+price / `AX.Usual` - 1, Total), All / None, duration pills, a gold **Post** button (label: next item, or
+"Confirm post") calling `AX.PostStep`, and the message line `AX.Post.msg`. `/ax post` (`AX.TogglePost`)
+opens that page. Durations index 1/2/3 labelled from
 `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved `postDuration`. `PostStep`: first ticked item with a
 price; commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur, oneStack, nil,
 unit*qty)`. If the call returns true (client wants confirmation), next press calls `ConfirmPost*`.
-Closing it sets `postHidden`. `win.opener` = "Post from bags" button on the AH title bar (TOPRIGHT -30,-1,
-left of the close X, frame level ah+25 so it sits above the drag bar), always shown, calls `AX.TogglePost`.
 
 ### AH page chart (Chart.lua) and candles (Candles.lua)
 Hooks `ItemBuyFrame` (`SetItemKey`) and `CommoditiesBuyFrame` (`SetItemIDAndPrice`). Shrinks Blizzard's
@@ -282,31 +279,11 @@ last close through empty slots (n = 0, grey, no volume bar), coin-icon labels (`
 `AX.PriceWall` in the depth ladder, wheel zoom up to 366 days, drag pan, double-click reset. Position/size
 saved in `settings.candles.pos/size`; default anchors right of `AuctionXPost` or the AH; `/ax candles reset`.
 
-### Themes (Theme.lua)
-Palette tables live in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
-`ACCENT_BAR` .55, `ACCENT_HL` .12, `ACCENT_ROW` .08), exposed as `AX.UI.PALETTE` (keys bg, bar, line, edge,
-accent, tab, head, accentFill, accentBar, accentHL, accentRow). `AX.ApplyTheme(key)` copies the theme's
-values INTO those tables (never replace them: every widget holds references) and calls `AX.UI.Repaint()`,
-which recolors everything registered by `Tex`/`Flat` with a palette table or by `Ink(fs, color)` (weak-keyed
-`painted` map), then `RefreshCrafts` for state-dependent borders. `CreateWindow` calls
-`ApplyTheme(nil, true)` first. Use palette tables (not literal colors) in new /ax-window widgets so they
-follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) are not themed.
-Derived palette keys `win` (bg at the window opacity) and `track` (tab at .55) are also filled by ApplyTheme;
-`AX.SetOpacity(v)` clamps to 0.6-1, rounds to 1%, saves (nil at the 0.97 default) and re-applies the theme.
-
-### Rounded look (Round.lua + Crafts.lua `Flat`)
-No corner radius in the client, so `AX.RoundRect(frame, r, layer, noEdge)` builds one: 4 quarter-circle
-corners (Media/Round.tga) + 3 strips for the fill at BACKGROUND -7, 4 quarter-ring corners (Media/Ring<r>.tga,
-a 1px ring at radius r) + 4 1px lines for the edge at -6; tinted with SetVertexColor (alpha works, no overlap).
-r is clamped to 4-12 (the rings shipped) and to half the frame's size, so size a frame before rounding it.
-`U.Flat(frame, bg, edge, radius)` (default radius 6) uses it for every /ax-window widget and replaces the
-frame's `SetBackdropColor` / `SetBackdropBorderColor` so old calls keep working; widgets whose parent chain
-reaches `AuctionHouseFrame` (Post.lua) keep the square backdrop. Edge color rules (`RoundPaint`): theme `EDGE`
-= faint white hairline (.09), `ACCENT` = bright accent edge ("on"; a `U.Button` also gets an accent-tinted
-fill), anything else as given. `U.Button(parent, text, w, onClick, h, radius)`: radius h/2 = pill/circle
-(title-bar buttons use 11). Hover shapes are fill-only RoundRects on the HIGHLIGHT layer (`RoundHover`).
-The Settings button shows Media/Gear.tga (white glyph, vertex-tinted); a spell icon with `SetMask` rendered garbled in game (2.9.0), so no masks.
-Regenerate the textures with `python tools/gen_round.py` (needs Pillow).
+### Colors (Crafts.lua palette)
+Fixed palette in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
+`ACCENT_BAR` .55, `ACCENT_HL` .12, `ACCENT_ROW` .08, `WINBG` clear, `TRACK`), the terminal's colors, exposed as
+`AX.UI.PALETTE`. The ten themes, the opacity setting, the gear menu, `/ax theme` and `/ax opacity` were removed
+in 2.12.0 (one window, the terminal's look); `AX.UI.Repaint` still recolors palette-painted objects.
 
 ### AH window (Window.lua)
 Drag bar over the title (frame level ah+20; anything clickable on the title bar must sit above it) +
@@ -349,12 +326,21 @@ A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own wi
 `UI/Main.lua`, 1200x654, min 1050x614). When the AH opens (`settings.dock`) it takes the game AH window's
 top-left spot and `AX.TuckAH(true)` (Window.lua) moves the game window out of sight: alpha 0, unclamped,
 anchored off the left edge of the screen; `Apply` keeps it there while `tucked`. It stays shown, so the AH
-session, buying, posting and scans keep working. The terminal's OnHide calls `AX.TuckAH(false)` (alpha 1,
-clamped, the saved points back, `Apply`), so closing the terminal at the AH shows the game window again;
-showing the terminal at the AH tucks it again. Title bar: Options, then **AX** (opens the AuctionX tab); **Refresh**
-left of the close X (`UI.refreshButton`: `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the
-tab). Sidebar: Market (AuctionX, Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab), Portfolio (Auctions,
-Post from bags, P&L, Ledger).
+session, buying, posting and scans keep working. A tuck asked before `AuctionHouseFrame` exists (first AH open
+of a session) is kept as pending and applied by `Apply` once `Hook` finds the frame. The game window never
+shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
+and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
+`UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
+while tucked. Mode tabs on top of the frame (`UI.modeTabs`, the game's `PanelTopTabButtonTemplate`, pill
+buttons without it): **Auction House** and **AuctionX**. `UI:Show(tab)`: a tab "ax:<key>" is AuctionX mode
+(sidebar `UI.sidebarAX` from `UI.AX_GROUPS`: Crafting = Crafts, Favorites, Skill Up, Writs, Crates; Shopping =
+Cart, Raid Items, Vendor; You = Gold, Inventory; page `UI.tabs.ax` docks the /ax window and calls
+`AX.SelectTab(key)`), anything else Auction House mode (`UI.sidebar` from `UI.GROUPS`). `UI.lastTab[mode]` is
+where each mode tab returns to; `UI:Page(tab)` maps a tab to its page frame; `UI:ToggleMode(mode)` = `/ax`.
+The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
+**Refresh** left of the close X (`UI.refreshButton`: `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH,
+redraw the page). Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
+Portfolio (Auctions, Post from bags, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
 price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 `/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
@@ -389,8 +375,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 
 The terminal has its own: `/axt` (Terminal/Core.lua, `/axt help` lists them) and `/axt2` (Crafting tab).
 
-`` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
-scale <n> | lock | filters | logo | cards]`; `buy` Buy all step; `theme [name|number|list]`; `opacity [60-100]` (or `alpha`); `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+`` (or `crafts`, `c`) terminal in AuctionX mode (or close it); `scan` full scan; `watchscan`; `post` Post from bags
+page; `ah [reset | scale <n> | lock | filters | logo | cards]`; `buy` Buy all step; `cart` open Cart page; `chart` toggle page chart; `candles [link|id]`;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse
@@ -488,7 +474,7 @@ and open a single PR to integration (faster with strict protection).
 | Auctions tab columns (Blizzard UI) | OwnedColumns.lua `Build` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
-| Window themes / colors | Theme.lua `AX.THEMES`; palette roles in Crafts.lua "palette" block |
+| Window colors | Crafts.lua "palette" block (terminal colors) |
 
 ## 13. Known gaps / quirks
 
