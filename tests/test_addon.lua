@@ -859,7 +859,7 @@ do
     AX.latest[id] = saved[id]
   end
 end
-eq(#AX.TAB_ORDER, 12, "tab order")
+eq(#AX.TAB_ORDER, 10, "tab order")
 eq(AX.TAB_ORDER[5], "writs", "Writs after Crates")
 eq(AX.TAB_ORDER[2], "raid", "Raid Items second")
 eq(AX.TAB_ORDER[3], "finds", "Vendor third")
@@ -877,7 +877,7 @@ AX.SkillPlan = function()
 end -- draw the expanded steps
 AX.OpenTab("skillup")
 AX.SkillPlan = realPlan
-for _, key in ipairs({ "cart", "auctions", "ledger", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
+for _, key in ipairs({ "cart", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
   AX.OpenTab(key)
 end
 AX.RaidView("raw")
