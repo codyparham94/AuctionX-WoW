@@ -1415,13 +1415,23 @@ do
   eq(r.total, 13299, "commodity total")
   eq(r.market, 450, "market from TSM")
   eq(r.lowest, 400, "lowest from TSM")
-  eq(AX.GapText(r.gap), "|cffff6666+7%|r", "above lowest")
+  eq(AX.GapText(r.gap), "|cffff6666+7.2%|r", "above lowest")
   -- item: buyout is for the whole auction
   r = AX.OwnedFigures({ itemKey = { itemID = 2454 }, quantity = 2, buyoutAmount = 760 }, false)
   eq(r.unit, 380, "item unit")
   eq(r.total, 760, "item total")
-  eq(AX.GapText(r.gap), "|cff66ff66-5%|r", "below lowest")
-  eq(AX.GapText(0.2), "|cff66ff660%|r", "at lowest")
+  eq(AX.GapText(r.gap), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t" .. " |cff66ff66-5.0%|r", "below lowest: check")
+  eq(AX.GapText(0), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t", "lowest: check")
+  eq(AX.GapText((429 - 428) / 428 * 100), "|cffff6666+0.2%|r", "1c above is not 0%")
+  eq(AX.GapText(25.4), "|cffff6666+25%|r", "big gaps whole")
+  eq(r.lowest, 400, "lowest column value")
+  -- column widths: drag a left edge left to widen, clamped, saved, reset
+  eq(AX.OwnedColWidth("market"), 90, "default width")
+  eq(AX.ResizeOwnedCol("market", -25), 115, "dragged left 25px")
+  eq(AX.OwnedColWidth("market"), 115, "width saved")
+  eq(AX.ResizeOwnedCol("gap", 500), 30, "minimum width")
+  AX.ResetOwnedCols()
+  eq(AX.OwnedColWidth("market"), 90, "reset")
   eq(AX.GapText(nil), "|cff555555-|r", "no lowest")
   -- a fresh search beats TSM and skips your own units
   AX.latest[2454] = { t = time(), s = AX.Encode({ [300] = 5, [350] = 10 }, { [300] = 5 }) }
