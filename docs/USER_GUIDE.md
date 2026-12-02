@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **2.7.0**.
+covers every feature of version **2.8.1**.
 
 Contents
 
@@ -379,7 +379,7 @@ remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah
 `/ax ah` shows the current state.
 
 **Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
-the results use the whole width; click it again to bring it back. `/ax ah filters` does the same.
+the results and their columns stretch across the whole width; click it again to bring it back. `/ax ah filters` does the same.
 
 **AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns
 it off or on.
@@ -411,8 +411,9 @@ Bid Price column is removed. If anything goes wrong, Blizzard's columns come bac
 with its market price per item (TSM market value, else usual, in whole copper), most valuable first.
 Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and each click of
 **Post next** posts one ticked item: all of it for stackable goods, one stack for others. If the game asks
-for confirmation (a price far from usual), the button turns into **Confirm post**. Close it with `x`; a
-small "AuctionX: post from bags" button takes its place, or use `/ax post`.
+for confirmation (a price far from usual), the button turns into **Confirm post**. Close it with `x`. The
+**Post from bags** button on the auction house title bar (next to the close button) opens or closes it, as
+does `/ax post`.
 
 **Browse tints.** Items in your imported plan are tinted in the browse list: green = buy, blue = sell,
 yellow = watch.
