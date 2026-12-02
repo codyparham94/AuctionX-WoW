@@ -1158,7 +1158,11 @@ do
     end
   end
   eq(n > 40, true, "terminal files listed in the toc")
+  AuctionXTerminalDB = { kept = 1 } -- the old saved variable moves into AuctionXDB.terminal
   fire("ADDON_LOADED", "AuctionX")
+  eq(AuctionXDB.terminal.kept, 1, "terminal data moved into AuctionXDB")
+  eq(AuctionXTerminalDB, nil, "old terminal saved variable cleared")
+  eq(AX.Terminal.db, AuctionXDB.terminal, "terminal reads AuctionXDB.terminal")
   fire("PLAYER_LOGIN")
   runTimers()
   for _, e in ipairs(errors) do
