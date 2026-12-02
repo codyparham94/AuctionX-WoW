@@ -65,8 +65,9 @@ docs/                this file, USER_GUIDE.md
 | UI.lua | `AX.Refresh`, browse-list plan tints, tooltips, import box, `/ax` slash handler | `Refresh`, `Tint`, `ShowImport` |
 | Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
+| Round.lua | rounded rectangles from textures (Media/Round, Ring4..Ring12, Shadow; drawn by tools/gen_round.py) | `RoundRect`, `RoundRadius`, `RoundShadow`, `ROUND_TEX` |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `OpenTab`, `ToggleCrafts`, `PANELS`, `UI` (shared widgets) |
-| Theme.lua | 10 color themes for the /ax window, gear-button picker, `/ax theme` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand` |
+| Theme.lua | 10 color themes for the /ax window, window opacity, gear-button Settings menu (themes + opacity slider), `/ax theme`, `/ax opacity` | `THEMES`, `DEFAULT_THEME`, `FindTheme`, `ThemeKey`, `ApplyTheme`, `ToggleThemeMenu`, `RefreshThemeMenu`, `ThemeCommand`, `OPACITY_DEFAULT/MIN/MAX`, `WindowOpacity`, `SetOpacity`, `OpacityCommand` |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
 | Panels.lua | Auctions, Ledger, Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
@@ -111,7 +112,7 @@ goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
 settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, chart, chartRange, candles={range,ma,tsm,style,pos,size},
              postDuration (1|2|3), postHidden, ahWin={x,y,s,w,h}, ahLocked, ahCatsHidden, ahLogo, depsNoticed, backfillId, ladderFix,
-             theme (THEMES key; nil = "goldsteel") }
+             theme (THEMES key; nil = "goldsteel"), opacity (0.6-1 window opacity; nil = 0.85) }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -212,8 +213,12 @@ mails each count once.
 
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
-the scan buttons and profession switcher always. A black underlay texture under the window backdrop keeps
-windows behind from showing through. Gold tab boxes compare with the newest `goldLog` day on or before
+the scan buttons and profession switcher always. The window is see-through on purpose (fill `WINBG` = theme
+bg at `AX.WindowOpacity()`, 100% = solid; the old black underlay is gone), with `AX.RoundShadow`. Title bar and
+bottom ribbon have no fill of their own (hairline `LINE` above the ribbon). Tabs sit on a rounded `TRACK`
+frame (tabs one frame level above it); `Card(parent, y, h)` draws the rounded card behind the Crafts list and
+Deals tables; `Primary(b)` = accent-filled main button with dark text (`AuctionXFontDark`): Full Scan and Add
+to cart. Gold tab boxes compare with the newest `goldLog` day on or before
 1 / 7 days back (note "vs <date>"); day box blank when that entry is the same as the week one.
 
 ### Ticks and cart (Cart.lua)
@@ -266,6 +271,21 @@ which recolors everything registered by `Tex`/`Flat` with a palette table or by 
 `painted` map), then `RefreshCrafts` for state-dependent borders. `CreateWindow` calls
 `ApplyTheme(nil, true)` first. Use palette tables (not literal colors) in new /ax-window widgets so they
 follow the theme; AH-frame widgets (Chart, Candles, Post, OwnedColumns, Window) are not themed.
+Derived palette keys `win` (bg at the window opacity) and `track` (tab at .55) are also filled by ApplyTheme;
+`AX.SetOpacity(v)` clamps to 0.6-1, rounds to 5%, saves (nil at the 0.85 default) and re-applies the theme.
+
+### Rounded look (Round.lua + Crafts.lua `Flat`)
+No corner radius in the client, so `AX.RoundRect(frame, r, layer, noEdge)` builds one: 4 quarter-circle
+corners (Media/Round.tga) + 3 strips for the fill at BACKGROUND -7, 4 quarter-ring corners (Media/Ring<r>.tga,
+a 1px ring at radius r) + 4 1px lines for the edge at -6; tinted with SetVertexColor (alpha works, no overlap).
+r is clamped to 4-12 (the rings shipped) and to half the frame's size, so size a frame before rounding it.
+`U.Flat(frame, bg, edge, radius)` (default radius 6) uses it for every /ax-window widget and replaces the
+frame's `SetBackdropColor` / `SetBackdropBorderColor` so old calls keep working; widgets whose parent chain
+reaches `AuctionHouseFrame` (Post.lua) keep the square backdrop. Edge color rules (`RoundPaint`): theme `EDGE`
+= faint white hairline (.09), `ACCENT` = bright accent edge ("on"; a `U.Button` also gets an accent-tinted
+fill), anything else as given. `U.Button(parent, text, w, onClick, h, radius)`: radius h/2 = pill/circle
+(title-bar buttons use 11). Hover shapes are fill-only RoundRects on the HIGHLIGHT layer (`RoundHover`).
+Regenerate the textures with `python tools/gen_round.py` (needs Pillow).
 
 ### AH window (Window.lua)
 Drag bar over the title (frame level ah+20; anything clickable on the title bar must sit above it) +
@@ -291,7 +311,7 @@ width 1, alpha 0, mouse off (`settings.ahCatsHidden`), so frames anchored to its
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
 `` (or `crafts`, `c`) toggle window; `scan` full scan; `watchscan`; `post` toggle post window; `ah [reset |
-scale <n> | lock | filters | logo]`; `buy` Buy all step; `theme [name|number|list]`; `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
+scale <n> | lock | filters | logo]`; `buy` Buy all step; `theme [name|number|list]`; `opacity [60-100]` (or `alpha`); `cart` open Cart tab; `chart` toggle page chart; `candles [link|id]`;
 `import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Tints browse

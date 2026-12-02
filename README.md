@@ -25,8 +25,9 @@ profession window (which also selects that profession). Escape closes it. Gold i
 
 - `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
   game's own tables).
-- The gear button in the title bar picks one of 10 color themes (Gold & Steel is the default), saved per
-  account; `/ax theme [name or number]` does the same.
+- The window has rounded corners and a see-through background. The gear button in the title bar picks one
+  of 10 color themes (Gold & Steel is the default) and the window opacity (60-100%), saved per account;
+  `/ax theme [name or number]` and `/ax opacity [60-100]` do the same.
 - Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
   material to search it), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
