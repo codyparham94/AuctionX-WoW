@@ -472,7 +472,7 @@ def import_history(db, sv_path):
 # 30 days: `prune_api` deletes older 'api' scans and rebuilds `daily` without them.
 # --------------------------------------------------------------------------
 API_FILE = os.path.join(DATA, "blizzard_api.json")
-API_EVERY = 3600  # the API refreshes about hourly; an unchanged snapshot costs one 304
+API_EVERY = 900  # polls every 15 min; Blizzard refreshes about hourly, an unchanged poll is one 304
 API_KEEP = 30 * 86400
 # US Roleplay PvP Alliance. Forever's house ids: PvP 110/113/116, Normal 111/114/117,
 # Roleplay 119/120/121, Roleplay PvP 123/124/125 (Alliance/Horde/neutral); ruleset ids 1, 2, 3, 15.
@@ -1193,7 +1193,7 @@ def main():
         api["next"] = time.time() + API_EVERY
         try:
             n, api["since"] = fetch_api(a.db, cfg, api["since"])
-        except Exception as e:  # network or API trouble: try again next hour
+        except Exception as e:  # network or API trouble: try again next poll
             log(f"Blizzard API: {e}")
             return False
         log(f"Blizzard API: {n} items" if n else "Blizzard API: no new snapshot")

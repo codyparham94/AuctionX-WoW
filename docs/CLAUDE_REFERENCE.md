@@ -319,7 +319,7 @@ start A-Z); `missing` rows always last; nil values last.
   Hard-coded WoW paths `WOWS` (C: and D: installs).
   **Blizzard Game Data API** (`api_config` reads `data/blizzard_api.json` = {client_id, client_secret,
   region, ruleset, auction_house, house}, defaults `API_DEFAULTS` us/15/123/Alliance-18; Forever house ids in
-  the comment above it). `main` runs `api_tick` at start and in the watch loop every `API_EVERY` (3600 s,
+  the comment above it). `main` runs `api_tick` at start and in the watch loop every `API_EVERY` (900 s; Blizzard refreshes ~hourly,
   `If-Modified-Since` -> 304 when unchanged): `api_snapshot` (OAuth client credentials ->
   `/data/wow/ruleset/{ruleset}/auctions/{house}` + `/commodities`, namespace `dynamic-forever-{region}`)
   -> `api_ladders` (per item id, all variants merged; unit_price or buyout/qty; bid-only rows dropped) ->
