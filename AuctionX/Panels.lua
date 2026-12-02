@@ -90,7 +90,7 @@ local function Table(p, y, cols, n)
     row.guide:SetWidth(2)
     row.guide:SetPoint("TOPLEFT", 11, 0)
     row.guide:SetPoint("BOTTOMLEFT", 11, 0)
-    U.Tex(row, { 1, 0.8, 0.3, 0.08 }, "HIGHLIGHT"):SetAllPoints()
+    U.Tex(row, U.ACCENT_ROW, "HIGHLIGHT"):SetAllPoints()
     local line = U.Tex(row, U.LINE, "ARTWORK")
     line:SetHeight(1)
     line:SetPoint("BOTTOMLEFT")
@@ -179,8 +179,18 @@ local function Fill(t, list, draw, keepOrder)
   t.offset = math.max(0, math.min(t.offset, #t.list - #t.rows))
   for i, row in ipairs(t.rows) do
     local e = t.list[i + t.offset]
+    local now = e and e.id
     row.e = e
     row:SetShown(e ~= nil)
+    -- a refresh or scroll put another item under the mouse: redo its tooltip
+    if now ~= row.tipId and GameTooltip:IsOwned(row) then
+      if now then
+        row:GetScript("OnEnter")(row)
+      else
+        GameTooltip:Hide()
+      end
+    end
+    row.tipId = now
     if e then
       -- e.child: a line under an expanded row, indented with a tinted background;
       -- e.open: the expanded row itself, tinted gold so it heads its children.
@@ -249,8 +259,10 @@ local function Holdings()
     for id, n in pairs(c.mail or {}) do
       add(id, "mail", n)
     end
+    local now = time()
     for _, a in ipairs(c.auctions or {}) do
-      if not a.sold then
+      local ended = a.left and c.auctionsAt and a.left - (now - c.auctionsAt) <= 0
+      if not a.sold and not ended then
         add(a.id, "ah", a.q or 1)
       end
     end
@@ -319,6 +331,8 @@ function AX.MyAuctions(now)
       local r = { id = a.id, char = ch.key:match("^[^-]+"), q = a.q or 1, u = unit, sold = a.sold }
       if a.left and c.auctionsAt then
         r.left = math.max(0, a.left - (now - c.auctionsAt))
+        -- time ran out since that character last looked: expired or sold, we can't tell
+        r.gone = not a.sold and r.left == 0 or nil
       end
       local l = AX.latest[a.id]
       for _, t in ipairs(l and AX.Decode(l.s) or {}) do
@@ -333,20 +347,30 @@ function AX.MyAuctions(now)
       if not r.other then
         r.other, r.tsm = AX.TSM("dbminbuyout", a.id), true
       end
-      if r.other and unit and r.other < unit and not a.sold then
+      if r.other and unit and r.other < unit and not a.sold and not r.gone then
         r.by, r.repost = unit - r.other, math.max(1, r.other - 1)
       end
       rows[#rows + 1] = r
     end
   end
   table.sort(rows, function(a, b)
-    return (a.by or -1) > (b.by or -1)
+    if (a.by or -1) ~= (b.by or -1) then
+      return (a.by or -1) > (b.by or -1)
+    end
+    if (a.gone or false) ~= (b.gone or false) then
+      return not a.gone
+    end
+    local na, nb = AX.ItemName(a.id), AX.ItemName(b.id)
+    if na ~= nb then
+      return na < nb
+    end
+    return (a.char or "") < (b.char or "")
   end)
   return rows
 end
 
 local AUCT = {
-  { "Item", 220, "LEFT", "name" },
+  { "Item", 200, "LEFT", "name" },
   { "Character", 90, "LEFT", "char" },
   { "Qty", 50, nil, "q" },
   { "Your price", 90, nil, "u" },
@@ -354,7 +378,7 @@ local AUCT = {
   { "Undercut by", 90, nil, "by" },
   { "Ahead", 50, nil, "ahead" },
   { "Time left", 60, nil, "left" },
-  { "Repost at", 80, nil, "repost" },
+  { "Repost at", 100, nil, "repost" },
 }
 
 local function CreateAuctions(parent, top)
@@ -384,10 +408,11 @@ end
 
 local function RefreshAuctions(p)
   local rows = AX.MyAuctions()
-  local value, under, newest = 0, 0, nil
+  local value, under, newest, live = 0, 0, nil, 0
   for _, r in ipairs(rows) do
-    if not r.sold then
+    if not r.sold and not r.gone then
       value = value + (r.u or 0) * r.q
+      live = live + 1
     end
     if r.by then
       under = under + 1
@@ -398,12 +423,14 @@ local function RefreshAuctions(p)
       newest = ch.c.auctionsAt
     end
   end
-  p.boxes[1].value:SetText(#rows)
+  p.boxes[1].value:SetText(live)
+  p.boxes[1].note:SetText(#rows > live and ((#rows - live) .. " sold or ended") or "")
   p.boxes[2].value:SetText(M(value))
   p.boxes[3].value:SetText(under > 0 and ("|cffff6666" .. under .. "|r") or "|cff66ff660|r")
   p.boxes[4].value:SetText(newest and AX.Ago(newest) or "never")
   Fill(p.tbl, rows, function(e)
     local by = e.sold and "|cff66ff66sold|r"
+      or e.gone and "|cff999999ended?|r"
       or e.by and ("|cffff6666" .. AX.Money(e.by) .. "|r")
       or e.other and "|cff66ff66lowest|r"
       or "|cff555555-|r"
@@ -415,7 +442,7 @@ local function RefreshAuctions(p)
       e.other and (M(e.other) .. (e.tsm and " |cff999999T|r" or "")) or M(nil),
       by,
       N(e.ahead),
-      e.sold and "" or Hours(e.left),
+      (e.sold or e.gone) and "" or Hours(e.left),
       e.repost and M(e.repost) or "",
     }
   end)
@@ -425,15 +452,15 @@ end
 -- Ledger: auction mail of the last 7/30/90 days, per item.
 ---------------------------------------------------------------------------
 local LEDG = {
-  { "Item", 220, "LEFT", "name" },
+  { "Item", 200, "LEFT", "name" },
   { "Sold", 60, nil, "sold" },
   { "Revenue", 100, nil, "revenue" },
   { "Bought", 60, nil, "bought" },
   { "Spent", 100, nil, "spent" },
   { "Net", 100, nil, "net" },
   { "Expired", 60, nil, "expired" },
-  { "Cancelled", 60, nil, "cancelled" },
-  { "Expire %", 60, nil, "expirePct" },
+  { "Cancelled", 70, nil, "cancelled" },
+  { "Expire %", 70, nil, "expirePct" },
 }
 local ledgerDays = 7
 
@@ -462,7 +489,7 @@ local function RefreshLedger(p)
   p.boxes[2].note:SetText(t.bought .. " bought")
   p.boxes[3].value:SetText(U.Color(t.net, (t.net < 0 and "-" or "") .. AX.Money(math.abs(t.net))))
   p.boxes[4].value:SetText(Pct(t.expirePct))
-  p.boxes[4].note:SetText(t.expired .. " expired, " .. t.cancelled .. " cancelled")
+  p.boxes[4].note:SetText(t.expired .. " units expired, " .. t.cancelled .. " cancelled")
   p.title:SetText(("Ledger  |cff999999last %d days, %d items|r"):format(ledgerDays, #rows))
   MarkDays(p, ledgerDays)
   Fill(p.tbl, rows, function(e)
@@ -1211,7 +1238,7 @@ function AX.RaidRows(now)
 end
 
 local RAIDC = {
-  { "Item", 200, "LEFT", "name" },
+  { "Item", 184, "LEFT", "name" },
   { "Type", 60, "LEFT", "cat" },
   { "Craft cost", 80, nil, "cost" },
   { "Sells for", 80, nil, "sale" },
@@ -1222,7 +1249,7 @@ local RAIDC = {
   { "Buy hr", 56, nil, "buyhr" },
   { "Sell hr", 56, nil, "sellhr" },
   { "Sold/d", 46, nil, "sold" },
-  { "Flip", 46, nil, "flip" },
+  { "Flip", 62, nil, "flip" },
 }
 local FLIPC = { Buy = "|cff66ff66Buy|r", Sell = "|cffffd100Sell|r", Hold = "|cff999999Hold|r" }
 local DASH = "|cff555555-|r"
@@ -1330,7 +1357,7 @@ function AX.RaidRawRows(now)
 end
 
 local RAWC = {
-  { "Material", 250, "LEFT", "name" },
+  { "Material", 234, "LEFT", "name" },
   { "Recipes", 56, nil, "uses" },
   { "Now", 76, nil, "now" },
   { "Usual", 76, nil, "usual" },
@@ -1340,7 +1367,7 @@ local RAWC = {
   { "Buy hr", 56, nil, "buyhr" },
   { "Sell hr", 56, nil, "sellhr" },
   { "Sold/d", 50, nil, "sold" },
-  { "Flip", 46, nil, "flip" },
+  { "Flip", 62, nil, "flip" },
 }
 
 local raidOpen, raidQty, rawOpen = {}, 5, {}
