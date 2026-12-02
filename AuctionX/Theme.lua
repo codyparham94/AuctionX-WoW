@@ -1,5 +1,6 @@
 -- Color themes for the /ax window: ten palettes, picked from the gear (Settings) button
 -- in the title bar or with /ax theme. Saved account-wide in AX.db.settings.theme.
+-- The same menu sets the window opacity (AX.db.settings.opacity, /ax opacity).
 local _, AX = ...
 
 -- bg = window, bar = title/ribbon/buttons/header bars, edge = borders, line = row dividers,
@@ -132,6 +133,17 @@ function AX.ThemeKey()
   return AX.FindTheme(saved) and saved or AX.DEFAULT_THEME
 end
 
+-- Window opacity: 0.6 (very see-through) to 1 (solid). nil in the settings = default.
+AX.OPACITY_DEFAULT, AX.OPACITY_MIN, AX.OPACITY_MAX = 0.85, 0.6, 1
+
+function AX.WindowOpacity()
+  local v = tonumber(AX.db and AX.db.settings and AX.db.settings.opacity)
+  if not v then
+    return AX.OPACITY_DEFAULT
+  end
+  return math.max(AX.OPACITY_MIN, math.min(AX.OPACITY_MAX, v))
+end
+
 local function Set(dst, src, alpha)
   dst[1], dst[2], dst[3], dst[4] = src[1], src[2], src[3], alpha or src[4]
 end
@@ -151,6 +163,8 @@ function AX.ApplyTheme(key, quiet)
   Set(P.accentBar, t.accent, 0.55)
   Set(P.accentHL, t.accent, 0.12)
   Set(P.accentRow, t.accent, 0.08)
+  Set(P.win, t.bg, AX.WindowOpacity())
+  Set(P.track, t.tab, 0.55)
   if not quiet then
     AX.UI.Repaint()
     if AX.RefreshThemeMenu then
@@ -167,7 +181,8 @@ end
 -- Settings menu: a list of the ten themes under the gear button.
 ---------------------------------------------------------------------------
 local menu
-local ROW_H = 24
+local ROW_H = 26
+local SLIDER_H = 58 -- opacity label, slider and its end labels
 
 local function Swatch(parent, x, color)
   local s = parent:CreateTexture(nil, "ARTWORK")
@@ -177,38 +192,89 @@ local function Swatch(parent, x, color)
   return s
 end
 
+-- Window opacity slider (60-100%, steps of 5) at y in the menu.
+local function CreateOpacity(m, y)
+  local U = AX.UI
+  local label = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  label:SetPoint("TOPLEFT", 12, y - 4)
+  label:SetText("WINDOW OPACITY")
+  m.opacityText = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  m.opacityText:SetPoint("TOPRIGHT", -12, y - 4)
+  local s = CreateFrame("Slider", nil, m)
+  s:SetOrientation("HORIZONTAL")
+  s:SetSize(190, 16)
+  s:SetPoint("TOPLEFT", 15, y - 20)
+  s:SetMinMaxValues(AX.OPACITY_MIN * 100, AX.OPACITY_MAX * 100)
+  s:SetValueStep(5)
+  if s.SetObeyStepOnDrag then
+    s:SetObeyStepOnDrag(true)
+  end
+  s:EnableMouseWheel(true)
+  s:SetThumbTexture(AX.ROUND_TEX)
+  local thumb = s:GetThumbTexture()
+  thumb:SetSize(14, 14)
+  thumb:SetVertexColor(0.95, 0.95, 0.95, 1)
+  local track = CreateFrame("Frame", nil, s)
+  track:SetPoint("LEFT", 0, 0)
+  track:SetPoint("RIGHT", 0, 0)
+  track:SetHeight(4)
+  track:SetFrameLevel(s:GetFrameLevel())
+  local rr = AX.RoundRect(track, 4, nil, true)
+  rr:SetFill(1, 1, 1, 0.14)
+  m.opacityFill = U.Tex(track, U.ACCENT, "ARTWORK")
+  m.opacityFill:SetPoint("TOPLEFT")
+  m.opacityFill:SetPoint("BOTTOMLEFT")
+  s:SetScript("OnValueChanged", function(_, v)
+    v = math.floor(v / 5 + 0.5) * 5
+    if math.abs(v / 100 - AX.WindowOpacity()) > 0.001 then
+      AX.SetOpacity(v / 100)
+    end
+  end)
+  s:SetScript("OnMouseWheel", function(self, delta)
+    self:SetValue(self:GetValue() + delta * 5)
+  end)
+  local lo = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  lo:SetPoint("TOPLEFT", 12, y - 40)
+  lo:SetText("60%")
+  local hi = m:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  hi:SetPoint("TOPRIGHT", -12, y - 40)
+  hi:SetText("100% solid")
+  m.opacity = s
+end
+
 local function CreateMenu(anchor)
   local U = AX.UI
   menu = CreateFrame("Frame", "AuctionXThemeMenu", _G.AuctionXCrafts, "BackdropTemplate")
-  menu:SetSize(200, 36 + #AX.THEMES * ROW_H)
-  menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
+  menu:SetSize(220, 52 + #AX.THEMES * ROW_H + SLIDER_H)
+  menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -6)
   menu:SetFrameStrata("DIALOG")
   menu:EnableMouse(true)
-  U.Flat(menu, U.PALETTE.bg, U.PALETTE.accent)
+  U.Flat(menu, U.PALETTE.bg, U.EDGE, 10)
   local title = U.Ink(menu:CreateFontString(nil, "OVERLAY", "GameFontNormal"), U.PALETTE.head)
-  title:SetPoint("TOPLEFT", 10, -9)
-  title:SetText("Theme")
+  title:SetPoint("TOPLEFT", 12, -10)
+  title:SetText("Settings")
   local hint = menu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  hint:SetPoint("TOPRIGHT", -10, -11)
+  hint:SetPoint("TOPRIGHT", -12, -12)
   hint:SetText("saved per account")
+  local sec = menu:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  sec:SetPoint("TOPLEFT", 12, -32)
+  sec:SetText("THEME")
   menu.rows = {}
   for i, t in ipairs(AX.THEMES) do
     local b = CreateFrame("Button", nil, menu, "BackdropTemplate")
-    b:SetSize(184, ROW_H - 2)
-    b:SetPoint("TOPLEFT", 8, -30 - (i - 1) * ROW_H)
+    b:SetSize(204, ROW_H - 3)
+    b:SetPoint("TOPLEFT", 8, -46 - (i - 1) * ROW_H)
     -- each row previews its own theme, not the current one
-    b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    b:SetBackdropColor(t.bar[1], t.bar[2], t.bar[3], 1)
-    Swatch(b, 6, t.bg)
-    Swatch(b, 22, t.edge)
-    Swatch(b, 38, t.accent)
+    U.Flat(b, { t.bar[1], t.bar[2], t.bar[3], 1 }, { t.edge[1], t.edge[2], t.edge[3], 1 }, 6)
+    Swatch(b, 8, t.bg)
+    Swatch(b, 24, t.edge)
+    Swatch(b, 40, t.accent)
     local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint("LEFT", 60, 0)
+    fs:SetPoint("LEFT", 62, 0)
     fs:SetText(t.name)
     fs:SetTextColor(t.head[1], t.head[2], t.head[3])
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.08)
+    local hl = AX.RoundRect(b, 6, "HIGHLIGHT", true)
+    hl:SetFill(1, 1, 1, 0.08)
     b.check = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.check:SetPoint("RIGHT", -8, 0)
     b.check:SetText("current")
@@ -219,6 +285,7 @@ local function CreateMenu(anchor)
     end)
     menu.rows[i] = b
   end
+  CreateOpacity(menu, -50 - #AX.THEMES * ROW_H)
   menu:SetScript("OnShow", AX.RefreshThemeMenu)
 end
 
@@ -230,9 +297,37 @@ function AX.RefreshThemeMenu()
   for _, b in ipairs(menu.rows) do
     local on, t = b.theme.key == cur, b.theme
     local e = on and t.accent or t.edge
-    b:SetBackdropBorderColor(e[1], e[2], e[3], 1)
+    b:SetBackdropBorderColor(e[1], e[2], e[3], on and 1 or 0.5)
     b.check:SetShown(on)
   end
+  local v = AX.WindowOpacity()
+  menu.opacityText:SetText(("%d%%"):format(v * 100 + 0.5))
+  menu.opacity:SetValue(v * 100)
+  local frac = (v - AX.OPACITY_MIN) / (AX.OPACITY_MAX - AX.OPACITY_MIN)
+  menu.opacityFill:SetWidth(math.max(1, 190 * frac))
+end
+
+-- Set the window opacity (0.6-1, rounded to 5%), save it, repaint.
+function AX.SetOpacity(v)
+  v = tonumber(v)
+  if not v then
+    return
+  end
+  v = math.floor(math.max(AX.OPACITY_MIN, math.min(AX.OPACITY_MAX, v)) * 20 + 0.5) / 20
+  AX.db.settings.opacity = math.abs(v - AX.OPACITY_DEFAULT) > 0.001 and v or nil
+  AX.ApplyTheme()
+  return v
+end
+
+-- /ax opacity [60-100]
+function AX.OpacityCommand(arg)
+  local n = tonumber((arg or ""):match("(%d+)"))
+  if not n then
+    AX.Print(("window opacity: %d%%. Use /ax opacity <60-100> (100 = solid)."):format(AX.WindowOpacity() * 100 + 0.5))
+    return
+  end
+  local v = AX.SetOpacity(n > 1 and n / 100 or n)
+  AX.Print(("window opacity: %d%%."):format(v * 100 + 0.5))
 end
 
 function AX.ToggleThemeMenu(anchor)
