@@ -214,11 +214,11 @@ end
 ---------------------------------------------------------------------------
 local COLS = {
   { "Crate", 214, "LEFT", "name" },
-  { "Tier", 70, "LEFT", "tier" },
+  { "Tier", 84, "LEFT", "tier" },
   { "Crate price", 78, nil, "now" },
   { "Listed", 46, nil, "listed" },
   { "vs usual", 54, nil, "vs" },
-  { "Cheapest fill", 174, "LEFT", "bestName" },
+  { "Cheapest fill", 160, "LEFT", "bestName" },
   { "Fill cost", 76, nil, "fill" },
   { "Total", 76, nil, "total" },
   { "Favor", 44, nil, "favor" },

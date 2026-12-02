@@ -54,7 +54,12 @@ DEFAULT_CHAT_FRAME = {
 SlashCmdList = {}
 UISpecialFrames = {}
 tinsert = table.insert
-GameTooltip = { HookScript = function() end }
+GameTooltip = {
+  HookScript = function() end,
+  IsOwned = function(self, owner)
+    return self.owner == owner
+  end,
+}
 
 local timers = {}
 -- timers run instantly, except long ones (timeouts), which only run on runTimers(true)
@@ -198,6 +203,7 @@ for _, file in ipairs({
   "Recipes.lua",
   "Sources.lua",
   "Crafts.lua",
+  "Theme.lua",
   "Ledger.lua",
   "Panels.lua",
   "Crates.lua",
@@ -478,6 +484,23 @@ eq(d[1].used, 1, "used by one craft")
 eq(AX.ScanUsual(2771, 1), 90, "1-day usual")
 eq(AX.ScanUsual(2771, 7), 100, "7-day usual")
 eq(AX.Deals(999, 1)[1].usual, 90, "deals use the chosen window")
+-- your own units are not a deal; the profession's own product (Tin Widget 500) is not a reagent
+AX.latest[2771] = { t = now, s = "50:2:2,60:3,200:5" }
+AX.latest[500] = { t = now, s = "1:9" }
+d = AX.Deals(999)
+eq(#d, 1, "only the reagent, not the product")
+eq(d[1].now, 60, "lowest price of someone else")
+eq(d[1].n, 3, "own units left out of the deal")
+eq(d[1].listed, 8, "own units left out of the listed count")
+AX.latest[500] = nil
+AX.latest[2771] = { t = now, s = "50:2,200:5" }
+-- signal: a craft that doesn't sell is never Buy
+eq(AX.Signal({ profit = 10, cost = 100, usualCost = 100, sold = 0 }), "Fair", "no sales: not a buy")
+eq(AX.Signal({ profit = 10, cost = 100, usualCost = 100, sold = 2 }), "Buy", "sells: buy")
+-- sorting keeps ties in their original order
+local ties = { { name = "x", profit = 1 }, { name = "y", profit = 1 }, { name = "z", profit = 1 } }
+local st = AX.SortRows(ties, { key = "profit", desc = true })
+eq(st[1].name .. st[2].name .. st[3].name, "xyz", "stable sort")
 -- sorting: desc, asc, off; nil last
 local rowsS = { { name = "b", profit = 5 }, { name = "a", profit = 9 }, { name = "c" } }
 eq(AX.SortRows(rowsS, { key = "profit", desc = true })[1].name, "a", "sort desc")
@@ -549,7 +572,8 @@ eq(lt.revenue, 2 * 1900, "revenue after the cut")
 eq(lt.sold, 40, "units sold")
 eq(lt.spent, 300, "spent")
 eq(lt.net, 3500, "net")
-eq(lt.expired, 1, "expired")
+eq(lt.expired, 4, "expired units (4 Tin Widgets)")
+eq(math.floor(lt.expirePct * 1000 + 0.5), math.floor(4 / 44 * 1000 + 0.5), "expire % in units: 4 of 40 sold + 4 expired")
 eq(lrows[1].id, 2771, "sale mapped to its item id")
 eq(AX.LedgerSummary(7, now + 8 * 86400) ~= nil, true, "window")
 eq(#select(1, AX.LedgerSummary(7, now + 8 * 86400)), 0, "old entries leave the 7-day window")
@@ -583,6 +607,15 @@ eq(ma.other, 100, "lowest other")
 eq(ma.ahead, 5, "units ahead")
 eq(ma.by, 18, "undercut by")
 eq(ma.repost, 99, "repost suggestion")
+-- a listing whose time ran out since the last look is "ended?", not counted as listed
+local skull = AuctionXDB.chars["Tester"]
+local keepAt = skull.auctionsAt
+skull.auctionsAt = now - 3 * 86400
+local ended = AX.MyAuctions()[1]
+eq(ended.gone, true, "time ran out: ended")
+eq(ended.by, nil, "ended listings are not undercut")
+eq((AX.Holdings()[2771] or { ah = 0 }).ah, 0, "ended listings are not on the AH in Inventory")
+skull.auctionsAt = keepAt
 
 -- shopping: tracked craft x2 needs 6 ore (have 20) and 2 thread (vendor)
 AX.db.settings.crafts = { qty = { [1] = 2 }, tracked = { [1] = true }, hidden = {} }
@@ -1004,6 +1037,7 @@ do
   eq(AX.chartPages[comm].id, 4479, "commodity page drawn")
   eq(#AX.chartPages[item].charts, 2, "item page: price + qty charts")
   eq(#AX.chartPages[comm].charts, 1, "commodity page: one combined chart")
+  assert(AX.chartPages[item].pop and AX.chartPages[comm].pop, "Pop Out Chart buttons made")
   local cs = AX.chartPages[comm].stats
   assert(cs.pt[5] + cs.size[2] <= 150, "commodity stats stay under the Buy button")
   assert(cs.size[2] >= 60, "commodity stats keep their room")
@@ -1041,6 +1075,14 @@ do
   eq(ma[2], nil, "no average before n candles")
   eq(ma[3], 2, "ma 3")
   eq(ma[4], 3, "ma 3 rolls")
+  local filled = AX.Candles(pts, H, 0, 5 * H + 10)
+  eq(#filled, 6, "hours 0-5, gaps filled")
+  eq(filled[3].n, 0, "hour 2 has no scan")
+  eq(filled[3].c, 110, "carries the last close")
+  eq(filled[4].o, 110, "next real candle opens at the carried close")
+  eq(filled[6].c, 80, "carried to the end")
+  eq(AX.PriceWall({ { 100, 5 }, { 110, 60 }, { 120, 4 } }), 2, "a wall")
+  eq(AX.PriceWall({ { 100, 5 }, { 110, 6 }, { 120, 4 } }), nil, "no wall")
   local st = AX.CandleStats(cs, 0, 2 * H)
   eq(st.high, 120, "stats high")
   eq(st.low, 90, "stats low")
@@ -1081,11 +1123,26 @@ do
   local w = AX.candleWin
   assert(w, "candle window built")
   eq(w.id, 4479, "candle window item")
-  eq(#w.vis, 3, "three candles in the default week")
-  eq(w.vis[3].c, 250, "last close")
-  eq(w.vis[3].o, 260, "last opens at previous close")
-  assert(w.bodies.n >= 4, "candle bodies and wicks drawn")
-  eq(w.vols.n, 3, "volume bars drawn")
+  local real = 0
+  for _, c in ipairs(w.vis) do
+    real = real + (c.n > 0 and 1 or 0)
+  end
+  eq(real, 3, "three scanned candles in the default week")
+  assert(#w.vis > 3, "gaps between scans filled with flat candles")
+  local lastReal
+  for _, c in ipairs(w.vis) do
+    if c.n > 0 then
+      lastReal = c
+    end
+  end
+  eq(lastReal.c, 250, "last close")
+  eq(lastReal.o, 260, "last opens at previous close")
+  eq(w.vis[#w.vis].c, 250, "last price carried to now")
+  assert(w.bodies.n >= #w.vis, "candle bodies drawn")
+  eq(w.vols.n, 3, "volume bars only for scanned candles")
+  AX.db.settings.candles.style = "Area"
+  AX.ShowCandles(4479)
+  assert(w.area.n > 0, "area fill drawn")
   AX.db.settings.candles.style = "Line"
   AX.ShowCandles(4479)
   assert(w.lines.n >= 1, "line drawn")
@@ -1095,6 +1152,8 @@ do
   eq(#w.vis, 0, "no scans of another item")
   AX.CandlesCommand(4479)
   eq(w.id, 4479, "/ax candles <id>")
+  AX.CandlesCommand(nil, "reset")
+  eq(AX.db.settings.candles.pos, nil, "window position reset")
   AX.Refresh()
   CreateFrame = realCreate
   hs.scans = saved
@@ -1313,6 +1372,13 @@ do
   ah.GetFrameLevel = function()
     return 1
   end
+  st.w, st.h = 800, 540
+  ah.GetSize = function()
+    return st.w, st.h
+  end
+  ah.SetSize = function(_, w, h)
+    st.w, st.h = w, h
+  end
   AuctionHouseFrame = ah
   AX.db.settings.ahWin = { x = 300, y = 650, s = 0.8 }
   fire("AUCTION_HOUSE_SHOW")
@@ -1324,18 +1390,45 @@ do
   st.l, st.t = 420, 500
   ah.scripts.OnDragStop()
   eq(AX.db.settings.ahWin.x, 420, "moved x saved")
+  -- a re-show mid-drag must not snap the window back to the saved spot
+  ah.scripts.OnDragStart()
+  st.l, st.t = 600, 400
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.l, 600, "no snap back while dragging")
+  ah.scripts.OnDragStop()
+  eq(AX.db.settings.ahWin.x, 600, "drag end saved")
   eq(AX.db.settings.ahWin.s, 0.8, "scale kept")
   AX.AHWindowCommand("scale 1.2")
   eq(AX.db.settings.ahWin.s, 1.2, "scale command")
-  eq(st.l, 280, "top-left kept on rescale")
+  eq(st.l, 400, "top-left kept on rescale")
   AX.AHWindowCommand("lock")
   eq(AX.db.settings.ahLocked, true, "locked")
   ah.scripts.OnDragStart()
-  eq(rawget(ah, "axMoving"), nil, "no drag while locked")
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.l, 400, "not moving while locked")
   AX.AHWindowCommand("lock")
   AX.AHWindowCommand("reset")
   eq(AX.db.settings.ahWin, nil, "reset")
   eq(st.scale, 1, "reset scale")
+  -- real resize: a bigger saved size is applied, Blizzard's size is the minimum
+  AX.db.settings.ahWin = { x = 10, y = 700, s = 1, w = 1000, h = 700 }
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.w, 1000, "saved width applied")
+  eq(st.h, 700, "saved height applied")
+  AX.db.settings.ahWin = { x = 10, y = 700, s = 1, w = 300, h = 200 }
+  ah.scripts.OnShow()
+  runTimers()
+  eq(st.w, 800, "never smaller than Blizzard's size")
+  AX.AHWindowCommand("reset")
+  eq(st.w, 800, "reset size")
+  -- filter list toggle is saved
+  AX.AHWindowCommand("filters")
+  eq(AX.db.settings.ahCatsHidden, true, "categories hidden")
+  AX.AHWindowCommand("filters")
+  eq(AX.db.settings.ahCatsHidden, nil, "categories shown")
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end
@@ -1354,13 +1447,23 @@ do
   eq(r.total, 13299, "commodity total")
   eq(r.market, 450, "market from TSM")
   eq(r.lowest, 400, "lowest from TSM")
-  eq(AX.GapText(r.gap), "|cffff6666+7%|r", "above lowest")
+  eq(AX.GapText(r.gap), "|cffff6666+7.2%|r", "above lowest")
   -- item: buyout is for the whole auction
   r = AX.OwnedFigures({ itemKey = { itemID = 2454 }, quantity = 2, buyoutAmount = 760 }, false)
   eq(r.unit, 380, "item unit")
   eq(r.total, 760, "item total")
-  eq(AX.GapText(r.gap), "|cff66ff66-5%|r", "below lowest")
-  eq(AX.GapText(0.2), "|cff66ff660%|r", "at lowest")
+  eq(AX.GapText(r.gap), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t" .. " |cff66ff66-5.0%|r", "below lowest: check")
+  eq(AX.GapText(0), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t", "lowest: check")
+  eq(AX.GapText((429 - 428) / 428 * 100), "|cffff6666+0.2%|r", "1c above is not 0%")
+  eq(AX.GapText(25.4), "|cffff6666+25%|r", "big gaps whole")
+  eq(r.lowest, 400, "lowest column value")
+  -- column widths: drag a left edge left to widen, clamped, saved, reset
+  eq(AX.OwnedColWidth("market"), 90, "default width")
+  eq(AX.ResizeOwnedCol("market", -25), 115, "dragged left 25px")
+  eq(AX.OwnedColWidth("market"), 115, "width saved")
+  eq(AX.ResizeOwnedCol("gap", 500), 30, "minimum width")
+  AX.ResetOwnedCols()
+  eq(AX.OwnedColWidth("market"), 90, "reset")
   eq(AX.GapText(nil), "|cff555555-|r", "no lowest")
   -- a fresh search beats TSM and skips your own units
   AX.latest[2454] = { t = time(), s = AX.Encode({ [300] = 5, [350] = 10 }, { [300] = 5 }) }
@@ -1383,5 +1486,48 @@ do
   cell:Populate({ itemKey = { itemID = 2454 }, quantity = 31, buyoutAmount = 429 })
   eq(text, AX.Money(13299), "total cell text")
   AX.TSM = realTSM
+end
+-- themes: ten palettes, saved account-wide, palette tables filled in place
+do
+  eq(#AX.THEMES, 10, "ten themes")
+  local seen = {}
+  for _, t in ipairs(AX.THEMES) do
+    assert(not seen[t.key], "duplicate theme " .. t.key)
+    seen[t.key] = true
+    for _, k in ipairs({ "bg", "bar", "edge", "line", "tab", "accent", "head" }) do
+      eq(#t[k], 4, t.key .. " " .. k)
+    end
+  end
+  local P = AX.UI.PALETTE
+  eq(AX.ThemeKey(), "goldsteel", "default theme")
+  eq(P.accent, AX.UI.ACCENT, "palette shares the accent table")
+  -- a painted texture follows the theme
+  local painted
+  local tex = setmetatable({
+    SetColorTexture = function(_, r, g, b, a)
+      painted = { r, g, b, a }
+    end,
+  }, frameMeta)
+  local parent = setmetatable({
+    CreateTexture = function()
+      return tex
+    end,
+  }, frameMeta)
+  AX.UI.Tex(parent, P.edge)
+  AX.ApplyTheme("midnight")
+  eq(AX.db.settings.theme, "midnight", "theme saved")
+  eq(P.accent[3], 1, "midnight accent blue")
+  eq(P.accentFill[4], 0.3, "derived alpha kept")
+  eq(painted[3], AX.FindTheme("midnight").edge[3], "texture repainted")
+  eq(AX.FindTheme("3").key, "emerald", "find by number")
+  eq(AX.FindTheme("Gold & Steel").key, "goldsteel", "find by name")
+  AX.ThemeCommand("nope")
+  eq(AX.ThemeKey(), "midnight", "unknown theme keeps current")
+  AX.ThemeCommand("1")
+  eq(AX.db.settings.theme, nil, "default theme clears the setting")
+  eq(P.accent[2], 0.78, "back to gold")
+  AX.db.settings.theme = "bogus"
+  eq(AX.ThemeKey(), "goldsteel", "unknown saved theme falls back")
+  AX.db.settings.theme = nil
 end
 print("all addon tests passed")

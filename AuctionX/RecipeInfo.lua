@@ -215,7 +215,7 @@ local function Box()
     b.fs:SetAllPoints()
     b.fs:SetJustifyH("LEFT")
     b.fs:SetWordWrap(false)
-    b.hl = U.Tex(b, { 1, 0.8, 0.3, 0.1 }, "HIGHLIGHT")
+    b.hl = U.Tex(b, U.ACCENT_ROW, "HIGHLIGHT")
     b.hl:SetAllPoints()
     b:SetScript("OnClick", function(self)
       local l = self.l

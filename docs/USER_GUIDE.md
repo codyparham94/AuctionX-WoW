@@ -153,6 +153,11 @@ Open with `/ax`, the **AuctionX** button on any profession window (which also se
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
 - **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every tab.
+- **Settings** (gear): opens the theme list. Pick one of ten color themes for this window: Gold & Steel
+  (the default), Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and Rose. Each row shows
+  a preview of its colors. The change is instant, and the choice is saved for every character on your
+  account. Click the gear again to close the list. `/ax theme` lists them, `/ax theme ember` or
+  `/ax theme 7` picks one.
 - **back / front**: sends the window behind other windows (the auction house, your bags) or brings it to the
   front. Remembered.
 - **x**: close.
@@ -176,7 +181,8 @@ The heart of AuctionX: every recipe of the selected profession, best profit firs
 
 Toolbar: **Full Scan**, **Scan profession**, **Stop**, **Expand all / Collapse all**, **Track crafts / All
 crafts** (show only tracked crafts), **Known only / All recipes** (only recipes you or an alt know; this
-also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box.
+also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box. The scan
+buttons show on every tab; the list filters only on Crafts and Favorites (Known only also on Skill Up).
 
 Columns:
 
@@ -192,8 +198,8 @@ Columns:
 | Sold/d | units of the product sold per day |
 | Last sold | how long ago the latest inferred sale was |
 | Learn | skill needed to learn the recipe (`~` = estimate). Red while your skill is below it; otherwise the recipe's colour at your skill (orange, yellow, grey) |
-| Signal | **Buy**: profitable and materials at or under their usual cost. **Fair**: profitable, materials a bit high. **Wait**: no profit, a spiked sale price, materials 20%+ over usual, or not enough listed |
-| heart | add to **Favorites** |
+| Signal | **Buy**: profitable and materials at or under their usual cost. **Fair**: profitable, materials a bit high, or the product hardly sells (under 0.1 a day). **Wait**: no profit, a spiked sale price, materials 20%+ over usual, or not enough listed |
+| star | add to **Favorites** |
 | `?` | where the recipe comes from (hover for a summary, click for the full box) |
 | Track box | tracked crafts show under Track crafts, go into Stock up, and their missing materials into the Cart's Add tracked |
 | `x` | hide the craft (Clear brings it back) |
@@ -208,10 +214,11 @@ time window, click it to search the product.
 for the products to your plan, adds those materials to the Cart, and lists vendor materials in chat.
 **Clear** resets tracking, quantities and hidden crafts (favorites stay).
 
-**Deals** (bottom panel). Materials of this profession listed now 20%+ under their usual price over the last
-**1**, **3** or **7 days** (buttons on the right): price now, usual, discount, saving per unit, how many units
-are at that price and what they cost in total, how many recipes use it, and how many are listed. `T` marks a
-TSM price. Click to search.
+**Deals** (bottom panel). Materials used by at least one recipe of this profession, listed now 20%+ under their
+usual price over the last **1**, **3** or **7 days** (buttons on the right): price now, usual, discount, saving
+per unit, how many units are at that price and what they cost in total, how many recipes use it, and how many
+are listed. Your own listings are left out (a TSM price can't tell them apart). `T` marks a TSM price. Click to
+search.
 
 ### 7.2 Raid Items
 
@@ -295,27 +302,29 @@ all your characters hold) to the plan and the Cart, then opens the Cart.
 
 ### 7.7 Favorites
 
-The crafts you hearted, per profession, in the same layout as Crafts.
+The crafts you starred, per profession, in the same layout as Crafts.
 
 ### 7.8 Auctions
 
 Your listings on every character (as of each character's last visit to the auction house's Auctions tab),
 against the cheapest listing by someone else in your latest search: your price, **Lowest other** (T = TSM,
 which may include yours), **Undercut by**, **Ahead** (units cheaper than yours), time left and a suggested
-**Repost at** price. Boxes: listings, value listed, how many are undercut, when last read. Cancelling and
-reposting is up to you.
+**Repost at** price. Boxes: listings, value listed, how many are undercut, when last read. A listing whose
+time ran out since that character last looked shows **ended?** (sold or expired, the game hasn't said) and is
+left out of the boxes and of Inventory's "On AH". Cancelling and reposting is up to you.
 
 ### 7.9 Ledger
 
 Sales, purchases, expiries and cancels over **7, 30 or 90 days**, read from auction house mail whenever you
-open a mailbox (sales after the 5% cut). Per item: sold, revenue, bought, spent, net, expired, cancelled,
-expire %. AuctionX never takes, returns or deletes mail; mail you never open in game is not counted. Kept 90
+open a mailbox (sales after the 5% cut). Per item: sold (units), revenue, bought, spent, net, expired (units),
+cancelled (auctions), expire % (expired units out of sold + expired units). AuctionX never takes, returns or deletes mail; mail you never open in game is not counted. Kept 90
 days.
 
 ### 7.10 Gold
 
 Gold on all your characters (each as of its last login), the change since yesterday and over 7 days (the
-account total is logged once a day), a bar per character, and the game's gold and auction statistics for the
+account total is logged once a day on login; on days you didn't log in, the newest earlier day is used, shown
+as "vs <date>"), a bar per character, and the game's gold and auction statistics for the
 logged-in character where the client provides them.
 
 ### 7.11 Inventory
@@ -363,9 +372,17 @@ won't buy while a watch scan is running.
 ## 9. At the auction house
 
 **Movable, resizable window.** Drag the auction house by its title bar (or any empty part) to move it.
-Drag the grip in the bottom right corner, or hold Ctrl and scroll on the title bar, to resize (scale 0.5 to
-1.6). AuctionX's own panels move and scale with it. The spot is remembered. `/ax ah reset` puts it back,
-`/ax ah scale 0.9` sets a size, `/ax ah lock` locks or unlocks it, `/ax ah` shows the current state.
+Drag the gold square just below the bottom right corner to make the window bigger: the result lists get
+more rows and wider columns, and AuctionX's chart and stats re-fit. It can't go smaller than Blizzard's
+size. Hold Ctrl and scroll on the title bar to zoom everything (0.5 to 1.6). The spot, size and zoom are
+remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah lock` locks or unlocks it,
+`/ax ah` shows the current state.
+
+**Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
+the results use the whole width; click it again to bring it back. `/ax ah filters` does the same.
+
+**AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns
+it off or on.
 
 **Item page chart.** Click an item in Browse and a chart appears under the price list: lowest ask (gold
 line), median ask (grey), TSM market value (blue, when close to the data) and units listed (bars). Ranges
@@ -375,12 +392,15 @@ region average and historical, sold per day, sale rate, craft cost and craft vs 
 vendor price, your auctions of it, and a post price for items you own. On stackable goods the stats sit under
 the buy controls and never cover the Buy button. `/ax chart` turns the chart off and on.
 
-**Candlestick window.** **Pop out** on the chart (or `/ax candles <item link or id>`, or `/ax candles` with an
-item page open) opens a separate, movable, resizable window: one candle per time slot (open, high, low, close
-of the lowest ask), units listed underneath, ranges **6h, 24h, 3d, 1w, 1mo**, **Candles / Line**, **MA 7/25**
-moving averages, **TSM market** line, a crosshair with an O/H/L/C legend, the current price ladder ("Market
-depth") and High / Low / Listed now / Sold per day. Scroll to zoom, drag to pan, double-click or **Back to now**
-to reset. It covers the last month of history.
+**Candlestick window.** **Pop Out Chart** on the auction house's top row (beside Back and "N Available"),
+or `/ax candles <item link or id>` (or `/ax candles` with an item page open), opens a separate price chart
+window styled like a trading terminal: one candle per time slot (open, high, low, close of the lowest ask),
+flat grey candles carrying the last price between scans, units listed underneath, a range menu (**6 hours** to
+**1 year**), a style menu (**Candles / Line / Area**), **MA 7/25** and **TSM market** check boxes, a crosshair
+with an O/H/L/C legend, the current price tag on the axis, the price ladder ("Market Depth", with the biggest
+"wall" called out) and High / Low / Listed Now / Sold / Day. Scroll to zoom, drag to pan, double-click or
+**Back to now** to reset. It opens beside the auction house; move or resize it and it remembers where.
+`/ax candles reset` puts it back.
 
 **Auctions tab columns.** Your listings get **Buyout Price**, **Market** (TSM market value per unit),
 **Gap** (how far your price sits above, red, or below, green, the lowest listing by someone else, from a
@@ -438,9 +458,10 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax cart` | open the Cart tab |
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | show or hide the post window |
-| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock` | auction house window position and size |
+| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo` | auction house window position, size, zoom, category list, logo |
 | `/ax chart` | item page chart on or off |
-| `/ax candles [link or id]` | candlestick window |
+| `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
+| `/ax theme [name or number]` | list the window themes, or pick one |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 
@@ -483,7 +504,8 @@ auction house; they only read files the game already wrote.
   the same craft ranking) for your own tools. `python axparse.py --watch` re-parses after every `/reload`.
 - **Shared price database**: with two PCs, one runs the parser as a small home-network server; the other
   uploads its scans after each save. The parser writes an `AuctionX_History` addon whose history (up to a
-  year) appears in the item page chart on both PCs. Setup: `tools/install-sync.ps1` (see the README).
+  year) appears in the item page chart on both PCs. Setup: `tools/install-sync.ps1` (see the README); on the
+  uploading PC, pass `-Server` with the database PC's IPv4 address.
 - **Updater** (`tools/update.ps1`): installs the latest release if it is newer.
 
 ## 16. Troubleshooting and FAQ
