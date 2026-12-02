@@ -322,7 +322,8 @@ local function CreateCrates(parent, top)
     AX.OpenTab("cart")
   end, 20)
   shop:SetPoint("TOPRIGHT", -U.PAD, top - 68)
-  p.tbl = K.Table(p, top - 92, COLS, 18)
+  local n = U.Fit(18, ROW)
+  p.tbl = K.Table(p, top - 92, COLS, n)
   p.tbl.pick = "crates"
   p.tbl.click = function(e, button)
     if button ~= "LeftButton" then
@@ -337,7 +338,7 @@ local function CreateCrates(parent, top)
   K.Scrolls(p, p.tbl)
   K.Foot(
     p,
-    top - 92 - 22 - 18 * ROW - 8,
+    top - 92 - 22 - n * ROW - 8,
     "Waylaid Crates drop from mobs and sell on the AH; each takes ONE of its bundles. "
       .. "Click a crate for every bundle: buy it on the AH or craft it (recipes you or an alt know; green = cheapest). "
       .. "Total = crate + cheapest fill; Per Favor = Total / Merchant's Favor it pays (white crates half of green; Artisan "

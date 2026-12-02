@@ -110,7 +110,7 @@ pages. Gold is shown in the bottom ribbon.
     a vendor recipe also shows its vendor, zone, coordinates and price, and clicking that line sets a map pin
     (and a TomTom arrow when TomTom is loaded). **Shop all** ticks the plan's crafts with their counts and adds
     every material you are short of (after what all characters hold) to the plan as buy entries, so they go
-    in the Cart and tint in the AH browse list; buy each by hand, one purchase per item.
+    in the Cart; buy each by hand, one purchase per item.
     Time-gated recipes (transmutes, Mooncloth; cooldowns from the game tables) are skipped by default;
     **Cooldowns: 1 day / 3 days / 1 week** lets the plan use as many as fit (one now, one per cooldown), and
     **Wait** shows how long a step takes. Learn levels, colours and sources come from `Sources.lua`, built by
@@ -144,7 +144,7 @@ The title bar shows when the next full scan is allowed and what the current scan
 - Also recorded: gold, skills, known recipes (open each profession window once), bag counts, bank counts
   (open the bank), your own auctions.
 - Tooltips: lowest ask, units listed, age; on items you own, a post price (1c under the lowest real tier).
-- `/ax import`: paste a plan string from Claude; plan items get tinted in the browse list and show in tooltips.
+- `/ax import`: paste a plan string from Claude; plan items show in tooltips.
 
 Data reaches disk on `/reload`, logout or exit (WoW only writes SavedVariables then).
 
