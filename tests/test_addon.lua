@@ -1485,6 +1485,13 @@ do
   AX.ResetOwnedCols()
   eq(AX.OwnedColWidth("market"), 90, "reset")
   eq(AX.GapText(nil), "|cff555555-|r", "no lowest")
+  -- Browse results "7d %": lowest now against the usual price (TSM market 450 here)
+  eq(AX.ChangeText(2454, 400), "|cff66ff66-11%|r", "below usual: green")
+  eq(AX.ChangeText(2454, 500), "|cffff6666+11%|r", "above usual: red")
+  eq(AX.ChangeText(2454, 451), "|cffcccccc+0%|r", "about usual: gray")
+  eq(AX.ChangeText(999999, 400), "|cff555555-|r", "no usual price")
+  eq(AX.ChangeText(2454, nil), "|cff555555-|r", "no price")
+  eq(AX.InstallBrowseColumn ~= nil, true, "browse column installer")
   -- a fresh search beats TSM and skips your own units
   AX.latest[2454] = { t = time(), s = AX.Encode({ [300] = 5, [350] = 10 }, { [300] = 5 }) }
   eq((AX.LowestOther(2454)), 350, "lowest other from search")
