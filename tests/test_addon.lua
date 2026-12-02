@@ -884,6 +884,39 @@ do
   eq(pts[1][4], 320, "summary median")
   eq(pts[2][3], 10, "qty")
   eq(#AX.ChartSeries(4479, DAY, now), 1, "chart points in 24h")
+  -- shared history (AuctionX_History addon): base-36 gaps, merged with saved scans, same second once
+  local function b36(n)
+    local d, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    repeat
+      local r = n % 36
+      out = d:sub(r + 1, r + 1) .. out
+      n = math.floor(n / 36)
+    until n == 0
+    return out
+  end
+  local t1, t2 = math.floor(now - 200 * DAY), math.floor(now - 2 * DAY)
+  _G.AuctionX_History = {
+    v = 1,
+    t = 1,
+    houses = {
+      ["Alliance-18"] = {
+        [4479] = ("%s,%s,%s,%s;%s,%s,%s,%s"):format(b36(t1), b36(700), b36(5), b36(710), b36(t2 - t1), b36(1), b36(1), b36(1)),
+      },
+    },
+  }
+  hs.scans[3].t, hs.scans[4].t = t2, t2 -- whole seconds, as WoW saves them
+  local hp = AX.HistoryPoints(4479)
+  eq(#hp, 2, "history points")
+  eq(hp[1][1], t1, "history time")
+  eq(hp[1][2], 700, "history min")
+  eq(hp[1][4], 710, "history median")
+  eq(#AX.ChartSeries(4479, 30 * DAY, now), 3, "history point of a saved scan's second counts once")
+  local year = AX.ChartSeries(4479, 365 * DAY, now)
+  eq(#year, 5, "1y range adds old history")
+  eq(year[1][2], 700, "oldest point from history")
+  eq(AX.HistoryPoints(9999), nil, "no history for item")
+  _G.AuctionX_History = nil
+  eq(AX.HistoryPoints(4479), nil, "no history addon")
   local st = AX.ChartStats(pts)
   eq(st.low, 250, "range low")
   eq(st.high, 300, "range high")
