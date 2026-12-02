@@ -88,6 +88,14 @@ local function runTimers(all)
   end
 end
 
+function CreateFont()
+  return setmetatable({}, {
+    __index = function()
+      return function() end
+    end,
+  })
+end
+
 local frames = {}
 local fire
 local frameMeta
@@ -205,6 +213,7 @@ for _, file in ipairs({
   "UI.lua",
   "Recipes.lua",
   "Sources.lua",
+  "Round.lua",
   "Crafts.lua",
   "Theme.lua",
   "Ledger.lua",
@@ -1549,5 +1558,50 @@ do
   AX.db.settings.theme = "bogus"
   eq(AX.ThemeKey(), "goldsteel", "unknown saved theme falls back")
   AX.db.settings.theme = nil
+end
+-- rounded look and window opacity
+do
+  eq(AX.RoundRadius(6), 6, "radius kept")
+  eq(AX.RoundRadius(30), 12, "radius capped at the biggest ring")
+  eq(AX.RoundRadius(2), 4, "radius at least the smallest ring")
+  eq(AX.RoundRadius(12, 100, 18), 9, "radius at most half the height")
+  local P = AX.UI.PALETTE
+  eq(AX.WindowOpacity(), AX.OPACITY_DEFAULT, "default opacity")
+  eq(P.win[4], AX.OPACITY_DEFAULT, "window fill uses the opacity")
+  eq(AX.SetOpacity(0.7), 0.7, "opacity set")
+  eq(AX.db.settings.opacity, 0.7, "opacity saved")
+  eq(P.win[4], 0.7, "window fill follows")
+  eq(P.win[1], P.bg[1], "window fill is the theme background")
+  eq(AX.SetOpacity(0.2), 0.6, "clamped to 60%")
+  eq(AX.SetOpacity(0.93), 0.95, "rounded to 5%")
+  AX.OpacityCommand("100")
+  eq(AX.WindowOpacity(), 1, "/ax opacity 100 = solid")
+  AX.OpacityCommand("85")
+  eq(AX.db.settings.opacity, nil, "default opacity clears the setting")
+  -- a rounded frame keeps the backdrop color API: the edge color means "on"
+  local fills, edges = {}, {}
+  local f = setmetatable({}, frameMeta)
+  local rr = setmetatable({
+    SetFill = function(_, r, g, b, a)
+      fills[#fills + 1] = { r, g, b, a }
+    end,
+    SetEdge = function(_, r, g, b, a)
+      edges[#edges + 1] = { r, g, b, a }
+    end,
+  }, { __index = function() end })
+  local realRound = AX.RoundRect
+  AX.RoundRect = function()
+    return rr
+  end
+  local A = AX.UI.ACCENT
+  AX.UI.Flat(f, P.bar, AX.UI.EDGE, 6)
+  AX.RoundRect = realRound
+  eq(edges[#edges][4], 0.09, "theme edge drawn as a faint hairline")
+  rr.toggle = true
+  f:SetBackdropBorderColor(A[1], A[2], A[3], 1)
+  eq(edges[#edges][1], A[1], "accent edge = on")
+  eq(fills[#fills][4], 0.2, "toggle on gets an accent tint")
+  f:SetBackdropBorderColor(unpack(AX.UI.EDGE))
+  eq(fills[#fills][1], P.bar[1], "off again: normal fill")
 end
 print("all addon tests passed")

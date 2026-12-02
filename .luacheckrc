@@ -22,6 +22,7 @@ read_globals = {
   "C_SuperTrack",
   "C_Timer",
   "C_TradeSkillUI",
+  "CreateFont",
   "CreateFrame",
   "DEFAULT_CHAT_FRAME",
   "Enum",
