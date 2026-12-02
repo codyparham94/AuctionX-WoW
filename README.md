@@ -20,6 +20,8 @@ on login. AuctionX does not use BootyBay Broker (support removed in 2.8.1).
 
 ## Crafts window (`/ax`)
 
+Open it with `/ax`, or with the **AX** tab at the end of the auction house's bottom tab row.
+
 Opens from `/ax` or the **AuctionX** button on a
 profession window (which also selects that profession). Escape closes it. Gold is shown next to the title.
 

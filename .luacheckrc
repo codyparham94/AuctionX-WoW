@@ -13,6 +13,7 @@ read_globals = {
   "AuctionHouseTableBuilder",
   "AuctionMasterDB",
   "C_AddOns",
+  "PanelTemplates_TabResize",
   "C_AuctionHouse",
   "C_Container",
   "C_GameRules",
