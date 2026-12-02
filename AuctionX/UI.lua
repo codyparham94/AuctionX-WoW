@@ -1,7 +1,5 @@
--- AuctionX UI: tooltip hints, plan highlights, the plan import box, /ax.
--- The main window is the Crafts window (Crafts.lua).
--- It only adds its own frames and an overlay texture on browse rows; it never
--- replaces Blizzard's or other addons' frames.
+-- AuctionX UI: tooltip hints, the plan import box, /ax.
+-- The AuctionX pages (Crafts.lua) live in the terminal's window.
 local _, AX = ...
 
 local importBox
@@ -19,9 +17,8 @@ local function PlanLine(e)
   return "|cffccccccWATCH|r " .. name
 end
 
--- Redraws what shows prices: browse-list tints and the Crafts window.
+-- Redraws what shows prices: the AuctionX pages.
 function AX.Refresh()
-  AX.Tint()
   if AX.RefreshCrafts then
     AX.RefreshCrafts()
   end
@@ -87,57 +84,6 @@ function AX.ShowImport()
 end
 
 ---------------------------------------------------------------------------
--- Highlights: plan items in the browse list get a tint.
----------------------------------------------------------------------------
-local COLORS = { B = { 0.2, 1, 0.3 }, S = { 0.3, 0.7, 1 }, W = { 1, 0.85, 0.2 } }
-function AX.Tint()
-  local list = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame and AuctionHouseFrame.BrowseResultsFrame.ItemList
-  local box = list and list.ScrollBox
-  if not box or not box.ForEachFrame then
-    return
-  end
-  pcall(box.ForEachFrame, box, function(row)
-    local data = row.GetElementData and row:GetElementData()
-    local id = type(data) == "table" and data.itemKey and data.itemKey.itemID
-    local e = id and AX.PlanFor(id)
-    if e and not row.axGlow then
-      row.axGlow = row:CreateTexture(nil, "OVERLAY")
-      row.axGlow:SetAllPoints()
-    end
-    if row.axGlow then
-      if e then
-        local c = COLORS[e.a]
-        row.axGlow:SetColorTexture(c[1], c[2], c[3], 0.18)
-      end
-      row.axGlow:SetShown(e ~= nil)
-    end
-  end)
-end
-
-local hooked = false
-local function HookAH()
-  if hooked or not AuctionHouseFrame then
-    return
-  end
-  hooked = true
-  local list = AuctionHouseFrame.BrowseResultsFrame and AuctionHouseFrame.BrowseResultsFrame.ItemList
-  local box = list and list.ScrollBox
-  if box and box.RegisterCallback and ScrollBoxListMixin and ScrollBoxListMixin.Event then
-    pcall(box.RegisterCallback, box, ScrollBoxListMixin.Event.OnDataRangeChanged, function()
-      AX.Tint()
-    end, box)
-  end
-end
-
-AX.On("AUCTION_HOUSE_SHOW", HookAH)
-AX.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
-  C_Timer.After(0, AX.Tint)
-end)
-AX.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function()
-  C_Timer.After(0, AX.Tint)
-end)
-
----------------------------------------------------------------------------
 -- Tooltips: market line on every item seen, post hint on items you own, plan line.
 ---------------------------------------------------------------------------
 local function AddTooltip(tt, id)
@@ -190,16 +136,10 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.StartWatchScan()
   elseif cmd == "post" then
     AX.TogglePost()
-  elseif cmd == "ah" then
-    AX.AHWindowCommand(rest)
   elseif cmd == "buy" then
     AX.CartBuyAll()
   elseif cmd == "cart" then
     AX.OpenTab("cart")
-  elseif cmd == "chart" then
-    AX.ToggleChart()
-  elseif cmd == "candles" or cmd == "candle" then
-    AX.CandlesCommand(ParseId(rest), rest:lower())
   elseif cmd == "import" then
     AX.ShowImport()
   elseif cmd == "watch" then
@@ -227,7 +167,7 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.Refresh()
   else
     AX.Print(
-      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax ah [reset|scale <n>|lock|filters|logo] (AH window), /ax chart (item page chart on/off), /ax candles [link or id] (candlestick window), /ax watch [add|del <link or id>|clear|recipes]"
+      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax watch [add|del <link or id>|clear|recipes]"
     )
   end
 end

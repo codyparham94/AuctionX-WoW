@@ -38,8 +38,6 @@ Contents
 - **Skill-up planner.** The cheapest path from your skill to a target, at today's prices.
 - **Buying and posting help.** Tick what you want, then buy it at or below market price, or post the
   contents of your bags at market price, one click per purchase or post.
-- **Auction house upgrades.** A price chart on every item page, a pop-out candlestick chart, a movable and
-  resizable auction house window, and better columns on your Auctions tab.
 - **Bookkeeping.** A ledger of sales and purchases from your mail, an inventory and net worth across all
   your characters, and gold over time.
 
@@ -363,59 +361,6 @@ won't buy while a watch scan is running.
 
 ## 9. At the auction house
 
-**Movable, resizable window.** Drag the auction house by its title bar (or any empty part) to move it.
-Drag the gold square just below the bottom right corner to make the window bigger: the result lists get
-more rows and wider columns, and AuctionX's chart and stats re-fit. It can't go smaller than Blizzard's
-size. Hold Ctrl and scroll on the title bar to zoom everything (0.5 to 1.6). The spot, size and zoom are
-remembered. `/ax ah reset` puts it back, `/ax ah scale 0.9` sets a zoom, `/ax ah lock` locks or unlocks it,
-`/ax ah` shows the current state.
-
-**AX tab.** The **AX** tab at the end of the auction house's bottom tab row (after Buy, Sell, Auctions and
-any tabs other addons add) opens or closes the AuctionX window, same as typing `/ax`.
-
-**Hide the category list.** The arrow button above the category list (Weapons, Armor, ...) folds it away so
-the results and their columns stretch across the whole width; click it again to bring it back. `/ax ah filters` does the same.
-A gold **Categories** heading sits beside the arrow while the list shows.
-
-**7d % column.** The Browse results get a **7d %** column at the right: the lowest price listed now against
-the item's usual price over the last 7 days (from your scans, else TSM's market value). Green means cheaper
-than usual, red dearer, gray about the same, and `-` when there is no usual price yet.
-
-**Market cards.** On the Browse page a row of five cards sits over the results: **Listings on AH** (auctions
-in your newest full scan, its item count and age), **Items tracked** (items with a price from your scans),
-**Your auctions** (live listings on all your characters here, and how many are undercut), **Gold** (this
-character) and **Full scan** (the countdown, or Ready). Click the Full scan card to run a full scan; like the
-button, it is refused while the 15-minute window is closed. When the 15 minutes are up while the auction house
-is open, the Full scan card turns gold, pulses and plays a short chime: one click runs the scan. It never
-scans on its own. The results move down to make room. `/ax ah cards`
-turns the cards off or back on.
-
-**AuctionX logo.** The AuctionX coin replaces the auctioneer's portrait in the top left. `/ax ah logo` turns
-it off or on.
-
-**Item page chart.** Click an item in Browse and a chart appears under the price list: lowest ask (gold
-line), median ask (grey), TSM market value (blue, when close to the data) and units listed (bars). Ranges
-**24h, 3d, 7d, 1mo, 3mo, 1y** (remembered). Hover for each scan's values. The stats box beside it shows:
-lowest and listed now, range average/low/high, change, average listed, cheapest hour of day, TSM market,
-region average and historical, sold per day, sale rate, craft cost and craft vs lowest (when craftable),
-vendor price, your auctions of it, and a post price for items you own. On stackable goods the stats sit under
-the buy controls and never cover the Buy button. `/ax chart` turns the chart off and on.
-
-**Candlestick window.** **Pop Out Chart** on the auction house's top row (beside Back and "N Available"),
-or `/ax candles <item link or id>` (or `/ax candles` with an item page open), opens a separate price chart
-window styled like a stock-market chart: one candle per time slot (open, high, low, close of the lowest ask),
-flat grey candles carrying the last price between scans, units listed underneath, a range menu (**6 hours** to
-**1 year**), a style menu (**Candles / Line / Area**), **MA 7/25** and **TSM market** check boxes, a crosshair
-with an O/H/L/C legend, the current price tag on the axis, the price ladder ("Market Depth", with the biggest
-"wall" called out) and High / Low / Listed Now / Sold / Day. Scroll to zoom, drag to pan, double-click or
-**Back to now** to reset. It opens beside the auction house; move or resize it and it remembers where.
-`/ax candles reset` puts it back.
-
-**Auctions tab columns.** Your listings get **Buyout Price**, **Market** (TSM market value per unit),
-**Gap** (how far your price sits above, red, or below, green, the lowest listing by someone else, from a
-search under 2 hours old, else TSM's lowest buyout) and **Total** (what the whole listing sells for). The
-Bid Price column is removed. If anything goes wrong, Blizzard's columns come back.
-
 **Post from bags** (a page of the terminal, under Portfolio; `/ax post` opens it). Every item in your bags
 that can be auctioned, priced at the lowest listing someone else has up now (from your last scan, else TSM's
 lowest buyout; market value if nobody lists it), with how that compares to its usual price and the total.
@@ -423,9 +368,6 @@ Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h 
 each click of **Post** posts one ticked item: all of it for stackable goods, one stack for others. If the game
 asks for confirmation (a price far from usual), the button turns into **Confirm post**. The game only lets an
 addon post inside a click, so it is one click per item: it can't list everything in one go.
-
-**Browse tints.** Items in your imported plan are tinted in the browse list: green = buy, blue = sell,
-yellow = watch.
 
 **The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
 auction house window never shows (it stays open out of sight, so buying and posting still work), and the
@@ -452,7 +394,7 @@ again after each auction house visit. It has a sidebar of pages:
 The button at the top right shows the time to the next full scan and turns into **Full scan ready** when
 you can run one. The terminal runs a full scan by itself when the auction house opens and again every 15
 minutes while it stays open (the server allows one each 15 minutes); `/axt autoscan off` turns that off and
-you click the button instead. A scan from the market cards or `/ax scan` fills it too. Your auctions refresh when you open the game's Auctions tab or click Refresh on
+you click the button instead. `/ax scan` fills it too. Your auctions refresh when you open the game's Auctions tab or click Refresh on
 the terminal's Auctions page. `/axt help` lists the terminal's commands.
 
 ## 10. Everywhere else in the game
@@ -480,7 +422,7 @@ AX1;B:<itemId>:<max copper each>:<qty>;S:<itemId>:<copper each>:<qty>;W:<itemId>
 ```
 
 `B` = buy up to qty at or below the price, `S` = post qty at the price, `W` = just watch. Example:
-`AX1;B:2771:125:95;S:3576:140:20;W:2589`. Plan items are tinted in the browse list, show a plan line in their
+`AX1;B:2771:125:95;S:3576:140:20;W:2589`. Plan items show a plan line in their
 tooltip, and join the watchlist. Plans are advice: buying happens through the Cart or by hand.
 
 ## 12. Slash commands and key binding
@@ -496,9 +438,6 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax cart` | open the Cart tab |
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | open the Post from bags page |
-| `/ax ah`, `/ax ah reset`, `/ax ah scale <0.5-1.6>`, `/ax ah lock`, `/ax ah filters`, `/ax ah logo`, `/ax ah cards` | auction house window position, size, zoom, category list, logo, market cards |
-| `/ax chart` | item page chart on or off |
-| `/ax candles [link or id]` | candlestick window (`/ax candles reset`: default position and size) |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 
@@ -574,11 +513,6 @@ mail: last mailbox visit).
 
 **The post price looks odd.** It is TSM's market value (or your usual price). Items without one show "no
 price" and can't be ticked.
-
-**The chart says "No AuctionX scans of this item in this range yet".** Search the item a few times over the
-day, or include it in a watch scan.
-
-**The auction house window is in a strange place.** `/ax ah reset`.
 
 **My data didn't save.** The game writes addon data only on `/reload`, logout or a normal exit, not on a crash.
 

@@ -23,12 +23,7 @@ Cart.lua
 Post.lua
 Reagents.lua
 RecipeInfo.lua
-Chart.lua
-Candles.lua
 Window.lua
-AHSkin.lua
-OwnedColumns.lua
-OwnedColumns.xml
 Terminal\Core.lua
 Terminal\History.lua
 Terminal\Markets.lua
