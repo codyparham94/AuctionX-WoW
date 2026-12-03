@@ -400,36 +400,52 @@ end
 -- Items whose name holds text (2+ letters), for a search box's suggestions: names
 -- that start with it first, then the rest, each alphabetical; at most max.
 ---@return { id: integer, name: string, icon: any }[]
+-- The names to search: every item the addon knows a name for, lowercased and sorted,
+-- built from saved names only (no GetItemInfo) and kept NAME_INDEX_TTL seconds.
+local NAME_INDEX_TTL = 120
+local nameIndex, nameIndexAt, nameIndexRealm
+local function NameIndex(self)
+  local realm = self:Realm()
+  local now = GetTime()
+  if nameIndex and nameIndexRealm == realm and now - nameIndexAt < NAME_INDEX_TTL then return nameIndex end
+  local known = AX.db and AX.db.items or {}
+  local list, seen = {}, {}
+  local function add(id, name)
+    if seen[id] or type(name) ~= "string" or name == "" then return end
+    seen[id] = true
+    list[#list + 1] = { id = id, name = name, lower = name:lower() }
+  end
+  for id, it in pairs(realm and realm.items or {}) do
+    local k = known[id]
+    add(id, it.n or (type(k) == "table" and k.n))
+  end
+  for id, it in pairs(known) do
+    if type(it) == "table" then add(id, it.n) end
+  end
+  table.sort(list, function(a, b) return a.lower < b.lower end)
+  nameIndex, nameIndexAt, nameIndexRealm = list, now, realm
+  return list
+end
+function FI:ResetNameIndex() nameIndex = nil end
+
 function FI:MatchItems(text, max)
   local needle = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if #needle < 2 or self:ItemIDFromLink(text) then return {} end
-  local seen, starts, has = {}, {}, {}
-  local function try(itemID, name)
-    if seen[itemID] or type(name) ~= "string" then return end
-    local at = name:lower():find(needle, 1, true)
-    if not at then return end
-    seen[itemID] = true
-    local list = at == 1 and starts or has
-    list[#list + 1] = { id = itemID, name = name }
+  local starts, has = {}, {}
+  for _, e in ipairs(NameIndex(self)) do
+    local at = e.lower:find(needle, 1, true)
+    if at == 1 then
+      starts[#starts + 1] = e
+      if #starts >= max then break end
+    elseif at and #has < max then
+      has[#has + 1] = e
+    end
   end
-  local realm = self:Realm()
-  local known = AX.db and AX.db.items or {}
-  for itemID, it in pairs(realm and realm.items or {}) do
-    local k = known[itemID]
-    try(itemID, (FI.GetItemInfo(itemID)) or it.n or (type(k) == "table" and k.n))
-  end
-  for itemID, it in pairs(known) do
-    if type(it) == "table" then try(itemID, it.n) end
-  end
-  local function byName(a, b) return a.name < b.name end
-  table.sort(starts, byName)
-  table.sort(has, byName)
   local out = {}
   for _, list in ipairs({ starts, has }) do
     for _, e in ipairs(list) do
       if #out >= max then return out end
-      e.icon = self:ItemIcon(e.id)
-      out[#out + 1] = e
+      out[#out + 1] = { id = e.id, name = e.name, icon = self:ItemIcon(e.id) }
     end
   end
   return out
@@ -800,7 +816,7 @@ SlashCmdList.AXTERMINAL = function(msg)
     if days then st.rareMinDays = math.max(2, tonumber(days)) end
     local p, g, d = FI.Deals:RareSettings()
     FI:Print("Rare finds: at least %d%% under the usual price and under its cheapest-typical price, worth %s+, seen on %d+ days. Pop-ups %s.",
-      math.floor(p * 100 + 0.5), FI.Money(g), d, st.rareAlerts == false and "off" or "on")
+      math.floor(p * 100 + 0.5), FI.Money(g), d, st.rareAlerts == true and "on" or "off")
     if not (pct or gold or days) then FI.DealsTab.kind = "Rare"; FI.UI:Show("deals") end
   elseif cmd == "loot" then
     FI.UI:Show("loot")
