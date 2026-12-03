@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.3.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.3.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -391,7 +391,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   of the scan status; click or Enter = `UI:ShowItem`). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
   `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
-- Portrait: the goat portrait in a gold ring (`Media/Logo`, 128x128 RGBA TGA; photo inside radius 53.5) on the portrait's center; the minimap button uses it too. `FI.PortraitTexture()` (Terminal/Core.lua) returns
+- Portrait: the AX coin (`Media/Logo`, 128x128 RGBA TGA built by `tools/gen_logo.py` from the 1024px coin PNG; coin and "AX" both centered on texel 64,64, lettering nudged ~0.6 px up for optical balance) on the portrait's center, 56x56; the minimap button uses it too. `FI.PortraitTexture()` (Terminal/Core.lua) returns
   `_G.AuctionX_Portrait` instead when set: a separate local addon `AuctionX_Custom` (OptionalDeps, never in the
   repo or the zip) sets it to its own 128x128 TGA, for a picture that can't ship.
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
