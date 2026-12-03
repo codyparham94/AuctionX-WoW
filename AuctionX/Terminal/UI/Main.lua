@@ -170,11 +170,20 @@ local function buildOptions(f, level)
     end,
     function() return FI.settings.deSalvager and true or false end,
     function(on) FI.settings.deSalvager = on; FI.Disenchant:ForgetCache(); FI.Deals:Run() end)
+  y = y - 8
+  width = math.max(width, row(W.Heading(panel, "Theme")))
+  y = y - 24
+  local themes = {}
+  for _, t in ipairs(FI.THEMES) do themes[#themes + 1] = { FI.ThemeLabel(t), t.key } end
+  local themeChoice = W.Dropdown(panel, themes, function(key) FI.ApplyTheme(key, true) end, 180)
+  width = math.max(width, row(themeChoice))
+  y = y - 34
   panel:SetSize(math.ceil(width) + OPT_PAD * 2, -y + OPT_PAD - 2)
 
   -- shows what's saved each time it opens (a slash command may have changed it)
   panel:SetScript("OnShow", function()
     for _, t in ipairs(toggles) do t:SetOn(t.get()) end
+    themeChoice:Select(FI.Theme().key)
   end)
   btn:SetScript("OnClick", function() panel:SetShown(not panel:IsShown()) end)
   btn.panel = panel
@@ -235,7 +244,7 @@ function UI:Build()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine(self.text:GetText() or "")
     GameTooltip:AddLine(("A guildmate runs a newer AuctionX (you have %s)."):format(FI.version or "?"), 1, 1, 1, true)
-    GameTooltip:AddLine("Update it with your addon manager (WowUp, CurseForge app) or from github.com/gusnino123/axtberg/releases, then /reload.", 1, 1, 1, true)
+    GameTooltip:AddLine("Update it with your addon manager (CurseForge app, WowUp), then /reload.", 1, 1, 1, true)
     GameTooltip:Show()
   end)
   upd:SetScript("OnLeave", GameTooltip_Hide)
@@ -590,6 +599,8 @@ function UI:Show(tab, noOpen)
     local ok, err = pcall(AX.SelectTab, axKey)
     if not ok then geterrorhandler()(err) end
   end
+  -- a page built just now gets the theme's tint too (Theme.lua)
+  if FI.PaintArt then FI.PaintArt(self.frame) end
   self:Note(tab)
 end
 
