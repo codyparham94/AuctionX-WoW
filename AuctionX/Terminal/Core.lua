@@ -800,7 +800,7 @@ SlashCmdList.AXTERMINAL = function(msg)
     if days then st.rareMinDays = math.max(2, tonumber(days)) end
     local p, g, d = FI.Deals:RareSettings()
     FI:Print("Rare finds: at least %d%% under the usual price and under its cheapest-typical price, worth %s+, seen on %d+ days. Pop-ups %s.",
-      math.floor(p * 100 + 0.5), FI.Money(g), d, st.rareAlerts == false and "off" or "on")
+      math.floor(p * 100 + 0.5), FI.Money(g), d, st.rareAlerts == true and "on" or "off")
     if not (pct or gold or days) then FI.DealsTab.kind = "Rare"; FI.UI:Show("deals") end
   elseif cmd == "loot" then
     FI.UI:Show("loot")
