@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.3.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.3.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -377,6 +377,10 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   ChartView: a **Draw** toggle draws trend lines saved per item in `realm.draw[id]` = `{ t1, p1, t2, p2, ray }`.
   Crafting, P&L and tooltip labels name the market's AH cut (`FI:CutText`). Not taken: guild sync, sharing,
   leaderboard, partner links, data packs, slash-command additions, and the upstream's own auction re-reads.
+- Money math (3.3.1): craft deposit = vendor sell price x `AX.DepositRate()` (60% for the longest duration,
+  shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
+  = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart
+  est. cost skip your own units (tier[3]); axparse.py matches (its deposit stays the 24 h one).
 - Gold above the window's top right (UI/Main.lua `UI.goldText`): `GetCoinTextureString(GetMoney())`, on
   `PLAYER_MONEY` and when shown.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
