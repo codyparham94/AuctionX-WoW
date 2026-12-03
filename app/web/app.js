@@ -127,7 +127,7 @@ function ScanUsual(id, days) {
   return lmed(l);
 }
 const histUsual = id => memo['u' + id] !== undefined ? memo['u' + id] : (memo['u' + id] = ScanUsual(id, 7) ?? null);
-const Usual = id => TSM('market', id) || histUsual(id) || TSM('region_market', id);
+const Usual = id => histUsual(id) || TSM('market', id) || TSM('region_market', id); // our data first, as the addon (3.6.0)
 
 function Gone(before, after) {
   const b = Decode(before), a = Decode(after);
@@ -149,7 +149,7 @@ function histGone(id) {
   }
   return (memo[k] = span ? gone / span * DAY : null);
 }
-const GonePerDay = id => TSM('region_sold_per_day', id) ?? histGone(id);
+const GonePerDay = id => histGone(id) ?? TSM('region_sold_per_day', id);
 
 // Inferred public sales: units gone from tiers at or below the top of the next detailed scan.
 function MarketSales(id, n) {
@@ -944,7 +944,7 @@ V.history = view => {
   view.append(el(`<div class="split"><div>
     <div class="bar"><span class="title">Lowest price, last ${days} days</span><span class="note">one bar per ${days === 7 ? '4 hours' : 'day'}</span></div>${bars(slices, n, st.low, st.high, 170)}
     <div class="bar"><span class="title">By hour of day</span><span class="note">${hs.cheap != null ? `cheapest around ${String(hs.cheap).padStart(2, '0')}:00, dearest around ${String(hs.dear).padStart(2, '0')}:00 (your clock)` : 'no scans yet'}</span></div>${bars(hs.hours, 24, hs.lo, hs.hi, 80, true)}
-    <div class="foot">TSM market ${M(TSM('market', id))}, min buyout ${M(TSM('min_buyout', id))}, region average ${M(TSM('region_market', id))}, region sold per day ${GonePerDay(id) != null ? GonePerDay(id).toFixed(1) : '-'}, vendor ${M(SellPrice(id))}.</div>
+    <div class="foot">TSM market ${M(TSM('market', id))}, min buyout ${M(TSM('min_buyout', id))}, region average ${M(TSM('region_market', id))}, sold per day ${GonePerDay(id) != null ? GonePerDay(id).toFixed(1) : '-'}, vendor ${M(SellPrice(id))}.</div>
     </div><div id="ladder"></div></div>`));
   const ll = latest.get(id), lad = ll ? tiersOf(ll) : cur.tiers; // the newest real ladder, even when TSM's price is newer
   const ms = MarketSales(id, 10);

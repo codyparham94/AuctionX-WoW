@@ -18,9 +18,10 @@ By hand:
 2. Optional, for the desktop window: download `AuctionX.exe` from the
    [latest release](https://github.com/codyparham94/AuctionX-WoW/releases/latest) (see `app/README.md`).
 
-Optional addon that improves prices: **TradeSkillMaster** (with the TSM desktop app syncing AuctionDB) adds
-market values and region sale rates. It is not required. If it is missing, the addon shows a one-time popup
-on login. AuctionX does not use BootyBay Broker (support removed in 2.8.1).
+Recommended (optional): the free **TradeSkillMaster** addon *and* the **TSM desktop app**
+(https://tradeskillmaster.com/install). AuctionX prices from your own scans first; TSM fills in items you
+haven't scanned and adds region sale rates. If TSM or its app's prices are missing, the addon shows a
+one-time tip after login (`/ax prices` shows it again). AuctionX does not use BootyBay Broker (support removed in 2.8.1).
 
 ## AuctionX pages (`/ax`)
 
@@ -34,7 +35,7 @@ button on a profession window, which also selects that profession) opens it on t
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
 - Click any column header (in the craft list or Deals) to sort: highest first, click again for lowest
   first, a third time back to the default (best profit). Names sort A-Z first.
-- **Sold/d**: units sold per day (TSM region rate when TSM is installed, else from consecutive full scans).
+- **Sold/d**: units sold per day (from the shared price history or consecutive full scans, else TSM's region rate).
   **Level**: the skill at which the recipe turns yellow. The game data has no required skill, so this is the
   closest number; it is orange while your skill is below it, yellow until the recipe turns grey, then grey.
   **Learn**: the skill needed to learn the recipe (from the recipe item's data, capped at 300).
@@ -64,12 +65,13 @@ button on a profession window, which also selects that profession) opens it on t
   the logged-in character, where this client provides them.
 - **Stock up** adds buy entries for the ticked crafts' AH materials and sell entries for the products to the
   plan, and lists vendor materials in chat.
-- **TradeSkillMaster**: when TSM is installed (with its desktop app syncing AuctionDB), AuctionX reads it
-  through `TSM_API`: TSM market value is the usual price (then our own 7-day median, then TSM region
-  market), TSM region sold per day is the sales rate, and TSM min buyout prices any item we have not
-  searched in the last 2 hours (shown as `TSM` on material lines). A fresh search always wins, because it
-  has the whole ladder. The parser reads the same TSM data from `TradeSkillMaster_AppHelper\AppData.lua`
-  into `latest.json` (`tsm` per item) and uses it the same way in the craft ranking.
+- **Price sources**: our own data first (your scans plus the shared `AuctionX_History` addon when present),
+  TradeSkillMaster only where that has nothing. When TSM is installed (with its desktop app running),
+  AuctionX reads it through `TSM_API`: the usual price is our own 7-day median, then TSM market value, then
+  TSM region market; sold per day is ours, then TSM region sold per day; and TSM min buyout prices any item
+  we have not searched in the last 2 hours (shown as `TSM` on material lines). A fresh search always wins,
+  because it has the whole ladder. The parser reads the same TSM data from
+  `TradeSkillMaster_AppHelper\AppData.lua` into `latest.json` (`tsm` per item) and uses it the same way.
 - **Craft Deals** (its own page): reagents (your own listings left out) now 20%+ under their usual price over the last
   **1**, **3** or **7 days**, for this profession or **All professions** (median of the lowest ask per scan, TSM market
   value if never scanned), with the saving per unit, units at that price and their total cost, how many crafts use it,
@@ -85,8 +87,8 @@ button on a profession window, which also selects that profession) opens it on t
     craft, the needed count for a material). **Add to cart** (bottom right of the window) puts every ticked row in
     the Cart and clears the ticks.
   - **Gold**: every character's gold, change over 1 and 7 days, and the game's gold statistics.
-  - **Cart** (was Shopping): items to buy with how many, bought so far, the max price (TSM market value, else the
-    usual price), lowest now and the estimated cost. **Buy next** buys at or below the max until every quantity
+  - **Cart** (was Shopping): items to buy with how many, bought so far, the max price (the usual price: our
+    own 7-day median, else TSM market value), lowest now and the estimated cost. **Buy next** buys at or below the max until every quantity
     is filled; the client only allows a purchase inside a click, so it takes two clicks per item (look it up and
     get the server's price, then buy; a price rise cancels). Over-market items are bought too (up to 1.5x the
     lowest), with an orange "% over market" note on the step. **Buy all** (bottom right) buys the whole cart while the auction house is

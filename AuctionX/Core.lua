@@ -489,18 +489,25 @@ AX.On("ADDON_LOADED", function(name)
   AX.db = db
 end)
 
--- One-time notice when the optional price source is missing. AuctionX works
--- without it, but TSM adds market values and sale rates.
-local function MissingDeps()
-  local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if not loaded then
-    return {}
+-- One-time tip when TradeSkillMaster is missing, or installed without its
+-- desktop app (no AuctionDB prices). AuctionX works without it: it prices from
+-- its own scans (and the shared history when installed); TSM fills the gaps.
+AX.TSM_URL = "https://tradeskillmaster.com/install"
+function AX.TSMTip(src)
+  src = src or (AX.PriceSources and AX.PriceSources())
+  if not src or src.tsm == "ok" then
+    return nil
   end
-  local missing = {}
-  if not (loaded("TradeSkillMaster") or TSM_API) then
-    missing[#missing + 1] = "TradeSkillMaster (with its desktop app)"
+  if src.tsm == "off" then
+    return "depsNoticed",
+      "AuctionX works on its own, from your scans. For better prices on items you haven't scanned lately, "
+        .. "install the free TradeSkillMaster addon and the TSM desktop app, which keeps TSM's "
+        .. "auction house prices up to date.\n\nGet both at:"
   end
-  return missing
+  return "appNoticed",
+    "TradeSkillMaster is installed but has no auction house prices yet. Install and run the free "
+      .. "TSM desktop app (it downloads TSM's prices); AuctionX uses them where your own scans have none."
+      .. "\n\nGet it at:"
 end
 
 ---------------------------------------------------------------------------
@@ -627,31 +634,47 @@ AX.On("PLAYER_ENTERING_WORLD", function()
   AX.BACKFILL = nil -- free the text
   AX.Prune()
   AX.RebuildLatest()
+  -- wait for TSM to load its prices before looking
+  if C_Timer and C_Timer.After then
+    C_Timer.After(10, AX.ShowTSMTip)
+  end
+end)
+
+-- Shows the tip once per kind (no TSM / no TSM app); force: show it again (/ax prices).
+function AX.ShowTSMTip(force)
   local s = AX.db and AX.db.settings
-  if not s or s.depsNoticed or not StaticPopup_Show then
+  if not s or not StaticPopup_Show or not StaticPopupDialogs then
     return
   end
-  local missing = MissingDeps()
-  if #missing == 0 then
+  local flag, text = AX.TSMTip()
+  if not flag or (s[flag] and not force) then
     return
   end
   StaticPopupDialogs.AUCTIONX_DEPS = {
-    text = "AuctionX works on its own, but this optional addon makes its prices better:\n\n"
-      .. table.concat(missing, "\n")
-      .. "\n\nInstall it for TSM market values and sale rates.",
+    text = text,
     button1 = OKAY,
+    hasEditBox = 1,
+    editBoxWidth = 260,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
-    OnAccept = function()
-      s.depsNoticed = true
+    OnShow = function(self)
+      local eb = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
+      if eb then
+        eb:SetText(AX.TSM_URL)
+        eb:HighlightText()
+      end
     end,
-    OnCancel = function()
-      s.depsNoticed = true
+    EditBoxOnEscapePressed = function(eb)
+      eb:GetParent():Hide()
+    end,
+    OnHide = function()
+      s[flag] = true
     end,
   }
   StaticPopup_Show("AUCTIONX_DEPS")
-end)
+  AX.Print("tip: TradeSkillMaster + its desktop app improve prices. " .. AX.TSM_URL .. " (/ax prices shows price sources)")
+end
 
 AX.On("PLAYER_LOGOUT", function()
   AX.Prune()
