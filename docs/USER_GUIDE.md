@@ -45,6 +45,9 @@ AuctionX never acts on its own. Every scan, purchase and post starts from your c
 
 ## 2. Installing and updating
 
+The easiest way is the CurseForge app: search for **AuctionX Forever** and install it, and the app keeps it
+updated. Every new version goes to CurseForge automatically. To install by hand instead:
+
 1. Download `AuctionX-<version>.zip` and unzip it into
    `World of Warcraft\_forever_\Interface\AddOns\`, so that you have `AddOns\AuctionX\AuctionX.toc`.
 2. Start the game, and make sure AuctionX is ticked in the AddOns list on the character screen.
