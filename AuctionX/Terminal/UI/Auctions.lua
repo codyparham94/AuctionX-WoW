@@ -17,9 +17,9 @@ local COLS = {
   { key = "q", label = "Qty", r = -645, dir = -1 },
   { key = "each", label = "Each", r = -550, dir = -1 },
   { key = "buy", label = "Buyout", r = -455, dir = -1 },
-  { key = "bid", label = "Bid", r = -360, dir = -1 },
-  { key = "fee", label = "Fee", r = -265, dir = -1 },
-  { key = "dep", label = "Deposit", r = -170, dir = -1 },
+  { key = "fee", label = "Fee", r = -360, dir = -1 },
+  { key = "dep", label = "Deposit", r = -265, dir = -1 },
+  { key = "low", label = "Lowest", r = -170, dir = -1, icon = true },
   { key = "ends", label = "Ends", r = -16, dir = 1 },
 }
 local MAIL_COLS = {
@@ -28,10 +28,23 @@ local MAIL_COLS = {
   { key = "net", label = "You get", r = -210, nosort = true },
   { key = "due", label = "Arrives", r = -16, nosort = true },
 }
-local MONEY = { each = W.MoneyColumn(), buy = W.MoneyColumn(), bid = W.MoneyColumn(), fee = W.MoneyColumn(), dep = W.MoneyColumn() }
+local MONEY = { each = W.MoneyColumn(), buy = W.MoneyColumn(), fee = W.MoneyColumn(), dep = W.MoneyColumn() }
 local MAIL_MONEY = { gross = W.MoneyColumn(), net = W.MoneyColumn() }
 
 local function setColor(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
+
+-- Is this auction at the lowest price listed? (the live ladder when loaded, else the
+-- latest scan's lowest; a scan's lowest may be this very auction)
+local function atLowest(e, each)
+  if not (e.id and each) then return false end
+  local live = FI.Ladder and FI.Ladder:Live(e.id)
+  local low = live and live.levels[1] and live.levels[1].price
+  if not low then
+    local it = FI:Item(e.id)
+    low = it and it.mkt
+  end
+  return low ~= nil and each <= low
+end
 
 -- "in 3 h", "in 2 to 8 h", "ended": when an auction runs out
 local function endsText(e, now)
@@ -89,8 +102,15 @@ local function makeRow(parent)
   r:SetScript("OnClick", openChart)
   r.name:SetPoint("RIGHT", r, "RIGHT", NAME_RIGHT, 0)
   r.cells = {}
+  -- a green check when the auction is the lowest price listed
+  r.low = r:CreateTexture(nil, "ARTWORK")
+  r.low:SetSize(16, 16)
+  r.low:SetPoint("RIGHT", r, "RIGHT", -184, 0)
+  r.low:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
   for _, c in ipairs(COLS) do
-    if MONEY[c.key] then
+    if c.icon then
+      -- drawn by r.low
+    elseif MONEY[c.key] then
       r.cells[c.key] = W.MoneyCell(r, c.r, MONEY[c.key])
     else
       local fs = W.Text(r, W.SIZE.cell, C.text, true)
@@ -134,8 +154,7 @@ local function updateRow(r, i)
   r.cells.q:SetText(FI.Number(row.e.q or 1))
   r.cells.each:SetMoney(row.each)
   r.cells.buy:SetMoney(row.buy)
-  r.cells.bid:SetMoney(row.bid)
-  setColor(r.cells.bid, row.bid and C.text or C.muted)
+  r.low:SetShown(row.low == 1)
   r.cells.fee:SetMoney(row.fee)
   r.cells.dep:SetMoney(row.dep)
   setColor(r.cells.dep, row.dep and C.text or C.muted)
@@ -308,6 +327,8 @@ function T:Refresh()
         fee = A.Fee(e), dep = e.dep,
         ends = sortEnds, endsText = text,
       }
+      local row = rows[#rows]
+      row.low = atLowest(e, row.each) and 1 or 0
       upValue = upValue + (buy or bid or 0)
     end
   end
