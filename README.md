@@ -27,7 +27,7 @@ button on a profession window, which also selects that profession) opens it on t
 - `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
   game's own tables).
 - Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
-  material or a craft's name to open its chart), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
+  material or a craft's name to open its chart), icon and name, a `-` `+` quantity (or click it and type) (materials are walked up the real listings, so
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
 - Click any column header (in the craft list or Deals) to sort: highest first, click again for lowest
   first, a third time back to the default (best profit). Names sort A-Z first.
