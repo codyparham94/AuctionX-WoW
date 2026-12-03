@@ -149,12 +149,12 @@ local function Say(text)
   Changed()
 end
 
--- The deposit for posting e (what one post of it puts up) for dur: the game's own
--- figure, or nil when the client can't say.
-function AX.PostDeposit(e, dur)
+-- The deposit for posting e (what one post of it puts up, or qty of it) for dur: the
+-- game's own figure, or nil when the client can't say.
+function AX.PostDeposit(e, dur, qty)
   local ca = C_AuctionHouse
   local l = e.locs and e.locs[1]
-  local qty = e.commodity and e.count or (l and l.count) or e.count
+  qty = qty or e.commodity and e.count or (l and l.count) or e.count
   local ok, dep
   if e.commodity and ca.CalculateCommodityDeposit then
     ok, dep = pcall(ca.CalculateCommodityDeposit, e.id, dur, qty)
@@ -325,6 +325,79 @@ end
 AX.On("ADDON_ACTION_BLOCKED", Blocked)
 AX.On("ADDON_ACTION_FORBIDDEN", Blocked)
 
+-- Sends one post of qty from bag slot l of entry e at unit each: the deposit check, the
+-- call, a confirm request (parked in P.confirm) or the post put in flight. custom posts
+-- (Custom sell) never untick. True when the post went out.
+local function Send(e, l, qty, unit, dur, timed, custom)
+  local loc = Loc(l.bag, l.slot)
+  if not loc then
+    Say("|cffff6666This client has no ItemLocation: cannot post.|r")
+    return false
+  end
+  -- the deposit comes out of your gold when you post: without it the game refuses
+  local dep = AX.PostDeposit(e, dur, qty)
+  if dep and dep > GetMoney() then
+    P.batch = false
+    Say(
+      ("|cffff6666Not enough gold for the deposit on %s: %s, you have %s.|r"):format(AX.ItemName(e.id), AX.Money(dep), AX.Money(GetMoney()))
+    )
+    return false
+  end
+  local ok, res
+  if e.commodity then
+    ok, res = pcall(C_AuctionHouse.PostCommodity, loc, dur, qty, unit)
+  else
+    -- buyout of the whole stack; no bid
+    ok, res = pcall(C_AuctionHouse.PostItem, loc, dur, qty, nil, unit * qty)
+  end
+  if not ok then
+    P.batch = false
+    if timed then
+      P.blocked = true
+    end
+    Say("|cffff6666Post failed: " .. tostring(res) .. "|r")
+    return false
+  end
+  local f = { id = e.id, key = not e.commodity and Key(l) or nil, at = GetTime(), qty = qty, unit = unit, dur = dur }
+  -- the item comes off the list once its last stack is on its way
+  f.untick = not custom and e.commodity
+  if not custom and not f.untick then
+    f.untick = true
+    for _, o in ipairs(e.locs) do
+      if o ~= l and not Sent(e.id, Key(o)) then
+        f.untick = false
+      end
+    end
+  end
+  if res == true then
+    -- the client wants a second click to confirm (price far from the usual one)
+    local confirm = e.commodity and C_AuctionHouse.ConfirmPostCommodity or C_AuctionHouse.ConfirmPostItem
+    if confirm then
+      f.fn = function()
+        if e.commodity then
+          confirm(loc, dur, qty, unit)
+        else
+          confirm(loc, dur, qty, nil, unit * qty)
+        end
+      end
+      P.confirm = f
+      P.batch = false
+      Say(("The auction house asks to confirm %d x %s at %s. Click again to confirm."):format(qty, AX.ItemName(e.id), AX.Money(unit)))
+      return true
+    end
+  end
+  -- counted as posted only when the game says the auction was created (Created below)
+  inflight[#inflight + 1] = f
+  if timed then
+    P.pending = f.at
+  end
+  Say(("Posting %d x %s..."):format(qty, AX.ItemName(e.id)))
+  if P.batch then
+    C_Timer.After(POST_GAP, BatchNext)
+  end
+  return true
+end
+
 -- One post step: from the Post button (AX.PostClick), or timed in Post all.
 function AX.PostStep(timed)
   if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then
@@ -347,71 +420,52 @@ function AX.PostStep(timed)
     return Say(#inflight > 0 and "All ticked items sent, waiting for the auction house..." or "Nothing ticked to post.")
   end
   local dur = Settings().postDuration
-  local loc = Loc(l.bag, l.slot)
-  if not loc then
-    return Say("|cffff6666This client has no ItemLocation: cannot post.|r")
+  Send(e, l, e.commodity and e.count or l.count, e.unit, dur, timed)
+end
+
+-- Custom sell (a row's Sell button on Post from bags): post qty of item id at unit each
+-- for dur. Commodities go up in one post; other items one stack per press (a stack
+-- bigger than what is left posts only what is left). Returns how many went out (0 if
+-- none); a pending confirm is confirmed instead.
+function AX.PostCustom(id, qty, unit, dur)
+  if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then
+    Say("Open the auction house first.")
+    return 0
   end
-  local qty = e.commodity and e.count or l.count
-  -- the deposit comes out of your gold when you post: without it the game refuses
-  local dep = AX.PostDeposit(e, dur)
-  if dep and dep > GetMoney() then
-    P.batch = false
-    return Say(
-      ("|cffff6666Not enough gold for the deposit on %s: %s, you have %s.|r"):format(AX.ItemName(e.id), AX.Money(dep), AX.Money(GetMoney()))
-    )
+  if P.confirm then
+    AX.PostStep()
+    return 0
   end
-  local ok, res
+  P.batch = false
+  unit = math.max(1, math.floor((unit or 0) + 0.5))
+  qty = math.floor(qty or 0)
+  local e
+  for _, o in ipairs(P.items) do
+    if o.id == id then
+      e = o
+    end
+  end
+  if not e or qty < 1 then
+    Say(e and "Pick a quantity of at least 1." or "That item isn't in your bags any more.")
+    return 0
+  end
+  dur = dur or Settings().postDuration
   if e.commodity then
-    ok, res = pcall(C_AuctionHouse.PostCommodity, loc, dur, qty, e.unit)
-  else
-    -- buyout of the whole stack; no bid
-    ok, res = pcall(C_AuctionHouse.PostItem, loc, dur, qty, nil, e.unit * qty)
-  end
-  if not ok then
-    P.batch = false
-    if timed then
-      P.blocked = true
+    if Sent(e.id) then
+      Say("Still waiting for the last post of this item...")
+      return 0
     end
-    return Say("|cffff6666Post failed: " .. tostring(res) .. "|r")
+    qty = math.min(qty, e.count)
+    return Send(e, e.locs[1], qty, unit, dur, false, true) and qty or 0
   end
-  local f = { id = e.id, key = not e.commodity and Key(l) or nil, at = now, qty = qty, unit = e.unit, dur = dur }
-  -- the item comes off the list once its last stack is on its way
-  f.untick = e.commodity
-  if not f.untick then
-    f.untick = true
-    for _, o in ipairs(e.locs) do
-      if o ~= l and not Sent(e.id, Key(o)) then
-        f.untick = false
-      end
+  for _, l in ipairs(e.locs) do
+    if not Sent(e.id, Key(l)) then
+      local q = math.min(qty, l.count)
+      return Send(e, l, q, unit, dur, false, true) and q or 0
     end
   end
-  if res == true then
-    -- the client wants a second click to confirm (price far from the usual one)
-    local confirm = e.commodity and C_AuctionHouse.ConfirmPostCommodity or C_AuctionHouse.ConfirmPostItem
-    if confirm then
-      f.fn = function()
-        if e.commodity then
-          confirm(loc, dur, qty, e.unit)
-        else
-          confirm(loc, dur, qty, nil, e.unit * qty)
-        end
-      end
-      P.confirm = f
-      P.batch = false
-      return Say(
-        ("The auction house asks to confirm %d x %s at %s. Click again to confirm."):format(qty, AX.ItemName(e.id), AX.Money(e.unit))
-      )
-    end
-  end
-  -- counted as posted only when the game says the auction was created (Created below)
-  inflight[#inflight + 1] = f
-  if timed then
-    P.pending = now
-  end
-  Say(("Posting %d x %s..."):format(qty, AX.ItemName(e.id)))
-  if P.batch then
-    C_Timer.After(POST_GAP, BatchNext)
-  end
+  Say("Every stack of this item is already on its way.")
+  return 0
 end
 
 BINDING_NAME_AUCTIONX_POSTNEXT = "Post from bags: post next (one per press)"
