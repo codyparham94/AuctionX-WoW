@@ -184,7 +184,8 @@ function AX.BuyUpTo(s, maxUnit)
     if t[1] > maxUnit then
       return qty, cost, t[1]
     end
-    qty, cost = qty + t[2], cost + t[1] * t[2]
+    local n = t[2] - (t[3] or 0) -- your own listings can't be bought
+    qty, cost = qty + n, cost + t[1] * n
   end
   return qty, cost, nil
 end
