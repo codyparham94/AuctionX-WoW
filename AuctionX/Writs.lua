@@ -404,7 +404,7 @@ local function CreateWrits(parent, top)
 end
 
 local function RefreshWrits(p)
-  local rows = AX.WritRows()
+  local rows = AX.Cached("writs", AX.WritRows)
   p.rows = rows
   p.filterBtn:SetBackdropBorderColor(unpack(filter and U.ACCENT or U.EDGE))
   local listed, best, cheapest, held = 0, nil, nil, 0
