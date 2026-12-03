@@ -1326,6 +1326,57 @@ do
   eq(#errors, 0, "terminal loads without errors")
   eq(type(AX.Terminal.UI), "table", "terminal UI module")
   eq(SLASH_AXTERMINAL1, "/axt", "terminal slash command")
+  -- themes: eleven, Classic by default, a pick recolors the accent everywhere and is saved
+  do
+    local T = AX.Terminal
+    eq(#T.THEMES, 11, "Classic plus ten themes")
+    eq(T.Theme().key, "classic", "Classic by default")
+    eq(T.FindTheme("3").key, "midnight", "theme by number")
+    eq(T.FindTheme("Gold & Steel").key, "goldsteel", "theme by name")
+    eq(T.FindTheme("nope"), nil, "unknown theme")
+    -- text drawn in the accent follows the theme; text recolored since keeps its color
+    local function fs(r, g, b)
+      local o = setmetatable({ c = { r, g, b } }, {
+        __index = function()
+          return function() end
+        end,
+      })
+      function o:GetTextColor()
+        return self.c[1], self.c[2], self.c[3]
+      end
+      function o:SetTextColor(r2, g2, b2)
+        self.c = { r2, g2, b2 }
+      end
+      return o
+    end
+    local parent = {
+      CreateFontString = function()
+        return fs(0, 0, 0)
+      end,
+    }
+    local W = T.Widgets
+    local heading = W.Text(parent, 12, T.colors.gold)
+    local green = W.Text(parent, 12, T.colors.gold)
+    green:SetTextColor(0.4, 0.78, 0.38)
+    T.ApplyTheme("midnight", true)
+    eq(T.settings.theme, "midnight", "theme saved")
+    eq(T.colors.gold[3], 1, "accent is Midnight's blue")
+    eq(AX.UI.PALETTE.accent[3], 1, "AuctionX pages' accent follows")
+    eq(AX.UI.PALETTE.accentFill[4], 0.3, "accent fill keeps its alpha")
+    eq(heading.c[3], 1, "accent text recolored")
+    eq(green.c[1], 0.4, "recolored text left alone")
+    eq(T.hex.gold, "ff8cc7ff", "accent hex for chat colors")
+    T.ThemeCommand("classic")
+    eq(T.settings.theme, nil, "Classic saves as nil")
+    eq(T.colors.gold[1] == 1 and T.colors.gold[2] == 0.82 and T.colors.gold[3] == 0, true, "Classic is the game's gold")
+    eq(heading.c[2], 0.82, "accent text back to gold")
+    -- 2.x saved the /ax window's theme in AX.db.settings: carried over once
+    AX.db.settings.theme = "ember"
+    fire("ADDON_LOADED", "AuctionX")
+    eq(T.settings.theme, "ember", "2.x theme carried over")
+    T.ApplyTheme("classic", true)
+    AX.db.settings.theme = nil
+  end
   -- candles: hours with no scan carry the last close as grey filler candles
   local H = AX.Terminal.History
   local hh = {}

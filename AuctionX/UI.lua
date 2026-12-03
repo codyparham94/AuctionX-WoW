@@ -142,6 +142,8 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.OpenTab("cart")
   elseif cmd == "import" then
     AX.ShowImport()
+  elseif cmd == "theme" or cmd == "themes" then
+    AX.Terminal.ThemeCommand(rest)
   elseif cmd == "watch" then
     local sub, arg = rest:match("^(%S*)%s*(.-)$")
     local id = ParseId(arg)
@@ -167,7 +169,7 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.Refresh()
   else
     AX.Print(
-      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax watch [add|del <link or id>|clear|recipes]"
+      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax watch [add|del <link or id>|clear|recipes], /ax theme [name or number]"
     )
   end
 end

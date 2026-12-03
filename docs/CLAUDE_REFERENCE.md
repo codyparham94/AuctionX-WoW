@@ -295,8 +295,22 @@ unit*qty)`. If the call returns true (client wants confirmation), next press cal
 ### Colors (Crafts.lua palette)
 Fixed palette in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
 `ACCENT_BAR` .55, `ACCENT_HL` .12, `ACCENT_ROW` .08, `WINBG` clear, `TRACK`), the terminal's colors, exposed as
-`AX.UI.PALETTE`. The ten themes, the opacity setting, the gear menu, `/ax theme` and `/ax opacity` were removed
-in 2.12.0 (one window, the terminal's look); `AX.UI.Repaint` still recolors palette-painted objects.
+`AX.UI.PALETTE`. The opacity setting and the gear menu were removed in 2.12.0; `AX.UI.Repaint` recolors
+palette-painted objects (used by themes, below).
+
+### Themes (Terminal/UI/Theme.lua)
+`FI.THEMES`: 11 entries `{ key, name, accent, art?, bg? }`: Classic (default, no tints: the game's own look),
+Gold & Steel, Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone, Rose. Saved in
+`FI.settings.theme` (AuctionXDB.terminal.settings; nil = Classic); 2.x's `AX.db.settings.theme` is carried over
+once at ADDON_LOADED. `FI.ApplyTheme(key, save)` writes the accent into `FI.colors.gold` (in place: every
+module's `C.gold` follows), `FI.hex.gold` and the accent entries of `AX.UI.PALETTE`; with `save` it also calls
+`W.Recolor(old, new)` (text/textures/edges made by `W.Text`/`W.Tex`/`W.Line`/`W.Box` in `C.gold`, kept in a
+weak table in Widgets.lua; text recolored since is left alone), `AX.UI.Repaint`, `FI.PaintArt` and refreshes
+the shown page. `FI.PaintArt(frame)` walks the window: `NineSlice` regions, `Left/Middle/Right(+Active,
+Disabled, Highlight)` and `Background` textures of buttons/dropdowns/tabs, nav buttons' `b.art` get
+desaturated + `art` vertex color; `Bg` textures and the sidebar's `artBg` get `bg`. Runs after every
+`UI:Show` (pages built later get tinted). Picked in Options (dropdown), `/ax theme [name|number]`,
+`/axt theme`. Chat `|cffffd100` strings stay gold on purpose (item/alt notes).
 
 ### Game AH window (Window.lua)
 Never shown: while the terminal shows, `AX.TuckAH(true)` saves its points and moves it off the left edge at
