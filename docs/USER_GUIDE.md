@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.2.2**.
+covers every feature of version **3.2.3**.
 
 Contents
 
@@ -369,7 +369,10 @@ Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h 
 click **Post all**: it posts every ticked item, one every 2 seconds (all of it for stackable goods, one stack
 for others). Click it again (**Stop**) to stop. If the game asks for confirmation (a price far from usual), it
 pauses and the button turns into **Confirm post**. If the game won't let an addon post outside a click, Post
-all stops after the first item and says so; from then on each click posts one item.
+all stops after the first item and says so; from then on each click posts one item. Each row shows the
+deposit the post takes, and the line above the table the ticked total against your gold: a post whose deposit
+you can't pay isn't sent, and says so. An item only counts as posted once the auction house confirms it; if
+the game refuses (not enough gold, and the like), the message says so and the item stays ticked.
 
 **The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
 auction house window never shows (it stays open out of sight, so buying and posting still work), and the

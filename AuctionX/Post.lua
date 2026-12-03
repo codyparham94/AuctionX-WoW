@@ -147,6 +147,24 @@ local function Say(text)
   Changed()
 end
 
+-- The deposit for posting e (what one post of it puts up) for dur: the game's own
+-- figure, or nil when the client can't say.
+function AX.PostDeposit(e, dur)
+  local ca = C_AuctionHouse
+  local l = e.locs and e.locs[1]
+  local qty = e.commodity and e.count or (l and l.count) or e.count
+  local ok, dep
+  if e.commodity and ca.CalculateCommodityDeposit then
+    ok, dep = pcall(ca.CalculateCommodityDeposit, e.id, dur, qty)
+  elseif not e.commodity and ca.CalculateItemDeposit and l then
+    local loc = Loc(l.bag, l.slot)
+    if loc then
+      ok, dep = pcall(ca.CalculateItemDeposit, loc, dur, qty)
+    end
+  end
+  return ok and type(dep) == "number" and dep or nil
+end
+
 function P.Next()
   for _, e in ipairs(P.items) do
     if P.ticked[e.id] and e.unit then
@@ -256,6 +274,14 @@ function AX.PostStep(timed)
     return Say("|cffff6666This client has no ItemLocation: cannot post.|r")
   end
   local qty = e.commodity and e.count or l.count
+  -- the deposit comes out of your gold when you post: without it the game refuses
+  local dep = AX.PostDeposit(e, dur)
+  if dep and dep > GetMoney() then
+    P.batch = false
+    return Say(
+      ("|cffff6666Not enough gold for the deposit on %s: %s, you have %s.|r"):format(AX.ItemName(e.id), AX.Money(dep), AX.Money(GetMoney()))
+    )
+  end
   local ok, res
   if e.commodity then
     ok, res = pcall(C_AuctionHouse.PostCommodity, loc, dur, qty, e.unit)
@@ -270,7 +296,7 @@ function AX.PostStep(timed)
     end
     return Say("|cffff6666Post failed: " .. tostring(res) .. "|r")
   end
-  posting = { id = e.id, at = now }
+  posting = { id = e.id, at = now, qty = qty, unit = e.unit, dur = dur, untick = e.commodity or #e.locs == 1 }
   if res == true then
     -- the client wants a second click to confirm (price far from the usual one)
     local confirm = e.commodity and C_AuctionHouse.ConfirmPostCommodity or C_AuctionHouse.ConfirmPostItem
@@ -288,18 +314,14 @@ function AX.PostStep(timed)
       )
     end
   end
-  if e.commodity or #e.locs == 1 then
-    P.ticked[e.id] = nil
+  -- counted as posted only when the game says the auction was created (Created below)
+  if timed then
+    P.pending = now
   end
-  AX.Print(("posted %d x %s at %s each (%s)."):format(qty, AX.ItemName(e.id), AX.Money(e.unit), P.DurationLabel(dur)))
+  Say(("Posting %d x %s..."):format(qty, AX.ItemName(e.id)))
   if P.batch then
-    if timed then
-      P.pending = now -- cleared when the auction is created
-    end
-    Say(("Posted %d x %s. Next in %ds..."):format(qty, AX.ItemName(e.id), POST_GAP))
-    return C_Timer.After(POST_GAP, BatchNext)
+    C_Timer.After(POST_GAP, BatchNext)
   end
-  Say(("Posted %d x %s. Click Post for the next one."):format(qty, AX.ItemName(e.id)))
 end
 
 -- /ax post: the terminal's Post from bags page
@@ -309,10 +331,39 @@ function AX.TogglePost()
   end
 end
 
-local function Settle()
-  if posting and not posting.confirm then
+-- the auction is up: now it counts
+local function Created()
+  P.pending = nil
+  local p = posting
+  if p and not p.confirm then
     posting = nil
+    if p.untick then
+      P.ticked[p.id] = nil
+    end
+    AX.Print(("posted %d x %s at %s each (%s)."):format(p.qty or 0, AX.ItemName(p.id), AX.Money(p.unit or 0), P.DurationLabel(p.dur or 1)))
+    Say(
+      ("Posted %d x %s.%s"):format(
+        p.qty or 0,
+        AX.ItemName(p.id),
+        P.batch and (" Next in %ds..."):format(POST_GAP) or " Click Post for the next one."
+      )
+    )
   end
+  P.Rebuild()
+end
+
+-- the game said no (not enough gold for the deposit, and the like) while a post was on its way
+local function Refused(_, msg)
+  if posting and not posting.confirm and GetTime() - posting.at < POST_WAIT then
+    local id = posting.id
+    posting, P.pending, P.batch = nil, nil, false
+    Say(("|cffff6666Not posted: %s (%s).|r"):format(AX.ItemName(id), tostring(msg or "the auction house said no")))
+  end
+end
+AX.On("UI_ERROR_MESSAGE", Refused)
+AX.On("AUCTION_HOUSE_SHOW_ERROR", Refused)
+
+local function Settle()
   P.Rebuild()
 end
 AX.On("AUCTION_HOUSE_SHOW", function()
@@ -321,7 +372,4 @@ AX.On("AUCTION_HOUSE_SHOW", function()
   P.Rebuild()
 end)
 AX.On("BAG_UPDATE_DELAYED", Settle)
-AX.On("AUCTION_HOUSE_AUCTION_CREATED", function()
-  P.pending = nil
-  Settle()
-end)
+AX.On("AUCTION_HOUSE_AUCTION_CREATED", Created)
