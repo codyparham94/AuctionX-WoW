@@ -1198,6 +1198,24 @@ do
   eq(posts, 4, "one by click, one timed")
   eq(P.batch, false, "stopped")
   eq(P.blocked, true, "per-click from now on")
+  -- a deposit over your gold: nothing is posted, and it says why
+  P.blocked = false
+  fill()
+  advance(10)
+  C_AuctionHouse.CalculateCommodityDeposit = function()
+    return GetMoney() + 1
+  end
+  AX.PostClick()
+  eq(posts, 4, "not posted without the deposit")
+  eq(P.msg:find("deposit", 1, true) ~= nil, true, "says the deposit is short")
+  C_AuctionHouse.CalculateCommodityDeposit = nil
+  -- the game refuses a post: not counted, still ticked
+  AX.PostClick()
+  eq(posts, 5, "posted")
+  fire("UI_ERROR_MESSAGE", 1, "Not enough money")
+  eq(P.msg:find("Not posted", 1, true) ~= nil, true, "the refusal shows")
+  eq(P.ticked[1], true, "still ticked")
+  eq(P.batch, false, "post all stops")
   P.blocked, P.Rebuild, ItemLocation = false, realRebuild, realLoc
   wipe(P.ticked)
   C_AuctionHouse.PostCommodity = nil
