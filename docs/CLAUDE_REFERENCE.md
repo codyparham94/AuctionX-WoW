@@ -338,6 +338,10 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
   `T:BuyQty` (Buy click / Enter) loads live listings if needed, then `FI.Ladder:Buy(id, nil, n)` (refuses if
   fewer than n are listed by others), so the same Buy box over the alerts confirms it.
+- Item clicks on AuctionX pages: `SearchAH(id)` (Crafts.lua, also `AX.UI.SearchAH`, used by every panel row,
+  material rows, deal rows and RecipeInfo) opens the terminal's Chart on the item (`ChartTab:SetItem`,
+  `UI:Show("chart")`); a recipe row opens its product's chart when the click is in the name column, else it
+  expands.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a list under the box on
   user typing only; `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
   first. Used by the Chart watchlist box (click = watch + chart). Hook it after the box's `SetScript`s.

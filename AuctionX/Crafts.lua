@@ -1425,12 +1425,15 @@ local function ScanProfession()
   AX.StartWatchScan(list) -- paced and capped in Scan.lua; stalest first
 end
 
+-- A click on an item: the terminal's Chart page for it (the game's own AH window,
+-- whose search this used to fill, stays hidden behind the terminal).
 local function SearchAH(id)
-  local bar = AuctionHouseFrame and AuctionHouseFrame:IsShown() and AuctionHouseFrame.SearchBar
-  if bar and bar.SearchBox then
-    bar.SearchBox:SetText(AX.ItemName(id))
-    pcall(bar.StartSearch, bar)
+  local T = AX.Terminal
+  if not (id and T and T.ChartTab and T.UI) then
+    return
   end
+  T.ChartTab:SetItem(id)
+  T.UI:Show("chart")
 end
 
 local function ItemTip(owner, id)
@@ -1586,6 +1589,11 @@ local function CreateListRow(i)
       return SearchAH(e.m.id)
     end
     if e.stats then
+      return SearchAH(e.r.out)
+    end
+    -- a click on the name: the crafted item's chart; elsewhere on the row: expand
+    local x = GetCursorPosition() / self:GetEffectiveScale() - (self:GetLeft() or 0)
+    if e.r.out and x >= ColX(2) and x < ColX(3) then
       return SearchAH(e.r.out)
     end
     state.expanded[e.r.spell] = not state.expanded[e.r.spell] or nil
