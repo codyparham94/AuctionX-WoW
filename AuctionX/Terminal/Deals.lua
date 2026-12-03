@@ -409,7 +409,7 @@ local function alert(raw)
   end
   DL.alerted = now
   -- Rare finds: one pop-up for the best new one, whatever the total
-  if FI.settings.rareAlerts ~= false then
+  if FI.settings.rareAlerts == true then -- AuctionX: off unless turned on (/axt rare on)
     local rareSeen = DL.rareAlerted or {}
     local bestRare
     local nowRare = {}
