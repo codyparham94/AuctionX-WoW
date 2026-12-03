@@ -91,7 +91,7 @@ button on a profession window, which also selects that profession) opens it on t
     and asks the server's price, so each press buys or confirms. Bind a key under Key Bindings > AddOns >
     AuctionX, or macro `/ax buy`. It stops when the cart is done, the auction house closes, or 3 buys fail. **Add tracked** adds what the tracked crafts are short of (the old Shopping
     list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
-    Shift-right-click -1, right-click removes. Kept per auction house.
+    Shift-right-click -1, right-click (or the row's **x**) removes. Kept per auction house.
 - **Post from bags** (terminal page, or `/ax post`): every auctionable item in your bags at the lowest
   listing up now. Tick items (**All**/**None**), pick a duration, and **Post all** posts every ticked item at
   that price, one every 2 seconds: all of it for stackable goods, one stack for others.
