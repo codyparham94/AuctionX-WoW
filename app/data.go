@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Old PC, new PC.
+// Common WoW Forever install locations; -wow overrides.
 var wowDirs = []string{
 	`C:\Program Files (x86)\World of Warcraft\_forever_`,
 	`D:\Games\World of Warcraft\_forever_`,

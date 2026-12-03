@@ -1,6 +1,6 @@
 # Updates Interface\AddOns\AuctionX to the latest GitHub release when it is newer.
 # Run it before starting WoW (WoW must be closed):
-#   powershell -ExecutionPolicy Bypass -File update.ps1 [-AddOns "D:\Games\World of Warcraft\_forever_\Interface\AddOns"]
+#   powershell -ExecutionPolicy Bypass -File update.ps1 [-AddOns "<WoW _forever_ folder>\Interface\AddOns"]
 param([string]$AddOns)
 $ErrorActionPreference = "Stop"
 

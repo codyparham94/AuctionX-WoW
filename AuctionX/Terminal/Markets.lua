@@ -10,7 +10,7 @@
 -- when every character in it is known to play on this one.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Markets
+---@class AXT.Markets
 local M = {}
 FI.Markets = M
 

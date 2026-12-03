@@ -2,7 +2,7 @@
 -- AuctionX: deals tab
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.DealsTab
+---@class AXT.DealsTab
 local D = { view = "Deals", kind = "All", margin = "5%", minSold = "Any", search = "", sortState = { sort = "profit", dir = -1 } }
 FI.DealsTab = D
 local W = FI.Widgets

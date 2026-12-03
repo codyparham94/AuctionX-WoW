@@ -30,7 +30,7 @@ AuctionXDB = {
 			},
 		},
 	},
-	["chars"] = { ["Skull-Forever"] = { ["t"] = 50, ["gold"] = 320000, ["skills"] = { ["Cooking"] = { ["r"] = 227, ["m"] = 300, }, }, }, },
+	["chars"] = { ["Tester-Forever"] = { ["t"] = 50, ["gold"] = 320000, ["skills"] = { ["Cooking"] = { ["r"] = 227, ["m"] = 300, }, }, }, },
 	["plan"] = { ["t"] = %d, ["raw"] = "AX1;B:2771:125:95", },
 	["watch"] = {},
 }
@@ -62,14 +62,14 @@ def main():
         assert ore["name"] == "Tin Ore" and ore["min"] == 119 and ore["qty"] == 837, ore
         assert ore["gone_per_day"] == 750.0, ore["gone_per_day"]  # 125 units in 4 h
         assert out["houses"]["Alliance-18"]["items"]["3576"]["gone_per_day"] is None
-        assert out["chars"]["Skull-Forever"]["skills"]["Cooking"]["r"] == 227
+        assert out["chars"]["Tester-Forever"]["skills"]["Cooking"]["r"] == 227
         assert out["plan"]["raw"] == "AX1;B:2771:125:95"
         # crafting: Bronze Bar-like made-up recipe through the real maths
         items = {2771: {"ladder_s": "90:2,120:40", "qty": 42}, 500: {"ladder_s": "2000:1,2100:5", "qty": 6}}
         crafts = ax.craft_ranking({"Test": [(1, "Widget", 500, 2, [(2771, 3), (2320, 1)])]}, items,
-                                  {500: 1000}, ax.VENDOR_SEED, {"1": ["Skull-Forever"]})
+                                  {500: 1000}, ax.VENDOR_SEED, {"1": ["Tester-Forever"]})
         w = crafts["Test"][0]
-        assert (w["cost"], w["sale"], w["spike"], w["known"]) == (90 * 2 + 120 + 10, 1900, True, ["Skull-Forever"]), w
+        assert (w["cost"], w["sale"], w["spike"], w["known"]) == (90 * 2 + 120 + 10, 1900, True, ["Tester-Forever"]), w
         d2 = ax.craft_ranking({"Test": [(1, "Widget", 500, 2, [(2771, 3), (2320, 1)])]}, items,
                               {500: 1000}, ax.VENDOR_SEED, {}, {500: 35}, {500: 0.9})["Test"][0]
         assert d2["deposit"] == 42 and d2["profit"] == round(1900 - 310 - 42 * 0.1 / 0.9), d2
@@ -96,12 +96,12 @@ def main():
             {"t": T0, "kind": "full", "summary": True, "items": {2771: "S1:1:1:1", 9999: "S7:2:7:1"}},
             {"t": T0 - 10 * 86400, "kind": "full", "items": {2771: "150:900"}},
             {"t": T0 + 3600, "kind": "full", "items": {2771: "130:5"}}]}},
-            "chars": {"Skull-Forever": {"t": 1, "gold": 5}}}}
-        ax.ingest(db, other, "DOWNSTAIRS")
+            "chars": {"Tester-Forever": {"t": 1, "gold": 5}}}}
+        ax.ingest(db, other, "PC2")
         assert ax.scan_ladders(db, sid) == {2771: TIN_ORE, 3576: TIN_BAR}  # a summary never replaces detail
         old = db.execute("SELECT id, summary FROM scans WHERE t=?", (T0 - 10 * 86400,)).fetchone()
         assert old[1] == 0 and ax.scan_ladders(db, old[0]) == {2771: "150:900"}  # detail upgrades a summary
-        assert db.execute("SELECT pc FROM scans WHERE t=?", (T0 + 3600,)).fetchone()[0] == "DOWNSTAIRS"
+        assert db.execute("SELECT pc FROM scans WHERE t=?", (T0 + 3600,)).fetchone()[0] == "PC2"
         assert db.execute("SELECT ladder FROM latest WHERE item_id=2771").fetchone()[0] == TIN_ORE_LATER
         assert json.loads(db.execute("SELECT json FROM chars").fetchone()[0])["gold"] == 320000  # older record ignored
         day = db.execute("SELECT min, qty, median, n FROM daily WHERE item_id=2771 AND day=?", (T0 // 86400,)).fetchone()

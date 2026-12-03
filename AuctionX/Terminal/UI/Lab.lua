@@ -3,7 +3,7 @@
 -- of items, replays the strategy over their past prices (Lab.lua) and ranks the items.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.LabTab
+---@class AXT.LabTab
 local T = {
   strategy = "weekly", buy = "Best", sell = "Best", dip = "20%", hold = "7 days",
   basket = "All", daily = true, sortState = { sort = "week", dir = -1 },

@@ -2,7 +2,7 @@
 -- AuctionX: watchlist, price alerts (toast, sound, chat) and sharing prices
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Alerts
+---@class AXT.Alerts
 local A = {}
 FI.Alerts = A
 

@@ -2,7 +2,7 @@
 -- AuctionX: crafting overview (how all your recipes are doing)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.CraftTab
+---@class AXT.CraftTab
 local K = FI.CraftTab
 local W = FI.Widgets
 local C = FI.colors
