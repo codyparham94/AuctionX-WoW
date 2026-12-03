@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.3.1**.
+covers every feature of version **3.3.2**.
 
 Contents
 
