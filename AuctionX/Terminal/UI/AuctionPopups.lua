@@ -7,7 +7,7 @@
 -- Buy.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.AuctionPopups
+---@class AXT.AuctionPopups
 local P = {}
 FI.AuctionPopups = P
 

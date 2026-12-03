@@ -8,7 +8,7 @@
 -- Sales pay the 5% AH cut. Nothing here is saved: results are worked out when asked.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Lab
+---@class AXT.Lab
 local LB = {}
 FI.Lab = LB
 

@@ -2,7 +2,7 @@
 -- AuctionX: chart tab (watchlist, candlestick chart, market depth, alerts)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.ChartTab
+---@class AXT.ChartTab
 local T = { tf = "1W", watchSort = { sort = "name", dir = 1 }, view = "Chart" }
 FI.ChartTab = T
 local W = FI.Widgets

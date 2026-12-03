@@ -25,7 +25,7 @@ import urllib.request
 import zlib
 
 WOW = r"C:\Program Files (x86)\World of Warcraft\_forever_"
-WOWS = [WOW, r"D:\Games\World of Warcraft\_forever_"]  # old PC, new PC
+WOWS = [WOW, r"D:\Games\World of Warcraft\_forever_"]  # common install locations
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 

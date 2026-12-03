@@ -22,8 +22,12 @@ change affects install, commands or the tab list. A PR that changes behaviour wi
   player): Post from bags' **Post all** posts every ticked item from one click, one each `POST_GAP` s,
   and falls back to one post per click when the game blocks posting outside a click.
 - Only add frames and hooks; never replace Blizzard's or other addons' frames.
-- No personal details (PC names, IPs, account names) in `docs/USER_GUIDE.md`, addon strings or release
-  notes: the addon is shared publicly.
+- The repo is public and the addon is on CurseForge: no personal details anywhere in it (code, comments,
+  tests, docs, commit messages, PR text, release notes). That means no PC names, LAN IPs or hostnames, local
+  user paths, real names, emails, account or character names, or gold/inventory data. Use placeholders
+  (`<server>`, `<WoW _forever_ folder>`) and neutral test names (`Tester`). Never commit `data/`,
+  `blizzard_api.json`, databases or SavedVariables dumps. Don't name other AH addons the terminal was
+  modelled on.
 - Release flow: feature branch -> PR into `integration` -> PR into `main`, CI (luacheck, stylua, Lua and
   parser tests, app go test) must pass. Bump `## Version:` in `AuctionX/AuctionX.toc` only for a release;
   docs-only changes don't bump it.

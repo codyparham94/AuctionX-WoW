@@ -3,7 +3,7 @@
 //
 //	axapp.exe                 open the window
 //	axapp.exe -serve :8765    no window, serve the page for a browser
-//	axapp.exe -wow D:\...     use this WoW _forever_ folder
+//	axapp.exe -wow <path>     use this WoW _forever_ folder
 package main
 
 import (

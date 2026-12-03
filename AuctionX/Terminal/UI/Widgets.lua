@@ -4,7 +4,7 @@
 -- The flat look is the fallback for a client without those templates.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Widgets
+---@class AXT.Widgets
 local W = {}
 FI.Widgets = W
 local C = FI.colors

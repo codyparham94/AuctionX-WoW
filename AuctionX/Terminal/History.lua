@@ -2,12 +2,12 @@
 -- AuctionX: price history, statistics and the AuctionX Index level
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.History
+---@class AXT.History
 local H = {}
 FI.History = H
 
----One item's price data on one realm (GT.Realm.items[itemID]). Prices in copper.
----@class GT.Item
+---One item's price data on one realm (AXT.Realm.items[itemID]). Prices in copper.
+---@class AXT.Item
 ---@field h number[]       history, STRIDE numbers per scan: time, market price (0 = none listed), quantity listed, est. sold
 ---@field mkt integer?     market price the last time it was listed
 ---@field min integer?     lowest unit price in the latest scan (nil when not listed)
@@ -23,7 +23,7 @@ FI.History = H
 ---@field src string?      where an `imported` price came from
 ---@field packT integer?   (views only, see Pack.lua) the price is the pack's, from this time
 
----@class GT.LongTerm
+---@class AXT.LongTerm
 ---@field historical number  60-day median of daily prices ("usual price")
 ---@field typicalLow number  10th-percentile daily low ("cheapest typical")
 ---@field days integer       separate days it was seen
@@ -192,7 +192,7 @@ local function countAdd(it, itemID, now)
 end
 
 -- Adds one scan's result for an item. qty 0 means it wasn't listed this scan.
----@param realm GT.Realm
+---@param realm AXT.Realm
 ---@param itemID integer
 ---@param now integer
 ---@param mkt integer
@@ -230,7 +230,7 @@ end
 
 ---@param depth number[]?
 ---@param soon number[]? units about to run out, from Scanner.lua
----@return GT.Item
+---@return AXT.Item
 function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
   local it = realm.items[itemID]
   if not it then
@@ -313,7 +313,7 @@ end
 
 -- Market price of an item as it was at time t (nil if no data that old). With
 -- maxAge, the point must be no older than t - maxAge (no stale stand-ins).
----@param it GT.Item
+---@param it AXT.Item
 ---@param t integer
 ---@param maxAge integer?
 ---@return integer?
@@ -337,7 +337,7 @@ local LONGEST = WIN_LIST[#WIN_LIST][2]
 -- Everything the tooltip, overview and chart header need for one item.
 -- One backward pass over the last 14 days of history (older points are never
 -- touched), which matters with thousands of items.
----@param it GT.Item
+---@param it AXT.Item
 ---@param now integer?
 ---@return table stats  price, min, qty, listings, seen, change per window (c15, c1, ...), sold per window, soldPerDay
 function H.Stats(it, now)
@@ -834,7 +834,7 @@ end
 
 -- Market value (14 days, recent 3 days count triple). Needs at least 3 earlier
 -- points spanning 12 hours; nil otherwise. (Called "fair value" on the Deals tab.)
----@param it GT.Item
+---@param it AXT.Item
 ---@param now integer
 ---@return number? copper
 -- Its price lately: the median of its daily prices over the last `days` (3 by default)
@@ -872,9 +872,9 @@ end
 -- Long-term picture for rare finds: the 60-day median of daily values, the item's
 -- "cheapest typical" price (its 10th-percentile daily low: cheaper than 90% of its
 -- days), how many separate days it was seen, and the 14-day market value for trend.
----@param it GT.Item
+---@param it AXT.Item
 ---@param now integer
----@return GT.LongTerm?
+---@return AXT.LongTerm?
 function H.LongTerm(it, now)
   local days = dailyValues(it, now, 60)
   if #days == 0 then return nil end
