@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.2.1**.
+covers every feature of version **3.2.2**.
 
 Contents
 
@@ -342,23 +342,23 @@ listed, how many are at or below market...). Boxes: items, still to buy, estimat
 is kept per auction house.
 
 Row controls: click to search; **Shift-click** +1, **Ctrl-Shift-click** +10, **Shift-right-click** -1,
-**right-click** removes. Buttons: **Add tracked**, **Remove filled**, **Clear cart**.
+**right-click** (or the row's **x**) removes. Buttons: **Add tracked**, **Remove filled**, **Clear cart**.
 
 **Buying.** The game only allows a purchase inside a click or key press, so AuctionX does one step per press.
 
 - **Buy all** (big button, bottom right; also the key binding and `/ax buy`): press it once per purchase.
-  Between presses it searches ahead (at most one search per 1.5 seconds) and lines up the next buy; the
+  Between presses it looks up the next item (stackable goods are priced straight away, no search; at most one
+  lookup a second) and lines up the next buy; the
   button tells you what the next press does ("Buy 20 x Tin Ore", "Confirm 1g 20s"). It stops when the cart
   is filled, the auction house closes, or three buys in a row fail.
-- **Buy next**: the same, fully by hand: each click searches one item, starts one purchase or confirms one.
+- **Buy next**: the same, by hand: one click looks the item up (and asks its price), the next buys it.
 
-Rules it follows: never above the max price; never your own listings; stackable goods buy the cheapest
+Rules it follows: never your own listings; stackable goods buy the cheapest
 units first up to what is left and what your gold covers; other items buy the cheapest single stack that
-fits what is left. If the server's price comes back higher than planned, the purchase is cancelled. Items with
-nothing at or below market are skipped for the round ("Done for now"). When the round ends with items over
-market, a window lists them (lowest price vs market and the extra cost): **Buy anyway** buys them at up to 1.5
-times their lowest price now (still one step per press) until the auction house closes. It won't buy while a
-watch scan is running.
+fits what is left. Items over market are bought too, at up to 1.5 times their lowest price now: the step
+says "(N% over market)" in orange, and your press is the go-ahead. If the server's price comes back higher
+than planned, the purchase is cancelled. Items with nothing listed are skipped for the round ("Done for
+now"). It won't buy while a watch scan is running.
 
 ## 9. At the auction house
 
