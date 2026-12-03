@@ -799,7 +799,7 @@ end
 local SUGGEST_H = 22
 function W.Suggest(e, match, onPick, rows)
   rows = rows or 8
-  local box = W.Box(e:GetParent(), C.panel, C.border)
+  local box = W.Box(e:GetParent(), { 0.06, 0.06, 0.06 }, C.border, 1) -- solid: it opens over the list
   box:SetFrameStrata("DIALOG")
   box:SetPoint("TOPLEFT", e, "BOTTOMLEFT", 0, -2)
   box:SetPoint("TOPRIGHT", e, "BOTTOMRIGHT", 0, -2)

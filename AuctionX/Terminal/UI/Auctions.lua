@@ -69,6 +69,14 @@ local function itemTooltip(self)
   return e
 end
 
+-- a click on a row: the item's chart (shift-click: link it in chat)
+local function openChart(self)
+  local e = self.entry
+  if not (e and e.id) then return end
+  if IsModifiedClick("CHATLINK") then return ChatEdit_InsertLink(FI:ItemLink(e.id)) end
+  FI.UI:ShowItem(e.id)
+end
+
 -- ---------------------------------------------------------------------------
 -- Your auctions
 -- ---------------------------------------------------------------------------
@@ -78,6 +86,7 @@ local function makeRow(parent)
   local rule = W.Tex(r, C.border, 0.6, "BORDER")
   rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
   itemCells(r)
+  r:SetScript("OnClick", openChart)
   r.name:SetPoint("RIGHT", r, "RIGHT", NAME_RIGHT, 0)
   r.cells = {}
   for _, c in ipairs(COLS) do
@@ -142,6 +151,7 @@ local function makeMailRow(parent)
   local rule = W.Tex(r, C.border, 0.6, "BORDER")
   rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
   itemCells(r)
+  r:SetScript("OnClick", openChart)
   r.name:SetPoint("RIGHT", r, "RIGHT", -510, 0)
   r.cells = {}
   for _, c in ipairs(MAIL_COLS) do
