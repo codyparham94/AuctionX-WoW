@@ -291,21 +291,32 @@ each priced `AX.BagPostPrice` (lowest current listing), rebuilt on AH open, `BAG
 `AUCTION_HOUSE_AUCTION_CREATED`; `AX.Post.ticked[id]`; `AX.Post.onChange` redraws the page. The terminal page
 (`FI.PostTab`, sidebar "Post from bags") is a sortable table (check, item, Qty, Lowest listing, vs usual =
 price / `AX.Usual` - 1, Total), All / None, duration pills, a gold **Post** button calling `AX.PostClick`
-(label "Post all (n)", "Stop" while it runs, "Confirm post", or "Post <item>" once `blocked`), and the message
-line `AX.Post.msg`. **Post all** (`PostClick`): sets `P.batch`, posts the first item in the click, then
-`BatchNext` posts the next every `POST_GAP` (2 s) via `PostStep(true)`, waiting for the bags to settle. Stops
-when nothing is ticked, the AH closes, a post needs a confirm, Post is clicked again, or a timed post is
-blocked: `ADDON_ACTION_BLOCKED`/`FORBIDDEN` for AuctionX, a pcall error, or no `AUCTION_HOUSE_AUCTION_CREATED`
-within `POST_WAIT` (`P.pending`). Blocked sets `P.blocked` (session): then each click posts one item.
+(label "Post all (n)", "Stop" while it runs, "Confirm post", or "Post <item> (n left)" when click-only), and
+the message line `AX.Post.msg`. The button also takes the mouse wheel (`OnMouseWheel` -> `AX.PostNext`, one post
+per notch, never a batch); key binding `AUCTIONX_POSTNEXT` (Bindings.xml, `AuctionX_PostNext`) does the same.
+**In flight** (3.8.0): `P.inflight` = posts sent and not yet answered, oldest first `{ id, key = "bag:slot"
+(nil for commodities), qty, unit, dur, at, untick }`. `P.Next()` returns `(entry, loc)` for the first ticked,
+priced item with a stack not in flight (commodity: id not in flight), so every press posts the next item at
+once; there is no wait between presses any more. Entries older than `POST_LOST` (10 s) are dropped (item can be
+posted again). `P.Left()` = ticked items with something still to send. `Created` pops the oldest entry
+(FIFO), unticks it when `untick` (commodity, or its last stack); `Refused` pops the oldest if it is younger than
+`POST_WAIT`. A confirm request (`res == true`) parks the post in `P.confirm` (`P.Confirming()`); the next press
+calls its `fn` and moves it into flight.
+**Post all** (`PostClick`, only when not `P.ClickOnly()`): sets `P.batch`, posts the first item in the click,
+then `BatchNext` posts the next every `POST_GAP` (2 s) via `PostStep(true)`. Stops when nothing is ticked, the
+AH closes, a post needs a confirm, Post is clicked again, or a timed post is blocked: `ADDON_ACTION_BLOCKED`/
+`FORBIDDEN` for AuctionX, a pcall error, or no `AUCTION_HOUSE_AUCTION_CREATED` within `POST_WAIT` (`P.pending`).
+Blocked sets `P.blocked` (session) and counts `settings.postTimerMisses`; a BLOCKED/FORBIDDEN event or a second
+miss saves `settings.postClickOnly = true`, so later sessions skip the timer try. `P.ClickOnly()` = either.
 Deposit: `AX.PostDeposit(e, dur)` = `CalculateCommodityDeposit` / `CalculateItemDeposit` (nil if missing);
 `PostStep` refuses when it is over `GetMoney()`; the page shows a Deposit column and the ticked total vs gold.
-A post counts only on `AUCTION_HOUSE_AUCTION_CREATED` (`Created`: untick, chat line, message); a
-`UI_ERROR_MESSAGE` / `AUCTION_HOUSE_SHOW_ERROR` within `POST_WAIT` of a post (`Refused`) marks it not posted
-and stops Post all. `BAG_UPDATE_DELAYED` only rebuilds the list. `/ax post` (`AX.TogglePost`)
-opens that page. Durations index 1/2/3 labelled from
-`AUCTION_DURATION_*` (fallback 2h/8h/24h), saved `postDuration`. `PostStep`: first ticked item with a
-price; commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur, oneStack, nil,
-unit*qty)`. If the call returns true (client wants confirmation), next press calls `ConfirmPost*`.
+A post counts only on `AUCTION_HOUSE_AUCTION_CREATED` (`Created`: untick, chat line, message "n left"); a
+`UI_ERROR_MESSAGE` / `AUCTION_HOUSE_SHOW_ERROR` within `POST_WAIT` of the oldest post in flight (`Refused`)
+marks it not posted (stays ticked) and stops Post all. `BAG_UPDATE_DELAYED` only rebuilds the list;
+`AUCTION_HOUSE_SHOW` clears flight, confirm and batch. `/ax post` (`AX.TogglePost`) and the title bar **Sell**
+button open that page. Durations index 1/2/3 labelled from `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved
+`postDuration`. `PostStep`: commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur,
+oneStack, nil, unit*qty)`. The game allows one post call per hardware event, so one press = one post is the floor.
 
 ### Colors (Crafts.lua palette)
 Fixed palette in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
@@ -347,13 +358,13 @@ and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved
 while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons 20 px high so 20 entries fit the smallest
 window) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor; Portfolio = Auctions, Post from bags, P&L, Ledger, Gold, Inventory. `UI:Show(tab)`: "ax:<key>"
+Items, Vendor; Portfolio = Post from bags, Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
 **Refresh** left of the close X (`UI.refreshButton`: `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH,
-redraw the page). Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
-Portfolio (Auctions, Post from bags, P&L, Ledger).
+redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`. Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
+Portfolio (Post from bags, Auctions, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
 price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 `/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
@@ -531,7 +542,7 @@ and open a single PR to integration (faster with strict protection).
 
 | Want to change | Go to |
 |---|---|
-| Pacing / throttle numbers | Scan.lua top constants; Cart.lua `SEARCH_GAP`, `WAIT_*`, `MAX_FAILS`; Post.lua `POST_WAIT` |
+| Pacing / throttle numbers | Scan.lua top constants; Cart.lua `SEARCH_GAP`, `WAIT_*`, `MAX_FAILS`; Post.lua `POST_WAIT`, `POST_GAP`, `POST_LOST` |
 | Profit maths (cut, deposit, spike, signal) | Crafts.lua top constants, `PriceRecipe`, `Signal`; mirror in axparse.py `craft_ranking` and app/web/app.js |
 | Usual / current price sources | Crafts.lua `Usual`, `GonePerDay`, `Mins`, `Sync`, `Current`, `TSM`, `FRESH` |
 | TSM install tip | Core.lua `AX.TSMTip`, `AX.ShowTSMTip`, `AX.TSM_URL`; Crafts.lua `AX.PriceSources`, `TSM_PROBE` |

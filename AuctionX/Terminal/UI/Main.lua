@@ -23,7 +23,7 @@ UI.GROUPS = {
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" } } },
-  { "Portfolio", { { "auctions", "Auctions" }, { "post", "Post from bags" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
+  { "Portfolio", { { "post", "Post from bags" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
     { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
 UI.lastAX = "ax:crafts" -- the AuctionX page /ax opens
@@ -325,6 +325,20 @@ function UI:Build()
   end)
   refresh:HookScript("OnLeave", GameTooltip_Hide)
   self.refreshButton = refresh
+
+  -- Sell, left of Refresh: opens Post from bags
+  local sell = W.Button(f, "Sell", 48, 20)
+  sell:SetFrameLevel(top)
+  sell:SetPoint("RIGHT", refresh, "LEFT", -4, 0)
+  sell:SetScript("OnClick", function() UI:Show("post") end)
+  sell:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Sell")
+    GameTooltip:AddLine("Opens Post from bags: tick what to sell and click Post.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  sell:HookScript("OnLeave", GameTooltip_Hide)
+  self.sellButton = sell
 
   -- The sidebar, down the left side: which tab to show
   local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end)

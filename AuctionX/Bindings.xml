@@ -2,4 +2,7 @@
   <Binding name="AUCTIONX_BUYALL" header="AUCTIONX">
     AuctionX_BuyAll()
   </Binding>
+  <Binding name="AUCTIONX_POSTNEXT" header="AUCTIONX">
+    AuctionX_PostNext()
+  </Binding>
 </Bindings>
