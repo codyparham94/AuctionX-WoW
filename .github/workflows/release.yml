@@ -35,3 +35,13 @@ jobs:
           (cd app && go build -ldflags "-H windowsgui -s -w" -o AuctionX.exe .)
           7z a "AuctionX-$V.zip" AuctionX -x'!*.bak'
           gh release create "v$V" "AuctionX-$V.zip" app/AuctionX.exe --title "AuctionX $V" --generate-notes
+      # Upload the same zip to CurseForge ("AuctionX Forever"). Needs the CF_API_KEY secret.
+      # Game versions: every "WoW Forever" version whose name matches an ## Interface number
+      # in the .toc (16001 -> 1.60.1); falls back to the newest Forever version.
+      - if: steps.v.outputs.exists != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          CF_PROJECT_ID: "1846332"
+          V: ${{ steps.v.outputs.version }}
+        run: bash tools/curseforge_upload.sh "AuctionX-$V.zip" "$V"
