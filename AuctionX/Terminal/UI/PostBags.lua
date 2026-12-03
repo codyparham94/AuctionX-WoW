@@ -11,14 +11,15 @@ local W = FI.Widgets
 local C = FI.colors
 
 local ROW_H = 28
-local NAME_RIGHT = -470
+local NAME_RIGHT = -570
 local COLS = {
-  { key = "q", label = "Qty", r = -400, dir = -1 },
-  { key = "each", label = "Lowest listing", r = -270, dir = -1 },
-  { key = "vs", label = "vs usual", r = -160, dir = -1 },
+  { key = "q", label = "Qty", r = -500, dir = -1 },
+  { key = "each", label = "Lowest listing", r = -370, dir = -1 },
+  { key = "vs", label = "vs usual", r = -270, dir = -1 },
+  { key = "dep", label = "Deposit", r = -150, dir = -1 },
   { key = "total", label = "Total", r = -16, dir = -1 },
 }
-local MONEY = { each = W.MoneyColumn(), total = W.MoneyColumn() }
+local MONEY = { each = W.MoneyColumn(), dep = W.MoneyColumn(), total = W.MoneyColumn() }
 
 local function setColor(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 
@@ -85,6 +86,8 @@ local function updateRow(r, i)
   else
     r.cells.vs:SetText("-")
   end
+  r.cells.dep:SetMoney(row.dep)
+  setColor(r.cells.dep, row.dep and C.text or C.muted)
   r.cells.total:SetMoney(row.total)
 end
 
@@ -163,16 +166,18 @@ end
 function T:Refresh()
   if not self.frame then return end
   local P = AX.Post
-  local rows, n, sum = {}, 0, 0
+  local rows, n, sum, deps = {}, 0, 0, 0
+  local dur = P.Duration()
   for _, e in ipairs(P.items) do
     local usual = AX.Usual and AX.Usual(e.id)
     local row = {
       e = e, name = AX.ItemName(e.id), q = e.count, each = e.unit,
       vs = (e.unit and usual and usual > 0) and (e.unit / usual - 1) or nil,
       total = e.unit and e.unit * e.count or nil,
+      dep = AX.PostDeposit(e, dur),
     }
     rows[#rows + 1] = row
-    if P.ticked[e.id] and e.unit then n, sum = n + 1, sum + row.total end
+    if P.ticked[e.id] and e.unit then n, sum, deps = n + 1, sum + row.total, deps + (row.dep or 0) end
   end
   W.SortRows(rows, self.sort.sort, self.sort.dir)
   self.rows = rows
@@ -182,8 +187,9 @@ function T:Refresh()
   self.empty:SetShown(#rows == 0)
   self.empty:SetText(FI.ahOpen and "Nothing in your bags can go on the auction house."
     or "Open the auction house to post. Your bags show here once it's open.")
-  self.summary:SetText(("%d ticked, about %s at the lowest listings"):format(n, FI.Coins(sum)))
-  local dur = P.Duration()
+  local gold = GetMoney()
+  self.summary:SetText(("%d ticked, about %s at the lowest listings, deposits %s%s"):format(n, FI.Coins(sum), FI.Coins(deps),
+    deps > gold and (" |cffff6666(you have %s)|r"):format(FI.Coins(gold)) or ""))
   for i, b in pairs(self.durs) do b:SetSelected(i == dur) end
   local nxt = P.Next()
   self.post:SetLabel(P.batch and "Stop" or P.Confirming() and "Confirm post"
