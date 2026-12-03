@@ -1097,6 +1097,25 @@ do
   AuctionHouseFrame = nil
 end
 
+-- page data cache: reused until data changes or 15 s pass
+do
+  local calls = 0
+  local function rows(a)
+    calls = calls + 1
+    return { a }, nil, 3
+  end
+  local r, none, three = AX.Cached("t", rows, 7)
+  eq(r[1] == 7 and none == nil and three, 3, "results, nils kept")
+  AX.Cached("t", rows, 7)
+  eq(calls, 1, "second call from the cache")
+  AX.DataChanged()
+  AX.Cached("t", rows, 7)
+  eq(calls, 2, "new data: worked out again")
+  advance(16)
+  AX.Cached("t", rows, 7)
+  eq(calls, 3, "and after 15 s")
+end
+
 -- post: market price in whole copper
 do
   local realTSM = AX.TSM

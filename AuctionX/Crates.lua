@@ -349,7 +349,7 @@ local function CreateCrates(parent, top)
 end
 
 local function RefreshCrates(p)
-  local rows = AX.CrateRows()
+  local rows = AX.Cached("crates", AX.CrateRows)
   p.rows = rows
   p.listedBtn:SetBackdropBorderColor(unpack(listedOnly and U.ACCENT or U.EDGE))
   local listed, best, cheapest, held = 0, nil, nil, 0
