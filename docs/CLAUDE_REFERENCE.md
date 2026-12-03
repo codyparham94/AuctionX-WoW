@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.9**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.3.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -368,6 +368,17 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 - Page data cache (Core.lua): `AX.Cached(key, fn, ...)` keeps a panel's rows until `AX.DataChanged()` (StoreScan,
   RebuildLatest, BAG_UPDATE_DELAYED) or 15 s; used by Inventory, Vendor, Raid (both), Crates, Writs and
   Craft Deals (`AX.Deals` per skill/days; `DealList` copies the rows before adding fields).
+- Newer terminal logic (3.3.0, from the upstream's later versions): `H.Record(..., soon)` takes the scan's units
+  about to run out (Scanner reads each auction's time-left band: `S.soon[id] = { <30 min, 30 min-2 h }`), and
+  `H.Expired` takes those out of "sold" at the next scan; `confirmRise` makes a market price >25% (`H.RISE_CHECK`)
+  above the last show in two scans in a row before it counts. `RS.Expected` = Resets' est. profit over
+  `RS.HORIZON` (7) days (sales a day, AH cut, lost relist deposits; `best` = if every unit sells). Lab:
+  `MIN_TRADES` 3, `FIRM_TRADES` 5, each sale `UNDERCUT` 3% under the day's price and less one deposit.
+  ChartView: a **Draw** toggle draws trend lines saved per item in `realm.draw[id]` = `{ t1, p1, t2, p2, ray }`.
+  Crafting, P&L and tooltip labels name the market's AH cut (`FI:CutText`). Not taken: guild sync, sharing,
+  leaderboard, partner links, data packs, slash-command additions, and the upstream's own auction re-reads.
+- Gold above the window's top right (UI/Main.lua `UI.goldText`): `GetCoinTextureString(GetMoney())`, on
+  `PLAYER_MONEY` and when shown.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
   user typing only (each row has a 22 px star: `FI.Alerts:Watch`/`Unwatch`, lit when watched; a star click refocuses the box so
   the list stays open); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with

@@ -40,7 +40,9 @@ H.DAY = DAY
 -- recorded there, unless the next scan, within 3 hours, has (nearly) all of them back.
 -- Such a dip is a scan that missed listings (cut short, or a guildmate's that didn't
 -- see everything), not sales: counted, they made "sold" two to four times too high.
--- What's left still counts listings cancelled or expired as sold: it's an upper bound.
+-- Listings that were about to run out at the previous scan are taken as expired, not
+-- sold (H.Record). What's left still counts cancelled listings, and expiries a scan
+-- couldn't see coming, as sold: it's still an upper bound.
 local REBOUND_WITHIN, REBOUND_SHARE = 3 * 3600, 0.9
 function H.SoldAt(h, i)
   local s = h[i + 3]
@@ -197,9 +199,39 @@ end
 ---@param minPrice integer?
 ---@param qty integer
 ---@param listings integer
+-- Units from an earlier scan that most likely expired by now: soon is { units with under
+-- 30 minutes left, units with 30 minutes to 2 hours left }, gap how long ago that was.
+-- Time left spread evenly within each band.
+function H.Expired(short, medium, gap)
+  local s = (short or 0) * math.min(1, gap / 1800)
+  local m = (medium or 0) * math.max(0, math.min(1, (gap - 1800) / 5400))
+  return math.floor(s + m + 0.5)
+end
+
+-- A market price over 25% above the last one must show in two scans in a row (ours or a
+-- guildmate's) before it counts. A wall priced just under the 1.5x jump still lifts the
+-- cheapest 15%; posted for one scan and pulled, it no longer moves the price. The first
+-- scan keeps the old price, the second takes the lower of the two. Drops count at once.
+H.RISE_CHECK = 1.25
+local function confirmRise(it, mkt, t, prevT)
+  local was = it.mkt
+  if mkt <= 0 or not was or was <= 0 or not it.seen or t - it.seen > 12 * 3600 or mkt <= was * H.RISE_CHECK then
+    it.raw, it.rawT = nil, nil
+    return mkt
+  end
+  if it.raw and it.rawT == prevT and it.raw > was * H.RISE_CHECK then
+    local first = it.raw
+    it.raw, it.rawT = nil, nil
+    return math.min(mkt, first)
+  end
+  it.raw, it.rawT = mkt, t
+  return was
+end
+
 ---@param depth number[]?
+---@param soon number[]? units about to run out, from Scanner.lua
 ---@return GT.Item
-function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth)
+function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
   local it = realm.items[itemID]
   if not it then
     it = { h = {} }
@@ -208,12 +240,19 @@ function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth)
   local h = it.h
   local n = #h
   local sold = 0
+  if qty > 0 then mkt = confirmRise(it, mkt, now, n >= STRIDE and h[n - STRIDE + 1] or nil) end
   if n >= STRIDE then
     local prevT, prevQ = h[n - STRIDE + 1], h[n - STRIDE + 3]
     -- Units that vanished since the last scan were bought (or cancelled/expired).
-    -- Only trusted when scans are close together.
-    if now - prevT <= 12 * 3600 and prevQ > qty then sold = prevQ - qty end
+    -- Only trusted when scans are close together. Those that were about to run out
+    -- at the last scan (our own, which read the time left) are taken as expired.
+    if now - prevT <= 12 * 3600 and prevQ > qty then
+      sold = prevQ - qty
+      if it.xt == prevT then sold = math.max(0, sold - H.Expired(it.xs, it.xm, now - prevT)) end
+    end
   end
+  it.xs, it.xm = soon and soon[1] or nil, soon and soon[2] or nil
+  it.xt = soon and now or nil
   h[n + 1] = now
   h[n + 2] = mkt
   h[n + 3] = qty
@@ -728,6 +767,7 @@ function H.RecordShared(realm, itemID, t, mkt, minPrice, qty, listings)
     return H.Merge(realm, itemID, { { t, mkt, qty } }) > 0
   end
   local sold = 0
+  if qty > 0 then mkt = confirmRise(it, mkt, t, n >= STRIDE and h[n - STRIDE + 1] or nil) end
   if n >= STRIDE then
     local prevT, prevQ = h[n - STRIDE + 1], h[n - STRIDE + 3]
     if t - prevT <= 12 * 3600 and prevQ > qty then sold = prevQ - qty end

@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.2.9**.
+covers every feature of version **3.3.0**.
 
 Contents
 
@@ -221,6 +221,12 @@ is now called **Craft profit**.
 Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back (your own
 Price Alerts are not affected).
 
+Your gold shows just above the window's top right corner. Est. sold now leaves out listings that were about
+to run out (they most likely expired), and a price that jumps more than 25% has to show in two scans in a row
+before it counts (a wall posted and pulled can't lift it). Resets show an **Est. profit** (what sells back in
+7 days, after the AH cut and lost deposits); the Lab needs 3+ trades (5+ to be firm) and counts every sale 3%
+under the day's price, less a deposit.
+
 **Search items** (top bar) finds any item as you type: click a suggestion (or press Enter) to open its
 chart, or click its star to add it to (or take it off) your watchlist. The watchlist's own box has the stars too. Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
 
@@ -391,7 +397,8 @@ again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
   every item with its price, 24h % and 7d % change, listings and how many sold. Filter by name, price,
   category and movers.
-- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; a time slot with
+- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; **Draw** lets you
+  drag trend lines on it, Shift for a ray, right-click to delete one, saved per item; a time slot with
   no scan shows a grey candle at the last price), Market Depth
   and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
   to buy up to it (two clicks: price, then confirm) or right-click to post under it. Or type a quantity in the
