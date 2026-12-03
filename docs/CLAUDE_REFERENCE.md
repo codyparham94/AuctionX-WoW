@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.14.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.14.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -345,7 +345,7 @@ quantity), none chains posts on a timer.
 **Custom sell** (3.9.0, moved to the Chart page in 3.12.0): each Post from bags row has a **Custom sell** button
 (`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)` plus the Chart's **Sell
 panel** (`T.sell`, Chart.lua `T:BuildSell`/`OpenSell`/`SellUpdate`/`SellPost`/`SellAtLevel`/`Selling`), drawn over
-Price Alerts under Market Depth. The Chart header also has a **Sell** button (`tab.sellBtn`) opening it for the
+Price Alerts under Market Depth (opaque, 256 high; the alerts box hides while it shows, 3.14.2). The Chart header also has a **Sell** button (`tab.sellBtn`) opening it for the
 item shown. Fields: quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`box.dur`, not
 saved); info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. While it is open,
 a left-click on a depth level sets the price to `FI.Ladder.PostPrice(levels, i)` (right-click still posts from
