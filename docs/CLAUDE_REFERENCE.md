@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -248,6 +248,7 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 - Tick keys: Crafts rows `c:<spell>` (output, `r.units`) and `m:<spell>:<id>` (material qty); PanelKit
   tables with `t.pick` set (`raid`, `raw`, `skillup`, `crates`, `writs`) use `<pick>:<parent>:<id>` with
   qty `e.need or e.cartQty`. "Add to cart" (window ribbon) sums by item into the cart.
+- Cart tab rows: last column (40) holds an `x` button per row (removes `AX.CartItems()[id]`), left of the table's "?".
 - `StockUp` (Crafts Stock up, Skill Up Shop all, Raid/Crates/Writs Shop open) also writes B/S plan
   entries and `CartAdd`s AH materials. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
   all-character holdings, no vendor goods).

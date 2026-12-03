@@ -611,7 +611,8 @@ local CART = {
   { "Max (market)", 100, nil, "max" },
   { "Lowest now", 100, nil, "now" },
   { "Est. cost", 100, nil, "cost" },
-  { "Status", 208, "LEFT", "why" },
+  { "Status", 168, "LEFT", "why" },
+  { "", 40 }, -- the row's x (and the table's "?")
 }
 
 function AX.CartRows()
@@ -758,13 +759,36 @@ local function CreateCart(parent, top)
       return true
     end
   end
+  -- x: take the row's item out of the cart
+  for _, row in ipairs(p.tbl.rows) do
+    local x = CreateFrame("Button", nil, row)
+    x:SetSize(18, 18)
+    x:SetPoint("RIGHT", -20, 0)
+    x:SetNormalFontObject("GameFontRedSmall")
+    x:SetHighlightFontObject("GameFontHighlightSmall")
+    x:SetText("x")
+    x:SetScript("OnClick", function()
+      if row.e and row.e.id then
+        AX.CartItems()[row.e.id] = nil
+        AX.RefreshCrafts()
+      end
+    end)
+    x:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Remove from the cart")
+      GameTooltip:Show()
+    end)
+    x:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
+  end
   K.Scrolls(p, p.tbl)
   K.Foot(
     p,
     top - 92 - 22 - n * ROW - 26,
     "Tick items or materials on any list, then Add to cart. Buy all buys everything at or below the TSM market price "
       .. "(else your usual price): one purchase per press (key binding or /ax buy works too). Buy next steps one item by hand. Click a row: its chart. "
-      .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click: remove."
+      .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click or x: remove."
   )
   return p
 end
@@ -786,7 +810,7 @@ local function RefreshCart(p)
   p.buyAll:SetText(BuyAllText())
   p.msg:SetText(buy.msg and ("|cffffd100" .. buy.msg .. "|r") or "")
   K.Fill(p.tbl, rows, function(e)
-    return { K.Name(e), N(e.q), N(e.got), N(e.left), M(e.max), M(e.now), M(e.cost), e.why }
+    return { K.Name(e), N(e.q), N(e.got), N(e.left), M(e.max), M(e.now), M(e.cost), e.why, "" }
   end)
 end
 
