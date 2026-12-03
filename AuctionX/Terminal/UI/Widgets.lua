@@ -797,7 +797,7 @@ end
 -- entries; a click on one calls onPick(id). Text set by the addon (a shift-click
 -- link, a clear) shows none. Each row's star adds the item to the watchlist (lit when
 -- watched; a click on a lit one removes it).
-local SUGGEST_H = 22
+local SUGGEST_H, SUGGEST_WAIT = 22, 0.15
 function W.Suggest(e, match, onPick, rows)
   rows = rows or 8
   local box = W.Box(e:GetParent(), { 0.06, 0.06, 0.06 }, C.border, 1) -- solid: it opens over the list
@@ -864,8 +864,15 @@ function W.Suggest(e, match, onPick, rows)
     self:SetHeight(n * SUGGEST_H + 2)
     self:SetShown(n > 0)
   end
+  -- looked up once typing pauses (SUGGEST_WAIT), not on every key
+  local token = 0
   e:HookScript("OnTextChanged", function(self, user)
-    box:Fill(user and match(self:GetText(), rows) or {})
+    token = token + 1
+    if not user then return box:Fill({}) end
+    local mine = token
+    C_Timer.After(SUGGEST_WAIT, function()
+      if mine == token and self:HasFocus() then box:Fill(match(self:GetText(), rows)) end
+    end)
   end)
   e:HookScript("OnEnterPressed", function() box:Hide() end)
   e:HookScript("OnEscapePressed", function() box:Hide() end)
