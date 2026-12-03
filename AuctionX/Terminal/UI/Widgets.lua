@@ -795,7 +795,8 @@ end
 
 -- Suggestions under edit box e while you type: match(text) gives { id, name, icon }
 -- entries; a click on one calls onPick(id). Text set by the addon (a shift-click
--- link, a clear) shows none.
+-- link, a clear) shows none. Each row's star adds the item to the watchlist (lit when
+-- watched; a click on a lit one removes it).
 local SUGGEST_H = 22
 function W.Suggest(e, match, onPick, rows)
   rows = rows or 8
@@ -815,9 +816,31 @@ function W.Suggest(e, match, onPick, rows)
     r.icon:SetSize(16, 16)
     r.icon:SetPoint("LEFT", 4, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.star = CreateFrame("Button", nil, r)
+    r.star:SetSize(16, 16)
+    r.star:SetPoint("RIGHT", -4, 0)
+    r.star.tex = r.star:CreateTexture(nil, "ARTWORK")
+    r.star.tex:SetAllPoints()
+    r.star.tex:SetTexture("Interface\\Common\\FavoritesIcon")
+    function r.star:Draw()
+      local on = r.id and FI.Alerts:IsWatched(r.id)
+      self.tex:SetDesaturated(not on)
+      self.tex:SetAlpha(on and 1 or 0.35)
+    end
+    r.star:SetScript("OnClick", function(self)
+      if not r.id then return end
+      if FI.Alerts:IsWatched(r.id) then FI.Alerts:Unwatch(r.id) else FI.Alerts:Watch(r.id) end
+      self:Draw()
+    end)
+    r.star:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(FI.Alerts:IsWatched(r.id) and "Remove from the watchlist" or "Add to the watchlist")
+      GameTooltip:Show()
+    end)
+    r.star:SetScript("OnLeave", GameTooltip_Hide)
     r.text = W.Text(r, 12, C.text)
     r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-    r.text:SetPoint("RIGHT", -4, 0)
+    r.text:SetPoint("RIGHT", r.star, "LEFT", -4, 0)
     r.text:SetJustifyH("LEFT")
     r.text:SetWordWrap(false)
     r:SetScript("OnClick", function(self)
@@ -833,6 +856,7 @@ function W.Suggest(e, match, onPick, rows)
       if m then
         r.icon:SetTexture(m.icon)
         r.text:SetText(m.name)
+        r.star:Draw()
       end
       r:SetShown(m ~= nil)
     end
