@@ -1450,6 +1450,45 @@ do
   eq(#cs, 4, "two candles and two fillers")
   eq(cs[2].fill and cs[2].c, 500, "filler carries the last close")
   eq(cs[4].o, 500, "the next candle opens at the carried close")
+  -- outliers: one stray 5-copper listing among scans at ~6s every 15 minutes
+  hh = {}
+  for k = 0, 23 do
+    local price = (k == 12) and 5 or (k >= 18 and 2000 or 600 + k)
+    for _, v in ipairs({ k * 900, price, 3000, 0 }) do
+      hh[#hh + 1] = v
+    end
+  end
+  local stray = 12 * H.STRIDE + 1
+  eq(H.Outlier(hh, stray), true, "a 5c scan among 6s scans is an outlier")
+  eq(H.Bad(hh, stray), true, "and left out of prices")
+  eq(H.Outlier(hh, 11 * H.STRIDE + 1), false, "its neighbours are not")
+  eq(H.Outlier(hh, 18 * H.STRIDE + 1), false, "a real jump (6s to 20s) is kept")
+  eq(H.Outlier(hh, 23 * H.STRIDE + 1), false, "and stays kept")
+  local fc = H.CandleSeries({ h = hh }, 6 * 3600, 0)
+  eq(fc[1].lo, 600, "filtered candle's low skips the stray listing")
+  local rc = H.CandleSeries({ h = hh }, 6 * 3600, 0, true)
+  eq(rc[1].lo, 5, "Show raw keeps it")
+  -- the axis fits the usual range, so a raw 5c wick can't flatten the chart
+  local CV = AX.Terminal.ChartView
+  local axis = {}
+  for k = 0, 9 do
+    axis[#axis + 1] = { t = k * 3600, o = 600, c = 610, hi = 620, lo = (k == 5) and 5 or 590 }
+  end
+  local fhi, flo = CV.FitRange(axis, 0, 10 * 3600, 3600, 620, 5)
+  eq(flo, 590, "axis bottom ignores a stray 5c wick")
+  eq(fhi, 620, "axis top unchanged")
+  for k = 6, 9 do
+    axis[k + 1].c, axis[k + 1].hi = 2000, 2000
+  end
+  fhi, flo = CV.FitRange(axis, 0, 10 * 3600, 3600, 2000, 5)
+  eq(fhi, 2000, "a real move (4 of 10 closes) keeps the full range")
+  -- market price: a stray cheap head isn't the price; a real cheap run before a wall is
+  eq(H.MarketPrice({ 5, 1, 600, 3000 }, 3001), 600, "one 5c unit under 3,000 at 6s")
+  eq(H.MarketPrice({ 100, 100, 5000, 10000 }, 10100), 100, "100 at 1s under a 50s wall")
+  -- AuctionX history points: a summary's stray lowest is left out, ladders get the market price
+  eq(AX.Terminal.AXHistory.PointPrice(5, 675), nil, "lowest 5c, median 6s75: left out")
+  eq(AX.Terminal.AXHistory.PointPrice(590, 600), 590, "normal lowest kept")
+  eq(AX.Terminal.AXHistory.PointPrice(5, 590, { { 590, 476 }, { 5, 1 }, { 585, 200 } }), 585, "ladder: market price, stray head dropped")
   -- AuctionX's history reaches the terminal: shared database points and saved scans
   local T = AX.Terminal
   AuctionX_History = { t = 1, houses = { [AX.HouseKey()] = { [7777] = "tos3i8,a0,5,a0;5k0,b4,3,b4" } } }
