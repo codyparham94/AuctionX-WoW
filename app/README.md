@@ -5,10 +5,10 @@ A small read-only Windows window onto the AuctionX addon's data. One 7 MB exe (G
 ```
 AuctionX.exe                  open the window
 AuctionX.exe -serve :8765     no window; open http://127.0.0.1:8765 in a browser
-AuctionX.exe -wow D:\Games\World of Warcraft\_forever_
+AuctionX.exe -wow "<your WoW _forever_ folder>"
 ```
 
-It picks whichever WoW install (old PC `C:\Program Files (x86)\...`, new PC `D:\Games\...`) has the newest `AuctionX.lua` and rereads every 5 seconds, so a `/reload` in game shows up on its own.
+It picks whichever WoW install in the common locations (`C:\Program Files (x86)\World of Warcraft\_forever_` or `D:\Games\World of Warcraft\_forever_`) has the newest `AuctionX.lua` and rereads every 5 seconds, so a `/reload` in game shows up on its own.
 
 Reads (never writes):
 - `WTF\Account\*\SavedVariables\AuctionX.lua`: scans, characters, ledger, plan, settings

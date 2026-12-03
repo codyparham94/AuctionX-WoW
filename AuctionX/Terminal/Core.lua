@@ -9,38 +9,38 @@ AX.Terminal = AX.Terminal or {}
 local ns = AX.Terminal
 ---The addon's shared table: `FI` in every file. Each module adds itself here.
 ---@class AuctionXTerminal
----@field db GT.DB                 saved data (AuctionXDB.terminal), set at ADDON_LOADED
----@field settings GT.Settings     FI.db.settings
+---@field db AXT.DB                 saved data (AuctionXDB.terminal), set at ADDON_LOADED
+---@field settings AXT.Settings     FI.db.settings
 ---@field realmKey string?         "US PvP - Horde" (Markets.lua)
 ---@field neutralKey string?       "US PvP - Neutral AH"
 ---@field ahOpen boolean?
 ---@field SetMinimapButton fun(self: AuctionXTerminal, show: boolean)  UI/Minimap.lua
 ---@field NoDisenchant table<integer, true>  gear that can't be disenchanted (Disenchant/NoDE.lua, generated)
 ---@field LootData table           dungeon loot tables (Loot/Data.lua, generated)
----@field Alerts GT.Alerts
----@field Crafting GT.Crafting
----@field Deals GT.Deals
----@field Disenchant GT.Disenchant
----@field History GT.History
----@field Import GT.Import
----@field Ledger GT.Ledger
----@field Markets GT.Markets
----@field LedgerTab GT.LedgerTab
----@field Loot GT.Loot
----@field Partner GT.Partner
----@field Scanner GT.Scanner
----@field Seed GT.Seed
----@field Sync GT.Sync
----@field UI GT.UI
----@field Widgets GT.Widgets
----@field ChartView GT.ChartView
----@field ChartTab GT.ChartTab
----@field CraftTab GT.CraftTab
----@field DealsTab GT.DealsTab
----@field LootTab GT.LootTab
----@field OverviewTab GT.OverviewTab
----@field PnLTab GT.PnLTab
----@field PositionsView GT.PositionsView
+---@field Alerts AXT.Alerts
+---@field Crafting AXT.Crafting
+---@field Deals AXT.Deals
+---@field Disenchant AXT.Disenchant
+---@field History AXT.History
+---@field Import AXT.Import
+---@field Ledger AXT.Ledger
+---@field Markets AXT.Markets
+---@field LedgerTab AXT.LedgerTab
+---@field Loot AXT.Loot
+---@field Partner AXT.Partner
+---@field Scanner AXT.Scanner
+---@field Seed AXT.Seed
+---@field Sync AXT.Sync
+---@field UI AXT.UI
+---@field Widgets AXT.Widgets
+---@field ChartView AXT.ChartView
+---@field ChartTab AXT.ChartTab
+---@field CraftTab AXT.CraftTab
+---@field DealsTab AXT.DealsTab
+---@field LootTab AXT.LootTab
+---@field OverviewTab AXT.OverviewTab
+---@field PnLTab AXT.PnLTab
+---@field PositionsView AXT.PositionsView
 local FI = ns
 _G.AuctionXTerminal = FI
 
@@ -456,10 +456,10 @@ end
 -- ---------------------------------------------------------------------------
 
 ---AuctionXDB.terminal, shared by every character on the account.
----@class GT.DB
----@field settings GT.Settings
+---@class AXT.DB
+---@field settings AXT.Settings
 ---@field newestVersion string?   Sync.lua: the newest AuctionX version a guildmate runs
----@field realms table<string, GT.Realm>   by market: "US PvP - Horde" (Markets.lua)
+---@field realms table<string, AXT.Realm>   by market: "US PvP - Horde" (Markets.lua)
 ---@field rulesets table<string, string>?  Markets.lua: the ruleset each character plays on
 ---@field lastFullScan integer
 ---@field window {point: string, relPoint: string, x: number, y: number}?
@@ -468,14 +468,14 @@ end
 ---@field minimap {x: integer, y: integer}?
 ---@field vendor table<integer, integer>?    what an NPC charges for one, in copper
 ---@field deLearned table<integer, boolean>? found out in game: true = can be disenchanted, false = can't
----@field deYields table<string, {n: integer, out: table<integer, {h: integer, q: integer}>}>?  your disenchants by table row (GT.DEBand.key): n done, and per material how often it came (h) and how many in all (q)
+---@field deYields table<string, {n: integer, out: table<integer, {h: integer, q: integer}>}>?  your disenchants by table row (AXT.DEBand.key): n done, and per material how often it came (h) and how many in all (q)
 ---@field loot table?                        Loot.lua
 ---@field importSeen table<string, integer>   Import.lua: newest Auctionator day imported per item (created by the first import)
 ---@field lastImport integer?
 ---@field lastScanRequest integer?
 ---@field indexVersion integer?
 
----@class GT.Settings
+---@class AXT.Settings
 ---@field autoScan boolean
 ---@field dock boolean
 ---@field sound boolean
@@ -501,12 +501,12 @@ end
 ---@field ownMats "free"|"market"|nil  how the P&L values your own materials
 
 ---One realm and faction's market.
----@class GT.Realm
+---@class AXT.Realm
 ---@field packHint boolean?     told once that the realm's kind isn't known
 ---@field claimHint boolean?    told once that its prices are set aside (Markets.lua)
----@field items table<integer, GT.Item>
+---@field items table<integer, AXT.Item>
 ---@field index number[]                AuctionX Index: flat time, level pairs
----@field watch table<integer, GT.Watch>
+---@field watch table<integer, AXT.Watch>
 ---@field lastScan integer
 ---@field scans integer
 ---@field fullItems integer?            how many items your last full scan had
@@ -523,7 +523,7 @@ end
 ---@field seedBuilt integer?
 
 ---A watched item. Alert levels are in copper; nil means no alert that way.
----@class GT.Watch
+---@class AXT.Watch
 ---@field added integer
 ---@field below integer?
 ---@field above integer?
@@ -560,7 +560,7 @@ local function fill(dst, src)
 end
 
 ---This realm and faction's data (nil only before the addon has loaded).
----@return GT.Realm
+---@return AXT.Realm
 -- ---------------------------------------------------------------------------
 -- Markets. Your faction's auction house and the neutral one (Booty Bay, Gadgetzan,
 -- Everlook) are separate markets with their own prices, so each keeps its own
@@ -578,7 +578,7 @@ end
 
 ---This realm's market: "home" (your faction's AH) or "neutral".
 ---@param which ("home"|"neutral")?
----@return GT.Realm
+---@return AXT.Realm
 function FI:Market(which)
   ---@diagnostic disable-next-line: return-type-mismatch
   if not self.db then return nil end
@@ -613,7 +613,7 @@ function FI:Market(which)
 end
 
 ---The market the tabs are showing (a scan in progress uses its own, see Scanner.lua).
----@return GT.Realm
+---@return AXT.Realm
 function FI:Realm()
   return self:Market(self.marketOverride or self.market)
 end

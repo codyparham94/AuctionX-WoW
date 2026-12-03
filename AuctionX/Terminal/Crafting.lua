@@ -5,7 +5,7 @@
 -- reagents like vials and thread are priced at what an NPC charges.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Crafting
+---@class AXT.Crafting
 local K = {}
 FI.Crafting = K
 local TS = C_TradeSkillUI

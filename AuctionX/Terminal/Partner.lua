@@ -22,7 +22,7 @@
 --                          ignore it
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Partner
+---@class AXT.Partner
 local P = {}
 FI.Partner = P
 -- AuctionX: guild sync is left out, so nothing is sent or heard and no link forms.

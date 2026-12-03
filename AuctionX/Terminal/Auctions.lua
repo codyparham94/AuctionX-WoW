@@ -8,7 +8,7 @@
 -- a guess until your auction list is read again (see A:Confirm).
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Auctions
+---@class AXT.Auctions
 local A = {}
 FI.Auctions = A
 
@@ -22,7 +22,7 @@ A.TIME_LEFT = { { 0, HOUR / 2 }, { HOUR / 2, 2 * HOUR }, { 2 * HOUR, 8 * HOUR },
 local POSTED_FOR = { [2] = 2 * HOUR, [3] = 8 * HOUR, [4] = 24 * HOUR }
 local KEEP_MAIL = 3 * 86400 -- forget mail we expected this long ago
 
----@class GT.MyAuction
+---@class AXT.MyAuction
 ---@field id integer?     item
 ---@field n string        item name (what the game's sold message names)
 ---@field q integer       stack size
@@ -40,7 +40,7 @@ local KEEP_MAIL = 3 * 86400 -- forget mail we expected this long ago
 ---@field soldAt integer? when the game told us (nil: sold while we weren't watching)
 ---@field m string        "home" or "neutral": which auction house
 
----@class GT.IncomingMail
+---@class AXT.IncomingMail
 ---@field id integer?
 ---@field n string
 ---@field q integer?
@@ -70,7 +70,7 @@ function A:Data(who)
   if (d.v or 0) < 3 then
     d.lists, d.seen, d.incoming, d.v = {}, {}, {}, 3
   end
-  d.lists = d.lists or {}   -- market -> { GT.MyAuction }
+  d.lists = d.lists or {}   -- market -> { AXT.MyAuction }
   d.seen = d.seen or {}     -- market -> when we last read that auction house
   d.incoming = d.incoming or {}
   return d
@@ -437,7 +437,7 @@ FI:On("AUCTION_CANCELED", function(_, aid) A:OnCanceled(aid) end)
 -- ---------------------------------------------------------------------------
 ---@param e table  the auction (or what we know of it)
 ---@param soldAt integer?  nil: sold at some point before now
----@return GT.IncomingMail
+---@return AXT.IncomingMail
 function A:AddIncoming(e, soldAt, expired)
   local d = self:Data()
   local gross = grossOf(e)

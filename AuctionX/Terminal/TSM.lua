@@ -7,7 +7,7 @@
 -- saved and never shared with the guild: those values are TSM's.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.TSM
+---@class AXT.TSM
 
 local T = {}
 FI.TSM = T
