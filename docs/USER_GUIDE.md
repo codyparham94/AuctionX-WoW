@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.9.0**.
+covers every feature of version **3.10.0**.
 
 Contents
 
@@ -402,19 +402,20 @@ lowest buyout; market value if nobody lists it), with how that compares to its u
 Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and
 click **Post**. All of a stackable item goes up in one post; other items one stack per post.
 
-The game only lets an addon post one auction per click or key press, so that is the floor. AuctionX makes each
-press count: every click on **Post** posts the next ticked item straight away, without waiting for the last one
-to land, and the button shows what's next and how many are left ("Post Fish Oil (2 left)"). Faster still:
-roll the **mouse wheel** over the Post button (one post per notch), or bind a key to **AuctionX: Post from bags:
-post next** in the game's Key Bindings and tap it. (Where the game does let an addon post on a timer, the button
-reads **Post all** and one click posts everything, one every 2 seconds; click **Stop** to stop. AuctionX tries
-that once and remembers if your game says no.)
+Each click on **Post** posts the next ticked item in full: every unit of a stackable good, or every copy of
+gear that doesn't stack (five identical greens go up as five auctions from one click). Only an item split over
+several partial stacks takes one click per stack. Clicks never wait for the last post to land, and the button
+shows what's next and how many are left ("Post Fish Oil (2 left)"). The mouse wheel over the Post button (one
+post per notch) and a key bound to **AuctionX: Post from bags: post next** in the game's Key Bindings work as
+clicks too. (Where the game lets an addon post on a timer, the button reads **Post all** and one click posts
+everything, one every 2 seconds; click **Stop** to stop. AuctionX tries that once and remembers if your game
+says no.)
 
 **Custom sell.** Each row has a **Custom sell** button on the right. It opens a small window for that item:
 type the quantity (**Max** for everything you have), the price each (like `1g 20s 5c`, `35s` or `1.5` for gold;
 **Lowest** puts back the lowest listing), pick 2h / 8h / 24h, and check the total, deposit and how the price
-compares to usual before you click **Post**. Stackable goods go up in one post. Other items go up one stack
-per click, and the window counts down how many are left.
+compares to usual before you click **Post**. Stackable goods and gear that doesn't stack go up in one click.
+An item in several partial stacks goes up one stack per click, and the window counts down how many are left.
 
 If the game asks for confirmation (a price far from usual), the button turns into **Confirm post**. Each row
 shows the deposit the post takes, and the line above the table the ticked total against your gold: a post
