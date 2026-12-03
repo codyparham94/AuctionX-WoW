@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.10.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.12.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -171,8 +171,9 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
 - Craft Deals page (Panels.lua `CreateDeals`/`RefreshDeals`, panel key "deals", sidebar `ax:deals`): `DealList`
-  merges `AX.Deals(sk, days)` over the current skill or every `AX.RECIPES` skill (`deals.all`), adds `prof`,
-  `save`, `name`, `cartQty = n`; cached 5 s per scope/days. Columns `DEALS` (sortable, ticks with pick "deals").
+  merges `AX.Deals(sk, days)` over every `AX.RECIPES` skill (always all since 3.11.0; the "This profession" /
+  "All professions" toggle and `deals.all` are gone), one row per item, `prof` = its professions joined in name
+  order; adds `save`, `name`, `cartQty = n`; cached 5 s per days. Columns `DEALS` (sortable, ticks with pick "deals").
   The Crafts body no longer has a deals card: its list is `Fit(20, ROW_H)` rows.
 - Back / Forward (Terminal/UI/Main.lua): `UI.hist` of `{ tab, item }` (item = Chart's itemID), `UI:Note(tab)` at
   the end of `UI:Show` and from `ChartTab:SetItem` while on the chart; `UI:Go(step)` replays one with
@@ -239,7 +240,15 @@ mails each count once.
 
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
-the scan buttons and profession switcher always. The window (`AuctionXCrafts`) only ever shows inside the
+the profession selector (icons, `< name >`; `win.profIcons`, `win.prof/profPrev/profNext`) and Scan profession
+only on pages not in `NO_PROF` (3.11.0: just Crafts and Skill Up). `Layout()` (run by `RefreshCrafts`) on a
+`NO_PROF` page hides them, moves Full Scan/Stop (`win.fullBtn/stopBtn`) and the search box up `LIFT` (34) into
+the selector's row (search box left of Refresh), and shifts the crafts body up `LIFT` on Favorites. `NO_PROF`
+panels are anchored `LIFT` higher (TOPLEFT 0,LIFT / BOTTOMRIGHT) and built with `GAIN = LIFT`, so `Fit` gives
+them the freed rows (`Fit`: `short = FIT - GAIN`; short <= 0 adds `floor(-short/rowH)` rows). Favorites has
+`win.favRows` rows (`ListRows()`), Crafts `LIST_ROWS`; `win.card` and the footer are resized per page.
+Favorites ranks every profession's starred crafts (`RankFavorites`, rows carry `r.skill`; `state.rankedFor` =
+"fav" or the skill, reranked when it changes). The window (`AuctionXCrafts`) only ever shows inside the
 terminal's AuctionX page (`AX.CraftsDock(page)`: built inside the page at scale 1, top-centred; `nil`
 hides it). `W` = the page's width when first built (min `BASE_W` 942; also `AX.UI.W`); columns are laid out
 for 942 and stretched by `COLK` (`AX.UI.COLK`), and laid out again when the page is resized
@@ -323,14 +332,17 @@ the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolut
 0. `AUCTION_MULTISELL_FAILURE` -> `Refused`. `Prune` gives a multisell 2 s per auction left. Installed AH
 addons post the same way (one call per hardware event; the "many at once" comes from a single call's
 quantity), none chains posts on a timer.
-**Custom sell** (3.9.0): each row has a **Custom sell** button (`SELL_W` column at the right, other columns
-shifted left) opening `T.custom` (`T:BuildCustom`/`OpenCustom`/`CustomUpdate`/`CustomPost`): quantity (+ Max),
-price each (`FI.ParseMoney`, + Lowest), duration pills (own `box.dur`, not saved), total, deposit
-(`AX.PostDeposit(e, dur, qty)`, qty is optional), % vs `AX.Usual`. Post calls `AX.PostCustom(id, qty, unit,
-dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom)` (also used by `PostStep`): commodity = one
-`PostCommodity` of qty; items = the next stack not in flight, `min(stack, qty)`, one per click (`box.left`
-counts down). Custom posts never untick; confirm requests go through `P.confirm` like the others. Returns the
-count sent (0 when nothing went out).
+**Custom sell** (3.9.0, moved to the Chart page in 3.12.0): each Post from bags row has a **Custom sell** button
+(`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)` plus the Chart's **Sell
+panel** (`T.sell`, Chart.lua `T:BuildSell`/`OpenSell`/`SellUpdate`/`SellPost`/`SellAtLevel`/`Selling`), drawn over
+Price Alerts under Market Depth. The Chart header also has a **Sell** button (`tab.sellBtn`) opening it for the
+item shown. Fields: quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`box.dur`, not
+saved); info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. While it is open,
+a left-click on a depth level sets the price to `FI.Ladder.PostPrice(levels, i)` (right-click still posts from
+the ladder). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
+multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
+next stack not in flight, `min(stack, qty)`, one per click (`box.left` counts down). Custom posts never untick.
+The panel redraws on `AX.Post.onSellChange`; it hides when the Chart shows another item.
 
 ### Colors (Crafts.lua palette)
 Fixed palette in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
@@ -419,8 +431,19 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
   `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
-  `T:BuyQty` (Buy click / Enter) loads live listings if needed, then `FI.Ladder:Buy(id, nil, n)` (refuses if
-  fewer than n are listed by others), so the same Buy box over the alerts confirms it.
+  `T:BuyQty` (Buy click / Enter) calls `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
+  plans on `L:BuyLevels(id)`: live listings if current (`LIVE` 120 s), else the last ones seen this AH visit,
+  else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
+  listed" only on live listings; on an older ladder that is short it asks for n anyway with `est = nil`. A
+  left-click on a ladder row buys the same way; a right-click (post) still needs live listings and loads them.
+  The quote/confirm box (`tab.orderBox`) is a solid dialog on UIParent (FULLSCREEN_DIALOG, centre of the
+  screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
+- `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last
+  commodity results; `ITEM_SEARCH_RESULTS_UPDATED` clears it) and no request is outstanding; otherwise
+  `SendSearchQuery`. A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
+  Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
+  sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
+  when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
 - Crafts Qty: `-`/`+` (`step`) or the EditBox `qedit` over the number (numeric, 1..200; Enter/focus loss sets
   `Prefs().qty[spell]`, Esc keeps it).
 - Item clicks on AuctionX pages: `SearchAH(id)` (Crafts.lua, also `AX.UI.SearchAH`, used by every panel row,
@@ -448,8 +471,9 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
   = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart
   est. cost skip your own units (tier[3]); axparse.py matches (its deposit stays the 24 h one).
-- Gold above the window's top right (UI/Main.lua `UI.goldText`): `GetCoinTextureString(GetMoney())`, on
-  `PLAYER_MONEY` and when shown.
+- Gold in the title bar right of Options, level with it (UI/Main.lua `UI.goldText`, on its own frame at the
+  button's level): `GetCoinTextureString(GetMoney())`, on `PLAYER_MONEY` and when shown; `fitGold` hides it on
+  `OnSizeChanged` when it wouldn't fit left of the centred title.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
   user typing only (each row has a 22 px star: `FI.Alerts:Watch`/`Unwatch`, lit when watched; a star click refocuses the box so
   the list stays open); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with

@@ -1488,8 +1488,8 @@ local function RefreshRaid(p)
 end
 
 ---------------------------------------------------------------------------
--- Craft Deals: reagents listed well under their usual price (AX.Deals), for the
--- profession picked above or all of them, over the last 1, 3 or 7 days.
+-- Craft Deals: reagents of every profession listed well under their usual price
+-- (AX.Deals), over the last 1, 3 or 7 days; one row per reagent, its professions in a column.
 local DEALS = {
   { "Item", 200, "LEFT", "name" },
   { "Profession", 96, "LEFT", "prof" },
@@ -1503,34 +1503,39 @@ local DEALS = {
   { "Avail", 54, nil, "listed" },
   { "Seen", 60, nil, "seen" },
 }
-local deals = { days = 7, all = false }
+local deals = { days = 7 }
 
 -- ponytail: recomputed at most every 5 s (AX.Deals walks every recipe); a scan
 -- landing inside those 5 s shows on the next refresh.
 local function DealList()
-  local skill = U.Skill()
-  local key = (deals.all and "all" or skill) .. ":" .. deals.days
+  local key = "all:" .. deals.days
   if deals.key == key and deals.list and GetTime() - deals.at < 5 then
     return deals.list
   end
+  local skills = {}
+  for sk in pairs(AX.RECIPES) do
+    skills[#skills + 1] = sk
+  end
+  table.sort(skills, function(a, b) -- professions column in name order
+    return AX.RECIPES[a].name < AX.RECIPES[b].name
+  end)
   local by, list = {}, {}
-  for sk, def in pairs(AX.RECIPES) do
-    if deals.all or sk == skill then
-      for _, cached in ipairs(AX.Cached("deals:" .. sk .. ":" .. deals.days, AX.Deals, sk, deals.days)) do
-        local d = {} -- a copy: the cached rows stay as AX.Deals made them
-        for k, v in pairs(cached) do
-          d[k] = v
-        end
-        local e = by[d.id]
-        if e then
-          e.used = e.used + d.used
-          e.prof = e.prof .. ", " .. def.name
-        else
-          d.prof, d.save, d.name = def.name, d.usual - d.now, AX.ItemName(d.id)
-          d.cartQty = d.n
-          by[d.id] = d
-          list[#list + 1] = d
-        end
+  for _, sk in ipairs(skills) do
+    local def = AX.RECIPES[sk]
+    for _, cached in ipairs(AX.Cached("deals:" .. sk .. ":" .. deals.days, AX.Deals, sk, deals.days)) do
+      local d = {} -- a copy: the cached rows stay as AX.Deals made them
+      for k, v in pairs(cached) do
+        d[k] = v
+      end
+      local e = by[d.id]
+      if e then
+        e.used = e.used + d.used
+        e.prof = e.prof .. ", " .. def.name
+      else
+        d.prof, d.save, d.name = def.name, d.usual - d.now, AX.ItemName(d.id)
+        d.cartQty = d.n
+        by[d.id] = d
+        list[#list + 1] = d
       end
     end
   end
@@ -1551,11 +1556,6 @@ local function CreateDeals(parent, top)
     b.days = days
     p.dayBtns[i] = b
   end
-  p.scope = U.Button(p, "", 130, function()
-    deals.all = not deals.all
-    AX.RefreshCrafts()
-  end, 20)
-  p.scope:SetPoint("TOPRIGHT", -U.PAD - 3 * 56 - 4, top - 2)
   local n = U.Fit(22, ROW)
   p.tbl = Table(p, top - 26, DEALS, n)
   p.tbl.pick = "deals"
@@ -1577,13 +1577,8 @@ local function RefreshDeals(p)
     save = save + (d.n or 0) * d.save
   end
   p.title:SetText(
-    ("Craft Deals  |cff999999%s: %d reagents under their usual, %s saved if you buy them all|r"):format(
-      deals.all and "all professions" or AX.RECIPES[U.Skill()].name,
-      #list,
-      M(save)
-    )
+    ("Craft Deals  |cff999999all professions: %d reagents under their usual, %s saved if you buy them all|r"):format(#list, M(save))
   )
-  p.scope:SetText(deals.all and "All professions" or "This profession")
   MarkDays(p, deals.days)
   Fill(p.tbl, list, function(e)
     return {

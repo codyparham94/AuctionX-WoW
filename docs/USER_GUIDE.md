@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.10.0**.
+covers every feature of version **3.12.0**.
 
 Contents
 
@@ -169,6 +169,11 @@ page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Rai
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
+
+The profession icons and `< name >` show only on **Crafts** and **Skill Up**, the pages that work on one
+profession. Every other page (Craft Deals, Favorites, Writs, Crates, Cart, Raid Items, Vendor, Inventory, Gold)
+covers all professions, so it has no profession picker: **Full Scan** and **Stop** move up into that row
+(**Scan profession** is left out there) and the page gets the freed space.
 - **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every page.
 
 
@@ -192,8 +197,8 @@ The heart of AuctionX: every recipe of the selected profession, best profit firs
 
 Toolbar: **Full Scan**, **Scan profession**, **Stop**, **Expand all / Collapse all**, **Track crafts / All
 crafts** (show only tracked crafts), **Known only / All recipes** (only recipes you or an alt know; this
-also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box. The scan
-buttons show on every tab; the list filters only on Crafts and Favorites (Known only also on Skill Up).
+also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box. Full Scan and
+Stop show on every tab, Scan profession only where a profession is picked; the list filters only on Crafts and Favorites (Known only also on Skill Up).
 
 Columns:
 
@@ -228,8 +233,8 @@ for the products to your plan, adds those materials to the Cart, and lists vendo
 ### 7.1b Craft Deals
 
 Its own page (sidebar, under Crafting). Materials used by at least one recipe, listed now 20%+ under their
-usual price over the last **1**, **3** or **7 days** (buttons on the right), for the profession picked at the
-top or, with **All professions**, every one: profession, price now, usual, discount, saving per unit, how many
+usual price over the last **1**, **3** or **7 days** (buttons on the right), for every profession in one list
+(the Profession column says which use it): price now, usual, discount, saving per unit, how many
 units are at that price and what they cost in total, how many recipes use it, how many are listed, and when it
 was seen. Your own listings are left out (a TSM price can't tell them apart). `T` marks a TSM price. Click a
 column to sort, tick rows and **Add to cart**, click a row to open its chart. The terminal's own crafting page
@@ -238,7 +243,7 @@ is now called **Craft profit**.
 Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back (your own
 Price Alerts are not affected).
 
-Your gold shows just above the window's top right corner. Est. sold now leaves out listings that were about
+Your gold shows in the title bar, right of the Options button. Est. sold now leaves out listings that were about
 to run out (they most likely expired), and a price that jumps more than 25% has to show in two scans in a row
 before it counts (a wall posted and pulled can't lift it). Resets show an **Est. profit** (what sells back in
 7 days, after the AH cut and lost deposits); the Lab needs 3+ trades (5+ to be firm) and counts every sale 3%
@@ -340,7 +345,7 @@ all your characters hold) to the plan and the Cart, then opens the Cart.
 
 ### 7.7 Favorites
 
-The crafts you starred, per profession, in the same layout as Crafts.
+The crafts you starred, from every profession in one list, best profit first, in the same layout as Crafts.
 
 ### 7.8 Gold
 
@@ -411,11 +416,14 @@ clicks too. (Where the game lets an addon post on a timer, the button reads **Po
 everything, one every 2 seconds; click **Stop** to stop. AuctionX tries that once and remembers if your game
 says no.)
 
-**Custom sell.** Each row has a **Custom sell** button on the right. It opens a small window for that item:
-type the quantity (**Max** for everything you have), the price each (like `1g 20s 5c`, `35s` or `1.5` for gold;
-**Lowest** puts back the lowest listing), pick 2h / 8h / 24h, and check the total, deposit and how the price
-compares to usual before you click **Post**. Stackable goods and gear that doesn't stack go up in one click.
-An item in several partial stacks goes up one stack per click, and the window counts down how many are left.
+**Custom sell.** Each row has a **Custom sell** button on the right. It opens that item's **Chart** page with
+the **Sell** panel open under Market Depth, so you see the price history, the listings and your post together.
+Type the quantity (**Max** for everything you have) and the price each (like `1g 20s 5c`, `35s` or `1.5` for
+gold; **Lowest** puts back the lowest listing), or click a Market Depth price to sell just under it. Pick 2h /
+8h / 24h, check the total, deposit and how the price compares to usual, and click **Post**. Stackable goods and
+gear that doesn't stack go up in one click; an item in several partial stacks one stack per click, with the
+panel counting down what's left. The Chart page's own **Sell** button (next to Buy) opens the same panel for
+the item shown.
 
 If the game asks for confirmation (a price far from usual), the button turns into **Confirm post**. Each row
 shows the deposit the post takes, and the line above the table the ticked total against your gold: a post
@@ -442,10 +450,12 @@ again after each auction house visit. It has a sidebar of pages:
   cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
   chart. Market Depth
-  and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
-  to buy up to it (two clicks: price, then confirm) or right-click to post under it. Or type a quantity in the
-  box by the item's name: it shows the total at the cheapest listings, and **Buy** buys that many (two clicks
-  again). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
+  and price alerts. Click **Market Depth** at the AH to load the item's live listings ("Live" shows while
+  they are under 2 minutes old); then click a price to buy up to it (two clicks: price, then confirm) or
+  right-click to post under it. Or type a quantity in the box by the item's name: it shows the total at the
+  cheapest listings, and **Buy** buys that many (two clicks again). Buying never waits for a reload: the first
+  click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
+  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices).

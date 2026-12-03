@@ -19,10 +19,13 @@ L.LIVE = 120          -- seconds live listings count as current
 L.QUOTE_TIMEOUT = 20  -- a quote not confirmed by then is let go
 L.AUTO_EVERY = 30     -- seconds between automatic loads of one item's listings
 L.MOVED = 1.02        -- a quote this much over what the ladder showed is flagged
+L.ANSWER = 3          -- seconds a request may go unanswered before the next load sends a new search
 
 L.live = {}           -- itemID -> { t = GetTime(), levels = { { price, qty, own }, ... }, listed }
 L.order = nil         -- the purchase being priced or confirmed (see L:Buy)
 L.asked = {}          -- itemID -> GetTime() its listings were last asked for
+L.sent = {}           -- itemID -> GetTime() of a request the AH hasn't answered yet
+L.current = nil       -- the item the AH's last commodity results were for (what a refresh refreshes)
 
 local function CA() return _G.C_AuctionHouse end
 
@@ -131,26 +134,36 @@ end
 
 -- Ask the AH for this item's listings (they arrive as COMMODITY_SEARCH_RESULTS_UPDATED).
 -- auto: only if they haven't been asked for in the last AUTO_EVERY seconds.
+-- Returns true when a request is on its way, or false and "busy" while the AH throttles.
 function L:Load(id, auto)
   local ca = CA()
   if not (id and FI.ahOpen and ca) then return false end
   local now = GetTime()
   if auto and self.asked[id] and now - self.asked[id] < self.AUTO_EVERY then return false end
-  if not searchReady() then return false end
+  -- one already on its way: don't stack another on it
+  if self.sent[id] and now - self.sent[id] < self.ANSWER then return true end
+  if not searchReady() then return false, "busy" end
   local sent = false
-  if self.live[id] and ca.RefreshCommoditySearchResults then
+  -- A refresh only refreshes the AH's current search. Once anything else searched since
+  -- (a scan, the cart, another item) it does nothing and no answer comes, so then (or when
+  -- the last request went unanswered) this sends a new search for the item instead.
+  if self.current == id and not self.sent[id] and ca.RefreshCommoditySearchResults then
     sent = pcall(ca.RefreshCommoditySearchResults, id)
   end
   if not sent and ca.SendSearchQuery and ca.MakeItemKey then
     local ok, key = pcall(ca.MakeItemKey, id)
     sent = ok and key ~= nil and pcall(ca.SendSearchQuery, key, {}, false) or false
   end
-  if sent then self.asked[id] = now end
+  if sent then self.asked[id], self.sent[id] = now, now end
   return sent
 end
 
+-- another search's results: the AH's current search is no longer a commodity's
+FI:On("ITEM_SEARCH_RESULTS_UPDATED", function() L.current = nil end)
+
 FI:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
   if not id then return end
+  L.current, L.sent[id] = id, nil
   local levels, listed = L:Read(id)
   if levels then
     L.live[id] = { t = GetTime(), levels = levels, listed = listed }
@@ -176,29 +189,44 @@ function L:Cancel()
   clear("cancelled")
 end
 
--- First click: ask the game to price everything up to level i. Returns false and a
--- reason it can't.
--- First click: buy up to ladder level i, or (n given) n at the cheapest listings.
+-- The ladder a purchase is planned on: live listings when current, else the last ones
+-- seen this AH visit, else the last scan's depth. Returns levels and whether they're live.
+function L:BuyLevels(id)
+  local live = self:Live(id)
+  if live then return live.levels, true end
+  if self.live[id] then return self.live[id].levels, false end
+  local levels = self:Levels(id, FI:Item(id))
+  return levels, false
+end
+
+-- First click: ask the game to price n at the cheapest listings, or (no n) everything
+-- up to ladder level i. Returns false and a reason it can't.
+-- The ladder only plans the purchase: the game's quote is the price, and nothing is
+-- bought until you click Buy on it. So an older ladder (live listings are current for
+-- LIVE seconds) is still fine to start from, and a Buy needs no reload first.
 function L:Buy(id, i, n)
   local ca = CA()
   if not FI.ahOpen then return false, "Open the Auction House to buy from the ladder." end
   if not (ca and ca.StartCommoditiesPurchase and ca.ConfirmCommoditiesPurchase) then
     return false, "This client can't buy from an addon's list. Buy at the Auction House itself."
   end
-  local live = self:Live(id)
-  if not live then return false, "Loading live listings first: click again in a moment." end
+  local levels, live = self:BuyLevels(id)
   local qty, cost, upTo
   if n then
-    qty, cost, upTo = L.ForQty(live.levels, n)
-    if qty < n then return false, ("Only %s listed by others right now."):format(FI.Number(qty)) end
+    qty, cost, upTo = L.ForQty(levels, n)
+    if qty < n then
+      if live then return false, ("Only %s listed by others right now."):format(FI.Number(qty)) end
+      -- an older ladder: the game knows what's listed now, and its quote says
+      qty, cost, upTo = n, nil, nil
+    end
   else
-    local lv = live.levels[i]
+    local lv = levels[i]
     if not lv then return false, nil end
-    qty, cost = L.UpTo(live.levels, i)
+    qty, cost = L.UpTo(levels, i)
     upTo = lv.price
     if qty <= 0 then return false, "Everything up to that price is yours." end
   end
-  if GetMoney and GetMoney() < cost then
+  if cost and GetMoney and GetMoney() < cost then
     return false, ("That's %s for %s, more than you have (%s)."):format(FI.Money(cost), FI.Number(qty), FI.Money(GetMoney()))
   end
   if self.order then self:Cancel() end
@@ -267,8 +295,10 @@ FI:On("COMMODITY_PURCHASE_FAILED", done)
 
 FI:On("FI_AH_CLOSED", function()
   L.order = nil
+  L.current = nil
   wipe(L.live)
   wipe(L.asked)
+  wipe(L.sent)
   FI:Fire("FI_LADDER", "closed")
 end)
 
