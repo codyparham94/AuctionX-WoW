@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.8.0**.
+covers every feature of version **3.9.0**.
 
 Contents
 
@@ -409,6 +409,12 @@ roll the **mouse wheel** over the Post button (one post per notch), or bind a ke
 post next** in the game's Key Bindings and tap it. (Where the game does let an addon post on a timer, the button
 reads **Post all** and one click posts everything, one every 2 seconds; click **Stop** to stop. AuctionX tries
 that once and remembers if your game says no.)
+
+**Custom sell.** Each row has a **Custom sell** button on the right. It opens a small window for that item:
+type the quantity (**Max** for everything you have), the price each (like `1g 20s 5c`, `35s` or `1.5` for gold;
+**Lowest** puts back the lowest listing), pick 2h / 8h / 24h, and check the total, deposit and how the price
+compares to usual before you click **Post**. Stackable goods go up in one post. Other items go up one stack
+per click, and the window counts down how many are left.
 
 If the game asks for confirmation (a price far from usual), the button turns into **Confirm post**. Each row
 shows the deposit the post takes, and the line above the table the ticked total against your gold: a post

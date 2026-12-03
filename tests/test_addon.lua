@@ -1357,6 +1357,28 @@ do
   eq(P.ticked[3], true, "ticked until the last stack is up")
   fire("AUCTION_HOUSE_AUCTION_CREATED")
   eq(P.ticked[3], nil, "unticked when the last is up")
+  -- Custom sell: your quantity and price; commodities in one post, items one stack per press
+  local cargs
+  C_AuctionHouse.PostCommodity = function(_, dur, qty, unit)
+    posts = posts + 1
+    cargs = { dur, qty, unit }
+  end
+  P.items = {
+    { id = 4, count = 20, unit = 10, commodity = true, locs = { { bag = 0, slot = 5, count = 20 } } },
+    { id = 5, count = 3, unit = 10, commodity = false, locs = { { bag = 0, slot = 6, count = 2 }, { bag = 0, slot = 7, count = 1 } } },
+  }
+  eq(AX.PostCustom(4, 7, 250, 3), 7, "custom commodity post")
+  eq(cargs[1] == 3 and cargs[2] == 7 and cargs[3] == 250, true, "at the chosen duration, quantity and price")
+  eq(AX.PostCustom(4, 5, 250, 3), 0, "not again while the first is on its way")
+  local iargs
+  C_AuctionHouse.PostItem = function(_, _, qty, _, buyout)
+    iargs = { qty, buyout }
+  end
+  eq(AX.PostCustom(5, 3, 100, 1), 2, "first stack")
+  eq(iargs[1] == 2 and iargs[2] == 200, true, "stack buyout = price x qty")
+  eq(AX.PostCustom(5, 1, 100, 1), 1, "then the next stack")
+  eq(AX.PostCustom(99, 1, 100, 1), 0, "not in the bags")
+  eq(P.ticked[4], nil, "custom posts don't tick")
   C_AuctionHouse.PostItem = nil
   AX.db.settings.postClickOnly, AX.db.settings.postTimerMisses = nil, nil
   wipe(P.inflight)
