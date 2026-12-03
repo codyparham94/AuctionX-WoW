@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.1.0**.
+covers every feature of version **3.1.1**.
 
 Contents
 
@@ -185,7 +185,7 @@ Columns:
 | tick box | pick this craft for the cart (the product, crafts x yield) |
 | `+` / `-` | expand to the materials |
 | Craft | name; `xN` when a craft makes several; `(alt)` an alt knows it; `(unknown)` nobody does |
-| Qty | how many times to craft; `-` and `+` change it (steps of 1 up to 5, then 5, up to 200). Materials are priced up the real ladder, so more crafts can cost more per craft |
+| Qty | how many times to craft; `-` and `+` change it (steps of 1 up to 5, then 5, up to 200), or click the number and type it (Enter sets it, Esc keeps the old one). Materials are priced up the real ladder, so more crafts can cost more per craft |
 | Cost | materials for that many crafts; "no price" when not enough is listed |
 | Sells for | sale after the 5% cut; `!` = spiked price, the usual one is used |
 | Profit / Profit % | green when positive |
