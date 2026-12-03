@@ -877,7 +877,7 @@ do
     AX.latest[id] = saved[id]
   end
 end
-eq(#AX.TAB_ORDER, 10, "tab order")
+eq(#AX.TAB_ORDER, 11, "tab order")
 eq(AX.TAB_ORDER[5], "writs", "Writs after Crates")
 eq(AX.TAB_ORDER[2], "raid", "Raid Items second")
 eq(AX.TAB_ORDER[3], "finds", "Vendor third")
@@ -1297,5 +1297,31 @@ do
   eq(m[2].name, "Another Zqxite", "then alphabetical")
   eq(#T:MatchItems("z", 5), 0, "one letter: none")
   AX.db.items[990001], AX.db.items[990002], AX.db.items[990003] = nil, nil, nil
+  -- Back / Forward: pages and charted items, like a browser
+  local UI = T.UI
+  local realShow, shown = UI.Show, {}
+  UI.Show = function(self, tab)
+    self.current = tab
+    shown[#shown + 1] = tab
+    self:Note(tab)
+  end
+  UI.hist, UI.histI = {}, 0
+  UI:Show("ax:crafts")
+  T.ChartTab.itemID = 2771
+  UI:Show("chart")
+  UI:Show("chart") -- same page and item: no new step
+  eq(#UI.hist, 2, "two steps")
+  UI:Go(-1)
+  eq(shown[#shown], "ax:crafts", "back to Crafts")
+  eq(UI.histI, 1, "one step back")
+  UI:Go(-1)
+  eq(UI.histI, 1, "nothing before the first")
+  UI:Go(1)
+  eq(shown[#shown], "chart", "forward to the chart")
+  eq(T.ChartTab.itemID, 2771, "of that item")
+  UI:Go(-1)
+  UI:Show("overview")
+  eq(#UI.hist, 2, "a new page drops the forward steps")
+  UI.Show = realShow
 end
 print("all addon tests passed")

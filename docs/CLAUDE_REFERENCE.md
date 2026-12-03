@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.1.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -155,6 +155,13 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
   < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`.
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
+- Craft Deals page (Panels.lua `CreateDeals`/`RefreshDeals`, panel key "deals", sidebar `ax:deals`): `DealList`
+  merges `AX.Deals(sk, days)` over the current skill or every `AX.RECIPES` skill (`deals.all`), adds `prof`,
+  `save`, `name`, `cartQty = n`; cached 5 s per scope/days. Columns `DEALS` (sortable, ticks with pick "deals").
+  The Crafts body no longer has a deals card: its list is `Fit(20, ROW_H)` rows.
+- Back / Forward (Terminal/UI/Main.lua): `UI.hist` of `{ tab, item }` (item = Chart's itemID), `UI:Note(tab)` at
+  the end of `UI:Show` and from `ChartTab:SetItem` while on the chart; `UI:Go(step)` replays one with
+  `navigating` set; buttons `backBtn`/`fwdBtn` under Options, `UI:DrawNav` enables them.
 - `AX.Deals(skill, days)`: items used by >= 1 recipe of *this* profession (`used > 0`; its own products are
   in `ProfessionItems` too), not vendor-priced, whose lowest ask by someone else (tiers minus own units
   `tier[3]`) is <= 0.8 x `ScanUsual(days)` (or TSM dbmarket). `n`, `cost`, `listed` exclude own units.
@@ -301,7 +308,7 @@ and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
 while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons 20 px high so 20 entries fit the smallest
 window) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
-Crafting = Crafts, Favorites, Craft deals (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
+Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
 Items, Vendor; Portfolio = Auctions, Post from bags, P&L, Ledger, Gold, Inventory. `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in

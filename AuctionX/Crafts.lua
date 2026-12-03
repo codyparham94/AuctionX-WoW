@@ -575,7 +575,7 @@ end
 -- row lines; every column header sorts (descending, ascending, off).
 ---------------------------------------------------------------------------
 local win
-local LIST_ROWS, DEAL_ROWS, ROW_H, DEAL_H, PAD = 14, 5, 28, 26, 16
+local LIST_ROWS, ROW_H, PAD = 20, 28, 16
 -- W: the window's width, the terminal page's (at least BASE_W) once it is built.
 -- Columns are laid out for BASE_W and stretched by COLK to fill W.
 local BASE_W = 942
@@ -598,10 +598,8 @@ local state = {
   expandAll = false,
   dirty = true,
   sort = {},
-  dsort = {},
-  dealDays = 7,
 }
-local ranked, flat, deals = {}, {}, {}
+local ranked, flat = {}, {}
 -- title, width, justify, sort key
 local COLS = {
   { "", 58 },
@@ -619,17 +617,6 @@ local COLS = {
   { "", 20 },
   { "", 20 },
   { "", 20 },
-}
-local DCOLS = {
-  { "Item", 230, "LEFT", "name" },
-  { "Price now", 90, nil, "now" },
-  { "Usual", 90, nil, "usual" },
-  { "Discount", 70, nil, "off" },
-  { "Save/unit", 86, nil, "save" },
-  { "Units", 60, nil, "n" },
-  { "Total cost", 96, nil, "cost" },
-  { "Used by", 56, nil, "used" },
-  { "Avail", 42, nil, "listed" },
 }
 local SIGNAL_COLOR = { Buy = "|cff66ff66", Fair = "|cffffd100", Wait = "|cffff6666" }
 local SIGNAL_RANK = { Buy = 3, Fair = 2, Wait = 1 }
@@ -1076,7 +1063,6 @@ end
 
 local function Rerank()
   ranked = AX.RankProfession(state.skill, Prefs().qty, state.knownOnly)
-  deals = AX.Deals(state.skill, state.dealDays)
   recipeItems = nil
   state.dirty = false
 end
@@ -1210,25 +1196,6 @@ local function DrawRow(row, e)
   end
 end
 
-local function DrawDeal(row, d)
-  row.d = d
-  row:SetShown(d ~= nil)
-  if not d then
-    return
-  end
-  local c = row.cells
-  row.icon:SetTexture(Icon(d.id))
-  c[1]:SetText("      " .. AX.ItemName(d.id))
-  c[2]:SetText(Money(d.now) .. (d.src == "TSM" and " |cff66ccffT|r" or ""))
-  c[3]:SetText("|cff999999" .. Money(d.usual) .. "|r")
-  c[4]:SetText(("|cff66ff66-%d%%|r"):format(d.off * 100))
-  c[5]:SetText("|cff66ff66" .. Money(d.usual - d.now) .. "|r")
-  c[6]:SetText(d.n and tostring(d.n) or "?")
-  c[7]:SetText(d.cost and Money(d.cost) or "?")
-  c[8]:SetText(tostring(d.used))
-  c[9]:SetText(d.listed and tostring(d.listed) or "?")
-end
-
 local MarkProfIcons -- defined below
 function AX.RefreshCrafts()
   if not win or not win:IsShown() then
@@ -1277,23 +1244,6 @@ function AX.RefreshCrafts()
       or "Nothing here. Run a Scan at the auction house, or change the filters."
   )
   local shown = math.min(#flat, state.offset + LIST_ROWS)
-  local sortedDeals = AX.SortRows(deals, state.dsort)
-  for i, row in ipairs(win.deals) do
-    DrawDeal(row, sortedDeals[i])
-  end
-  DrawArrows(win.dealHeader, state.dsort)
-  win.dealTitle:SetText(
-    ("Deals  |cff999999%s reagents 20%%+ under their %d-day usual (%d). T = TSM price, click to search|r"):format(
-      AX.RECIPES[state.skill].name,
-      state.dealDays,
-      #deals
-    )
-  )
-  for _, b in ipairs(win.dayBtns) do
-    local on = b.days == state.dealDays
-    b:SetBackdropBorderColor(unpack(on and ACCENT or EDGE))
-    b:GetFontString():SetTextColor(on and ACCENT[1] or 1, on and ACCENT[2] or 1, on and ACCENT[3] or 1)
-  end
   win.count:SetText(
     ("%d crafts  |cff777777rows %d-%d of %d, mouse wheel scrolls|r"):format(#list, #flat > 0 and state.offset + 1 or 0, shown, #flat)
   )
@@ -1836,7 +1786,7 @@ function AX.RefreshGold(p)
   end
 end
 
-local TAB_ORDER = { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "gold", "inventory", "cart" }
+local TAB_ORDER = { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "gold", "inventory", "cart", "deals" }
 AX.TAB_ORDER = TAB_ORDER
 
 local function CreateWindow(parent)
@@ -2041,7 +1991,7 @@ local function CreateWindow(parent)
   local body = CreateFrame("Frame", nil, win) -- everything of the Crafts and Favorites tabs
   body:SetAllPoints()
   win.body = body
-  LIST_ROWS = Fit(14, ROW_H)
+  LIST_ROWS = Fit(20, ROW_H)
   -- list, on a rounded card
   Card(body, -74, 22 + LIST_ROWS * ROW_H)
   win.header = Header(body, -74, COLS, state.sort)
@@ -2089,57 +2039,7 @@ local function CreateWindow(parent)
     Redraw(true)
   end)
   clear:SetPoint("LEFT", stock, "RIGHT", 6, 0)
-  -- deals
-  local dealTop = listBottom - 62
-  Card(body, dealTop - 32, 22 + DEAL_ROWS * DEAL_H)
-  win.dealTitle = body:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  win.dealTitle:SetPoint("TOPLEFT", PAD, dealTop - 12)
-  win.dealHeader = Header(body, dealTop - 32, DCOLS, state.dsort)
-  win.dayBtns = {}
-  for i, days in ipairs({ 7, 3, 1 }) do
-    local b = Button(body, days .. " day", 52, function()
-      state.dealDays = days
-      Redraw(true)
-    end, 20, 10)
-    b:SetPoint("TOPRIGHT", -PAD - (i - 1) * 56, dealTop - 8)
-    b.days = days
-    win.dayBtns[i] = b
-  end
-  win.deals = {}
-  for i = 1, DEAL_ROWS do
-    local row = CreateFrame("Button", nil, body)
-    row:SetSize(W - 2 * PAD, DEAL_H)
-    row:SetPoint("TOPLEFT", PAD, dealTop - 54 - (i - 1) * DEAL_H)
-    if i % 2 == 0 then
-      Tex(row, { 1, 1, 1, 0.025 }):SetAllPoints()
-    end
-    local hl = Tex(row, ACCENT_ROW, "HIGHLIGHT")
-    hl:SetAllPoints()
-    local line = Tex(row, LINE, "ARTWORK")
-    line:SetHeight(1)
-    line:SetPoint("BOTTOMLEFT")
-    line:SetPoint("BOTTOMRIGHT")
-    row.cells = Cells(row, DCOLS)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(14, 14)
-    row.icon:SetPoint("LEFT", 6, 0)
-    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    row:SetScript("OnClick", function(self)
-      if self.d then
-        SearchAH(self.d.id)
-      end
-    end)
-    row:SetScript("OnEnter", function(self)
-      if self.d then
-        ItemTip(self, self.d.id)
-      end
-    end)
-    row:SetScript("OnLeave", function()
-      GameTooltip:Hide()
-    end)
-    win.deals[i] = row
-  end
-  win:SetSize(W, -(dealTop - 54 - DEAL_ROWS * DEAL_H) + PAD + 26)
+  win:SetSize(W, -(listBottom - 52) + PAD + 26)
 
   -- other tabs: each a panel registered in AX.PANELS
   win.panels = {}
