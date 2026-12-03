@@ -4,6 +4,7 @@
 --   Mouse wheel zooms the time range around the cursor; drag pans back in time
 --   Candles, line or area; 7 and 25 moving averages; usual price / typical low lines
 --   Right-click sets a price alert there; drag an alert line to move it
+--   Draw: trend lines, kept per item in time and price (realm.draw), for your TA
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 ---A chart. V is the prototype: V:Create() makes a view that carries its own frames.
@@ -19,6 +20,9 @@ local MIN_SPAN = 3 * 3600
 local CANDLE_PX = 8 -- target width of one candle (body + gap)
 local MA_COLORS = { { 0.40, 0.68, 1.00 }, { 0.75, 0.55, 0.98 } } -- MA 7, MA 25
 local REF_USUAL, REF_LOW = { 0.55, 0.62, 0.72 }, { 0.25, 0.85, 0.25 }
+local DRAW_COL = { 0.30, 0.85, 0.90 }
+local HINT = "Scroll: zoom  ·  drag: move  ·  double-click: reset  ·  right-click: price alert"
+local DRAW_HINT = "Drag: draw a line (Shift: extend it right)  ·  right-click: delete one  ·  Shift-right-click: delete all"
 
 V.PRESETS = {
   { "15M", 900, "15 min" }, { "1H", 3600, "1 hour" }, { "6H", 6 * 3600, "6 hours" }, { "12H", 12 * 3600, "12 hours" },
@@ -85,11 +89,18 @@ function V:Create(parent, opts)
   view.refBtn = W.Toggle(box, "Usual price", function(on) view.showRef = on; view:Draw() end)
   view.refBtn:SetPoint("LEFT", view.maBtn, "RIGHT", 6, 0)
   view.refBtn:SetOn(view.showRef)
+  view.drawBtn = W.Toggle(box, "Draw", function(on)
+    view.drawing = on
+    view.drawFrom = nil
+    view.hint:SetText(on and DRAW_HINT or HINT)
+    view:Draw()
+  end)
+  view.drawBtn:SetPoint("LEFT", view.refBtn, "RIGHT", 6, 0)
   -- One toolbar row when it fits; on a narrow chart the chart style and indicator
   -- buttons move to a second row instead of running off the edge.
   function view:LayoutBar()
     local w = self.box:GetWidth() or 0
-    local need = self.tfChoice:GetWidth() + 10 + self.styleChoice:GetWidth() + 10 + self.maBtn:GetWidth() + 6 + self.refBtn:GetWidth() + 20
+    local need = self.tfChoice:GetWidth() + 10 + self.styleChoice:GetWidth() + 10 + self.maBtn:GetWidth() + 6 + self.refBtn:GetWidth() + 6 + self.drawBtn:GetWidth() + 20
     local rows = (w > 0 and need > w) and 2 or 1
     if rows == self.barRows then return false end
     self.barRows = rows
@@ -160,6 +171,7 @@ function V:Create(parent, opts)
   view.labels = W.Pool(function() return W.Text(box, 10, C.muted, true) end)
   view.xlabels = W.Pool(function() return W.Text(box, 10, C.muted) end)
   view.lines = W.Pool(function() return W.Line(canvas, C.gold, 1.5) or canvas:CreateTexture() end)
+  view.markLabels = W.Pool(function() return W.Text(canvas, 10, DRAW_COL, true) end)
   -- how to use it, always in view (bottom-left, under the time axis)
   view.slotText = W.Text(box, 10, C.muted)
   view.slotText:SetPoint("BOTTOMRIGHT", -14, 4)
@@ -169,7 +181,7 @@ function V:Create(parent, opts)
   view.hint:SetPoint("RIGHT", view.slotText, "LEFT", -12, 0)
   view.hint:SetJustifyH("LEFT")
   view.hint:SetWordWrap(false)
-  view.hint:SetText("Scroll: zoom  ·  drag: move  ·  double-click: reset  ·  right-click: price alert")
+  view.hint:SetText(HINT)
   view.tags = W.Pool(function()
     local f = W.Box(box, C.up, C.up, nil, true)
     f:SetHeight(18)
@@ -184,6 +196,9 @@ function V:Create(parent, opts)
   over:SetAllPoints()
   over:SetFrameLevel(plot:GetFrameLevel() + 8)
   view.vline = over:CreateTexture(nil, "OVERLAY"); setTex(view.vline, C.muted, 0.7); view.vline:SetWidth(1)
+  -- the line being drawn, while you drag
+  view.preview = W.Line(over, DRAW_COL, 1.5)
+  if view.preview then view.preview:Hide() end
   view.hline = over:CreateTexture(nil, "OVERLAY"); setTex(view.hline, C.muted, 0.7); view.hline:SetHeight(1)
   view.priceTag = W.Box(box, C.raised, C.muted, nil, true)
   view.priceTag:SetHeight(18)
@@ -242,7 +257,7 @@ end
 function V:Draw()
   local now = time()
   local it = self:Item()
-  for _, p in ipairs({ self.candles, self.vols, self.grid, self.labels, self.xlabels, self.lines, self.tags }) do p:Reset() end
+  for _, p in ipairs({ self.candles, self.vols, self.grid, self.labels, self.xlabels, self.lines, self.tags, self.markLabels }) do p:Reset() end
   self.tfChoice:Select(not self.customSpan and self.preset or nil)
   self.nowBtn:SetShown(self.offset > 0)
 
@@ -278,7 +293,7 @@ function V:Draw()
   end
   self.empty:Hide()
   local function xOf(t) return (t - startT) / span * PW end
-  self.xOf = xOf
+  self.xOf, self.startT = xOf, startT
 
   -- Price range: candles, plus MAs, reference and alert lines that are close by
   local hi, lo, vmax = -math.huge, math.huge, 0
@@ -450,6 +465,28 @@ function V:Draw()
       hline(e[1], REF_LOW, "Typical Low " .. FI.Coins(e[1]), true, 0.5)
     end
   end
+  -- Drawn lines: from one time and price to another, or on to the right edge (a ray).
+  -- Each segment shows its change in % (and, past 50% either way, the obligatory caption).
+  for _, m in ipairs(self:Marks() or {}) do
+    local t1, p1, t2, p2 = m[1], m[2], m[3], m[4]
+    if m[5] and t2 ~= t1 then
+      local tEnd = endT + slot
+      p2 = p1 + (p2 - p1) * (tEnd - t1) / (t2 - t1)
+      t2 = tEnd
+    end
+    polyline({ { xOf(t1), y(p1) }, { xOf(t2), y(p2) } }, DRAW_COL, 1.5)
+    if not m[5] and m[2] > 0 then
+      local x2, y2 = xOf(m[3]), y(m[4])
+      if x2 >= 0 and x2 <= PW and y2 >= 0 and y2 <= PH then
+        local l = self.markLabels:Get()
+        l:ClearAllPoints()
+        l:SetPoint(x2 > PW - 60 and "BOTTOMRIGHT" or "BOTTOMLEFT", self.plot, "BOTTOMLEFT", x2 + (x2 > PW - 60 and -4 or 4), y2 + 2)
+        local pct = (m[4] - m[2]) / m[2] * 100
+        l:SetText(FI.Percent(pct) .. (pct >= 50 and "  to the moon" or pct <= -50 and "  it's so over" or ""))
+      end
+    end
+  end
+
   local vis = {}
   for _, c in ipairs(candles) do if c.t + slot > startT and c.t < endT then vis[#vis + 1] = c end end
   if #vis == 0 then vis = candles end
@@ -504,6 +541,37 @@ end
 
 function V:PriceAtY(py)
   return self.lo + (py / self.PH) * (self.hi - self.lo)
+end
+function V:TimeAtX(x)
+  return self.startT + x / self.PW * self.span
+end
+
+-- This item's drawn lines in the market on screen: { { t1, p1, t2, p2, ray }, ... }
+function V:Marks(create)
+  local realm = self.itemID and FI:Realm()
+  if not realm then return nil end
+  if create then
+    realm.draw = realm.draw or {}
+    realm.draw[self.itemID] = realm.draw[self.itemID] or {}
+  end
+  return realm.draw and realm.draw[self.itemID]
+end
+
+-- The drawn line nearest the cursor (within 8 pixels): its index
+function V:MarkAt(x, py)
+  local best, bestD = nil, 8
+  for i, m in ipairs(self:Marks() or {}) do
+    local x1, y1, x2, y2 = self.xOf(m[1]), self.y(m[2]), self.xOf(m[3]), self.y(m[4])
+    if m[5] then
+      local f = (self.PW - x1) / math.max(1, x2 - x1)
+      x2, y2 = self.PW, y1 + (y2 - y1) * f
+    end
+    local dx, dy = x2 - x1, y2 - y1
+    local k = (dx * dx + dy * dy) > 0 and math.max(0, math.min(1, ((x - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy))) or 0
+    local d = math.sqrt((x - x1 - k * dx) ^ 2 + (py - y1 - k * dy) ^ 2)
+    if d < bestD then best, bestD = i, d end
+  end
+  return best
 end
 
 function V:UpdateCrosshair(force)
@@ -575,6 +643,21 @@ function V:Hook()
   plot:SetScript("OnMouseDown", function(_, button)
     if not view.data or #view.data == 0 then return end
     local x, py = view:Cursor()
+    if view.drawing then
+      if button == "RightButton" then
+        local marks = view:Marks()
+        if marks and IsShiftKeyDown() then
+          wipe(marks)
+        elseif marks then
+          local i = view:MarkAt(x, py)
+          if i then table.remove(marks, i) end
+        end
+        view:Draw()
+      else
+        view.drawFrom = { x, py }
+      end
+      return
+    end
     if button == "RightButton" then
       -- set an alert at this price: below the current price = "below", else "above"
       local price = math.floor(view:PriceAtY(py) + 0.5)
@@ -601,6 +684,20 @@ function V:Hook()
     view.panX, view.panOffset, view.panSpan = x, view.offset, view.span
   end)
   plot:SetScript("OnMouseUp", function()
+    if view.drawFrom then
+      local from = view.drawFrom
+      view.drawFrom = nil
+      if view.preview then view.preview:Hide() end
+      local x, py = view:Cursor()
+      x, py = math.max(0, math.min(view.PW, x)), math.max(0, math.min(view.PH, py))
+      if math.abs(x - from[1]) + math.abs(py - from[2]) < 6 or x == from[1] then return end
+      if x < from[1] then from, x, py = { x, py }, from[1], from[2] end -- left to right
+      local marks = view:Marks(true)
+      marks[#marks + 1] = { math.floor(view:TimeAtX(from[1])), math.floor(view:PriceAtY(from[2]) + 0.5),
+        math.floor(view:TimeAtX(x)), math.floor(view:PriceAtY(py) + 0.5), IsShiftKeyDown() or nil }
+      view:Draw()
+      return
+    end
     if view.dragAlert then
       local _, py = view:Cursor()
       local price = math.floor(view:PriceAtY(math.max(0, math.min(view.PH or 0, py))) + 0.5)
@@ -612,6 +709,12 @@ function V:Hook()
   end)
   plot:SetScript("OnLeave", function() view:HideCrosshair(); view:Legend(nil) end)
   plot:SetScript("OnUpdate", function()
+    if view.drawFrom and view.preview then
+      local x, py = view:Cursor()
+      view.preview:SetStartPoint("BOTTOMLEFT", plot, view.drawFrom[1], view.drawFrom[2])
+      view.preview:SetEndPoint("BOTTOMLEFT", plot, x, py)
+      view.preview:Show()
+    end
     if view.panX then
       -- follow the mouse every frame it moves: the chart slides with it
       local x = view:Cursor()
