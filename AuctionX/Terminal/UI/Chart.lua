@@ -750,14 +750,19 @@ local function money(c)
 end
 
 function T:BuildSell(side, alerts)
-  local box = W.Box(side, C.panel, C.gold)
+  -- solid (the alerts must not show through) and in the alerts' place: they hide while it shows
+  local box = W.Box(side, { 0.06, 0.06, 0.06 }, C.gold, 1)
   box:SetPoint("BOTTOMLEFT", alerts, "BOTTOMLEFT")
   box:SetPoint("BOTTOMRIGHT", alerts, "BOTTOMRIGHT")
-  box:SetHeight(236)
-  box:SetFrameLevel(alerts:GetFrameLevel() + 20)
+  box:SetHeight(256)
+  box:SetFrameLevel(alerts:GetFrameLevel() + 30)
   box:EnableMouse(true)
   box:Hide()
+  box:SetScript("OnShow", function() alerts:Hide() end)
+  box:SetScript("OnHide", function() alerts:Show() end)
   self.sell = box
+  -- every control fits the panel's inner width: label column, input column, button on the right
+  local X = 72
 
   local head = W.Heading(box, "Sell")
   head:SetPoint("TOPLEFT", 12, -12)
@@ -772,7 +777,7 @@ function T:BuildSell(side, alerts)
   end
   label("Quantity", -34)
   box.qty = W.EditBox(box, 64, "Qty", true)
-  box.qty:SetPoint("TOPLEFT", 84, -34)
+  box.qty:SetPoint("TOPLEFT", X, -34)
   local maxB = W.Button(box, "Max", 44, 20)
   maxB:SetPoint("TOPRIGHT", -12, -37)
   maxB:SetScript("OnClick", function()
@@ -780,9 +785,9 @@ function T:BuildSell(side, alerts)
   end)
 
   label("Each", -64)
-  box.price = W.EditBox(box, 96, "1g20s", true)
-  box.price:SetPoint("TOPLEFT", 84, -64)
-  local lowB = W.Button(box, "Lowest", 56, 20)
+  box.price = W.EditBox(box, 80, "1g20s", true)
+  box.price:SetPoint("TOPLEFT", X, -64)
+  local lowB = W.Button(box, "Lowest", 54, 20)
   lowB:SetPoint("TOPRIGHT", -12, -67)
   lowB:SetScript("OnClick", function()
     if box.e and box.e.unit then box.price:SetText(money(box.e.unit)); T:SellUpdate() end
@@ -791,8 +796,8 @@ function T:BuildSell(side, alerts)
   box.durs = {}
   local prev
   for i = 1, 3 do
-    local b = W.Button(box, AX.Post.DurationLabel(i), 52, 22, "pill")
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 84, -96) end
+    local b = W.Button(box, AX.Post.DurationLabel(i), 42, 22, "pill")
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", X, -96) end
     b:SetScript("OnClick", function() box.dur = i; T:SellUpdate() end)
     box.durs[i], prev = b, b
   end
@@ -804,7 +809,7 @@ function T:BuildSell(side, alerts)
   box.info:SetJustifyH("LEFT")
   box.info:SetWordWrap(true)
 
-  box.post = W.Button(box, "Post", 120, 28, "gold")
+  box.post = W.Button(box, "Post", 110, 28, "gold")
   box.post:SetPoint("BOTTOMLEFT", 12, 12)
   box.post:SetScript("OnClick", function() T:SellPost() end)
   local close = W.Button(box, "Close", 80, 28, "pill")
