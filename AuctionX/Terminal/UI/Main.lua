@@ -428,14 +428,37 @@ function UI:Build()
   dot:SetPoint("RIGHT", status, "LEFT", -6, 0)
   self.statusDot = dot
 
-  self.tabs.overview = FI.OverviewTab:Build(body)
-  self.tabs.chart = FI.ChartTab:Build(body)
-  self.tabs.deals = FI.DealsTab:Build(body)
-  self.tabs.lab = FI.LabTab:Build(body)
-  self.tabs.loot = FI.LootTab:Build(body)
-  self.tabs.pnl = FI.PnLTab:Build(body)
-  self.tabs.craft = FI.CraftTab:Build(body)
-  self.tabs.auctions = FI.AuctionsTab:Build(body)
+  -- AuctionX: every page is built on its own: if one fails, the error is reported (chat
+  -- and the error frame) and that page shows the error, while the other pages and the
+  -- sidebar still work. One broken page used to stop the rest of the window building.
+  local function page(key, mod)
+    local ok, frame = pcall(function() return mod and mod:Build(body) end)
+    if ok and frame then
+      self.tabs[key] = frame
+      return
+    end
+    local err = ok and "the page made no frame" or frame
+    geterrorhandler()(err)
+    FI:Print("The %s page failed to build: %s", key, tostring(err))
+    -- whatever the page made before it failed stays hidden
+    if type(mod) == "table" and type(mod.frame) == "table" and mod.frame.Hide then mod.frame:Hide() end
+    local t = CreateFrame("Frame", nil, body)
+    t:SetAllPoints()
+    t:Hide()
+    t.note = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t.note:SetPoint("CENTER")
+    t.note:SetWidth(600)
+    t.note:SetText("AuctionX page error: " .. tostring(err))
+    self.tabs[key] = t
+  end
+  page("overview", FI.OverviewTab)
+  page("chart", FI.ChartTab)
+  page("deals", FI.DealsTab)
+  page("lab", FI.LabTab)
+  page("loot", FI.LootTab)
+  page("pnl", FI.PnLTab)
+  page("craft", FI.CraftTab)
+  page("auctions", FI.AuctionsTab)
   -- AuctionX's own windows shown inside a tab: dock(tab) moves one in, dock(nil)
   -- gives it back when the tab hides
   local function hostTab(dock, missing)
@@ -460,18 +483,9 @@ function UI:Build()
     return t
   end
   self.tabs.ax = hostTab("CraftsDock", "AuctionX's recipe data is missing.")
-  self.tabs.post = FI.PostTab:Build(body)
-  self.tabs.upgrades = FI.UpgradesTab:Build(body)
-  -- The newest tab is built on its own: if it fails, the error is reported and the
-  -- other tabs still work (an empty Ledger tab instead of a broken window).
-  local built, ledger = pcall(function() return FI.LedgerTab:Build(body) end)
-  if not built then
-    geterrorhandler()(ledger)
-    if FI.LedgerTab and FI.LedgerTab.frame then FI.LedgerTab.frame:Hide() end
-    ledger = CreateFrame("Frame", nil, body)
-    ledger:SetAllPoints()
-  end
-  self.tabs.ledger = ledger
+  page("post", FI.PostTab)
+  page("upgrades", FI.UpgradesTab)
+  page("ledger", FI.LedgerTab)
 
   -- The game's open and close sounds. f.quiet skips them when the window opens and
   -- closes along with the Auction House, which plays its own.
@@ -625,7 +639,10 @@ function UI:Show(tab, noOpen)
   for _, t in pairs(self.tabs) do t:SetShown(t == page) end
   self.sidebar:Select(tab)
   if not noOpen then self.frame:Show() end
-  if page.Refresh then page:Refresh() end
+  if page and page.Refresh then
+    local ok, err = pcall(page.Refresh, page)
+    if not ok then geterrorhandler()(err) end
+  end
   if axKey and AX.SelectTab then
     local ok, err = pcall(AX.SelectTab, axKey)
     if not ok then geterrorhandler()(err) end
