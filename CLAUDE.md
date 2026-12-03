@@ -20,7 +20,8 @@ change affects install, commands or the tab list. A PR that changes behaviour wi
   that send requests. Keep the pacing constants conservative.
 - One hardware click or key press = one purchase step. Posting is the one exception (asked for by the
   player): Post from bags' **Post all** posts every ticked item from one click, one each `POST_GAP` s,
-  and falls back to one post per click when the game blocks posting outside a click.
+  and falls back to one post per click (or mouse wheel notch / key press, never waiting between them) when
+  the game blocks posting outside a click.
 - Only add frames and hooks; never replace Blizzard's or other addons' frames.
 - The repo is public and the addon is on CurseForge: no personal details anywhere in it (code, comments,
   tests, docs, commit messages, PR text, release notes). That means no PC names, LAN IPs or hostnames, local
