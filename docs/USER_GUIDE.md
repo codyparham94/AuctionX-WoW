@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.2.1**.
+covers every feature of version **3.2.2**.
 
 Contents
 
@@ -342,7 +342,7 @@ listed, how many are at or below market...). Boxes: items, still to buy, estimat
 is kept per auction house.
 
 Row controls: click to search; **Shift-click** +1, **Ctrl-Shift-click** +10, **Shift-right-click** -1,
-**right-click** removes. Buttons: **Add tracked**, **Remove filled**, **Clear cart**.
+**right-click** (or the row's **x**) removes. Buttons: **Add tracked**, **Remove filled**, **Clear cart**.
 
 **Buying.** The game only allows a purchase inside a click or key press, so AuctionX does one step per press.
 
