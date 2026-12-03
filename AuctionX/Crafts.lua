@@ -97,10 +97,12 @@ end)
 
 ---------------------------------------------------------------------------
 -- History: usual price (median of the lowest ask per scan, last 7 days) and
--- units gone per day (between consecutive full scans up to 48h apart).
--- Built for a set of ids at a time and cached until a new scan is stored.
+-- units gone per day. "Our data" first: our own scans plus the shared price
+-- history (the AuctionX_History addon, when it's installed); TSM only stands in
+-- where we have none. Worked out per item on first use, cached until a new scan
+-- is stored (or a new history addon is loaded).
 ---------------------------------------------------------------------------
-local hist = { key = nil, usual = {}, gone = {} }
+local hist = { key = nil, usual = {}, gone = {}, mins = {} }
 
 local function Gone(before, after)
   local b, a = AX.Decode(before), AX.Decode(after)
@@ -176,60 +178,98 @@ function AX.MarketSales(id, n)
   return salesCache[k] or nil
 end
 
-local function BuildHistory(ids, now)
-  local house = AX.House()
-  local scans = house.scans
-  local key = #scans .. ":" .. (scans[#scans] and scans[#scans].t or 0)
-  if hist.key == key and hist.ids == ids then
-    return
-  end
-  hist.key, hist.ids, hist.usual, hist.gone = key, ids, {}, {}
-  now = now or time()
-  local mins, fulls = {}, {}
-  for _, scan in ipairs(scans) do
-    if now - scan.t <= 7 * DAY then
-      for id in pairs(ids) do
-        local s = scan.items[id]
-        local mn = s and tonumber(s:match("^S?(%d+)"))
-        if mn then
-          mins[id] = mins[id] or {}
-          table.insert(mins[id], { scan.t, mn })
-        end
-      end
-      if scan.kind == "full" then
-        fulls[#fulls + 1] = scan
-      end
-    end
-  end
-  hist.mins, hist.now = mins, now
-  for id in pairs(mins) do
-    hist.usual[id] = AX.ScanUsual(id, 7)
-  end
-  -- scans are sorted oldest first (RebuildLatest / Prune)
-  local span = {}
-  for i = 2, #fulls do
-    local a, b = fulls[i - 1], fulls[i]
-    local dt = b.t - a.t
-    if dt > 0 and dt <= 2 * DAY then
-      for id in pairs(ids) do
-        local sa, sb = a.items[id], b.items[id]
-        if sa or sb then
-          hist.gone[id] = (hist.gone[id] or 0) + (sa and (sb and Gone(sa, sb) or select(2, AX.Stats(sa)) or 0) or 0)
-          span[id] = (span[id] or 0) + dt
-        end
-      end
-    end
-  end
-  for id, n in pairs(hist.gone) do
-    hist.gone[id] = n / span[id] * DAY
+local HIST_DAYS = 7
+local SAME_SCAN = 600 -- a history point this close to one of our scans is that scan
+
+-- Resets the cache when the scans or the history addon changed.
+local function Sync(now)
+  local scans = AX.House().scans
+  local h = _G.AuctionX_History
+  local key = #scans .. ":" .. (scans[#scans] and scans[#scans].t or 0) .. ":" .. tostring(h and h.t or 0)
+  if hist.key ~= key then
+    hist.key, hist.usual, hist.gone, hist.mins, hist.fulls = key, {}, {}, {}, nil
+    hist.now = now or time()
   end
 end
 
+-- Lowest ask per scan over the last HIST_DAYS days: our scans, then history
+-- points that aren't one of our scans again (the parser ships those too).
+local function Mins(id)
+  local m = hist.mins[id]
+  if m then
+    return m
+  end
+  m = {}
+  local seen = {}
+  for _, scan in ipairs(AX.House().scans) do
+    if hist.now - scan.t <= HIST_DAYS * DAY then
+      local s = scan.items[id]
+      local mn = s and tonumber(s:match("^S?(%d+)"))
+      if mn then
+        m[#m + 1] = { scan.t, mn }
+        local b = math.floor(scan.t / SAME_SCAN)
+        seen[b - 1], seen[b], seen[b + 1] = true, true, true
+      end
+    end
+  end
+  for _, p in ipairs(AX.HistoryPoints(id) or {}) do
+    if hist.now - p[1] <= HIST_DAYS * DAY and p[2] > 0 and not seen[math.floor(p[1] / SAME_SCAN)] then
+      m[#m + 1] = { p[1], p[2] }
+    end
+  end
+  hist.mins[id] = m
+  return m
+end
+
+-- Units gone per day: from the history's quantity drops between points up to
+-- 48 h apart (dense, every 15 min on the sync server), else between our
+-- consecutive full scans. Cancels and expiries count as gone (ponytail).
+local function GoneFromHistory(id)
+  local pts = AX.HistoryPoints(id)
+  local n, span = 0, 0
+  for i = 2, pts and #pts or 0 do
+    local a, b = pts[i - 1], pts[i]
+    local dt = b[1] - a[1]
+    if dt > 0 and dt <= 2 * DAY and hist.now - b[1] <= HIST_DAYS * DAY then
+      n, span = n + math.max(0, a[3] - b[3]), span + dt
+    end
+  end
+  return span > 0 and n / span * DAY or nil
+end
+
+local function GoneFromScans(id)
+  if not hist.fulls then -- scans are sorted oldest first (RebuildLatest / Prune)
+    hist.fulls = {}
+    for _, scan in ipairs(AX.House().scans) do
+      if scan.kind == "full" and hist.now - scan.t <= HIST_DAYS * DAY then
+        hist.fulls[#hist.fulls + 1] = scan
+      end
+    end
+  end
+  local fulls, n, span = hist.fulls, 0, 0
+  for i = 2, #fulls do
+    local a, b = fulls[i - 1], fulls[i]
+    local dt = b.t - a.t
+    local sa, sb = a.items[id], b.items[id]
+    if dt > 0 and dt <= 2 * DAY and (sa or sb) then
+      n = n + (sa and (sb and Gone(sa, sb) or select(2, AX.Stats(sa)) or 0) or 0)
+      span = span + dt
+    end
+  end
+  return span > 0 and n / span * DAY or nil
+end
+
+local function BuildHistory(_, now)
+  Sync(now)
+end
+
 ---------------------------------------------------------------------------
--- TradeSkillMaster: when TSM is installed (its desktop app keeps AuctionDB
--- prices synced), its market value is the usual price, its region sold per
--- day the sales rate, and its min buyout stands in for a ladder we have not
--- searched in the last FRESH seconds. Read through the public TSM_API only.
+-- TradeSkillMaster (optional): when TSM is installed (its desktop app keeps
+-- AuctionDB prices synced), its market value is the usual price for items we
+-- have no history of, its region sold per day the sales rate where we can't
+-- work one out, its region sale rate prices lost deposits, and its min buyout
+-- stands in for a ladder we have not searched in the last FRESH seconds.
+-- Read through the public TSM_API only.
 ---------------------------------------------------------------------------
 local FRESH = 2 * 3600
 local tsmCache, tsmAt = {}, 0
@@ -251,10 +291,12 @@ function AX.TSM(key, id)
   return v or nil
 end
 
--- Median of the lowest ask per scan over the last `days` days, from our own scans.
+-- Median of the lowest ask per scan over the last `days` days (at most
+-- HIST_DAYS): our own scans plus the shared price history.
 function AX.ScanUsual(id, days)
+  Sync()
   local list = {}
-  for _, e in ipairs(hist.mins and hist.mins[id] or {}) do
+  for _, e in ipairs(Mins(id)) do
     if hist.now - e[1] <= days * DAY then
       list[#list + 1] = e[2]
     end
@@ -263,11 +305,44 @@ function AX.ScanUsual(id, days)
   return list[math.floor((#list + 1) / 2)]
 end
 
+-- Our own price first, then TSM's market value, then TSM's region average.
 function AX.Usual(id)
-  return AX.TSM("dbmarket", id) or hist.usual[id] or AX.TSM("dbregionmarketavg", id)
+  Sync()
+  local u = hist.usual[id]
+  if u == nil then
+    u = AX.ScanUsual(id, HIST_DAYS) or false
+    hist.usual[id] = u
+  end
+  return u or AX.TSM("dbmarket", id) or AX.TSM("dbregionmarketavg", id)
 end
 function AX.GonePerDay(id)
-  return AX.TSM("dbregionsoldperday", id) or hist.gone[id]
+  Sync()
+  local g = hist.gone[id]
+  if g == nil then
+    g = GoneFromHistory(id) or GoneFromScans(id) or false
+    hist.gone[id] = g
+  end
+  return g or AX.TSM("dbregionsoldperday", id)
+end
+
+-- Where prices come from right now, for /ax prices and the one-time tip.
+-- tsm: "off" (not installed), "nodata" (addon but no AuctionDB prices: the TSM
+-- desktop app isn't running), "ok". history: the shared history addon is loaded.
+local TSM_PROBE = { 2589, 2592, 2770, 2771, 2447, 765, 4306, 2318 } -- common cloth, ore, herbs, leather
+function AX.PriceSources()
+  local tsm = "off"
+  if TSM_API and TSM_API.GetCustomPriceValue then
+    tsm = "nodata"
+    for _, id in ipairs(TSM_PROBE) do
+      if AX.TSM("dbmarket", id) or AX.TSM("dbminbuyout", id) then
+        tsm = "ok"
+        break
+      end
+    end
+  end
+  local h = _G.AuctionX_History
+  local house = h and h.houses and h.houses[AX.HouseKey()]
+  return { tsm = tsm, history = house ~= nil, historyT = house and h.t or nil }
 end
 
 -- Current listings of an item: tiers { {unit, qty}, ... }, where they came
