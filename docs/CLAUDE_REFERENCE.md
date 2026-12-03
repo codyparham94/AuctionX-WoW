@@ -356,7 +356,9 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   first. Used by the Chart watchlist box (click = watch + chart). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
   `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
-- Portrait: the goat portrait in a gold ring (`Media/Logo`, 128x128 RGBA TGA; photo inside radius 53.5) on the portrait's center; the minimap button uses it too.
+- Portrait: the goat portrait in a gold ring (`Media/Logo`, 128x128 RGBA TGA; photo inside radius 53.5) on the portrait's center; the minimap button uses it too. `FI.PortraitTexture()` (Terminal/Core.lua) returns
+  `_G.AuctionX_Portrait` instead when set: a separate local addon `AuctionX_Custom` (OptionalDeps, never in the
+  repo or the zip) sets it to its own 128x128 TGA, for a picture that can't ship.
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
   `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.
 

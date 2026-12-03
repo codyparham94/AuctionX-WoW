@@ -5,7 +5,7 @@
 ## Version: 3.2.0
 ## Category: Auction House
 ## SavedVariables: AuctionXDB, AuctionXTerminalDB
-## OptionalDeps: TradeSkillMaster, AuctionX_History, Auctionator
+## OptionalDeps: TradeSkillMaster, AuctionX_History, Auctionator, AuctionX_Custom
 
 Core.lua
 Backfill.lua

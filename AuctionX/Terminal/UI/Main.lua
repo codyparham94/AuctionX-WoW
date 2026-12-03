@@ -52,7 +52,7 @@ local function goblinPortrait(f)
   local face = (f.GetPortrait and f:GetPortrait()) or (f.PortraitContainer and f.PortraitContainer.portrait)
   if face then
     local coin = f:CreateTexture(nil, "OVERLAY", nil, 7)
-    coin:SetTexture("Interface\\AddOns\\AuctionX\\Media\\Logo")
+    coin:SetTexture(FI.PortraitTexture())
     coin:SetPoint("CENTER", face, "CENTER", 0, 0)
     coin:SetSize(56, 56)
     face:SetAlpha(0)
