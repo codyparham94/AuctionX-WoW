@@ -1,7 +1,7 @@
 -- AuctionX: the Post from bags page. Everything in your bags that can go on the
 -- auction house, priced at the lowest listing up now (Post.lua, AX.Post). Tick items,
--- pick a duration and click Post once per item: the game only lets an addon post
--- inside a click.
+-- pick a duration and click Post: Post all where the game posts from a timer, else each
+-- click (or mouse wheel notch over Post, or the "Post next" key) posts the next item.
 local AX = select(2, ...)
 local FI = AX.Terminal
 ---@class AXT.PostTab
@@ -147,10 +147,14 @@ function T:Build(parent)
   self.post = W.Button(f, "Post", 240, 32, "gold")
   self.post:SetPoint("BOTTOMRIGHT", -16, 16)
   self.post:SetScript("OnClick", function() AX.PostClick() end)
+  -- each wheel notch over the button posts the next item (a wheel turn counts as a click)
+  self.post:EnableMouseWheel(true)
+  self.post:SetScript("OnMouseWheel", function() AX.PostNext() end)
   self.post:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
-    GameTooltip:AddLine("Post all")
-    GameTooltip:AddLine("Posts every ticked item, one every 2 seconds, at the lowest price listed now, for the chosen duration: all of it for stackable goods, one stack otherwise. Click again to stop. If the game won't post outside a click, each click posts one item.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Post")
+    GameTooltip:AddLine("Posts every ticked item at the lowest price listed now, for the chosen duration: all of it for stackable goods, one stack otherwise.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("The game allows one post per click, so each click posts the next ticked item straight away, with no waiting in between. Quicker: roll the mouse wheel over this button (one post per notch) or bind a key to AuctionX \"Post next\" in Key Bindings.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   self.post:HookScript("OnLeave", GameTooltip_Hide)
@@ -192,7 +196,8 @@ function T:Refresh()
     deps > gold and (" |cffff6666(you have %s)|r"):format(FI.Coins(gold)) or ""))
   for i, b in pairs(self.durs) do b:SetSelected(i == dur) end
   local nxt = P.Next()
+  local left = P.Left()
   self.post:SetLabel(P.batch and "Stop" or P.Confirming() and "Confirm post"
-    or nxt and (P.blocked and ("Post " .. AX.ItemName(nxt.id)) or ("Post all (%d)"):format(n)) or "Post")
+    or nxt and (P.ClickOnly() and ("Post %s (%d left)"):format(AX.ItemName(nxt.id), left) or ("Post all (%d)"):format(left)) or "Post")
   self.msg:SetText(P.msg or "")
 end

@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.7.0**.
+covers every feature of version **3.8.0**.
 
 Contents
 
@@ -81,8 +81,8 @@ kept (it lives in `WTF\Account\<account>\SavedVariables\AuctionX.lua`, not in th
    profitable and the materials are cheap right now.
 5. Tick the crafts you want (the box on the left of each row), click **Add to cart** (bottom right), open
    the **Cart** tab and press **Buy all** once per purchase.
-6. Craft, then post from the terminal's **Post from bags** page at the auction house: tick, pick a
-   duration, click **Post** once per item.
+6. Craft, then post from the terminal's **Post from bags** page at the auction house (or click **Sell**
+   at the top right): tick, pick a duration, click **Post** (or roll the mouse wheel over it).
 7. Type `/reload` (or log out) now and then. The game only writes addon data to disk then.
 
 ## 4. How AuctionX thinks about prices
@@ -395,17 +395,25 @@ now"). It won't buy while a watch scan is running.
 
 ## 9. At the auction house
 
-**Post from bags** (a page of the terminal, under Portfolio; `/ax post` opens it). Every item in your bags
+**Post from bags** (a page of the terminal, first under Portfolio; `/ax post` or the **Sell** button at the
+top right, next to Refresh, opens it). Every item in your bags
 that can be auctioned, priced at the lowest listing someone else has up now (from your last scan, else TSM's
 lowest buyout; market value if nobody lists it), with how that compares to its usual price and the total.
 Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and
-click **Post all**: it posts every ticked item, one every 2 seconds (all of it for stackable goods, one stack
-for others). Click it again (**Stop**) to stop. If the game asks for confirmation (a price far from usual), it
-pauses and the button turns into **Confirm post**. If the game won't let an addon post outside a click, Post
-all stops after the first item and says so; from then on each click posts one item. Each row shows the
-deposit the post takes, and the line above the table the ticked total against your gold: a post whose deposit
-you can't pay isn't sent, and says so. An item only counts as posted once the auction house confirms it; if
-the game refuses (not enough gold, and the like), the message says so and the item stays ticked.
+click **Post**. All of a stackable item goes up in one post; other items one stack per post.
+
+The game only lets an addon post one auction per click or key press, so that is the floor. AuctionX makes each
+press count: every click on **Post** posts the next ticked item straight away, without waiting for the last one
+to land, and the button shows what's next and how many are left ("Post Fish Oil (2 left)"). Faster still:
+roll the **mouse wheel** over the Post button (one post per notch), or bind a key to **AuctionX: Post from bags:
+post next** in the game's Key Bindings and tap it. (Where the game does let an addon post on a timer, the button
+reads **Post all** and one click posts everything, one every 2 seconds; click **Stop** to stop. AuctionX tries
+that once and remembers if your game says no.)
+
+If the game asks for confirmation (a price far from usual), the button turns into **Confirm post**. Each row
+shows the deposit the post takes, and the line above the table the ticked total against your gold: a post
+whose deposit you can't pay isn't sent, and says so. An item only counts as posted once the auction house
+confirms it; if the game refuses (not enough gold, and the like), the message says so and the item stays ticked.
 
 **The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
 auction house window never shows (it stays open out of sight, so buying and posting still work), and the
