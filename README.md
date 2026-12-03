@@ -2,7 +2,8 @@
 
 WoW: Forever (interface 16001) crafting profit finder: it scans the auction house, prices every
 profession recipe (materials vs sale) and ranks them by profit. A local parser hands the same data to Claude.
-It buys (Cart) and posts (Post from bags) only one step per click, never on its own; every scan starts from a click.
+It buys (Cart) one step per click, never on its own; Post from bags' **Post all** posts the ticked items one every
+2 seconds from one click. Every scan starts from a click.
 
 Full feature guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Code reference for Claude: [docs/CLAUDE_REFERENCE.md](docs/CLAUDE_REFERENCE.md).
 
@@ -26,7 +27,7 @@ button on a profession window, which also selects that profession) opens it on t
 - `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
   game's own tables).
 - Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
-  material to search it), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
+  material or a craft's name to open its chart), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
 - Click any column header (in the craft list or Deals) to sort: highest first, click again for lowest
   first, a third time back to the default (best profit). Names sort A-Z first.
@@ -71,8 +72,8 @@ button on a profession window, which also selects that profession) opens it on t
   and how many are listed. `T` marks a TSM min-buyout price (no ladder, so units show `?`). Click to search.
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
   unlimited-stock reagent prices.
-- **Other tabs**. On any table, left click searches the auction house and right click opens the item's
-  price history. Only the Cart's **Buy next** and Post from bags' **Post** buy or post, one step per click.
+- **Other tabs**. On any table, left click opens the item's Chart page and right click opens the item's
+  price history. Only the Cart's **Buy next** / **Buy all**, the Chart's **Buy** and Post from bags' **Post all** buy or post.
   - **Ticks and Add to cart**: every craft and material row on Crafts, Favorites, Raid Items (both views), Skill Up,
     Crates and Writs has a tick box on its left (the item itself, with the row's quantity: crafts x yield for a
     craft, the needed count for a material). **Add to cart** (bottom right of the window) puts every ticked row in
@@ -82,15 +83,15 @@ button on a profession window, which also selects that profession) opens it on t
     usual price), lowest now and the estimated cost. **Buy next** buys at or below the max until every quantity
     is filled; the client only allows a purchase inside a click, so each click does one step (search the item,
     start the purchase, confirm it at the server's price; a price rise cancels). Items with nothing at or below
-    market are skipped for the round. **Buy all** (bottom right) buys the whole cart while the auction house is
+    market are skipped for the round; when it ends, a window offers to **Buy anyway** (up to 1.5x the lowest). **Buy all** (bottom right) buys the whole cart while the auction house is
     open: one purchase per press (the game's rule), and between presses it searches ahead (one search per 1.5 s)
     and asks the server's price, so each press buys or confirms. Bind a key under Key Bindings > AddOns >
     AuctionX, or macro `/ax buy`. It stops when the cart is done, the auction house closes, or 3 buys fail. **Add tracked** adds what the tracked crafts are short of (the old Shopping
     list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
     Shift-right-click -1, right-click removes. Kept per auction house.
 - **Post from bags** (terminal page, or `/ax post`): every auctionable item in your bags at the lowest
-  listing up now. Tick items (**All**/**None**), pick a duration, and each click of **Post** posts one
-  ticked item at that price: all of it for stackable goods, one stack for others.
+  listing up now. Tick items (**All**/**None**), pick a duration, and **Post all** posts every ticked item at
+  that price, one every 2 seconds: all of it for stackable goods, one stack for others.
   - **Auctions**: your listings (all characters, as of each one's last Auctions tab visit) against the
     cheapest listing of someone else in your latest search: undercut by, units ahead, time left and a
     suggested repost price.
