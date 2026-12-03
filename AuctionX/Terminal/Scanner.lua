@@ -91,6 +91,17 @@ local function readLegacy(i)
   local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = GetAuctionItemInfo("list", i)
   return count, buyout, itemID
 end
+-- How long an auction has left, as a band: 0 under 30 minutes, 1 up to 2 hours, 2 and 3
+-- longer. nil when the client can't say. Listings about to run out that are gone by the
+-- next scan most likely expired, so they aren't counted as sold (History.lua).
+local function leftReplicate(i)
+  local f = C_AuctionHouse.GetReplicateItemTimeLeft
+  return f and f(i)
+end
+local function leftLegacy(i)
+  local v = GetAuctionItemTimeLeft and GetAuctionItemTimeLeft("list", i)
+  return v and v - 1 -- (1 to 4 here)
+end
 -- an auction's link, for gear: its random suffix ("of the Owl") is only in the link
 local function linkReplicate(i) return C_AuctionHouse.GetReplicateItemLink and C_AuctionHouse.GetReplicateItemLink(i) end
 local function linkLegacy(i) return GetAuctionItemLink and GetAuctionItemLink("list", i) end
@@ -120,9 +131,9 @@ local function startFinish()
   local market = S.market or FI.ahMarket or "home"
   local realm = FI:Market(market)
   local acc = S.acc
-  S.acc = nil
+  S.acc, S.soon = nil, nil
   local job = { realm = realm, market = market, now = time(), lastScan = realm.lastScan, acc = acc,
-    sacc = S.sacc or {}, snames = S.snames or {},
+    sacc = S.sacc or {}, snames = S.snames or {}, soon = S.soon or {},
     ids = {}, gone = {}, prev = {}, i = 0, auctions = 0, phase = "record", resets = {} }
   local lately = 0 -- (saved data from before fullItems existed)
   for itemID, it in pairs(realm.items) do
@@ -163,7 +174,7 @@ local function recordItem(job, itemID)
   if it and it.mkt and it.seen == job.lastScan then job.prev[itemID] = it.mkt end
   -- could it be bought out and relisted higher? (Resets.lua; judged on its history before this scan)
   FI.Resets.Consider(job, itemID, flat)
-  H.Record(job.realm, itemID, job.now, H.MarketPrice(flat, qty), flat[1], qty, k, H.Depth(flat, 10))
+  H.Record(job.realm, itemID, job.now, H.MarketPrice(flat, qty), flat[1], qty, k, H.Depth(flat, 10), job.soon[itemID])
   job.auctions = job.auctions + k
 end
 
@@ -225,6 +236,8 @@ end
 local function step()
   local read = S.mode == "replicate" and readReplicate or readLegacy
   local linkOf = S.mode == "replicate" and linkReplicate or linkLegacy
+  local leftOf = S.mode == "replicate" and leftReplicate or leftLegacy
+  local soon = S.soon
   local SX = FI.Suffix
   local sacc, snames = S.sacc, S.snames
   local acc = S.acc
@@ -242,6 +255,13 @@ local function step()
       local unit = math.floor(buyout / count + 0.5)
       e[#e + 1] = unit
       e[#e + 1] = count
+      -- units running out soon: { under 30 minutes, 30 minutes to 2 hours }
+      local okT, band = pcall(leftOf, n + offset)
+      if okT and type(band) == "number" and band <= 1 then
+        local x = soon[itemID]
+        if not x then x = { 0, 0 }; soon[itemID] = x end
+        x[band + 1] = x[band + 1] + count
+      end
       if SX.CanHave(itemID) then
         local okL, link = pcall(linkOf, n + offset)
         if okL then SX.Read(sacc, snames, itemID, link, unit, count) end
@@ -268,7 +288,7 @@ end)
 local function begin(total)
   S.total = total or 0
   S.done = 0
-  S.acc = {}
+  S.acc, S.soon = {}, {}
   S.sacc, S.snames = {}, {}
   S.market = FI.ahMarket or FI.market -- which auction house this scan belongs to
   setState("processing")
@@ -339,9 +359,8 @@ FI:On("FI_AH_CLOSED", function()
   -- legacy API, which drops results on close (once read, it's saved regardless).
   if S.state == "processing" and S.mode == "legacy" and S.acc then
     worker:Hide()
-    S.acc = nil
+    S.acc, S.soon = nil, nil
     setState("idle")
     FI:Print("Scan stopped because the Auction House closed.")
   end
 end)
-

@@ -16,6 +16,25 @@ FI.Resets = RS
 RS.BUY_UNDER = 0.8      -- buy what's under 80% of the usual price (or the last 3 days', if lower)
 RS.MIN_PROFIT = 10000   -- 1g, if every unit sold back
 RS.KEEP = 300           -- the best this many are kept
+RS.HORIZON = 7          -- days: the expected profit counts what sells back in this long
+
+-- What a reset most likely makes in RS.HORIZON days, not if every unit sold: the units
+-- that sell in that time (at its est. sales a day) at the relist price, minus the
+-- deposits lost relisting the rest each day they don't sell (listings taken as lasting a
+-- day). Units still unsold by then count at what they cost: no gain, no loss. nil when
+-- there's no sales estimate to go on.
+---@param dep number? deposit each, per listing
+function RS.Expected(units, cost, relist, keep, soldPerDay, dep)
+  if not soldPerDay or soldPerDay <= 0 or units <= 0 then return nil end
+  local each = cost / units
+  local sold = math.min(units, soldPerDay * RS.HORIZON)
+  local lost = 0
+  for day = 1, math.min(RS.HORIZON, math.ceil(units / soldPerDay)) do
+    local left = units - soldPerDay * day
+    if left > 0 then lost = lost + left * (dep or 0) end
+  end
+  return sold * (relist * keep - each) - lost
+end
 
 ---One item, during a full scan. flat: its listings, cheapest first (unit price, count, ...)
 function RS.Consider(job, itemID, flat)
@@ -57,7 +76,8 @@ function RS.Save(job)
 end
 
 ---The latest scan's resets as rows: { id, units, cost, relist, top, wall, listed,
----profit, soldPerDay, days (to sell the units back) }
+---profit (expected in RS.HORIZON days), best (if every unit sells), deposit (each),
+---soldPerDay, days (to sell the units back) }
 function RS:Rows()
   local realm = FI:Realm()
   local r = realm and realm.resets
@@ -72,9 +92,12 @@ function RS:Rows()
     if it and (it.seen or 0) <= r.t then
       local st = FI.History.Stats(it, now)
       local spd = st and st.soldPerDay
+      local dep = FI.Auctions:DepositEach(id)
       rows[#rows + 1] = {
         id = id, units = units, cost = cost, relist = relist, top = e[5], wall = e[6] > 0 and e[6] or nil, listed = e[7], fair = e[8] or relist,
-        profit = units * relist * keep - cost, soldPerDay = spd, days = spd and spd > 0 and units / spd or nil,
+        best = units * relist * keep - cost, deposit = dep,
+        profit = RS.Expected(units, cost, relist, keep, spd, dep),
+        soldPerDay = spd, days = spd and spd > 0 and units / spd or nil,
       }
     end
   end

@@ -188,7 +188,7 @@ local function buildCard(tab)
   end
   explain(card.flip, "Flipping", {
     "Things you bought on the AH and sold again (or crafted / disenchanted first).",
-    "Profit = what you got after the 5% AH cut, minus what those exact units cost you. Units are matched oldest purchase first.",
+    "Profit = what you got after the AH cut, minus what those exact units cost you. Units are matched oldest purchase first.",
     "Things you bought and haven't sold yet aren't a loss: they show as \"holding\".",
   })
   explain(card.farm, "Farming", {
@@ -428,7 +428,7 @@ function P:TradeTooltip(owner, e)
       tip("Sold to a vendor for", money(e.g), C.up)
     else
       tip("Sold on the AH for", money(e.g))
-      tip("AH cut (5%)", "-" .. money(e.f), C.down)
+      tip("AH cut", "-" .. money(e.f), C.down)
       tip("You got", money(e.g - e.f), C.up)
     end
     if q > 1 then tip("Each", money(e.g / q)) end

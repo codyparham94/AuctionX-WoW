@@ -158,7 +158,7 @@ function K:AddBreakdown(row)
     local n = row.rec.n
     local label = row.sellFrom == "TSM" and "TSM price" or "AH price"
     line(n == 1 and label or ("%s (%s made)"):format(label, n % 1 == 0 and n or ("%.1f"):format(n)), FI.Coins(row.ahValue))
-    line("AH cut (5%)", "-" .. FI.Coins(row.cut), C.down)
+    line("AH cut (" .. FI:CutText() .. ")", "-" .. FI.Coins(row.cut), C.down)
     line("You get", FI.Coins(row.sell))
   end
   line("Materials", row.missing > 0 and (FI.Coins(row.cost) .. " + ?") or FI.Coins(row.cost), C.down)
@@ -262,7 +262,7 @@ local function updateTotal(r, row)
   r.icon:SetTexture(nil)
   clearCells(r)
   r.name:SetText(row.noSell and "|cff9e998fTotal to craft|r"
-    or ("|cff9e998fTotal to craft  ·  you get %s after the 5%% AH cut|r"):format(FI.Coins(row.sell)))
+    or ("|cff9e998fTotal to craft  ·  you get %s after the %s AH cut|r"):format(FI.Coins(row.sell), FI:CutText()))
   setCost(r.cells.cost, row)
   setColor(r.cells.cost, C.text)
   if row.noSell then r.cells.sell:SetText("|cff9e998fno AH data|r") else r.cells.sell:SetMoney(row.ahValue) end
@@ -333,7 +333,7 @@ local function buildDetail(tab)
   sum:SetPoint("RIGHT", -14, 0)
   sum:SetHeight(1)
   d.totals = {}
-  local labels = { "Cost to craft", "AH price, minus the 5% cut", "Profit per craft" }
+  local labels = { "Cost to craft", "AH price, minus the AH cut", "Profit per craft" }
   for i, label in ipairs(labels) do
     local l = W.Text(d, 12, C.soft)
     l:SetPoint("TOPLEFT", 14, -84 - 8 * 28 - 14 - (i - 1) * 22)
@@ -529,7 +529,7 @@ function K:Refresh()
   else
     self.empty:Hide()
   end
-  self.footer:SetText(("%d recipes  ·  %d profitable right now  ·  *profit is after the 5%% AH cut  ·  materials: what buying them costs now (AH listings or vendor)"):format(#all, profitable))
+  self.footer:SetText(("%d recipes  ·  %d profitable right now  ·  *profit is after the %s AH cut  ·  materials: what buying them costs now (AH listings or vendor)"):format(#all, profitable, FI:CutText()))
 
   local keep
   for _, r in ipairs(rows) do if r.recipeID == self.selected then keep = r end end
