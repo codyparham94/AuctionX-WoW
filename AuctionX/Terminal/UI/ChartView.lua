@@ -3,6 +3,7 @@
 --   Crosshair with live legend (O/H/L/C, est. sold, change) and axis tags
 --   Mouse wheel zooms the time range around the cursor; drag pans back in time
 --   Candles, line or area; 7 and 25 moving averages; usual price / typical low lines
+--   Outlier prices are left out (History.Bad); Show raw draws every scan's price
 --   Right-click sets a price alert there; drag an alert line to move it
 --   Draw: trend lines, kept per item in time and price (realm.draw), for your TA
 ---@type string, AuctionXTerminal
@@ -73,7 +74,7 @@ function V:Create(parent, opts)
   view.preset = (opts and opts.preset) or "1W"
   view.offset = 0          -- seconds between "now" and the right edge
   view.style = "Candles"
-  view.showMA, view.showRef = true, false
+  view.showMA, view.showRef, view.showRaw = true, false, false
 
   -- Top bar: timeframes | style | indicators
   local tfEntries = {}
@@ -89,18 +90,21 @@ function V:Create(parent, opts)
   view.refBtn = W.Toggle(box, "Usual price", function(on) view.showRef = on; view:Draw() end)
   view.refBtn:SetPoint("LEFT", view.maBtn, "RIGHT", 6, 0)
   view.refBtn:SetOn(view.showRef)
+  view.rawBtn = W.Toggle(box, "Show raw", function(on) view.showRaw = on; view:Draw() end)
+  view.rawBtn:SetPoint("LEFT", view.refBtn, "RIGHT", 6, 0)
+  view.rawBtn:SetOn(view.showRaw)
   view.drawBtn = W.Toggle(box, "Draw", function(on)
     view.drawing = on
     view.drawFrom = nil
     view.hint:SetText(on and DRAW_HINT or HINT)
     view:Draw()
   end)
-  view.drawBtn:SetPoint("LEFT", view.refBtn, "RIGHT", 6, 0)
+  view.drawBtn:SetPoint("LEFT", view.rawBtn, "RIGHT", 6, 0)
   -- One toolbar row when it fits; on a narrow chart the chart style and indicator
   -- buttons move to a second row instead of running off the edge.
   function view:LayoutBar()
     local w = self.box:GetWidth() or 0
-    local need = self.tfChoice:GetWidth() + 10 + self.styleChoice:GetWidth() + 10 + self.maBtn:GetWidth() + 6 + self.refBtn:GetWidth() + 6 + self.drawBtn:GetWidth() + 20
+    local need = self.tfChoice:GetWidth() + 10 + self.styleChoice:GetWidth() + 10 + self.maBtn:GetWidth() + 6 + self.refBtn:GetWidth() + 6 + self.rawBtn:GetWidth() + 6 + self.drawBtn:GetWidth() + 20
     local rows = (w > 0 and need > w) and 2 or 1
     if rows == self.barRows then return false end
     self.barRows = rows
@@ -275,12 +279,16 @@ function V:Draw()
   local slot = slotFor(span, PW)
   self.tz = self.tz or tzOffset()
   self.endT, self.span, self.slot, self.n = endT, span, slot, span / slot
-  local series = (it and it.h) and FI.History.CandleSeries(it, slot, self.tz) or {}
+  local series = (it and it.h) and FI.History.CandleSeries(it, slot, self.tz, self.showRaw) or {}
   -- the visible candles plus one each side, so lines run to the edges
-  local candles, first = FI.History.CandleRange(series, startT - slot, endT + slot, slot)
+  local candles = FI.History.CandleRange(series, startT - slot, endT + slot, slot)
   self.data = candles
-  -- MAs need the candles just before the window too
-  self.series, self.seriesFirst = series, first
+  -- MAs need the candles just before the window too. They always leave outliers out,
+  -- also while the candles show raw prices.
+  local maSeries = series
+  if self.showRaw then maSeries = (it and it.h) and FI.History.CandleSeries(it, slot, self.tz) or {} end
+  local maCandles, maFirst = FI.History.CandleRange(maSeries, startT - slot, endT + slot, slot)
+  self.series, self.seriesFirst, self.maCount = maSeries, maFirst, #maCandles
   self.slotText:SetText(slotName(slot) .. " candles")
 
   local info = { span = span, offset = self.offset, candles = #candles }
@@ -304,6 +312,10 @@ function V:Draw()
     end
   end
   if hi < lo then for _, c in ipairs(candles) do hi, lo = math.max(hi, c.hi), math.min(lo, c.lo) end end
+  -- Fit the axis to the usual range: prices over 3x (or under a third of) the window's
+  -- median close don't stretch it (with Show raw, one 5-copper listing would flatten
+  -- everything else into a line); what's past the edge is clipped by the plot.
+  hi, lo = V.FitRange(candles, startT, endT, slot, hi, lo)
   local extras = {}
   local w = FI:Realm().watch[self.itemID]
   if w and w.below then extras[#extras + 1] = { w.below, "alert", "below" } end
@@ -415,13 +427,13 @@ function V:Draw()
     for k, len in ipairs({ 7, 25 }) do
       local mpts = {}
       local sum, from = 0, math.max(1, f - len + 1)
-      for i = from, f + #candles - 1 do
+      for i = from, f + self.maCount - 1 do
         sum = sum + series[i].c
         if i - len >= from then sum = sum - series[i - len].c end
         if i - from + 1 >= len and i >= f then
           local c = series[i]
           local m = sum / len
-          mpts[#mpts + 1] = { c.x or xOf(c.t + slot / 2), y(m) }
+          mpts[#mpts + 1] = { xOf(c.t + slot / 2), y(m) }
           if c.t < endT then maNow[k] = m end
         end
       end
@@ -503,6 +515,37 @@ function V:Draw()
   self.drawn = (self.drawn or 0) + 1
   self:Legend(nil)
   if self.opts.onDraw then self.opts.onDraw(info) end
+end
+
+-- The price range to show: hi/lo of the visible candles, without values over FIT_X times
+-- (or under 1/FIT_X of) their median close. When more than FIT_SHARE of the closes are
+-- out there, it's a real move, not a stray price: the full range is kept.
+V.FIT_X, V.FIT_SHARE = 3, 0.15
+function V.FitRange(candles, startT, endT, slot, hi, lo)
+  local closes = {}
+  for _, c in ipairs(candles) do
+    if c.t + slot > startT and c.t < endT then closes[#closes + 1] = c.c end
+  end
+  if #closes == 0 then return hi, lo end
+  table.sort(closes)
+  local med = closes[math.floor((#closes + 1) / 2)]
+  if med <= 0 then return hi, lo end
+  local top, bottom = med * V.FIT_X, med / V.FIT_X
+  local out = 0
+  for _, v in ipairs(closes) do
+    if v > top or v < bottom then out = out + 1 end
+  end
+  if out > #closes * V.FIT_SHARE then return hi, lo end
+  local fHi, fLo = -math.huge, math.huge
+  for _, c in ipairs(candles) do
+    if c.t + slot > startT and c.t < endT then
+      for _, v in ipairs({ c.hi, c.lo, c.o, c.c }) do
+        if v <= top and v >= bottom then fHi, fLo = math.max(fHi, v), math.min(fLo, v) end
+      end
+    end
+  end
+  if fHi < fLo then return hi, lo end
+  return fHi, fLo
 end
 
 -- Legend: the candle under the cursor, or the latest one

@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.6.0**.
+covers every feature of version **3.7.0**.
 
 Contents
 
@@ -422,7 +422,11 @@ again after each auction house visit. It has a sidebar of pages:
   category and movers.
 - **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; **Draw** lets you
   drag trend lines on it, Shift for a ray, right-click to delete one, saved per item; a time slot with
-  no scan shows a grey candle at the last price), Market Depth
+  no scan shows a grey candle at the last price). Stray prices are left out of the candles, moving
+  averages and market value: a scan whose price is over 3x (or under a third of) the scans around it, like one
+  cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
+  manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
+  chart. Market Depth
   and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
   to buy up to it (two clicks: price, then confirm) or right-click to post under it. Or type a quantity in the
   box by the item's name: it shows the total at the cheapest listings, and **Buy** buys that many (two clicks
