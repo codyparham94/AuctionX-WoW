@@ -1565,8 +1565,12 @@ do
     local L, CA = T.Ladder, C_AuctionHouse
     local wasOpen, refreshed, started = T.ahOpen, 0, nil
     T.ahOpen = true
-    CA.RefreshCommoditySearchResults = function() refreshed = refreshed + 1 end
-    CA.StartCommoditiesPurchase = function(id, n) started = { id, n } end
+    CA.RefreshCommoditySearchResults = function()
+      refreshed = refreshed + 1
+    end
+    CA.StartCommoditiesPurchase = function(id, n)
+      started = { id, n }
+    end
     CA.ConfirmCommoditiesPurchase = function() end
     CA.CancelCommoditiesPurchase = function() end
     wipe(L.live)
