@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.13.0**.
+covers every feature of version **3.14.0**.
 
 Contents
 
@@ -162,7 +162,7 @@ background at 10 per second.
 Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** button on any profession
 window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
-page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Raid Items, Vendor) and You
+page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Raid Items, Vendor, Gear Upgrades) and You
 (Gold, Inventory). **Timed Trades** sits in the Market group. Your auctions and the ledger are on the terminal's Auction House side.
 
 **Title bar**
@@ -387,6 +387,34 @@ price). Boxes: gold, items, on auction, **net worth**.
 
 See section 8.
 
+### 7.11 Gear Upgrades
+
+Sidebar: **Shopping > Gear Upgrades**. The best auction house upgrade for every equipment slot, for your level
+and spec, from the last full scan. Warriors only for now (Arms, Fury, Protection).
+
+- **Spec**: Arms, Fury or Protection. It starts on the talent tree you spent most points in, and remembers your
+  pick per character. Each spec has its own stat weights; hover **Weights** to see them. Arms looks for a
+  two-hander (the Off Hand slot is unused), Fury for one-handers (off hand from level 20), Protection for a
+  one-hander and a shield.
+- **Max price**: the most you'd pay for one item (50 gold to start). Upgrades over it show in orange as
+  "from <price>".
+- **Rich mode**: off, each slot's BEST is the most upgrade per gold (a small base cost that grows with your level
+  is added to every price, so a tiny upgrade for a few copper doesn't win). On, BEST is the biggest upgrade within
+  your max price.
+- **Level - / +**: plan for a coming level: shows gear you can wear at that level. A red "lvl 52" on a slot means
+  the first upgrade there needs level 52.
+- **Best upgrade per slot**: each slot's BEST, with its upgrade in % over what you wear ("new" for an empty slot)
+  and its price in the last scan. Rings and trinkets are compared with the weaker of your two. Random-suffix gear
+  ("... of the Monkey") is judged and priced per suffix. **Top pick** is the best deal of all the slots, and the
+  footer adds up "Best upgrade in every slot: N items for X".
+- **Left-click** a slot to list its other options on the right (BEST first). **Right-click** a slot or an option to
+  buy it: AuctionX searches that item, then a box shows the price the auction house has right now (it warns when
+  it's gone up since the scan or is more than your gold). Click **Buy** to buy it, or Cancel. Left-click an option
+  to open its price chart; shift-click links it in chat.
+- Bought items drop off the page until the next scan; equip them and the page recomputes from your new gear.
+- Scores come from the item's stats only: "Use:" and "Chance on hit:" effects and set bonuses count as nothing,
+  and it doesn't check weapon skills you haven't trained yet.
+
 ## 8. Ticks, the Cart and buying
 
 **Ticks.** Every craft and material row on Crafts, Favorites, Raid Items (both views), Skill Up, Crates and
@@ -549,6 +577,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
   ticked items one every 2 seconds from one click.
 - Searches are paced well under what Blizzard's own UI sends while you browse, wait for the game to say the
   auction house is ready, and back off when the server drops a request.
+- Gear Upgrades: right-clicking an item sends one search; buying needs your click on the price box.
 - Full scans respect the 15-minute account limit, including scans made by other addons.
 - It only adds its own frames; it doesn't replace Blizzard's or other addons' windows (the Auctions tab
   columns are swapped, with Blizzard's coming back if anything fails).
