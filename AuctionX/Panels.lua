@@ -152,6 +152,9 @@ local function Table(p, y, cols, n)
       end
       U.ItemTip(self, self.e.id)
       GameTooltip:AddLine("Left click: open its chart.", 0.6, 0.6, 0.6, true)
+      if t.tip then -- the tab's own lines (Timed.lua)
+        t.tip(self.e)
+      end
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()

@@ -2,7 +2,10 @@
 -- (needs `pip install lupa`). ADDON_DIR is set by the runner.
 
 local now = 1795400000
-function time()
+function time(t)
+  if t then
+    return os.time(t)
+  end
   return now
 end
 date = os.date
@@ -236,6 +239,7 @@ for _, file in ipairs({
   "Panels.lua",
   "Crates.lua",
   "Writs.lua",
+  "Timed.lua",
   "Cart.lua",
   "Post.lua",
 }) do
@@ -955,7 +959,7 @@ do
     AX.latest[id] = saved[id]
   end
 end
-eq(#AX.TAB_ORDER, 11, "tab order")
+eq(#AX.TAB_ORDER, 12, "tab order")
 eq(AX.TAB_ORDER[5], "writs", "Writs after Crates")
 eq(AX.TAB_ORDER[2], "raid", "Raid Items second")
 eq(AX.TAB_ORDER[3], "finds", "Vendor third")
@@ -973,7 +977,7 @@ AX.SkillPlan = function()
 end -- draw the expanded steps
 AX.OpenTab("skillup")
 AX.SkillPlan = realPlan
-for _, key in ipairs({ "cart", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
+for _, key in ipairs({ "cart", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "timed", "crafts" }) do
   AX.OpenTab(key)
 end
 -- Favorites lists starred crafts of every profession; Craft Deals is always all
@@ -1606,6 +1610,96 @@ do
   T.AXHistory:Run()
   eq(T.AXHistory.running, false, "nothing new: no second pass")
   AuctionX_History = nil
+  -- Timed Trades: windows from listings by hour, an item cheap at 7-11 AM and dear at
+  -- 7-11 PM on 5 days in a row is listed; flat, thin and one-off items are not
+  do
+    local TT = AX.Timed
+    TT.Reset()
+    local now0 = 1796313600
+    local off = TT.Offset(now0)
+    local base = math.floor((now0 + off) / 86400) * 86400 - 5 * 86400 - off -- local midnight, 5 days back
+    local now = base + 5 * 86400 + 12 * 3600
+    local B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+    local function b36(n)
+      local out = ""
+      repeat
+        local r = n % 36
+        out = B36:sub(r + 1, r + 1) .. out
+        n = math.floor(n / 36)
+      until n == 0
+      return out
+    end
+    local s = math.floor(base / 3600)
+    local function hod(h) -- local hour of day of UTC hour index h
+      return math.floor((h * 3600 + off) / 3600) % 24
+    end
+    local auctions, series = {}, { [2589] = {}, [2592] = {}, [2770] = {}, [2771] = {} }
+    for h = s, s + 5 * 24 - 1 do
+      local l = hod(h)
+      local am, pm = l >= 7 and l < 11, l >= 19 and l < 23
+      auctions[#auctions + 1] = b36(50000 + (pm and 20000 or 0) - (am and 5000 or 0))
+      local day = math.floor((h - s) / 24)
+      local function add(id, p, q)
+        local list = series[id]
+        list[#list + 1] = ("%s,%s,%s"):format(b36(#list == 0 and h - s or 1), b36(p), b36(q))
+      end
+      add(2589, am and 1000 or pm and 1500 or 1200, 50) -- the pattern every day
+      add(2592, 1000, 50) -- flat
+      add(2770, am and 1000 or pm and 1500 or 1200, 1) -- the pattern, but one unit listed
+      add(2771, (pm and day == 0) and 1500 or 1000, 50) -- one evening only
+    end
+    local items = {}
+    for id, list in pairs(series) do
+      items[id] = table.concat(list, ";")
+    end
+    AuctionX_History = { t = 7, timed = { [AX.HouseKey()] = { s = s, a = table.concat(auctions, ","), i = items } }, houses = {} }
+    local rows, info = TT.Rows(now)
+    eq(info.buy, 7, "buy window from the quietest listings: 7 AM")
+    eq(info.sell, 19, "sell window from the busiest: 7 PM")
+    eq(info.auto, true, "windows from data")
+    eq(info.source, "db", "shared database's hourly prices")
+    eq(info.days, 5, "five days with both windows")
+    eq(#rows, 1, "only the item with the daily pattern")
+    local r = rows[1]
+    eq(r.id, 2589, "the daily flip")
+    eq(r.buy, 1000, "morning price")
+    eq(r.sell, 1500, "evening price")
+    eq(r.heldN, 5, "held all 5 days")
+    eq(math.floor(r.profit + 0.5), math.floor(1500 * 0.95 - 1000 - r.dep + 0.5), "profit after cut and deposit")
+    eq(r.perDay, 12, "a quarter of the morning listing (no sales known)")
+    eq(TT.WindowText(7), "7-11 AM", "window label")
+    eq(TT.WindowText(22), "10 PM-2 AM", "window over midnight")
+    -- too few listing counts: the default windows
+    local b, se, auto = TT.Windows({ [s] = 1 }, off)
+    eq(b .. "/" .. se .. "/" .. tostring(auto), "7/19/false", "defaults without data")
+    -- the page draws its rows and tooltip
+    local def
+    for _, d in ipairs(AX.PANELS) do
+      if d.key == "timed" then
+        def = d
+      end
+    end
+    local page = def.create(CreateFrame("Frame"), -76)
+    def.refresh(page)
+    local row = page.tbl.rows[1]
+    eq(row.e and row.e.id, 2589, "first row drawn")
+    local realTip = GameTooltip
+    local lines = 0
+    GameTooltip = setmetatable({}, {
+      __index = function(_, k)
+        return function()
+          if k == "AddDoubleLine" then
+            lines = lines + 1
+          end
+        end
+      end,
+    })
+    row.scripts.OnEnter(row) -- the tooltip with the day-by-day prices
+    GameTooltip = realTip
+    eq(lines, 5, "one tooltip line per day")
+    AuctionX_History = nil
+    TT.Reset()
+  end
   -- expiries aren't sales; a jump in price needs two scans; resets' expected profit
   eq(T.History.Expired(10, 0, 1800), 10, "under 30 min left, 30 min later: all expired")
   eq(T.History.Expired(0, 8, 1800), 0, "30 min to 2 h left, 30 min later: none yet")
