@@ -403,6 +403,8 @@ end
 function T:SetItem(itemID)
   self.itemID = itemID
   if self.frame and self.frame:IsShown() then self:Refresh() end
+  -- another item on the Chart page is a step Back can return from
+  if FI.UI.current == "chart" then FI.UI:Note("chart") end
 end
 
 -- Pick something sensible to show when nothing is selected
