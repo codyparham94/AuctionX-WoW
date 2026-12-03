@@ -1592,8 +1592,8 @@ local function CreateListRow(i)
       return SearchAH(e.r.out)
     end
     -- a click on the name: the crafted item's chart; elsewhere on the row: expand
-    local x = GetCursorPosition() / self:GetEffectiveScale() - (self:GetLeft() or 0)
-    if e.r.out and x >= ColX(2) and x < ColX(3) then
+    local cx = GetCursorPosition() / self:GetEffectiveScale() - (self:GetLeft() or 0)
+    if e.r.out and cx >= ColX(2) and cx < ColX(3) then
       return SearchAH(e.r.out)
     end
     state.expanded[e.r.spell] = not state.expanded[e.r.spell] or nil
