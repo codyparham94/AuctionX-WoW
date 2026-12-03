@@ -12,7 +12,7 @@
 -- (recipes, materials). Bind on Pickup and quest items are never listed.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Loot
+---@class AXT.Loot
 local LT = {}
 FI.Loot = LT
 

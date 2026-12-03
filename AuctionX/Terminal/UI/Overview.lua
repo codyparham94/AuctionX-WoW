@@ -2,7 +2,7 @@
 -- AuctionX: market overview (index, movers, sortable and filterable item table)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.OverviewTab
+---@class AXT.OverviewTab
 local O = { cat = "All", move = "All", tf = "24h", sort = "sold", dir = -1, search = "", minP = nil, maxP = nil }
 -- Timeframes: which change and sales figures each one uses
 local TF = {

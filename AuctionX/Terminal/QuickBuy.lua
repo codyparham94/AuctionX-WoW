@@ -16,7 +16,7 @@
 -- confirm. After a purchase the list refreshes by itself, ready for the next press.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.QuickBuy
+---@class AXT.QuickBuy
 local Q = {}
 FI.QuickBuy = Q
 

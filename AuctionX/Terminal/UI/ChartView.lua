@@ -8,7 +8,7 @@
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 ---A chart. V is the prototype: V:Create() makes a view that carries its own frames.
----@class GT.ChartView
+---@class AXT.ChartView
 ---@field [string] any
 local V = {}
 FI.ChartView = V

@@ -5,7 +5,7 @@
 -- client only has the old AH API.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Scanner
+---@class AXT.Scanner
 local S = { state = "idle" }
 FI.Scanner = S
 
