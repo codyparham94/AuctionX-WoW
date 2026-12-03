@@ -406,7 +406,7 @@ local function CreateInventory(parent, top)
     p,
     top - 92 - 22 - n * ROW - 8,
     "Every character on this auction house, as of its last login (bank: last visit, "
-      .. "mail: last mailbox). Valued at usual price (TSM market first), else the lowest listing, else vendor price."
+      .. "mail: last mailbox). Valued at usual price (your price history first, then TSM), else the lowest listing, else vendor price."
   )
   return p
 end
