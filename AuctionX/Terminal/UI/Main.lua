@@ -258,7 +258,7 @@ function UI:Build()
   -- went to, like a browser (UI:Note, UI:Go)
   local back = W.Button(f, "<", 26, 20)
   back:SetFrameLevel(top)
-  back:SetPoint("TOPLEFT", options, "BOTTOMLEFT", 0, -4)
+  back:SetPoint("TOPRIGHT", options, "BOTTOM", -2, -4) -- the pair centred under Options
   back:SetScript("OnClick", function() UI:Go(-1) end)
   local fwd = W.Button(f, ">", 26, 20)
   fwd:SetFrameLevel(top)
@@ -349,9 +349,24 @@ function UI:Build()
   end
   self.marketChoice = market
 
+  -- AuctionX: find any item, its chart opens (suggestions drop down as you type)
+  local find = W.EditBox(head, 260, "Search items")
+  find:SetPoint("LEFT", head, "LEFT", 150, 0)
+  local function open(id)
+    find:SetText("")
+    find:ClearFocus()
+    UI:ShowItem(id)
+  end
+  find:SetScript("OnEnterPressed", function(self)
+    local id = FI:FindItem(self:GetText())
+    if id then open(id) else FI:Print("Couldn't find \"%s\".", self:GetText()) end
+  end)
+  W.Suggest(find, function(text, n) return FI:MatchItems(text, n) end, open)
+  self.findBox = find
+
   local status = W.Text(head, 11, C.muted)
   status:SetPoint("RIGHT", market, "LEFT", -12, 0)
-  status:SetPoint("LEFT", head, "LEFT", 34, 0) -- cut short before it runs off the row
+  status:SetPoint("LEFT", find, "RIGHT", 24, 0) -- cut short before it runs off the row
   status:SetJustifyH("RIGHT")
   status:SetWordWrap(false)
   self.status = status

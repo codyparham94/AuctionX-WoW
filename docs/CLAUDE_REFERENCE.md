@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -161,7 +161,7 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
   The Crafts body no longer has a deals card: its list is `Fit(20, ROW_H)` rows.
 - Back / Forward (Terminal/UI/Main.lua): `UI.hist` of `{ tab, item }` (item = Chart's itemID), `UI:Note(tab)` at
   the end of `UI:Show` and from `ChartTab:SetItem` while on the chart; `UI:Go(step)` replays one with
-  `navigating` set; buttons `backBtn`/`fwdBtn` under Options, `UI:DrawNav` enables them.
+  `navigating` set; buttons `backBtn`/`fwdBtn` centred under Options, `UI:DrawNav` enables them.
 - `AX.Deals(skill, days)`: items used by >= 1 recipe of *this* profession (`used > 0`; its own products are
   in `ProfessionItems` too), not vendor-priced, whose lowest ask by someone else (tiers minus own units
   `tier[3]`) is <= 0.8 x `ScanUsual(days)` (or TSM dbmarket). `n`, `cost`, `listed` exclude own units.
@@ -363,7 +363,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 - Terminal Auctions page: a row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
   user typing only; `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
-  first. Used by the Chart watchlist box (click = watch + chart). Hook it after the box's `SetScript`s.
+  first. Used by the Chart watchlist box (click = watch + chart) and the header's `UI.findBox` ("Search items", left
+  of the scan status; click or Enter = `UI:ShowItem`). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
   `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
 - Portrait: the goat portrait in a gold ring (`Media/Logo`, 128x128 RGBA TGA; photo inside radius 53.5) on the portrait's center; the minimap button uses it too. `FI.PortraitTexture()` (Terminal/Core.lua) returns
