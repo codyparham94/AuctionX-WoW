@@ -976,6 +976,13 @@ AX.SkillPlan = realPlan
 for _, key in ipairs({ "cart", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
   AX.OpenTab(key)
 end
+-- Favorites lists starred crafts of every profession; Craft Deals is always all
+-- professions; both draw without the profession selector
+local favA, favB = next(AX.RECIPES[171].recipes), next(AX.RECIPES[164].recipes)
+AX.db.settings.crafts.fav = { [favA] = true, [favB] = true }
+for _, key in ipairs({ "favorites", "deals", "crafts", "favorites" }) do
+  AX.OpenTab(key)
+end
 AX.RaidView("raw")
 AX.OpenTab("raid")
 AX.RaidView("crafts")

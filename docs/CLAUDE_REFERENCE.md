@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.10.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.11.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -171,8 +171,9 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
 - Craft Deals page (Panels.lua `CreateDeals`/`RefreshDeals`, panel key "deals", sidebar `ax:deals`): `DealList`
-  merges `AX.Deals(sk, days)` over the current skill or every `AX.RECIPES` skill (`deals.all`), adds `prof`,
-  `save`, `name`, `cartQty = n`; cached 5 s per scope/days. Columns `DEALS` (sortable, ticks with pick "deals").
+  merges `AX.Deals(sk, days)` over every `AX.RECIPES` skill (always all since 3.11.0; the "This profession" /
+  "All professions" toggle and `deals.all` are gone), one row per item, `prof` = its professions joined in name
+  order; adds `save`, `name`, `cartQty = n`; cached 5 s per days. Columns `DEALS` (sortable, ticks with pick "deals").
   The Crafts body no longer has a deals card: its list is `Fit(20, ROW_H)` rows.
 - Back / Forward (Terminal/UI/Main.lua): `UI.hist` of `{ tab, item }` (item = Chart's itemID), `UI:Note(tab)` at
   the end of `UI:Show` and from `ChartTab:SetItem` while on the chart; `UI:Go(step)` replays one with
@@ -239,7 +240,15 @@ mails each count once.
 
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
-the scan buttons and profession switcher always. The window (`AuctionXCrafts`) only ever shows inside the
+the profession selector (icons, `< name >`; `win.profIcons`, `win.prof/profPrev/profNext`) and Scan profession
+only on pages not in `NO_PROF` (3.11.0: just Crafts and Skill Up). `Layout()` (run by `RefreshCrafts`) on a
+`NO_PROF` page hides them, moves Full Scan/Stop (`win.fullBtn/stopBtn`) and the search box up `LIFT` (34) into
+the selector's row (search box left of Refresh), and shifts the crafts body up `LIFT` on Favorites. `NO_PROF`
+panels are anchored `LIFT` higher (TOPLEFT 0,LIFT / BOTTOMRIGHT) and built with `GAIN = LIFT`, so `Fit` gives
+them the freed rows (`Fit`: `short = FIT - GAIN`; short <= 0 adds `floor(-short/rowH)` rows). Favorites has
+`win.favRows` rows (`ListRows()`), Crafts `LIST_ROWS`; `win.card` and the footer are resized per page.
+Favorites ranks every profession's starred crafts (`RankFavorites`, rows carry `r.skill`; `state.rankedFor` =
+"fav" or the skill, reranked when it changes). The window (`AuctionXCrafts`) only ever shows inside the
 terminal's AuctionX page (`AX.CraftsDock(page)`: built inside the page at scale 1, top-centred; `nil`
 hides it). `W` = the page's width when first built (min `BASE_W` 942; also `AX.UI.W`); columns are laid out
 for 942 and stretched by `COLK` (`AX.UI.COLK`), and laid out again when the page is resized
