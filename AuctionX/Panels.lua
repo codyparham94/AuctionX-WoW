@@ -151,7 +151,7 @@ local function Table(p, y, cols, n)
         return
       end
       U.ItemTip(self, self.e.id)
-      GameTooltip:AddLine("Left click: search the auction house.", 0.6, 0.6, 0.6, true)
+      GameTooltip:AddLine("Left click: open its chart.", 0.6, 0.6, 0.6, true)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()

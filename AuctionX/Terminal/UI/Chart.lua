@@ -38,17 +38,23 @@ local function buildWatchlist(tab)
   local add = W.EditBox(side, LEFT_W - 28, "Add item or shift-click")
   add:SetPoint("TOPLEFT", 14, -34)
   trackFocus(add)
+  local function pick(id)
+    FI.Alerts:Watch(id)
+    T:SetItem(id)
+    add:SetText("")
+    add:ClearFocus()
+  end
   add:SetScript("OnEnterPressed", function(self)
     local id = FI:FindItem(self:GetText())
     if id then
-      FI.Alerts:Watch(id)
-      T:SetItem(id)
-      self:SetText("")
-      self:ClearFocus()
+      pick(id)
     else
       FI:Print("Couldn't find \"%s\". Shift-click the item, or scan the AH first.", self:GetText())
     end
   end)
+  -- (after the scripts above: SetScript would drop its hooks)
+  -- matching names drop down as you type: click one to watch and chart it
+  W.Suggest(add, function(text, n) return FI:MatchItems(text, n) end, pick)
 
   -- click a header to sort the watchlist
   local hf = CreateFrame("Frame", nil, side)
@@ -175,6 +181,25 @@ local function buildCenter(tab)
   watchBtn:SetPoint("TOPRIGHT", -PAD, -PAD)
   tab.watchBtn = watchBtn
 
+  -- [qty] total Buy: that many at the cheapest listings (the game's quote then
+  -- waits on a second click, in the Buy box over the alerts)
+  local buyBtn = W.Button(center, "Buy", 60, 24, "gold")
+  buyBtn:SetPoint("RIGHT", watchBtn, "LEFT", -14, 0)
+  buyBtn:SetScript("OnClick", function() T:BuyQty() end)
+  local total = W.Text(center, 12, C.text, true)
+  total:SetPoint("RIGHT", buyBtn, "LEFT", -8, 0)
+  total:SetJustifyH("RIGHT")
+  tab.buyTotal = total
+  local qty = W.EditBox(center, 56, "Qty", true)
+  qty:SetNumeric(true)
+  qty:SetPoint("RIGHT", total, "LEFT", -8, 0)
+  qty:HookScript("OnTextChanged", function() T:DrawBuyTotal() end)
+  qty:SetScript("OnEnterPressed", function(self)
+    self:ClearFocus()
+    T:BuyQty()
+  end)
+  tab.buyQty = qty
+
   -- Chart | Profile (UI/Profile.lua)
   local views = W.Choice(center, { "Chart", "Profile" }, "seg", function(v) T.view = v; T:Refresh() end, 26)
   -- (on the "past 7 days" line, so the item's name keeps the title row)
@@ -184,7 +209,7 @@ local function buildCenter(tab)
   tab.tfLabel:SetPoint("RIGHT", views, "LEFT", -12, 0)
 
   -- (timeframes live in the chart's own top bar, so the title row never overlaps)
-  tab.name:SetPoint("RIGHT", watchBtn, "LEFT", -12, 0)
+  tab.name:SetPoint("RIGHT", qty, "LEFT", -12, 0)
 
   -- Interactive chart (UI/ChartView.lua)
   local view = FI.ChartView:Create(center, { preset = T.tf, onDraw = function(info) T:OnChartDrawn(info) end })
@@ -479,6 +504,37 @@ function T:DrawDepth(it)
   end
   tab.wall:SetText(text)
   self:DrawOrder()
+  self:DrawBuyTotal()
+end
+
+-- the header's total for the quantity typed: live listings, or the last scan's (~)
+function T:DrawBuyTotal()
+  local tab = self.frame
+  local id = self.itemID
+  local n = tonumber(tab.buyQty:GetText())
+  if not (id and n and n > 0) then return tab.buyTotal:SetText("") end
+  local levels, _, live = FI.Ladder:Levels(id, FI:Item(id))
+  local qty, cost = FI.Ladder.ForQty(levels, n)
+  if qty == 0 then return tab.buyTotal:SetText("|cff9e998fnone listed|r") end
+  local text = (live and "" or "~") .. FI.Money(cost) .. " total"
+  if qty < n then text = text .. (" |cffffb34d(only %s)|r"):format(FI.Number(qty)) end
+  tab.buyTotal:SetText(text)
+end
+
+-- the header's Buy button (or Enter in its box)
+function T:BuyQty()
+  local id = self.itemID
+  if not id then return end
+  local n = tonumber(self.frame.buyQty:GetText())
+  if not (n and n > 0) then return FI:Print("Type how many to buy first.") end
+  if not FI.ahOpen then return FI:Print("Open the Auction House to buy.") end
+  local L = FI.Ladder
+  if not L:Live(id) then
+    L:Load(id)
+    return FI:Print("Loading live listings for %s: click Buy again in a moment.", FI:ItemLink(id) or FI:ItemName(id))
+  end
+  local ok, why = L:Buy(id, nil, n)
+  if not ok and why then FI:Print(why) end
 end
 
 -- the purchase waiting on your click, if any

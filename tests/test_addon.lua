@@ -1056,6 +1056,11 @@ do
   AX.CartAdd(2771, 4)
   AX.CartAdd(2320, 2)
   commodity[2320] = { { unitPrice = 50, quantity = 10 } } -- over market (10): skipped
+  local popup
+  StaticPopupDialogs = {}
+  StaticPopup_Show = function(which, a, b)
+    popup = { which, a, b }
+  end
   started, confirmed = nil, nil
   advance(5)
   AX.CartBuyAll()
@@ -1074,6 +1079,18 @@ do
   runTimers()
   eq(AX.CartItems()[2771].got, 4, "bought")
   eq(AX.cartBuy.auto, false, "buy all ends when nothing is left")
+  -- the over-market item is offered; Buy anyway buys it (up to 1.5x its lowest)
+  eq(popup and popup[1], "AUCTIONX_OVER_MARKET", "over market offered at the end")
+  eq(popup[2]:find("x2: ", 1, true) ~= nil, true, "lists what is left")
+  advance(5)
+  StaticPopupDialogs.AUCTIONX_OVER_MARKET.OnAccept()
+  eq(AX.cartBuy.allow[2320], 75, "allowed up to 1.5x the lowest")
+  eq(calls.search, 2320, "buy anyway searches it again")
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2320)
+  eq(started[1] == 2320 and started[2], 2, "over-market price asked")
+  fire("AUCTION_HOUSE_CLOSED")
+  eq(next(AX.cartBuy.allow), nil, "allowance ends when the AH closes")
+  StaticPopup_Show, StaticPopupDialogs = nil, nil
   wipe(AX.CartItems())
   AX.TSM = realTSM
   AuctionHouseFrame = nil
@@ -1123,6 +1140,50 @@ do
   end
   eq(AX.BagPostPrice(2771), 30, "no listing: market")
   AX.TSM, AX.LowestOther = realTSM, realLowest
+  -- Post all: the click posts the first, the rest follow on a timer
+  local P = AX.Post
+  local realRebuild, realLoc = P.Rebuild, ItemLocation
+  P.Rebuild = function() end
+  ItemLocation = {
+    CreateFromBagAndSlot = function(_, b, sl)
+      return { b, sl }
+    end,
+  }
+  local posts, lands = 0, true
+  C_AuctionHouse.PostCommodity = function()
+    posts = posts + 1
+    if lands then
+      C_Timer.After(1, function()
+        fire("AUCTION_HOUSE_AUCTION_CREATED")
+      end)
+    end
+  end
+  local function fill()
+    P.items = {
+      { id = 1, count = 5, unit = 10, commodity = true, locs = { { bag = 0, slot = 1, count = 5 } } },
+      { id = 2, count = 3, unit = 10, commodity = true, locs = { { bag = 0, slot = 2, count = 3 } } },
+    }
+    P.ticked[1], P.ticked[2] = true, true
+  end
+  fill()
+  AX.PostClick()
+  eq(posts, 1, "the click posts the first")
+  eq(P.batch, true, "post all running")
+  runTimers()
+  eq(posts, 2, "the next follows on its own")
+  eq(P.batch, false, "post all ends when nothing is ticked")
+  -- a timed post that never lands: stop, and clicks post one each from then on
+  fill()
+  lands = false
+  advance(10)
+  AX.PostClick()
+  runTimers()
+  eq(posts, 4, "one by click, one timed")
+  eq(P.batch, false, "stopped")
+  eq(P.blocked, true, "per-click from now on")
+  P.blocked, P.Rebuild, ItemLocation = false, realRebuild, realLoc
+  wipe(P.ticked)
+  C_AuctionHouse.PostCommodity = nil
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end
@@ -1217,5 +1278,24 @@ do
   T.AXHistory:Run()
   eq(T.AXHistory.running, false, "nothing new: no second pass")
   AuctionX_History = nil
+  -- Chart Buy: n at the cheapest listings, others' only
+  local lv = { { price = 10, qty = 5, own = 2 }, { price = 12, qty = 4, own = 0 }, { price = 20, qty = 50, own = 0 } }
+  local q, cost, top = T.Ladder.ForQty(lv, 6)
+  eq(q, 6, "six found")
+  eq(cost, 3 * 10 + 3 * 12, "cheapest first, own skipped")
+  eq(top, 12, "highest price paid")
+  q = T.Ladder.ForQty(lv, 100)
+  eq(q, 57, "only what is listed")
+  -- search suggestions: names holding the text, those starting with it first
+  AX.db.items[990001] = { n = "Big Zqxite" }
+  AX.db.items[990002] = { n = "Zqxite Ore" }
+  AX.db.items[990003] = { n = "Another Zqxite" }
+  T.GetItemInfoInstant = T.GetItemInfoInstant or function() end
+  local m = T:MatchItems("zqx", 2)
+  eq(#m, 2, "capped")
+  eq(m[1].name, "Zqxite Ore", "starts-with first")
+  eq(m[2].name, "Another Zqxite", "then alphabetical")
+  eq(#T:MatchItems("z", 5), 0, "one letter: none")
+  AX.db.items[990001], AX.db.items[990002], AX.db.items[990003] = nil, nil, nil
 end
 print("all addon tests passed")

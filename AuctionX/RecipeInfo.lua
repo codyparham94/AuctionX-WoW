@@ -232,7 +232,7 @@ local function Box()
         return
       end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(l.pin and "Click for a map pin" or "Click to search the auction house")
+      GameTooltip:SetText(l.pin and "Click for a map pin" or "Click to open its chart")
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function()
