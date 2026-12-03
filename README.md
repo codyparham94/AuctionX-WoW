@@ -84,14 +84,14 @@ button on a profession window, which also selects that profession) opens it on t
   - **Gold**: every character's gold, change over 1 and 7 days, and the game's gold statistics.
   - **Cart** (was Shopping): items to buy with how many, bought so far, the max price (TSM market value, else the
     usual price), lowest now and the estimated cost. **Buy next** buys at or below the max until every quantity
-    is filled; the client only allows a purchase inside a click, so each click does one step (search the item,
-    start the purchase, confirm it at the server's price; a price rise cancels). Items with nothing at or below
-    market are skipped for the round; when it ends, a window offers to **Buy anyway** (up to 1.5x the lowest). **Buy all** (bottom right) buys the whole cart while the auction house is
-    open: one purchase per press (the game's rule), and between presses it searches ahead (one search per 1.5 s)
+    is filled; the client only allows a purchase inside a click, so it takes two clicks per item (look it up and
+    get the server's price, then buy; a price rise cancels). Over-market items are bought too (up to 1.5x the
+    lowest), with an orange "% over market" note on the step. **Buy all** (bottom right) buys the whole cart while the auction house is
+    open: one purchase per press (the game's rule), and between presses it looks ahead (one lookup a second; stackable goods priced without a search)
     and asks the server's price, so each press buys or confirms. Bind a key under Key Bindings > AddOns >
     AuctionX, or macro `/ax buy`. It stops when the cart is done, the auction house closes, or 3 buys fail. **Add tracked** adds what the tracked crafts are short of (the old Shopping
     list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
-    Shift-right-click -1, right-click removes. Kept per auction house.
+    Shift-right-click -1, right-click (or the row's **x**) removes. Kept per auction house.
 - **Post from bags** (terminal page, or `/ax post`): every auctionable item in your bags at the lowest
   listing up now. Tick items (**All**/**None**), pick a duration, and **Post all** posts every ticked item at
   that price, one every 2 seconds: all of it for stackable goods, one stack for others.

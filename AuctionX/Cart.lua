@@ -9,11 +9,16 @@ local U = AX.UI
 local K = AX.PanelKit
 local M, N, ROW = K.M, K.N, K.ROW
 
-local SEARCH_GAP = 1.5 -- seconds between two cart searches, at least
+local SEARCH_GAP = 1 -- seconds between two cart searches (or direct price asks), at least
 local WAIT_MAX = 15 -- a step with no answer after this long is dropped
 local WAIT_SEARCH = 8 -- a search with no results after this long counts as nothing listed
 local WAIT_PRICE = 4 -- Buy all: an automatic purchase start with no price after this long falls back to a press
 local MAX_FAILS = 3 -- Buy all stops after this many failed purchases in a row
+-- Over market: an item whose cheapest listing is over the max is still bought, at up to
+-- OVER_CAP x that listing (cheapest first), and the step says how far over it is: the
+-- press that buys it is the go-ahead. A direct price ask (no search) over OVER_DIRECT x
+-- market is dropped as a mistake.
+local OVER_CAP, OVER_DIRECT = 1.5, 3
 
 ---------------------------------------------------------------------------
 -- Cart data: per auction house, { [itemId] = { q = wanted, got = bought } }
@@ -113,9 +118,7 @@ end
 -- price), "confirm" (price ok, next click confirms), "buying" (waiting for
 -- the purchase to complete).
 ---------------------------------------------------------------------------
--- buy.over: id -> lowest price, for items skipped this round as over market;
--- buy.allow: id -> the max you agreed to pay over market (until the AH closes).
-local buy = { skip = {}, over = {}, allow = {} }
+local buy = { skip = {} }
 AX.cartBuy = buy
 
 local function AHOpen()
@@ -235,7 +238,43 @@ local function Skip(id, why)
   Continue()
 end
 
-local function Search(id, now)
+-- Is this item a commodity (bought by quantity, no search needed to price it)?
+local function IsCommodity(id)
+  local f = C_AuctionHouse.GetItemCommodityStatus
+  local E = Enum.ItemCommodityStatus
+  if not (f and E) then
+    return false
+  end
+  local ok, st = pcall(f, id)
+  return ok and st == E.Commodity
+end
+
+local Search
+-- A commodity: ask the server's price for everything that is left, straight away.
+-- Falls back to a search when the gold doesn't cover it or no price comes.
+local function AskPrice(id, now)
+  local left = Left(id)
+  buy.phase, buy.id, buy.at, buy.lastSearch = "price", id, now, now
+  buy.plan = { commodity = true, q = left, direct = true }
+  buy.token = (buy.token or 0) + 1
+  local token = buy.token
+  if not pcall(C_AuctionHouse.StartCommoditiesPurchase, id, left) then
+    buy.noDirect = true
+    return Search(id, now)
+  end
+  Say(("Asking the price of %d x %s..."):format(left, AX.ItemName(id)))
+  C_Timer.After(WAIT_PRICE, function()
+    if buy.phase == "price" and buy.token == token then
+      Search(id, GetTime())
+    end
+  end)
+end
+
+function Search(id, now)
+  if not buy.noDirect and buy.directFor ~= id and IsCommodity(id) then
+    buy.directFor = id -- once per item: a fallback search comes back here
+    return AskPrice(id, now)
+  end
   buy.phase, buy.id, buy.at, buy.lastSearch = "search", id, now, now
   buy.token = (buy.token or 0) + 1
   local token = buy.token
@@ -249,12 +288,17 @@ local function Search(id, now)
   end)
 end
 
+-- " (12% over market)" for a step over market, the only warning it gets
+local function Over(p)
+  return p and p.over and p.over > 0 and (" |cffff9933(%d%% over market)|r"):format(p.over * 100 + 0.5) or ""
+end
+
 -- Search results for the item being bought: plan the buy.
 local function OnResults(id, commodity, key)
   if buy.phase ~= "search" or buy.id ~= id then
     return
   end
-  local max, left = buy.allow[id] or AX.CartMax(id), Left(id)
+  local max, left = AX.CartMax(id), Left(id)
   if left <= 0 then
     return Reset()
   end
@@ -264,15 +308,24 @@ local function OnResults(id, commodity, key)
   local money = GetMoney()
   if commodity then
     local n, total, lowest = AX.CartPlanCommodity(id, max, left, money)
+    local cap = max
+    if not n and lowest and lowest > max then
+      cap = math.floor(lowest * OVER_CAP)
+      n, total = AX.CartPlanCommodity(id, cap, left, money)
+    end
     if not n then
-      buy.over[id] = lowest
       return Skip(id, total)
     end
-    buy.plan = { commodity = true, q = n, total = total }
+    buy.plan = { commodity = true, q = n, total = total, cap = cap, over = lowest and lowest > max and lowest / max - 1 or nil }
   else
     local plan, why, lowest = AX.CartPlanItem(key, max, left, money)
+    if not plan and lowest and lowest > max then
+      plan, why = AX.CartPlanItem(key, math.floor(lowest * OVER_CAP), left, money)
+      if plan then
+        plan.over = lowest / max - 1
+      end
+    end
     if not plan then
-      buy.over[id] = lowest
       return Skip(id, why)
     end
     buy.plan = plan
@@ -282,8 +335,8 @@ local function OnResults(id, commodity, key)
   if c then
     c.why = nil
   end
-  if buy.auto and commodity then
-    -- Buy all: ask the server's price now, so the next press confirms
+  if commodity then
+    -- ask the server's price now, so the next press confirms
     buy.phase = "price"
     local token = buy.token
     local ok = pcall(C_AuctionHouse.StartCommoditiesPurchase, id, buy.plan.q)
@@ -292,14 +345,14 @@ local function OnResults(id, commodity, key)
       C_Timer.After(WAIT_PRICE, function()
         if buy.phase == "price" and buy.token == token then
           buy.phase = "ready"
-          Say(("Ready: %d x %s for %s. Press Buy all to buy."):format(buy.plan.q, AX.ItemName(id), AX.Money(buy.plan.total)))
+          Say(("Ready: %d x %s for %s%s. Press to buy."):format(buy.plan.q, AX.ItemName(id), AX.Money(buy.plan.total), Over(buy.plan)))
         end
       end)
       return
     end
     buy.phase = "ready"
   end
-  Say(("Ready: %d x %s for %s. Press Buy all to buy."):format(buy.plan.q, AX.ItemName(id), AX.Money(buy.plan.total)))
+  Say(("Ready: %d x %s for %s%s. Press to buy."):format(buy.plan.q, AX.ItemName(id), AX.Money(buy.plan.total), Over(buy.plan)))
 end
 
 AX.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(id)
@@ -315,16 +368,26 @@ AX.On("COMMODITY_PRICE_UPDATED", function(unit, total)
   if buy.phase ~= "price" then
     return
   end
-  local p, max = buy.plan, buy.allow[buy.id] or AX.CartMax(buy.id) or 0
-  -- the server's price for these units; never more than planned or market
-  if not total or total > p.total or (unit and unit > max) then
+  local p, max = buy.plan, AX.CartMax(buy.id) or 0
+  if p.direct then
+    -- priced without a search: fine unless the gold doesn't cover it or it's absurd
+    if not total or total > GetMoney() or max <= 0 or (unit or 0) > max * OVER_DIRECT then
+      pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+      return Search(buy.id, GetTime()) -- the search plans what fits
+    end
+    p.total, p.over = total, unit and unit > max and unit / max - 1 or nil
+    buy.phase, buy.at = "confirm", GetTime()
+    return Say(("Confirm: %d x %s for %s%s. Press to confirm."):format(p.q, AX.ItemName(buy.id), AX.Money(total), Over(p)))
+  end
+  -- the server's price for these units; never more than planned or the plan's cap
+  if not total or total > p.total or (unit and unit > (p.cap or max)) then
     pcall(C_AuctionHouse.CancelCommoditiesPurchase)
     Reset(("%s: price went up to %s, cancelled."):format(AX.ItemName(buy.id), AX.Money(total)))
     return Continue()
   end
   p.total = total
   buy.phase, buy.at = "confirm", GetTime()
-  Say(("Confirm: %d x %s for %s. Press Buy all to confirm."):format(p.q, AX.ItemName(buy.id), AX.Money(total)))
+  Say(("Confirm: %d x %s for %s%s. Press to confirm."):format(p.q, AX.ItemName(buy.id), AX.Money(total), Over(p)))
 end)
 
 AX.On("COMMODITY_PURCHASE_SUCCEEDED", function()
@@ -370,8 +433,7 @@ end)
 
 AX.On("AUCTION_HOUSE_CLOSED", function()
   buy.auto = false
-  wipe(buy.allow)
-  wipe(buy.over)
+  buy.directFor = nil
   if buy.phase == "price" or buy.phase == "confirm" then
     pcall(C_AuctionHouse.CancelCommoditiesPurchase)
   end
@@ -426,9 +488,6 @@ function AX.CartStep()
   if not id then
     local skipped = next(buy.skip) ~= nil
     wipe(buy.skip)
-    if AX.CartAskOver() then
-      return
-    end
     return Say(skipped and "Done for now: what is left is over market or not listed. Press again to look again." or "The cart is filled.")
   end
   if buy.lastSearch and now - buy.lastSearch < SEARCH_GAP then
@@ -462,9 +521,6 @@ function Prep()
     buy.auto = false
     local skipped = next(buy.skip) ~= nil
     wipe(buy.skip)
-    if AX.CartAskOver() then
-      return
-    end
     return Say(
       skipped and "Buy all done: what is left is over market or not listed. Press it again to look again." or "The cart is filled."
     )
@@ -503,70 +559,6 @@ function AX.CartBuyAll()
     return Say("Working on it: waiting for the server...")
   end
   Prep()
-end
-
--- Over market: when a round ends with items skipped as over market, ask once
--- whether to buy them anyway. Yes lets each one cost up to OVER_CAP x its lowest
--- price now (cheapest first, so usually the lowest) until the AH closes, and
--- starts Buy all again (still one purchase step per press).
-local OVER_CAP = 1.5
-function AX.CartOverList()
-  local list = {}
-  for id, lowest in pairs(buy.over) do
-    local left, max = Left(id), AX.CartMax(id)
-    if left > 0 and lowest then
-      list[#list + 1] = { id = id, lowest = lowest, max = max, left = left, extra = max and (lowest - max) * left or nil }
-    end
-  end
-  table.sort(list, function(a, b)
-    return a.id < b.id
-  end)
-  return list
-end
-
-function AX.CartAllowOver()
-  for _, e in ipairs(AX.CartOverList()) do
-    buy.allow[e.id] = math.floor(e.lowest * OVER_CAP)
-  end
-  wipe(buy.over)
-end
-
-function AX.CartAskOver()
-  local list = AX.CartOverList()
-  wipe(buy.over)
-  if #list == 0 or not StaticPopup_Show then
-    return false
-  end
-  local lines, extra = {}, 0
-  for _, e in ipairs(list) do
-    buy.over[e.id] = e.lowest
-    extra = extra + (e.extra or 0)
-    lines[#lines + 1] = ("%s x%d: %s each (market %s)"):format(
-      AX.ItemName(e.id),
-      e.left,
-      AX.Money(e.lowest),
-      e.max and AX.Money(e.max) or "?"
-    )
-  end
-  StaticPopupDialogs.AUCTIONX_OVER_MARKET = {
-    text = "These cart items are over market:\n\n%s\n\nAbout %s more than market. Buy them anyway?",
-    button1 = "Buy anyway",
-    button2 = CANCEL or "Cancel",
-    OnAccept = function()
-      AX.CartAllowOver()
-      AX.CartBuyAll()
-    end,
-    OnCancel = function()
-      wipe(buy.over)
-    end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    preferredIndex = 3,
-  }
-  StaticPopup_Show("AUCTIONX_OVER_MARKET", table.concat(lines, "\n"), AX.Money(extra))
-  Say("Some items are over market: buy them anyway?")
-  return true
 end
 
 -- key binding (Bindings.xml): Key Bindings > AddOns > AuctionX
@@ -611,7 +603,8 @@ local CART = {
   { "Max (market)", 100, nil, "max" },
   { "Lowest now", 100, nil, "now" },
   { "Est. cost", 100, nil, "cost" },
-  { "Status", 208, "LEFT", "why" },
+  { "Status", 168, "LEFT", "why" },
+  { "", 40 }, -- the row's x (and the table's "?")
 }
 
 function AX.CartRows()
@@ -758,13 +751,36 @@ local function CreateCart(parent, top)
       return true
     end
   end
+  -- x: take the row's item out of the cart
+  for _, row in ipairs(p.tbl.rows) do
+    local x = CreateFrame("Button", nil, row)
+    x:SetSize(18, 18)
+    x:SetPoint("RIGHT", -20, 0)
+    x:SetNormalFontObject("GameFontRedSmall")
+    x:SetHighlightFontObject("GameFontHighlightSmall")
+    x:SetText("x")
+    x:SetScript("OnClick", function()
+      if row.e and row.e.id then
+        AX.CartItems()[row.e.id] = nil
+        AX.RefreshCrafts()
+      end
+    end)
+    x:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Remove from the cart")
+      GameTooltip:Show()
+    end)
+    x:SetScript("OnLeave", function()
+      GameTooltip:Hide()
+    end)
+  end
   K.Scrolls(p, p.tbl)
   K.Foot(
     p,
     top - 92 - 22 - n * ROW - 26,
     "Tick items or materials on any list, then Add to cart. Buy all buys everything at or below the TSM market price "
       .. "(else your usual price): one purchase per press (key binding or /ax buy works too). Buy next steps one item by hand. Click a row: its chart. "
-      .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click: remove."
+      .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click or x: remove."
   )
   return p
 end
@@ -786,7 +802,7 @@ local function RefreshCart(p)
   p.buyAll:SetText(BuyAllText())
   p.msg:SetText(buy.msg and ("|cffffd100" .. buy.msg .. "|r") or "")
   K.Fill(p.tbl, rows, function(e)
-    return { K.Name(e), N(e.q), N(e.got), N(e.left), M(e.max), M(e.now), M(e.cost), e.why }
+    return { K.Name(e), N(e.q), N(e.got), N(e.left), M(e.max), M(e.now), M(e.cost), e.why, "" }
   end)
 end
 

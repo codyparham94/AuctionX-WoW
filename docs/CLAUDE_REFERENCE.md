@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -248,24 +248,27 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 - Tick keys: Crafts rows `c:<spell>` (output, `r.units`) and `m:<spell>:<id>` (material qty); PanelKit
   tables with `t.pick` set (`raid`, `raw`, `skillup`, `crates`, `writs`) use `<pick>:<parent>:<id>` with
   qty `e.need or e.cartQty`. "Add to cart" (window ribbon) sums by item into the cart.
+- Cart tab rows: last column (40) holds an `x` button per row (removes `AX.CartItems()[id]`), left of the table's "?".
 - `StockUp` (Crafts Stock up, Skill Up Shop all, Raid/Crates/Writs Shop open) also writes B/S plan
   entries and `CartAdd`s AH materials. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
   all-character holdings, no vendor goods).
-- **Buy next** (`AX.CartStep`) phases: idle -> `search` (SendSearchQuery, 8 s no-answer skip) -> `ready`
-  (plan made from results) -> commodity: `price` (StartCommoditiesPurchase) -> `COMMODITY_PRICE_UPDATED`
-  checks total <= planned and unit <= max else cancel -> `confirm` -> `buying` (ConfirmCommoditiesPurchase)
-  -> `COMMODITY_PURCHASE_SUCCEEDED`; items: `ready` -> `buying` (PlaceBid(auctionID, buyout*qty)) ->
-  `AUCTION_HOUSE_PURCHASE_COMPLETED`. Commodity plan buys cheapest units <= max (excluding own) up to
-  left and gold; item plan takes the cheapest stack <= max that fits (not own). Steps stale after 15 s.
-  Refuses while a watch scan runs. Skipped items (over market, none listed, no price) reset each round.
-- **Over market**: the plan functions return a 3rd value (lowest) when over market; `OnResults` keeps it in
-  `buy.over[id]`. When a round ends (`CartStep` idle / `Prep`), `AX.CartAskOver` shows StaticPopup
-  `AUCTIONX_OVER_MARKET` (items, lowest vs market, extra cost); **Buy anyway** (`AX.CartAllowOver`) sets
-  `buy.allow[id]` = lowest x `OVER_CAP` (1.5), used instead of `AX.CartMax` for that item's plan and price
-  check, then calls `AX.CartBuyAll`. `buy.allow`/`buy.over` clear when the AH closes.
-- **Buy all** (`AX.CartBuyAll`): sets `buy.auto`; `Prep` searches the next item (1.5 s gap, throttle
-  ready), on commodity results immediately asks the price (pcall, 4 s fallback to `ready`); each press
-  performs the pending ready/confirm step. Stops: cart done, AH closed, 3 failures in a row, watch scan.
+- **Buy next** (`AX.CartStep`) phases: idle -> commodity the client knows (`GetItemCommodityStatus`): `AskPrice`
+  = `price` straight away (StartCommoditiesPurchase for everything left, `plan.direct`, no search); else
+  `search` (SendSearchQuery, 8 s no-answer skip) -> plan from results -> commodity: `price` right away (no
+  press) -> `COMMODITY_PRICE_UPDATED` -> `confirm` -> press -> `buying` (ConfirmCommoditiesPurchase) ->
+  `COMMODITY_PURCHASE_SUCCEEDED`; items: `ready` -> press -> `buying` (PlaceBid(auctionID, buyout*qty)) ->
+  `AUCTION_HOUSE_PURCHASE_COMPLETED`. Price check: direct asks fall back to a search (once per item,
+  `buy.directFor`) when the total is over your gold or the unit > `OVER_DIRECT` (3) x market, or no price
+  in `WAIT_PRICE`; planned ones cancel when total > planned or unit > `plan.cap`. Commodity plan buys cheapest
+  units <= max (excluding own) up to left and gold; item plan takes the cheapest stack <= max that fits.
+  Steps stale after 15 s. Refuses while a watch scan runs. Skipped items (none listed, no price, no gold)
+  reset each round.
+- **Over market** (no popup since 3.2.2): when the cheapest listing is over the max, the plan is made again
+  with cap = lowest x `OVER_CAP` (1.5) and `plan.over` = how far over; `Over(p)` adds "(N% over market)" to
+  the step's message; the press that buys it is the go-ahead.
+- **Buy all** (`AX.CartBuyAll`): sets `buy.auto`; `Prep` searches or prices the next item (`SEARCH_GAP` 1 s,
+  throttle ready); each press performs the pending ready/confirm step. Stops: cart done, AH closed, 3
+  failures in a row, watch scan.
 
 ### Post (Post.lua + Terminal/UI/PostBags.lua)
 No window of its own: `AX.Post.items` = unbound, `IsSellItemValid` bag items grouped by id, sorted by value,
