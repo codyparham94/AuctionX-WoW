@@ -27,7 +27,7 @@ button on a profession window, which also selects that profession) opens it on t
 - `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
   game's own tables).
 - Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
-  material to search it), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
+  material or a craft's name to open its chart), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
 - Click any column header (in the craft list or Deals) to sort: highest first, click again for lowest
   first, a third time back to the default (best profit). Names sort A-Z first.
@@ -72,7 +72,7 @@ button on a profession window, which also selects that profession) opens it on t
   and how many are listed. `T` marks a TSM min-buyout price (no ladder, so units show `?`). Click to search.
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
   unlimited-stock reagent prices.
-- **Other tabs**. On any table, left click searches the auction house and right click opens the item's
+- **Other tabs**. On any table, left click opens the item's Chart page and right click opens the item's
   price history. Only the Cart's **Buy next** / **Buy all**, the Chart's **Buy** and Post from bags' **Post all** buy or post.
   - **Ticks and Add to cart**: every craft and material row on Crafts, Favorites, Raid Items (both views), Skill Up,
     Crates and Writs has a tick box on its left (the item itself, with the row's quantity: crafts x yield for a

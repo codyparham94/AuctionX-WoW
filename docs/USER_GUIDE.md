@@ -200,7 +200,7 @@ Columns:
 
 **Expanded craft.** One line per material: quantity, cost, where it comes from (AH, TSM price, vendor, or
 "short N" when not enough is listed), its usual price, and an orange age when the scan is over a day old.
-Click a material to search it; tick it to put just that material in the cart. A last line summarises the
+Click a material (or a craft's name) to open its chart; tick it to put just that material in the cart. A last line summarises the
 last 10 inferred public sales of the product (average, low, high, units, latest); hover it for each sale's
 time window, click it to search the product.
 
