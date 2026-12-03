@@ -412,7 +412,7 @@ local function CreateInventory(parent, top)
 end
 
 local function RefreshInventory(p)
-  local rows, gold, items, ah = AX.Inventory()
+  local rows, gold, items, ah = AX.Cached("inventory", AX.Inventory)
   p.boxes[1].value:SetText(M(gold))
   p.boxes[2].value:SetText(M(items))
   p.boxes[3].value:SetText(M(ah))
@@ -532,7 +532,7 @@ local function CreateVendor(parent, top)
 end
 
 local function RefreshVendor(p)
-  local flips = AX.VendorFlips()
+  local flips = AX.Cached("vendor", AX.VendorFlips)
   local sum = 0
   for _, f in ipairs(flips) do
     sum = sum + f.profit
@@ -1348,7 +1348,7 @@ local function CreateRaid(parent, top)
 end
 
 local function RefreshRaidCrafts(p)
-  local rows = AX.RaidRows()
+  local rows = AX.Cached("raid", AX.RaidRows)
   p.rows = rows
   MarkDays(p, raidQty)
   p.title:SetText(("Raid consumables  |cff999999%d items: craft flips and timed flips|r"):format(#rows))
@@ -1433,7 +1433,7 @@ local function VsMarket(v)
 end
 
 local function RefreshRaidRaw(p)
-  local rows = AX.RaidRawRows()
+  local rows = AX.Cached("raidraw", AX.RaidRawRows)
   local below = 0
   for _, m in ipairs(rows) do
     if m.vsmkt and m.vsmkt < 0 then
@@ -1516,7 +1516,11 @@ local function DealList()
   local by, list = {}, {}
   for sk, def in pairs(AX.RECIPES) do
     if deals.all or sk == skill then
-      for _, d in ipairs(AX.Deals(sk, deals.days)) do
+      for _, cached in ipairs(AX.Cached("deals:" .. sk .. ":" .. deals.days, AX.Deals, sk, deals.days)) do
+        local d = {} -- a copy: the cached rows stay as AX.Deals made them
+        for k, v in pairs(cached) do
+          d[k] = v
+        end
         local e = by[d.id]
         if e then
           e.used = e.used + d.used

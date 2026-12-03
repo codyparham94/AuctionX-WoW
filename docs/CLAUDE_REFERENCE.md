@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.7**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -360,10 +360,17 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   material rows, deal rows and RecipeInfo) opens the terminal's Chart on the item (`ChartTab:SetItem`,
   `UI:Show("chart")`); a recipe row opens its product's chart when the click is in the name column, else it
   expands.
-- Terminal Auctions page: a row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
+- Terminal Auctions page: no Bid column; "Lowest" shows ReadyCheck-Ready when the auction's unit price <= the
+  live ladder's lowest (else the scan's `mkt`) (`atLowest`). A row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
+- Rare find pop-ups (Terminal/Deals.lua) are off unless `FI.settings.rareAlerts == true` (`/axt rare on`);
+  the Deals page still lists Rare finds, and Price Alerts (Alerts.lua) are separate.
+- Page data cache (Core.lua): `AX.Cached(key, fn, ...)` keeps a panel's rows until `AX.DataChanged()` (StoreScan,
+  RebuildLatest, BAG_UPDATE_DELAYED) or 15 s; used by Inventory, Vendor, Raid (both), Crates, Writs and
+  Craft Deals (`AX.Deals` per skill/days; `DealList` copies the rows before adding fields).
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
-  user typing only; `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
-  first. Used by the Chart watchlist box (click = watch + chart) and the header's `UI.findBox` ("Search items", left
+  user typing only (each row has a star: `FI.Alerts:Watch`/`Unwatch`, lit when watched); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
+  first, from a cached sorted name index (`NameIndex`: saved names only, no GetItemInfo, rebuilt after
+  120 s; `FI:ResetNameIndex`); `W.Suggest` looks up 0.15 s after typing pauses. Used by the Chart watchlist box (click = watch + chart) and the header's `UI.findBox` ("Search items", left
   of the scan status; click or Enter = `UI:ShowItem`). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
   `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
