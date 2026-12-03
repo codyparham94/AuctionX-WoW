@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.12.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.13.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -77,6 +77,7 @@ docs/                this file, USER_GUIDE.md
 | Panels.lua | Inventory, Vendor, Skill Up, Raid Items tabs; `PanelKit` table widget | `Holdings`, `ShoppingList`, `MyAuctions`, `Inventory`, `PriceHistory`, `VendorFlips`, `SkillPlan`, `PlanMaterials`, `RecipePrice`, `RecipeCostText`, `RecipeVendor`, `PinVendor`, `RaidRows`, `RaidRawRows`, `RaidView`, `PanelKit` |
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
 | Writs.lua | Craftsman's Writs tab | `WRITS`, `WRIT_TIERS`, `WritList`, `WritRows` |
+| Timed.lua | Timed Trades tab (`ax:timed`): items cheap in the quiet-hours window and dearer in the busy one, day after day | `AX.Timed` = `T` (`Analyze`, `Rows`, `Item`, `Windows`, `Offset`, `WindowText`, `Reset`, constants) |
 | Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
 | Post.lua | bag post list and the one-click post step behind the terminal's Post from bags page (Terminal/UI/PostBags.lua) | `PostAt`, `BagPostPrice`, `BagItems`, `PostClick`, `PostStep`, `TogglePost`, `Post` (`items`, `ticked`, `msg`, `batch`, `blocked`, `pending`, `Rebuild`, `Next`, `Duration`, `DurationLabel`, `Confirming`, `onChange`) |
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
@@ -131,7 +132,10 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 `dbnumauctions`, `dbregionmarketavg`, `dbregionsoldperday`, `dbregionsalerate`, `dbhistorical`.
 `AuctionMasterDB.global.scan.data.lastScan` (throttle only). BootyBay Broker is no longer read by the addon
 (2.8.1, user does not run it); the desktop app (`app/data.go`) still reads its SavedVariables if present.
-`_G.AuctionX_History` (generated addon, optional dep): `{v, t, houses={[house]={[id]="dt,min,qty,med;..." base36}}}`.
+`_G.AuctionX_History` (generated addon, optional dep): `{v, t, timed={[house]={s, a, i}}, houses={[house]={[id]="dt,min,qty,med;..." base36}}}`.
+`timed` (3.13.0, Timed Trades): `s` = first UTC hour index (t // 3600) of the last 7 days, `a` = listings
+(auction count) per hour from `s` on, base 36, comma separated, empty = no count; `i[id]` = "hourGap,price,qty;..."
+(base 36, gap from `s` then from the previous point), price = the hour's average market price (cheapest 15%).
 
 ## 5. Pricing rules (Crafts.lua unless noted)
 
@@ -381,8 +385,9 @@ of a session) is kept as pending and applied by `Apply` once `Hook` finds the fr
 shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
-while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons 20 px high so 20 entries fit the smallest
-window) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 18 px high, 19 a step, so 23 entries
+fit the smallest window: 10 + 25 per group + 19 per entry must stay under ~554 px) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
 Items, Vendor; Portfolio = Post from bags, Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
@@ -504,7 +509,30 @@ line.
 
 Each panel def: `{key, label, create(parent, top) -> frame, refresh(frame), onShow?}`; frame may set
 `Scroll(delta)`. Order from `AX.TAB_ORDER` in Crafts.lua:
-`crafts, raid, finds(label "Vendor"), crates, writs, skillup, favorites, gold, inventory, cart`. The terminal
+`crafts, raid, finds(label "Vendor"), crates, writs, skillup, favorites, gold, inventory, cart, deals, timed`.
+Pages without the profession selector are listed in Crafts.lua `NO_PROF` (timed is one).
+
+### Timed Trades (Timed.lua, 3.13.0)
+- Data: `AuctionX_History.timed[AX.HouseKey()]` (decoded once per `h.t`); without it the terminal's home
+  market `realm.items[id].h` within `TERMINAL_SPAN` (2 days: History.Compact keeps every scan only that
+  long), items with `it.qty >= MIN_QTY`; then no listing counts, so default windows.
+- Local time: `T.Offset(now)` = UTC -> client local seconds (via `date("!*t")`/`time(t)`, DST hour added,
+  rounded to 15 min). Windows: `T.Windows(auctions, off)` averages listings per local hour; needs
+  `MIN_COVER` (16) hours; the `WIN` (4) hour block with the fewest = buy, most = sell; falls back to
+  `BUY`/`SELL` (7 and 19 = 7-11 AM / 7-11 PM) when the swing is < `MIN_SWING` (3%) or the blocks start < 6 h apart.
+- Per item (`T.Item`): points pass the chart outlier filter (`FI.History.Bad` on a stride-4 copy), then a
+  trading day starts at the buy window (`floor((t + off - buy*3600) / DAY)`); per day the median price in the
+  buy and in the sell window and the average units listed in the buy window. A day counts when it has both.
+- `T.Analyze`: day holds when sell >= buy x (1 + `MIN_RISE` 10%) and sell x 0.95 - buy - dep > 0; dep =
+  vendor sell x `AX.DepositRate()` + `AX.LostDeposits` (TSM region sale rate). Row kept when days >=
+  `MIN_DAYS` (2), held >= 2 and >= `MIN_HELD` (60%) of days, median profit > 0, median morning listing >=
+  `MIN_QTY` (5). Buy/d = floor(min(listed x 0.5, sold/d x 0.3)) (`AX.GonePerDay`), or min(listed x 0.25, 20)
+  when sales are unknown, at least 1. Est./day =
+  profit x Buy/d (default order). `T.Rows(now)` caches per data key for `REUSE` (300 s).
+- Page: title shows the windows and whether they came from data; table (PanelKit, `t.pick = "timed"`,
+  cartQty = Buy/d) Item, Now (green when <= Buy at), Buy at, Sell at, Rise, Profit/u, Held (n/days), Listed AM,
+  Sold/d, Buy/d, Est./day. Left click = chart; right click = terminal watch toggle (`FI.Alerts:Watch`, `*` before
+  the name); tooltip (PanelKit `t.tip` hook, 3.13.0) lists each day's buy -> sell, green when it held. The terminal
 sidebar (`UI.GROUPS` in Terminal/UI/Main.lua) is what lists them; add a new page there too. The /ax
 Auctions and Ledger pages were removed in 3.0.0 (the terminal has its own). Crafts and Favorites are drawn by Crafts.lua itself
 (`win.body`); the rest use `AX.PanelKit` (`Panel, Title, Foot, Boxes, Table, Fill, Scrolls, Name, M, N, Pct`).
@@ -517,7 +545,13 @@ start A-Z); `missing` rows always last; nil values last.
 
 - **axparse.py** (stdlib only): `load_sv` (Lua table parser), `ingest` (never deletes; summary never
   overwrites detail; chars replaced only by newer `t`), SQLite schema `items, scans, scan_ladders,
-  scan_stats (zlib blobs), daily, latest, tsm_snaps, tsm_log, chars, plan, vendor`; `export` ->
+  scan_stats (zlib blobs), daily, latest, tsm_snaps, tsm_log, chars, plan, vendor, hourly`;
+  `hourly` (3.13.0): one row per house per UTC hour: average `scans.auctions` and a zlib blob
+  `{item: "price qty"}` (price = `market_price(ladder)`, port of H.MarketPrice, averaged over the hour's
+  detailed `api`/`full` scans), rebuilt by `_rebuild_hourly` from `_store_scan`, backfilled at `connect`
+  when empty, kept `TIMED_KEEP` (8 d, pruned in `prune_api`). `timed_points` sends the last `TIMED_DAYS` (7)
+  of items with >= 12 hours, >= 5 units on average and an hour-of-day swing >= 12%, the top 1000 by swing x
+  units; `timed_lua` writes them as `AuctionX_History.timed`; `export` ->
   `data/latest.json` (per house: items with ladders, gone_per_day, tsm; `crafts` ranking with the same
   maths and source order: own usual/gone first, TSM only where missing); `write_history` -> `AuctionX_History` addon (every scan 7 d, daily to 60 d, weekly to 1 y);
   `snapshot_tsm` stores TSM AppData sections (full weekly, changed rows otherwise). `--watch` re-parses on
@@ -584,7 +618,8 @@ and open a single PR to integration (faster with strict protection).
 | Usual / current price sources | Crafts.lua `Usual`, `GonePerDay`, `Mins`, `Sync`, `Current`, `TSM`, `FRESH` |
 | TSM install tip | Core.lua `AX.TSMTip`, `AX.ShowTSMTip`, `AX.TSM_URL`; Crafts.lua `AX.PriceSources`, `TSM_PROBE` |
 | Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
-| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua) |
+| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua), `NO_PROF` if no profession selector; check the sidebar height (`NAV_H`) |
+| Timed Trades thresholds / windows | Timed.lua top constants; axparse.py `TIMED_*` (what reaches the addon) |
 | Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
 | Crate / writ data | Crates.lua `CRATES`, `CRATE_TIERS`; Writs.lua `WRITS`, `WRIT_TIERS` |
 | Recipe or source data | regenerate with tools/gen_recipes.py / gen_sources.py, never hand-edit |
@@ -607,3 +642,6 @@ and open a single PR to integration (faster with strict protection).
 - Backfill house hard-coded `Alliance-18`.
 - Addon text still says "Claude" in the import box title and a Core.lua comment.
 - README predates the Writs tab in its tab list.
+- Timed Trades without the shared database only sees 2 days (the terminal thins its history after that)
+  and uses the default windows. The Blizzard API refreshes about hourly and stops while the database PC
+  sleeps, so morning hours can be missing; listings by hour is a population proxy, not a head count.
