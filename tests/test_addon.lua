@@ -1316,6 +1316,50 @@ do
   eq(P.msg:find("Not posted", 1, true) ~= nil, true, "the refusal shows")
   eq(P.ticked[1], true, "still ticked")
   eq(P.batch, false, "post all stops")
+  -- click-only (the game blocked timers): each click posts the next item at once,
+  -- without waiting for the last one to land, and the choice is saved
+  advance(11)
+  P.blocked = false
+  fire("ADDON_ACTION_BLOCKED", "AuctionX")
+  P.batch = true
+  fire("ADDON_ACTION_BLOCKED", "AuctionX")
+  eq(AX.db.settings.postClickOnly, true, "click-only saved")
+  eq(P.ClickOnly(), true, "click-only")
+  P.blocked = false
+  eq(P.ClickOnly(), true, "still click-only from the saved setting")
+  fill()
+  lands = false
+  local before = posts
+  AX.PostClick()
+  eq(P.batch, false, "no batch when click-only")
+  AX.PostClick()
+  eq(posts, before + 2, "two clicks, two posts, no wait")
+  eq(P.Left(), 0, "both on their way")
+  AX.PostClick()
+  eq(posts, before + 2, "nothing more to post")
+  eq(P.msg:find("waiting", 1, true) ~= nil, true, "says it is waiting for the AH")
+  fire("AUCTION_HOUSE_AUCTION_CREATED")
+  fire("AUCTION_HOUSE_AUCTION_CREATED")
+  eq(P.ticked[1] == nil and P.ticked[2] == nil, true, "both unticked once up")
+  -- items in two stacks: one click per stack, the second goes out without waiting
+  local stacks = 0
+  C_AuctionHouse.PostItem = function()
+    stacks = stacks + 1
+  end
+  P.items = {
+    { id = 3, count = 2, unit = 10, commodity = false, locs = { { bag = 0, slot = 3, count = 1 }, { bag = 0, slot = 4, count = 1 } } },
+  }
+  P.ticked[3] = true
+  AX.PostClick()
+  AX.PostNext()
+  eq(stacks, 2, "each stack posted")
+  fire("AUCTION_HOUSE_AUCTION_CREATED")
+  eq(P.ticked[3], true, "ticked until the last stack is up")
+  fire("AUCTION_HOUSE_AUCTION_CREATED")
+  eq(P.ticked[3], nil, "unticked when the last is up")
+  C_AuctionHouse.PostItem = nil
+  AX.db.settings.postClickOnly, AX.db.settings.postTimerMisses = nil, nil
+  wipe(P.inflight)
   P.blocked, P.Rebuild, ItemLocation = false, realRebuild, realLoc
   wipe(P.ticked)
   C_AuctionHouse.PostCommodity = nil

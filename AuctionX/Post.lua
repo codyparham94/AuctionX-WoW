@@ -1,20 +1,22 @@
 -- AuctionX Post: what you can post from your bags and the one-click post step behind
 -- the terminal's "Post from bags" page (Terminal/UI/PostBags.lua draws it). Tick items,
--- pick a duration, and each click of Post posts one ticked item at the lowest price
--- someone else lists it for now (AX.BagPostPrice).
+-- pick a duration and click Post: ticked items go up at the lowest price someone else
+-- lists them for now (AX.BagPostPrice).
 -- Post all (asked for by the player, like other addons): one click posts the first
 -- ticked item, then the rest follow one every POST_GAP seconds until done, the AH
 -- closes, a post needs a confirm click, or Post is clicked again (Stop). If the game
 -- blocks posting outside a click (ADDON_ACTION_BLOCKED/FORBIDDEN, or a post that
--- never lands), the batch stops and each click posts one item again.
+-- never lands), the batch stops and each click posts the next item at once, without
+-- waiting for the last one to land (3.8.0). That is saved (settings.postClickOnly), so
+-- later sessions skip the timer attempt. The mouse wheel over Post and the "Post next"
+-- key binding post one item per notch / press too.
 local _, AX = ...
 
-local POST_WAIT = 4 -- seconds a post may take before the next click is allowed anyway
+local POST_WAIT = 4 -- seconds a timed post may take to land before Post all gives up on timers
 local POST_GAP = 2 -- seconds between posts in Post all (the server's own pace is ~1/s)
 
 local P = { items = {}, ticked = {}, msg = "", batch = false, blocked = false } -- items: { id, count, locs = { {bag, slot, count} }, unit, commodity }
 AX.Post = P
-local posting -- { id, at, confirm = fn } while a post is on its way
 
 local function Settings()
   local s = AX.db.settings
@@ -165,16 +167,79 @@ function AX.PostDeposit(e, dur)
   return ok and type(dep) == "number" and dep or nil
 end
 
-function P.Next()
-  for _, e in ipairs(P.items) do
-    if P.ticked[e.id] and e.unit then
-      return e
+-- Posts sent and not yet answered, oldest first: { id, key, qty, unit, dur, at, untick }.
+-- Each click posts the next ticked stack that isn't already on its way, so clicks never
+-- wait for the server (2.x waited up to POST_WAIT between clicks).
+local inflight = {}
+P.inflight = inflight
+local POST_LOST = 10 -- seconds: a post with no answer by then is dropped, so the item can be posted again
+
+local function Key(l)
+  return l.bag .. ":" .. l.slot
+end
+
+local function Prune(now)
+  now = now or GetTime()
+  for i = #inflight, 1, -1 do
+    if now - inflight[i].at > POST_LOST then
+      table.remove(inflight, i)
     end
   end
 end
 
+local function Sent(id, key)
+  for _, f in ipairs(inflight) do
+    if f.id == id and (key == nil or f.key == nil or f.key == key) then
+      return true
+    end
+  end
+  return false
+end
+
+-- The next ticked item with a price and the bag slot to post from, skipping posts on their way.
+function P.Next()
+  Prune()
+  for _, e in ipairs(P.items) do
+    if P.ticked[e.id] and e.unit then
+      if e.commodity then
+        if not Sent(e.id) and e.locs[1] then
+          return e, e.locs[1]
+        end
+      else
+        for _, l in ipairs(e.locs) do
+          if not Sent(e.id, Key(l)) then
+            return e, l
+          end
+        end
+      end
+    end
+  end
+end
+
+-- ticked items (with a price) still to post
+function P.Left()
+  local n = 0
+  for _, e in ipairs(P.items) do
+    if P.ticked[e.id] and e.unit then
+      for _, l in ipairs(e.locs) do
+        if not Sent(e.id, not e.commodity and Key(l) or nil) then
+          n = n + 1
+          break
+        end
+      end
+    end
+  end
+  return n
+end
+
 function P.Confirming()
-  return posting and posting.confirm and true or false
+  return P.confirm and true or false
+end
+
+-- Posting from timers works on this client unless the game has said otherwise (saved, so
+-- a later session doesn't spend its first click finding out again).
+function P.ClickOnly()
+  return P.blocked or Settings().postClickOnly or false
 end
 
 function P.Rebuild()
@@ -200,6 +265,17 @@ local function StopBatch(why)
   end
 end
 
+-- from now on (and in later sessions) each click posts one
+local function ClickOnly(why, sure)
+  P.blocked = true
+  local s = Settings()
+  s.postTimerMisses = (s.postTimerMisses or 0) + 1
+  if sure or s.postTimerMisses >= 2 then
+    s.postClickOnly = true
+  end
+  StopBatch(why)
+end
+
 -- the next post of a running Post all, once the last one has landed
 local function BatchNext()
   if not P.batch then
@@ -213,11 +289,7 @@ local function BatchNext()
       return C_Timer.After(0.5, BatchNext)
     end
     -- nothing posted from the timer: this client wants a click for each post
-    P.blocked = true
-    return StopBatch("The game only posts inside a click here: click Post once per item.")
-  end
-  if posting and not posting.confirm and GetTime() - posting.at < POST_WAIT then
-    return C_Timer.After(0.5, BatchNext) -- the bags haven't caught up yet
+    return ClickOnly("The game only posts inside a click here: each click on Post posts the next item.")
   end
   if not P.Next() then
     return StopBatch("Post all done.")
@@ -225,22 +297,29 @@ local function BatchNext()
   AX.PostStep(true)
 end
 
--- The Post button: Post all (or Stop while it runs); once the game has blocked
--- timed posts, one post per click.
+-- The Post button. Where the game posts from a timer: Post all (Stop while it runs).
+-- Where it doesn't: every click posts the next ticked item straight away.
 function AX.PostClick()
   if P.batch then
     return StopBatch("Post all stopped.")
   end
-  if not P.blocked and P.Next() and not P.Confirming() then
+  if not P.ClickOnly() and P.Next() and not P.Confirming() then
     P.batch = true
+  end
+  AX.PostStep()
+end
+
+-- The mouse wheel over Post and the "Post next" key binding: one post, never a batch.
+function AX.PostNext()
+  if P.batch then
+    return
   end
   AX.PostStep()
 end
 
 local function Blocked(addon)
   if P.batch and (addon == nil or addon == "AuctionX") then
-    P.blocked = true
-    StopBatch("The game blocked posting outside a click: click Post once per item.")
+    ClickOnly("The game blocked posting outside a click: each click on Post posts the next item.", true)
   end
 end
 AX.On("ADDON_ACTION_BLOCKED", Blocked)
@@ -252,23 +331,22 @@ function AX.PostStep(timed)
     return Say("Open the auction house first.")
   end
   local now = GetTime()
-  if posting and now - posting.at < POST_WAIT and not posting.confirm then
-    return Say("Waiting for the server...")
-  end
-  if posting and posting.confirm then
-    local fn = posting.confirm
-    posting = { id = posting.id, at = now }
-    local ok = pcall(fn)
+  local c = P.confirm
+  if c then
+    P.confirm = nil
+    local ok = pcall(c.fn)
+    if ok then
+      c.fn, c.at = nil, now
+      inflight[#inflight + 1] = c
+    end
     return Say(ok and "Confirmed." or "|cffff6666The confirm did not go through.|r")
   end
-  posting = nil
-  local e = P.Next()
+  local e, l = P.Next()
   if not e then
     P.batch = false
-    return Say("Nothing ticked to post.")
+    return Say(#inflight > 0 and "All ticked items sent, waiting for the auction house..." or "Nothing ticked to post.")
   end
   local dur = Settings().postDuration
-  local l = e.locs[1]
   local loc = Loc(l.bag, l.slot)
   if not loc then
     return Say("|cffff6666This client has no ItemLocation: cannot post.|r")
@@ -296,18 +374,29 @@ function AX.PostStep(timed)
     end
     return Say("|cffff6666Post failed: " .. tostring(res) .. "|r")
   end
-  posting = { id = e.id, at = now, qty = qty, unit = e.unit, dur = dur, untick = e.commodity or #e.locs == 1 }
+  local f = { id = e.id, key = not e.commodity and Key(l) or nil, at = now, qty = qty, unit = e.unit, dur = dur }
+  -- the item comes off the list once its last stack is on its way
+  f.untick = e.commodity
+  if not f.untick then
+    f.untick = true
+    for _, o in ipairs(e.locs) do
+      if o ~= l and not Sent(e.id, Key(o)) then
+        f.untick = false
+      end
+    end
+  end
   if res == true then
     -- the client wants a second click to confirm (price far from the usual one)
     local confirm = e.commodity and C_AuctionHouse.ConfirmPostCommodity or C_AuctionHouse.ConfirmPostItem
     if confirm then
-      posting.confirm = function()
+      f.fn = function()
         if e.commodity then
           confirm(loc, dur, qty, e.unit)
         else
           confirm(loc, dur, qty, nil, e.unit * qty)
         end
       end
+      P.confirm = f
       P.batch = false
       return Say(
         ("The auction house asks to confirm %d x %s at %s. Click again to confirm."):format(qty, AX.ItemName(e.id), AX.Money(e.unit))
@@ -315,6 +404,7 @@ function AX.PostStep(timed)
     end
   end
   -- counted as posted only when the game says the auction was created (Created below)
+  inflight[#inflight + 1] = f
   if timed then
     P.pending = now
   end
@@ -324,6 +414,11 @@ function AX.PostStep(timed)
   end
 end
 
+BINDING_NAME_AUCTIONX_POSTNEXT = "Post from bags: post next (one per press)"
+function AuctionX_PostNext()
+  AX.PostNext()
+end
+
 -- /ax post: the terminal's Post from bags page
 function AX.TogglePost()
   if AX.Terminal and AX.Terminal.UI then
@@ -331,21 +426,21 @@ function AX.TogglePost()
   end
 end
 
--- the auction is up: now it counts
+-- the auction is up: now it counts (the oldest post on its way)
 local function Created()
   P.pending = nil
-  local p = posting
-  if p and not p.confirm then
-    posting = nil
+  local p = table.remove(inflight, 1)
+  if p then
     if p.untick then
       P.ticked[p.id] = nil
     end
     AX.Print(("posted %d x %s at %s each (%s)."):format(p.qty or 0, AX.ItemName(p.id), AX.Money(p.unit or 0), P.DurationLabel(p.dur or 1)))
+    local left = P.Left()
     Say(
       ("Posted %d x %s.%s"):format(
         p.qty or 0,
         AX.ItemName(p.id),
-        P.batch and (" Next in %ds..."):format(POST_GAP) or " Click Post for the next one."
+        P.batch and (" Next in %ds..."):format(POST_GAP) or left > 0 and (" %d left: click Post."):format(left) or " All done."
       )
     )
   end
@@ -354,10 +449,11 @@ end
 
 -- the game said no (not enough gold for the deposit, and the like) while a post was on its way
 local function Refused(_, msg)
-  if posting and not posting.confirm and GetTime() - posting.at < POST_WAIT then
-    local id = posting.id
-    posting, P.pending, P.batch = nil, nil, false
-    Say(("|cffff6666Not posted: %s (%s).|r"):format(AX.ItemName(id), tostring(msg or "the auction house said no")))
+  local p = inflight[1]
+  if p and GetTime() - p.at < POST_WAIT then
+    table.remove(inflight, 1)
+    P.pending, P.batch = nil, false
+    Say(("|cffff6666Not posted: %s (%s).|r"):format(AX.ItemName(p.id), tostring(msg or "the auction house said no")))
   end
 end
 AX.On("UI_ERROR_MESSAGE", Refused)
@@ -367,8 +463,8 @@ local function Settle()
   P.Rebuild()
 end
 AX.On("AUCTION_HOUSE_SHOW", function()
-  posting = nil
-  P.batch, P.pending = false, nil
+  wipe(inflight)
+  P.confirm, P.batch, P.pending = nil, false, nil
   P.Rebuild()
 end)
 AX.On("BAG_UPDATE_DELAYED", Settle)
