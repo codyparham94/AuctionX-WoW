@@ -84,6 +84,59 @@ function H.Spike(h, i)
   return m > hi * SPIKE or m * SPIKE < lo
 end
 
+-- A price far off its neighbours, whatever the quantity: more than OUTLIER_X times (or
+-- under 1/OUTLIER_X of) the median of up to OUTLIER_N priced points on each side, within
+-- OUTLIER_NEAR. A single 5-copper listing of a ~6-silver cloth, bought within minutes,
+-- became that scan's price and dropped its candles to 0 (Spike only judges thin scans).
+-- A real move survives: once the new price has held for a few scans it is the median.
+-- Needs 3 neighbours; the saved history itself is never changed (the chart's Show raw).
+H.OUTLIER_X, H.OUTLIER_N = 3, 6
+local OUTLIER_NEAR = 2 * DAY
+-- (reused, no table or closure per call: this runs for every point of thousands of items)
+local near, before, after = {}, {}, {}
+-- insertion sort of v into near[1..n]; returns the new count
+local function addNear(n, v)
+  local k = n
+  while k >= 1 and near[k] > v do
+    near[k + 1] = near[k]
+    k = k - 1
+  end
+  near[k + 1] = v
+  return n + 1
+end
+function H.Outlier(h, i)
+  local m = h[i + 1]
+  if not m or m <= 0 then return false end
+  local X, N = H.OUTLIER_X, H.OUTLIER_N
+  -- nearest priced points before (nb) and after (na)
+  local nb, na = 0, 0
+  local j = i - STRIDE
+  while j >= 1 and nb < N and h[i] - h[j] <= OUTLIER_NEAR do
+    if h[j + 1] > 0 then nb = nb + 1; before[nb] = h[j + 1] end
+    j = j - STRIDE
+  end
+  j = i + STRIDE
+  while h[j] and na < N and h[j] - h[i] <= OUTLIER_NEAR do
+    if h[j + 1] > 0 then na = na + 1; after[na] = h[j + 1] end
+    j = j + STRIDE
+  end
+  -- as many from each side when both have 2 or more: at a real jump, a long run of old
+  -- prices on one side would otherwise outvote the new ones
+  if nb >= 2 and na >= 2 then nb, na = math.min(nb, na), math.min(nb, na) end
+  local n = 0
+  for k = 1, nb do n = addNear(n, before[k]) end
+  for k = 1, na do n = addNear(n, after[k]) end
+  if n < 3 then return false end
+  local med = (near[math.floor((n + 1) / 2)] + near[math.floor(n / 2) + 1]) / 2
+  return m > med * X or m * X < med
+end
+
+-- Left out of prices read from the history (candles, moving averages, market value,
+-- changes): a troll price or an outlier.
+function H.Bad(h, i)
+  return H.Spike(h, i) or H.Outlier(h, i)
+end
+
 -- Are sales rising or falling? Est. sold per watched hour over the last 3 days against
 -- the 7 days before them (1 = steady, 2 = twice as many). nil without scans in both.
 function H.VolumeTrend(it, now)
@@ -113,12 +166,18 @@ end
 -- It stops at a jump: a listing priced over 1.5x the one before it isn't counted, nor
 -- anything above it. Otherwise a wall (10,000 posted at 50g over 100 at 1g) became most
 -- of "the cheapest 15%" and moved the market price to ~47g without a single sale.
-H.MARKET_JUMP = 1.5
+-- A cheap head under 2% of the units it wants before such a jump is a stray listing (one
+-- cloth at 5 copper under 3,000 at 6 silver), not the price: it's dropped and the count
+-- starts again from the jump.
+H.MARKET_JUMP, H.MARKET_HEAD = 1.5, 0.02
 function H.MarketPrice(pairsArr, totalQty)
   local want = math.max(1, math.ceil(totalQty * 0.15))
   local got, sum = 0, 0
   for i = 1, #pairsArr, 2 do
-    if got > 0 and pairsArr[i] > pairsArr[i - 2] * H.MARKET_JUMP then break end
+    if got > 0 and pairsArr[i] > pairsArr[i - 2] * H.MARKET_JUMP then
+      if got >= want * H.MARKET_HEAD then break end
+      got, sum = 0, 0
+    end
     local take = math.min(pairsArr[i + 1], want - got)
     sum = sum + pairsArr[i] * take
     got = got + take
@@ -378,7 +437,7 @@ function H.Stats(it, now)
       end
     end
     -- windows are sorted shortest first, so only the next unresolved one can match
-    while nextW <= nWin and m > 0 and t <= ref - WIN_LIST[nextW][2] and not H.Spike(h, i) do
+    while nextW <= nWin and m > 0 and t <= ref - WIN_LIST[nextW][2] and not H.Bad(h, i) do
       local w = WIN_LIST[nextW][2]
       found[WIN_LIST[nextW][1]] = (t >= ref - 2 * w) and m or false
       nextW = nextW + 1
@@ -402,15 +461,17 @@ end
 -- them. The whole history is built once per candle size and cached until new data
 -- arrives; drawing then only picks the visible ones (see H.CandleRange).
 -- Each candle: { t, o, hi, lo, c, v } (open = previous close, like a stock chart).
+-- Bad prices (H.Bad) are left out unless `raw`.
 local seriesCache = setmetatable({}, { __mode = "k" })
 local FILL_MAX = 400
-function H.CandleSeries(it, slot, tz)
+function H.CandleSeries(it, slot, tz, raw)
   local h = it.h or {}
   tz = tz or 0
   local sig = #h .. ":" .. (h[#h - STRIDE + 1] or 0) .. ":" .. (h[#h - STRIDE + 2] or 0) .. ":" .. tz
   local byItem = seriesCache[it]
   if not byItem then byItem = {}; seriesCache[it] = byItem end
-  local cached = byItem[slot]
+  local key = raw and slot .. "r" or slot
+  local cached = byItem[key]
   if cached and cached.sig == sig then return cached.list end
   local list, cur, prev, prevT = {}, nil, nil, nil
   for i = 1, #h, STRIDE do
@@ -433,7 +494,7 @@ function H.CandleSeries(it, slot, tz)
       if prev and b - prevT <= slot then cur.o, cur.hi, cur.lo, cur.c = prev, prev, prev, nil end
     end
     cur.v = cur.v + (s or 0)
-    if m > 0 and not H.Spike(h, i) then
+    if m > 0 and (raw or not H.Bad(h, i)) then
       if not cur.o then cur.o, cur.hi, cur.lo = m, m, m end
       cur.c = m
       if m > cur.hi then cur.hi = m end
@@ -443,7 +504,7 @@ function H.CandleSeries(it, slot, tz)
     end
   end
   if cur and cur.c then list[#list + 1] = cur end
-  byItem[slot] = { sig = sig, list = list }
+  byItem[key] = { sig = sig, list = list }
   return list
 end
 
@@ -794,7 +855,7 @@ local function dailyValues(it, now, days)
   local byDay, order = {}, {}
   for i = 1, #h, STRIDE do
     local t, m = h[i], h[i + 1]
-    if m > 0 and now - t <= days * DAY and t ~= it.seen and not H.Spike(h, i) then
+    if m > 0 and now - t <= days * DAY and t ~= it.seen and not H.Bad(h, i) then
       local d = math.floor(t / DAY)
       local e = byDay[d]
       if not e then

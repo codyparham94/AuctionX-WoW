@@ -15,7 +15,28 @@ local worker = CreateFrame("Frame")
 I.worker = worker
 worker:Hide()
 
--- id -> { { t, min, qty }, ... } from both sources, oldest first
+-- The price a point carries. A full ladder gets the terminal's market price (the cheapest
+-- 15%, see History.MarketPrice), like the terminal's own scans. A summary only has the
+-- lowest listing and the median: a lowest under a third of the median is one stray cheap
+-- listing (a 5-copper cloth under thousands at 6 silver), not the price, so the point is
+-- left out (nil). Those dragged the chart's candles to 0.
+I.STRAY = 3
+function I.PointPrice(mn, med, ladder)
+  if ladder then
+    table.sort(ladder, function(a, b) return a[1] < b[1] end)
+    local flat, total = {}, 0
+    for _, tier in ipairs(ladder) do
+      flat[#flat + 1], flat[#flat + 2] = tier[1], tier[2]
+      total = total + tier[2]
+    end
+    if total > 0 then return FI.History.MarketPrice(flat, total) end
+  end
+  if not mn or mn <= 0 then return nil end
+  if med and med > 0 and mn * I.STRAY < med then return nil end
+  return mn
+end
+
+-- id -> { { t, price, qty }, ... } from both sources, oldest first
 local function collect(sinceScan)
   local out = {}
   local function add(id, t, mn, q)
@@ -31,7 +52,7 @@ local function collect(sinceScan)
   if house and histT ~= FI.db.axHistoryT then
     for id in pairs(house) do
       for _, p in ipairs(AX.HistoryPoints and AX.HistoryPoints(id) or {}) do
-        add(id, p[1], p[2], p[3])
+        add(id, p[1], I.PointPrice(p[2], p[4]), p[3])
       end
     end
   end
@@ -39,8 +60,9 @@ local function collect(sinceScan)
   for _, scan in ipairs(AX.db and AX.House and AX.House().scans or {}) do
     if scan.t and scan.t > (sinceScan or 0) then
       for id, s in pairs(scan.items or {}) do
-        local mn, q = AX.Stats(s)
-        add(id, scan.t, mn, q)
+        local mn, q, md = AX.Stats(s)
+        local tiers = AX.Decode(s)
+        add(id, scan.t, I.PointPrice(mn, md, #tiers > 0 and tiers or nil), q)
       end
       newest = math.max(newest, scan.t)
     end
