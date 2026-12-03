@@ -137,10 +137,14 @@ function P.Duration(d)
   return Settings().postDuration
 end
 
--- The page redraws through P.onChange (set by the terminal page).
+-- The page redraws through P.onChange (set by the terminal page), the Chart's Sell panel
+-- through P.onSellChange.
 local function Changed()
   if P.onChange then
     P.onChange()
+  end
+  if P.onSellChange then
+    P.onSellChange() -- the Chart page's Sell panel
   end
 end
 

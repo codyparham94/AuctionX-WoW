@@ -200,6 +200,14 @@ local function buildCenter(tab)
   end)
   tab.buyQty = qty
 
+  -- AuctionX: Sell opens the Sell panel (right side) for this item
+  local sellBtn = W.Button(center, "Sell", 60, 24, "gold")
+  sellBtn:SetPoint("RIGHT", qty, "LEFT", -12, 0)
+  sellBtn:SetScript("OnClick", function()
+    if T.itemID then T:OpenSell(T.itemID) end
+  end)
+  tab.sellBtn = sellBtn
+
   -- Chart | Profile (UI/Profile.lua)
   local views = W.Choice(center, { "Chart", "Profile" }, "seg", function(v) T.view = v; T:Refresh() end, 26)
   -- (on the "past 7 days" line, so the item's name keeps the title row)
@@ -209,7 +217,7 @@ local function buildCenter(tab)
   tab.tfLabel:SetPoint("RIGHT", views, "LEFT", -12, 0)
 
   -- (timeframes live in the chart's own top bar, so the title row never overlaps)
-  tab.name:SetPoint("RIGHT", qty, "LEFT", -12, 0)
+  tab.name:SetPoint("RIGHT", sellBtn, "LEFT", -12, 0)
 
   -- Interactive chart (UI/ChartView.lua)
   local view = FI.ChartView:Create(center, { preset = T.tf, onDraw = function(info) T:OnChartDrawn(info) end })
@@ -362,6 +370,7 @@ local function buildRight(tab)
   ob.cancel:SetScript("OnClick", function() FI.Ladder:Cancel() end)
   ob:Hide()
   tab.orderBox = ob
+  T:BuildSell(side, box)
 
   local function alertRow(label, dir, y)
     local fs = W.Text(box, 12, C.text)
@@ -415,6 +424,7 @@ end
 
 function T:SetItem(itemID)
   self.itemID = itemID
+  if self.sell and self.sell.id ~= itemID then self.sell:Hide() end
   if self.frame and self.frame:IsShown() then self:Refresh() end
   -- another item on the Chart page is a step Back can return from
   if FI.UI.current == "chart" then FI.UI:Note("chart") end
@@ -580,6 +590,8 @@ end
 function T:LadderClick(i, button)
   local id = self.itemID
   if not id then return end
+  -- AuctionX: with the Sell panel open, a click prices your post just under that level
+  if button ~= "RightButton" and self:Selling() then return self:SellAtLevel(i) end
   local L = FI.Ladder
   if not FI.ahOpen then return FI:Print("Open the Auction House to trade from the ladder.") end
   if button == "RightButton" then
@@ -608,7 +620,9 @@ function T:LadderTip(row)
   if live then
     local qty, cost = L.UpTo(live.levels, row.index)
     GameTooltip:AddLine(" ")
-    if qty > 0 then
+    if self:Selling() then
+      GameTooltip:AddLine(("Click: sell at %s (in the Sell panel)"):format(FI.Money(L.PostPrice(live.levels, row.index))), 0.94, 0.78, 0.3, true)
+    elseif qty > 0 then
       GameTooltip:AddLine(("Click: buy all %s up to here for %s (%s each on average)"):format(FI.Number(qty), FI.Money(cost), FI.Money(math.floor(cost / qty + 0.5))), 0.4, 0.78, 0.38, true)
     end
     GameTooltip:AddLine(("Right-click: post yours at %s"):format(FI.Money(L.PostPrice(live.levels, row.index))), 0.94, 0.38, 0.23, true)
@@ -714,3 +728,208 @@ FI:On("FI_ITEM_LOADED", function()
     if T.frame and T.frame:IsShown() then T:Refresh() end
   end)
 end)
+
+-- ---------------------------------------------------------------------------
+-- AuctionX: Sell panel (Post from bags' Custom sell opens it). Over the price alerts,
+-- beside Market Depth: quantity, price each (a click on a depth level sets it just
+-- under that level), duration, total, deposit, vs usual, then Post (AX.PostCustom).
+-- Commodities and items that don't stack go up in one post; items in several partial
+-- stacks one stack per click, the panel counting down what is left.
+-- ---------------------------------------------------------------------------
+local function money(c)
+  c = math.floor(c or 0)
+  local g, sv, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+  local t = {}
+  if g > 0 then t[#t + 1] = g .. "g" end
+  if sv > 0 then t[#t + 1] = sv .. "s" end
+  if cp > 0 or #t == 0 then t[#t + 1] = cp .. "c" end
+  return table.concat(t, " ")
+end
+
+function T:BuildSell(side, alerts)
+  local box = W.Box(side, C.panel, C.gold)
+  box:SetPoint("BOTTOMLEFT", alerts, "BOTTOMLEFT")
+  box:SetPoint("BOTTOMRIGHT", alerts, "BOTTOMRIGHT")
+  box:SetHeight(236)
+  box:SetFrameLevel(alerts:GetFrameLevel() + 20)
+  box:EnableMouse(true)
+  box:Hide()
+  self.sell = box
+
+  local head = W.Heading(box, "Sell")
+  head:SetPoint("TOPLEFT", 12, -12)
+  box.have = W.Text(box, 11, C.muted)
+  box.have:SetPoint("TOPRIGHT", -12, -14)
+  box.have:SetJustifyH("RIGHT")
+
+  local function label(text, y)
+    local fs = W.Text(box, 12, C.soft)
+    fs:SetText(text)
+    fs:SetPoint("TOPLEFT", 12, y - 6)
+  end
+  label("Quantity", -34)
+  box.qty = W.EditBox(box, 64, "Qty", true)
+  box.qty:SetPoint("TOPLEFT", 84, -34)
+  local maxB = W.Button(box, "Max", 44, 20)
+  maxB:SetPoint("TOPRIGHT", -12, -37)
+  maxB:SetScript("OnClick", function()
+    if box.e then box.qty:SetText(tostring(box.e.count)); T:SellUpdate() end
+  end)
+
+  label("Each", -64)
+  box.price = W.EditBox(box, 96, "1g20s", true)
+  box.price:SetPoint("TOPLEFT", 84, -64)
+  local lowB = W.Button(box, "Lowest", 56, 20)
+  lowB:SetPoint("TOPRIGHT", -12, -67)
+  lowB:SetScript("OnClick", function()
+    if box.e and box.e.unit then box.price:SetText(money(box.e.unit)); T:SellUpdate() end
+  end)
+
+  box.durs = {}
+  local prev
+  for i = 1, 3 do
+    local b = W.Button(box, AX.Post.DurationLabel(i), 52, 22, "pill")
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 84, -96) end
+    b:SetScript("OnClick", function() box.dur = i; T:SellUpdate() end)
+    box.durs[i], prev = b, b
+  end
+  label("Duration", -96)
+
+  box.info = W.Text(box, 11, C.text)
+  box.info:SetPoint("TOPLEFT", 12, -126)
+  box.info:SetPoint("RIGHT", -12, 0)
+  box.info:SetJustifyH("LEFT")
+  box.info:SetWordWrap(true)
+
+  box.post = W.Button(box, "Post", 120, 28, "gold")
+  box.post:SetPoint("BOTTOMLEFT", 12, 12)
+  box.post:SetScript("OnClick", function() T:SellPost() end)
+  local close = W.Button(box, "Close", 80, 28, "pill")
+  close:SetPoint("BOTTOMRIGHT", -12, 12)
+  close:SetScript("OnClick", function() box:Hide(); T:DrawDepth(FI:Item(T.itemID)) end)
+
+  for _, e in ipairs({ box.qty, box.price }) do
+    e:HookScript("OnTextChanged", function() T:SellUpdate() end)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  end
+  -- the bags change as posts land
+  local prevChange = AX.Post.onSellChange
+  AX.Post.onSellChange = function()
+    if prevChange then prevChange() end
+    if box:IsVisible() then T:SellUpdate() end
+  end
+end
+
+function T:Selling()
+  return self.sell and self.sell:IsShown() and self.sell.id == self.itemID
+end
+
+local function bagEntry(id)
+  local P = AX.Post
+  if #P.items == 0 then P.Rebuild() end
+  for _, o in ipairs(P.items) do
+    if o.id == id then return o end
+  end
+end
+
+-- the Chart page for id, with its Sell panel open
+function T:OpenSell(id)
+  FI.UI:ShowItem(id)
+  local box = self.sell
+  if not box then return end
+  local e = bagEntry(id)
+  box.id, box.e, box.left, box.dur = id, e, nil, AX.Post.Duration()
+  box.qty:SetText(e and tostring(e.count) or "")
+  box.price:SetText(e and e.unit and money(e.unit) or "")
+  box:Show()
+  self:SellUpdate()
+  if self.itemID then self:DrawDepth(FI:Item(self.itemID)) end
+end
+
+-- a depth level clicked while selling: post 1c under it (at it, when it is all yours)
+function T:SellAtLevel(i)
+  local levels = self.ladder
+  local price = levels and FI.Ladder.PostPrice(levels, i)
+  if price and self.sell then
+    self.sell.price:SetText(money(price))
+    self:SellUpdate()
+  end
+end
+
+local function sellValues(box)
+  local q = tonumber(box.qty:GetText() or "")
+  return q and math.floor(q) or nil, FI.ParseMoney(box.price:GetText())
+end
+
+function T:SellUpdate()
+  local box = self.sell
+  if not (box and box:IsShown()) then return end
+  if box.id ~= self.itemID then return box:Hide() end
+  local e = bagEntry(box.id)
+  box.e = e
+  for i, b in pairs(box.durs) do b:SetSelected(i == box.dur) end
+  if not e then
+    box.have:SetText("none in bags")
+    box.info:SetText(FI.ahOpen and "You have none of this in your bags." or "Open the Auction House to sell.")
+    box.post:SetEnabled(false)
+    return
+  end
+  box.have:SetText(("%s in bags"):format(FI.Number(e.count)))
+  if box.left then box.left = math.min(box.left, e.count) end
+  local q, unit = sellValues(box)
+  if box.left then q = box.left end
+  local lines = {}
+  local ok = q and q >= 1 and q <= e.count and unit and unit >= 1
+  if not q or q < 1 or q > e.count then
+    lines[1] = ("|cffff6666Quantity: 1 to %d.|r"):format(e.count)
+  elseif not unit or unit < 1 then
+    lines[1] = "|cffff6666Price: like 1g 20s 5c, 35s or 1.5 (gold), or click a Market Depth level.|r"
+  else
+    local singles = true
+    for _, l in ipairs(e.locs) do
+      if (l.count or 1) ~= 1 then singles = false end
+    end
+    local whole = e.commodity or singles
+    local dep = AX.PostDeposit(e, box.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
+    lines[1] = ("Total %s for %s"):format(FI.Coins(unit * q), FI.Number(q))
+    if dep then lines[2] = ("Deposit %s%s"):format(FI.Coins(dep), whole and "" or " per stack") end
+    local usual = AX.Usual and AX.Usual(e.id)
+    if usual and usual > 0 then
+      lines[#lines + 1] = ("%s vs usual (%s)"):format(FI.ColoredPercent(unit / usual - 1), FI.Coins(usual))
+    end
+    local low = e.unit
+    if low then lines[#lines + 1] = ("Lowest listing %s"):format(FI.Coins(low)) end
+    if not whole and #e.locs > 1 then lines[#lines + 1] = "In several stacks: one stack per click." end
+  end
+  if box.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.left) end
+  box.info:SetText(table.concat(lines, "\n"))
+  box.post:SetEnabled(ok and FI.ahOpen and true or false)
+  box.post:SetLabel(AX.Post.Confirming() and "Confirm post" or box.left and ("Post (%d left)"):format(box.left) or "Post")
+end
+
+function T:SellPost()
+  local box = self.sell
+  local e = box and box.e
+  if not e then return end
+  if AX.Post.Confirming() then
+    AX.PostStep()
+    return self:SellUpdate()
+  end
+  local q, unit = sellValues(box)
+  if not (q and unit) then return end
+  local want = box.left or q
+  local sent = AX.PostCustom(e.id, want, unit, box.dur)
+  if sent > 0 then
+    local left = want - sent
+    box.left = left > 0 and left or nil
+    if not box.left then
+      FI:Print("Posting %s x%s at %s each.", FI:ItemLink(e.id) or FI:ItemName(e.id), FI.Number(sent), FI.Money(unit))
+    end
+    C_Timer.After(1.5, function()
+      if FI.ahOpen and T.itemID == e.id then FI.Ladder:Load(e.id) end
+    end)
+  elseif AX.Post.msg and AX.Post.msg ~= "" then
+    FI:Print("%s", AX.Post.msg)
+  end
+  self:SellUpdate()
+end
