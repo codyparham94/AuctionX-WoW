@@ -1128,6 +1128,22 @@ do
   -- the terminal's AuctionX page hosts the /ax window
   local tab = CreateFrame()
   eq(AX.CraftsDock(tab), true, "/ax window in the terminal page")
+  -- the page is resized: the window is laid out again for the new width
+  local pw = 1300
+  tab.GetWidth = function()
+    return pw
+  end
+  tab.GetHeight = function()
+    return 700
+  end
+  tab.IsVisible = function()
+    return true
+  end
+  AX.CraftsRefit(tab)
+  eq(AX.UI.W, 1300, "laid out for the wider page")
+  pw = 1000
+  AX.CraftsRefit(tab)
+  eq(AX.UI.W, 1000, "and again for the narrower one")
   eq(AX.CraftsDock(nil), true, "/ax window hidden with the page")
   local realLowest = AX.LowestOther
   AX.LowestOther = function()
