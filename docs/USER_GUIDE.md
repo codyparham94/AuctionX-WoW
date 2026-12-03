@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.2.8**.
+covers every feature of version **3.2.9**.
 
 Contents
 
@@ -218,7 +218,8 @@ was seen. Your own listings are left out (a TSM price can't tell them apart). `T
 column to sort, tick rows and **Add to cart**, click a row to open its chart. The terminal's own crafting page
 is now called **Craft profit**.
 
-Rare find pop-ups are off; `/axt rare on` brings them back (your own Price Alerts are not affected).
+Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back (your own
+Price Alerts are not affected).
 
 **Search items** (top bar) finds any item as you type: click a suggestion (or press Enter) to open its
 chart, or click its star to add it to (or take it off) your watchlist. The watchlist's own box has the stars too. Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.

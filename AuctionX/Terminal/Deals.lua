@@ -392,7 +392,7 @@ end
 -- Deal alerts: after a live scan, a pop-up when new deals add up to enough gold
 -- ---------------------------------------------------------------------------
 local function alert(raw)
-  if FI.settings.dealAlerts == false then return end
+  if FI.settings.dealAlerts ~= true then return end -- AuctionX: off unless turned on (/axt deals alert on)
   local threshold = FI.settings.dealAlertGold or 50000 -- 5g
   local deals = DL:Filter(raw, DL.alertMargin)
   local seen = DL.alerted or {}

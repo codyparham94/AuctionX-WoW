@@ -829,7 +829,7 @@ SlashCmdList.AXTERMINAL = function(msg)
     if arg == "guildalerts on" or arg == "guildalerts off" then
       FI.settings.guildDealAlerts = arg == "guildalerts on" or nil
       return FI:Print("Deal pop-ups after a guildmate's scan are now %s. (Your own scans always %s.)",
-        arg:sub(13), FI.settings.dealAlerts == false and "stay quiet: deal alerts are off" or "pop up")
+        arg:sub(13), FI.settings.dealAlerts ~= true and "stay quiet: deal alerts are off" or "pop up")
     end
     local gold = arg:match("^alert%s+([%d%.]+)")
     if gold then
