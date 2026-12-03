@@ -11,3 +11,5 @@ tools/forever_crawl.json
 WTF/
 SavedVariables/
 *.zip
+blizzard_api.json
+*.db

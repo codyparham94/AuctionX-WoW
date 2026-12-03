@@ -4,7 +4,7 @@
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 -- dungeon sections start closed: `expanded` holds the ones you've opened
----@class GT.LootTab
+---@class AXT.LootTab
 local T = { view = "Items", filter = "All", search = "", expanded = {},
   itemSort = { sort = "price", dir = -1 }, dungeonSort = { sort = "level", dir = 1 } }
 FI.LootTab = T

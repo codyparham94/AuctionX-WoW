@@ -5,7 +5,7 @@
 -- it for, and what the whole thing made. Click a position to see each step.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.PositionsView
+---@class AXT.PositionsView
 local V = { show = "All", sort = { sort = "last", dir = -1 }, expanded = {} }
 FI.PositionsView = V
 local W = FI.Widgets

@@ -9,7 +9,7 @@
 -- relist (each), top (dearest bought), wall (cheapest left, 0 if none), listed, usual price }, ... } }
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Resets
+---@class AXT.Resets
 local RS = {}
 FI.Resets = RS
 

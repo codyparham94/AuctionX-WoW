@@ -9,7 +9,7 @@
 -- that row's chances and amounts move toward what you actually get.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Disenchant
+---@class AXT.Disenchant
 local D = {}
 FI.Disenchant = D
 
@@ -86,7 +86,7 @@ local function band(list, level)
 end
 
 ---Where a piece of gear sits in the disenchanting table.
----@class GT.DEBand
+---@class AXT.DEBand
 ---@field key string       the table row: quality, level band, and weapon or armor for greens
 ---@field quality integer
 ---@field level integer    required level
@@ -96,7 +96,7 @@ end
 -- for all of them. nil when the item can't be disenchanted; known = false while its
 -- info is still loading.
 ---@param itemID integer
----@return GT.DEBand? band
+---@return AXT.DEBand? band
 ---@return boolean known
 function D:Band(itemID)
   if not self:CanDisenchant(itemID) then return nil, true end
@@ -124,9 +124,9 @@ end
 -- What an item can turn into: list of { itemID, chance, avgQty }, or nil.
 -- These only change when you disenchant something, so they're worked out once and
 -- cached (false = "can't be disenchanted"; items still loading aren't cached).
----@alias GT.DEResult { [1]: integer, [2]: number, [3]: number }  material itemID, chance (0-1), average quantity
+---@alias AXT.DEResult { [1]: integer, [2]: number, [3]: number }  material itemID, chance (0-1), average quantity
 
----@class GT.DEPart
+---@class AXT.DEPart
 ---@field id integer
 ---@field chance number
 ---@field qty number      average quantity
@@ -142,7 +142,7 @@ local resultsCache = {}
 function D:ForgetCache() resultsCache = {} end
 FI:On("FI_MARKET_CHANGED", function() resultsCache = {} end) -- mats cost something else there
 ---@param itemID integer
----@return GT.DEResult[]?
+---@return AXT.DEResult[]?
 function D:Results(itemID)
   local c = resultsCache[itemID]
   if c ~= nil then return c or nil end
@@ -155,9 +155,9 @@ end
 -- disenchants: after 20 of your own from that row it's half yours, after 100 mostly yours.
 -- Amounts work the same way, with the table counting as QTY_PRIOR results.
 local PRIOR, QTY_PRIOR = 20, 10
----@param results GT.DEResult[]
+---@param results AXT.DEResult[]
 ---@param seen {n: integer, out: table<integer, {h: integer, q: integer}>}?
----@return GT.DEResult[]
+---@return AXT.DEResult[]
 local function blend(results, seen)
   if not seen or (seen.n or 0) == 0 then return results end
   local out, done = {}, {}
@@ -175,13 +175,13 @@ local function blend(results, seen)
 end
 
 ---@param itemID integer
----@return GT.DEResult[]? results
+---@return AXT.DEResult[]? results
 ---@return boolean known  false while the item's info is still loading
 function D:ComputeResults(itemID)
   local b, known = self:Band(itemID)
   if not b then return nil, known end
   local level = b.level
-  local r ---@type GT.DEResult[]
+  local r ---@type AXT.DEResult[]
   if b.quality == 2 then
     local row = band(GREEN, level)
     local dust, ess = b.weapon and SIDE or MAIN, b.weapon and MAIN or SIDE
@@ -304,7 +304,7 @@ end
 local MINOR = 0.02
 
 -- The oldest price behind a value (ignoring rare extras), for "mat prices 3 days ago"
----@param parts GT.DEPart[]
+---@param parts AXT.DEPart[]
 ---@return integer?
 function D:OldestPrice(parts)
   local oldest
@@ -320,7 +320,7 @@ end
 ---@param maxAge integer?  only material prices seen this recently (seconds; default 7 days)
 ---@return number? value  copper, before the AH cut
 ---@return boolean? complete
----@return GT.DEPart[]? parts
+---@return AXT.DEPart[]? parts
 function D:Value(itemID, maxAge)
   local results = self:Results(itemID)
   if not results then return nil end
@@ -346,7 +346,7 @@ end
 -- copper, before the AH cut). Each disenchant gives one kind of material, and an
 -- amount like "2-5" varies about 30% around its average.
 local QTY_SPREAD = 0.3
----@param parts GT.DEPart[]
+---@param parts AXT.DEPart[]
 ---@return number
 function D:Spread(parts)
   local mean, sq = 0, 0
@@ -373,7 +373,7 @@ local function soldPerDay(id, now)
 end
 
 ---One material of a disenchant and how fast it sells (for the Deals tooltip)
----@class GT.DEMatSales
+---@class AXT.DEMatSales
 ---@field id integer        the material as sold (the other essence size when converted)
 ---@field converted boolean?
 ---@field chance number
@@ -385,12 +385,12 @@ end
 -- carries real value (10%+ of it): its sales a day / how many one item gives.
 -- The slowest one sets the pace. nil while a material's sales aren't known.
 -- Third value: every priced material and its sales, most valuable first.
----@param parts GT.DEPart[]
+---@param parts AXT.DEPart[]
 ---@param value number  what D:Value returned
 ---@param now integer?
 ---@return number? itemsPerDay
 ---@return integer? slowest  the material that sets the pace
----@return GT.DEMatSales[] mats
+---@return AXT.DEMatSales[] mats
 function D:ItemsPerDay(parts, value, now)
   now = now or time()
   local pace, slowest, unknown = nil, nil, false
@@ -470,7 +470,7 @@ end
 
 -- One disenchant's materials, added to its table row in FI.db.deYields
 -- (account-wide: disenchanting works the same on every realm)
----@param key string  GT.DEBand.key
+---@param key string  AXT.DEBand.key
 ---@param got table<integer, integer>  material itemID -> quantity
 function D:Record(key, got, expected)
   if not FI.db or not next(got) then return end

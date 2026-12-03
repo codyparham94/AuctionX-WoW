@@ -4,7 +4,7 @@
 -- open we read those invoices once each and keep a ledger per character.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Ledger
+---@class AXT.Ledger
 local L = {}
 FI.Ledger = L
 local DAY = 86400
