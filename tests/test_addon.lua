@@ -1332,6 +1332,11 @@ do
   T.AXHistory:Run()
   eq(T.AXHistory.running, false, "nothing new: no second pass")
   AuctionX_History = nil
+  -- expiries aren't sales; a jump in price needs two scans; resets' expected profit
+  eq(T.History.Expired(10, 0, 1800), 10, "under 30 min left, 30 min later: all expired")
+  eq(T.History.Expired(0, 8, 1800), 0, "30 min to 2 h left, 30 min later: none yet")
+  eq(T.Resets.Expected(10, 100, 20, 0.95, 2, 1), 70, "what sells in 7 days, less lost deposits")
+  eq(T.Resets.Expected(10, 100, 20, 0.95, nil, 1), nil, "no sales seen: no estimate")
   -- Chart Buy: n at the cheapest listings, others' only
   local lv = { { price = 10, qty = 5, own = 2 }, { price = 12, qty = 4, own = 0 }, { price = 20, qty = 50, own = 0 } }
   local q, cost, top = T.Ladder.ForQty(lv, 6)

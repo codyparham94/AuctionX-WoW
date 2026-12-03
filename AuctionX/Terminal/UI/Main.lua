@@ -267,6 +267,20 @@ function UI:Build()
   self.backBtn, self.fwdBtn = back, fwd
   self:DrawNav()
 
+  -- AuctionX: your gold, just above the window's top right, in the game's coin icons
+  local gold = W.Text(f, 13, C.text, true)
+  gold:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -8, 4)
+  local function drawGold()
+    local m = GetMoney and GetMoney() or 0
+    gold:SetText(GetCoinTextureString and GetCoinTextureString(m) or FI.Coins(m))
+  end
+  drawGold()
+  local goldEvents = CreateFrame("Frame", nil, f)
+  goldEvents:RegisterEvent("PLAYER_MONEY")
+  goldEvents:SetScript("OnEvent", drawGold)
+  f:HookScript("OnShow", drawGold)
+  self.goldText = gold
+
   -- AuctionX: Refresh, left of the close button: pulls in AuctionX's newest prices,
   -- reads your auctions again at the AH and redraws the open tab (one click, one read)
   local refresh = W.Button(f, "Refresh", 64, 20)
