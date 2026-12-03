@@ -12,7 +12,7 @@
 -- UI/SellPresets.lua) posts it without typing them again.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Sell
+---@class AXT.Sell
 local S = {}
 FI.Sell = S
 

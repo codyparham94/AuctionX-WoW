@@ -4,7 +4,7 @@
 -- coming from them: money from sales, and items from auctions that ran out.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.AuctionsTab
+---@class AXT.AuctionsTab
 local T = { sort = { sort = "ends", dir = 1 } }
 FI.AuctionsTab = T
 local W = FI.Widgets

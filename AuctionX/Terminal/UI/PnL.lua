@@ -2,7 +2,7 @@
 -- AuctionX: P&L tab with a shareable card (goblin included)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.PnLTab
+---@class AXT.PnLTab
 local P = { period = "7D", show = "All", view = "Summary", tradeSort = { sort = "t", dir = -1 } }
 FI.PnLTab = P
 -- the period dropdown on P&L and Positions: { text shown, value }

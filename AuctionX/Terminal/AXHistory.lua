@@ -6,7 +6,7 @@
 -- twice. Runs a little each frame after login, and again after each AuctionX scan.
 local AX = select(2, ...)
 local FI = AX.Terminal
----@class GT.AXHistory
+---@class AXT.AXHistory
 local I = {}
 FI.AXHistory = I
 

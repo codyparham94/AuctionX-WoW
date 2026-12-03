@@ -2,7 +2,7 @@
 -- AuctionX: crafting profit screen (/axt2 or /axt craft)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.CraftTab
+---@class AXT.CraftTab
 local K = { prof = "All", sortState = { sort = "profit", dir = -1 }, onlyProfit = false, search = "", view = "Overview",
   profSort = { sort = "pool", dir = -1 }, upSort = { sort = "delta", dir = -1 }, downSort = { sort = "delta", dir = 1 } }
 FI.CraftTab = K

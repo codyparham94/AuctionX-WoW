@@ -6,7 +6,7 @@
 -- day it scanned itself), so charts start with everything Auctionator remembers.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Import
+---@class AXT.Import
 local I = {}
 FI.Import = I
 local PER_FRAME = 250
