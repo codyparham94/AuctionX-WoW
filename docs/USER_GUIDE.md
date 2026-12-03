@@ -220,6 +220,11 @@ is now called **Craft profit**.
 
 Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
 
+**Your own portrait.** Make a folder `Interface\AddOns\AuctionX_Custom` with a 128x128 `portrait.tga`, a
+`Custom.lua` holding `AuctionX_Portrait = "Interface\\AddOns\\AuctionX_Custom\\portrait"` and an
+`AuctionX_Custom.toc` listing `Custom.lua`. The portrait and minimap button then show your picture; updates of
+AuctionX leave that folder alone.
+
 ### 7.2 Raid Items
 
 Fifty raid consumables (flasks, elixirs, potions, runes, food, scrolls, stones, class reagents). Two views,
