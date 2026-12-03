@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.5.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.5.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -20,7 +20,7 @@ tools/               generators (gen_recipes.py, gen_sources.py, gen_items.py, g
                      Wowhead Forever collector (forever_collect.js), sync installers (install-sync.ps1,
                      axsync-client.ps1), release updater (update.ps1)
 tests/               test_addon.lua (mocked WoW API, run via lupa), test_parser.py
-.github/workflows/   ci.yml (lint/format/test/app), release.yml (tag + zip + exe on .toc version bump)
+.github/workflows/   ci.yml (lint/format/test/app), release.yml (tag + zip + exe + CurseForge upload on .toc version bump)
 docs/                this file, USER_GUIDE.md
 ```
 
@@ -490,7 +490,11 @@ start A-Z); `missing` rows always last; nil values last.
 Feature branch -> PR into `integration` (protected, strict up-to-date, checks lint/format/test/app) ->
 PR `integration` -> `main`. Bumping `## Version:` in `AuctionX/AuctionX.toc` and merging to main makes
 `release.yml` tag `v<version>` and publish `AuctionX-<version>.zip` (the `AuctionX/` folder) and
-`AuctionX.exe`. Docs-only changes don't bump the version. Several feature PRs: merge them into one branch
+`AuctionX.exe`, then `tools/curseforge_upload.sh` uploads the same zip to CurseForge project 1846332
+("AuctionX Forever") with the `CF_API_KEY` Actions secret (skipped when the secret is missing). Game versions:
+every "WoW Forever" CurseForge version (type id 88568) whose name matches an `## Interface:` number
+(16001 -> 1.60.1), else the newest Forever version; changelog = the GitHub release notes. CurseForge's own
+"Automatic Packaging" must stay off, or each release is uploaded twice. Docs-only changes don't bump the version. Several feature PRs: merge them into one branch
 and open a single PR to integration (faster with strict protection).
 
 ## 12. Where to change what
