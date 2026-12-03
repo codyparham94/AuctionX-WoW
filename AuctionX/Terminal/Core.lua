@@ -723,6 +723,7 @@ local help = {
   "/axt loot  - dungeon drops worth selling: where they drop, chance and value",
   "/axt autoscan|dock|sound|tooltip on|off",
   "/axt options  - what AuctionX adds to item tooltips, line by line (also the Options button in the window)",
+  "/axt theme [name|number]  - the window's color theme (also in Options); no name lists them",
   "/axt minimap on|off|reset  - the button under the minimap",
   "/axt bank  - your bank at market  |  bank on|off|reset (the panel on the bank window; Alt + drag moves it)",
   "/axt bags  - your bags at market  |  bags on|off|reset (the panel beside your backpack; Alt + drag moves it)",
@@ -801,6 +802,8 @@ SlashCmdList.AXTERMINAL = function(msg)
     FI.UI:Toggle()
   elseif cmd == "overview" then
     FI.UI:Show("overview")
+  elseif cmd == "theme" or cmd == "themes" then
+    FI.ThemeCommand(rest)
   elseif cmd == "rare" then
     local arg = rest:lower()
     local st = FI.settings
