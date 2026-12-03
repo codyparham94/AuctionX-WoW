@@ -682,8 +682,27 @@ local W, COLK = BASE_W, 1
 -- The pages fill the terminal's page at full size: built for DESIGN_H, they drop list
 -- rows (Fit) by however much the page is shorter when the window is first built.
 local DESIGN_H, FIT = 776, 0
+-- Pages without the profession selector (icon row, "< name >") lift their toolbar
+-- into its row and everything below by LIFT; GAIN = that freed height while such a
+-- page is built, so Fit gives it the extra rows.
+local NO_PROF = {
+  deals = true,
+  favorites = true,
+  writs = true,
+  crates = true,
+  cart = true,
+  raid = true,
+  finds = true,
+  inventory = true,
+  gold = true,
+}
+local LIFT, GAIN = 34, 0
 local function Fit(n, rowH)
-  return math.max(4, n - math.ceil(FIT / rowH))
+  local short = FIT - GAIN
+  if short <= 0 then
+    return n + math.floor(-short / rowH)
+  end
+  return math.max(4, n - math.ceil(short / rowH))
 end
 local state = {
   skill = nil,
@@ -901,7 +920,7 @@ local function SourceLines(r)
     end
   elseif how == "trainer" then
     lines[#lines + 1] = "Taught by a "
-      .. AX.RECIPES[state.skill].name
+      .. AX.RECIPES[r.skill or state.skill].name
       .. " trainer"
       .. (src[7] > 0 and (" for " .. Money(src[7])) or "")
       .. (src[1] > 0 and (" at skill " .. src[1]) or "")
@@ -1160,8 +1179,39 @@ end
 -- Data for the window
 ---------------------------------------------------------------------------
 
+-- Favorites list every profession's starred crafts; Crafts, the selected profession's.
+local function RankFavorites()
+  local p, out = Prefs(), {}
+  for _, skill in ipairs(Skills()) do
+    local any = false
+    for spell in pairs(AX.RECIPES[skill].recipes) do
+      if p.fav[spell] then
+        any = true
+        break
+      end
+    end
+    if any then -- only rank professions that hold a favorite
+      for _, r in ipairs(AX.RankProfession(skill, p.qty, state.knownOnly)) do
+        if p.fav[r.spell] then
+          r.skill = skill
+          out[#out + 1] = r
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b)
+    if (a.missing or false) ~= (b.missing or false) then
+      return not a.missing
+    end
+    return a.profit > b.profit
+  end)
+  return out
+end
+
 local function Rerank()
-  ranked = AX.RankProfession(state.skill, Prefs().qty, state.knownOnly)
+  local key = state.tab == "favorites" and "fav" or state.skill
+  ranked = key == "fav" and RankFavorites() or AX.RankProfession(state.skill, Prefs().qty, state.knownOnly)
+  state.rankedFor = key
   recipeItems = nil
   state.dirty = false
 end
@@ -1262,7 +1312,7 @@ local function DrawRow(row, e)
     c[8]:SetText(r.sold and (r.sold >= 10 and ("%d"):format(r.sold) or ("%.1f"):format(r.sold)) or "|cff777777?|r")
     -- Learn: skill needed to learn it ("~" = not known, at most this). Red when
     -- your skill is below it, else the recipe's colour at your skill.
-    local rank = (AX.Char().skills or {})[AX.RECIPES[state.skill].name]
+    local rank = (AX.Char().skills or {})[AX.RECIPES[r.skill or state.skill].name]
     rank = rank and rank.r
     local lc = not rank and "|cffffffff"
       or r.learn and rank < r.learn and "|cffff4040"
@@ -1296,12 +1346,53 @@ local function DrawRow(row, e)
 end
 
 local MarkProfIcons -- defined below
+local LIST_TOP = -96
+
+-- Rows of the crafts list on this page (Favorites has the lifted page's extra rows).
+local function ListRows()
+  return state.tab == "favorites" and win.favRows or LIST_ROWS
+end
+
+-- The profession selector shows only on pages that use it (NO_PROF lists the others);
+-- without it the scan buttons move up into its row and the page's content with them.
+local function Layout()
+  local sel = not NO_PROF[state.tab]
+  for _, b in ipairs(win.profIcons or {}) do
+    b:SetShown(sel)
+  end
+  for _, f in ipairs({ win.prof, win.profPrev, win.profNext }) do
+    f:SetShown(sel)
+  end
+  local y = sel and -40 or -40 + LIFT
+  win.fullBtn:ClearAllPoints()
+  win.fullBtn:SetPoint("TOPLEFT", PAD, y)
+  win.scanBtn:SetShown(sel) -- no profession picked: nothing to scan by profession
+  win.stopBtn:ClearAllPoints()
+  win.stopBtn:SetPoint("LEFT", sel and win.scanBtn or win.fullBtn, "RIGHT", 6, 0)
+  win.sbox:ClearAllPoints()
+  win.sbox:SetPoint("TOPRIGHT", sel and -PAD or -PAD - 30, y) -- clear of the refresh button
+  -- the crafts list (Crafts, Favorites): lifted, with Favorites' extra rows
+  local fav = state.tab == "favorites"
+  local rows = ListRows()
+  win.body:ClearAllPoints()
+  win.body:SetPoint("TOPLEFT", 0, fav and LIFT or 0)
+  win.body:SetPoint("BOTTOMRIGHT")
+  win.card:SetHeight(22 + rows * ROW_H + 8)
+  for i, row in ipairs(win.rows) do
+    row:SetShown(i <= rows)
+  end
+  local bottom = LIST_TOP - rows * ROW_H
+  win.footer.count:SetPoint("TOPLEFT", PAD + 4, bottom - 6)
+  win.footer.stock:SetPoint("TOPLEFT", PAD, bottom - 26)
+end
+
 function AX.RefreshCrafts()
   if not win or not win:IsShown() then
     return
   end
   state.skill = state.skill or DefaultSkill()
-  if state.dirty then
+  local listTab = win.panels[state.tab] == nil
+  if state.dirty or (listTab and state.rankedFor ~= (state.tab == "favorites" and "fav" or state.skill)) then
     Rerank()
   end
   win.gold:SetText(Money(GetMoney()))
@@ -1309,6 +1400,7 @@ function AX.RefreshCrafts()
   win.cartBtn:SetText(picks > 0 and ("Add to cart (%d)"):format(picks) or "Add to cart")
   win.prof:SetText(AX.RECIPES[state.skill].name)
   MarkProfIcons()
+  Layout()
   win.trackBtn:SetText(state.trackedOnly and "All crafts" or "Track crafts")
   win.knownBtn:SetText(state.knownOnly and "All recipes" or "Known only")
   win.profitBtn:SetBackdropBorderColor(unpack(state.profitOnly and ACCENT or EDGE))
@@ -1319,7 +1411,6 @@ function AX.RefreshCrafts()
   local panel = win.panels[state.tab]
   win.body:SetShown(panel == nil)
   -- craft-list filters only where they act: Known only also filters Skill Up
-  local listTab = panel == nil
   for _, b in ipairs({ win.expandBtn, win.trackBtn, win.profitBtn, win.sbox }) do
     b:SetShown(listTab)
   end
@@ -1332,17 +1423,18 @@ function AX.RefreshCrafts()
     return panel.def.refresh(panel)
   end -- the crafts list is hidden: don't draw it
   Flatten(list)
-  state.offset = math.max(0, math.min(state.offset, #flat - LIST_ROWS))
-  for i, row in ipairs(win.rows) do
-    DrawRow(row, flat[i + state.offset])
+  local rows = ListRows()
+  state.offset = math.max(0, math.min(state.offset, #flat - rows))
+  for i = 1, rows do
+    DrawRow(win.rows[i], flat[i + state.offset])
   end
   DrawArrows(win.header, state.sort)
   win.empty:SetShown(#flat == 0)
   win.empty:SetText(
-    state.tab == "favorites" and "No favorites in this profession. Click the star on a craft to add it."
+    state.tab == "favorites" and "No favorites yet. Click the star on a craft (Crafts page) to add it."
       or "Nothing here. Run a Scan at the auction house, or change the filters."
   )
-  local shown = math.min(#flat, state.offset + LIST_ROWS)
+  local shown = math.min(#flat, state.offset + rows)
   win.count:SetText(
     ("%d crafts  |cff777777rows %d-%d of %d, mouse wheel scrolls|r"):format(#list, #flat > 0 and state.offset + 1 or 0, shown, #flat)
   )
@@ -1493,7 +1585,6 @@ local function ItemTip(owner, id)
   GameTooltip:Show()
 end
 
-local LIST_TOP = -96
 local function CreateListRow(i)
   local row = CreateFrame("Button", nil, win.body)
   row:SetSize(W - 2 * PAD, ROW_H)
@@ -1888,6 +1979,13 @@ end
 local TAB_ORDER = { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "gold", "inventory", "cart", "deals" }
 AX.TAB_ORDER = TAB_ORDER
 
+local function FavRows() -- Favorites: the crafts list with the lifted page's extra rows
+  GAIN = LIFT
+  local n = Fit(20, ROW_H)
+  GAIN = 0
+  return n
+end
+
 local function CreateWindow(parent)
   parent = parent or UIParent
   local h = tonumber(parent and parent:GetHeight()) or DESIGN_H
@@ -1982,19 +2080,22 @@ local function CreateWindow(parent)
   local nxt = Button(win, ">", 22, function()
     CycleSkill(1)
   end, 22, 11)
+  win.profNext = nxt
   nxt:SetPoint("RIGHT", refresh, "LEFT", -12, 0)
   win.prof = Ink(win:CreateFontString(nil, "OVERLAY", "GameFontNormal"), HEAD)
   win.prof:SetPoint("RIGHT", nxt, "LEFT", -4, 0)
   win.prof:SetWidth(120)
-  Button(win, "<", 22, function()
+  win.profPrev = Button(win, "<", 22, function()
     CycleSkill(-1)
-  end, 22, 11):SetPoint("RIGHT", win.prof, "LEFT", -4, 0)
+  end, 22, 11)
+  win.profPrev:SetPoint("RIGHT", win.prof, "LEFT", -4, 0)
 
   -- toolbar
   local full = Button(win, "Full Scan", 76, function()
     AX.StartFullScan()
   end)
   full:SetPoint("TOPLEFT", PAD, -40)
+  win.fullBtn = full
   Primary(full)
   full:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -2006,6 +2107,7 @@ local function CreateWindow(parent)
     GameTooltip:Hide()
   end)
   local scan = Button(win, "Scan profession", 108, ScanProfession)
+  win.scanBtn = scan
   scan:SetPoint("LEFT", full, "RIGHT", 6, 0)
   scan:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -2026,6 +2128,7 @@ local function CreateWindow(parent)
     AX.StopScans()
   end)
   stop:SetPoint("LEFT", scan, "RIGHT", 6, 0)
+  win.stopBtn = stop
   win.expandBtn = Button(win, "Expand all", 86, function()
     state.expandAll = not state.expandAll
     wipe(state.expanded)
@@ -2093,11 +2196,12 @@ local function CreateWindow(parent)
   body:SetAllPoints()
   win.body = body
   LIST_ROWS = Fit(20, ROW_H)
+  win.favRows = math.max(LIST_ROWS, FavRows())
   -- list, on a rounded card
-  Card(body, -74, 22 + LIST_ROWS * ROW_H)
+  win.card = Card(body, -74, 22 + LIST_ROWS * ROW_H)
   win.header = Header(body, -74, COLS, state.sort)
   win.rows = {}
-  for i = 1, LIST_ROWS do
+  for i = 1, win.favRows do
     win.rows[i] = CreateListRow(i)
   end
   win.empty = body:CreateFontString(nil, "OVERLAY", "GameFontDisable")
@@ -2120,6 +2224,7 @@ local function CreateWindow(parent)
   local listBottom = LIST_TOP - LIST_ROWS * ROW_H
   win.count = body:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   win.count:SetPoint("TOPLEFT", PAD + 4, listBottom - 6)
+  win.footer = { count = win.count }
   local stock = Button(body, "Stock up", 96, function()
     local p, rows = Prefs(), {}
     for _, r in ipairs(ranked) do
@@ -2133,6 +2238,7 @@ local function CreateWindow(parent)
     AX.StockUp(rows)
   end)
   stock:SetPoint("TOPLEFT", PAD, listBottom - 26)
+  win.footer.stock = stock
   local clear = Button(body, "Clear", 70, function()
     local fav = Prefs().fav
     AX.db.settings.crafts = { qty = {}, tracked = {}, hidden = {}, fav = fav } -- favorites stay
@@ -2146,7 +2252,14 @@ local function CreateWindow(parent)
   win.panels = {}
   local tabs = { crafts = win.tabCrafts, favorites = win.tabFav }
   for _, def in ipairs(AX.PANELS) do
+    GAIN = NO_PROF[def.key] and LIFT or 0
     local f = def.create(win, -76)
+    GAIN = 0
+    if NO_PROF[def.key] then -- no selector here: the page starts LIFT higher
+      f:ClearAllPoints()
+      f:SetPoint("TOPLEFT", 0, LIFT)
+      f:SetPoint("BOTTOMRIGHT")
+    end
     f.def = def
     f.tab = Tab(win, def.label, function()
       AX.OpenTab(def.key)

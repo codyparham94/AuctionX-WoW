@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.8.2**.
+covers every feature of version **3.11.1**.
 
 Contents
 
@@ -169,6 +169,11 @@ page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Rai
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
   selected one has a gold border. Hover for your skill.
 - **`<` name `>`**: step through professions.
+
+The profession icons and `< name >` show only on **Crafts** and **Skill Up**, the pages that work on one
+profession. Every other page (Craft Deals, Favorites, Writs, Crates, Cart, Raid Items, Vendor, Inventory, Gold)
+covers all professions, so it has no profession picker: **Full Scan** and **Stop** move up into that row
+(**Scan profession** is left out there) and the page gets the freed space.
 - **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every page.
 
 
@@ -192,8 +197,8 @@ The heart of AuctionX: every recipe of the selected profession, best profit firs
 
 Toolbar: **Full Scan**, **Scan profession**, **Stop**, **Expand all / Collapse all**, **Track crafts / All
 crafts** (show only tracked crafts), **Known only / All recipes** (only recipes you or an alt know; this
-also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box. The scan
-buttons show on every tab; the list filters only on Crafts and Favorites (Known only also on Skill Up).
+also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box. Full Scan and
+Stop show on every tab, Scan profession only where a profession is picked; the list filters only on Crafts and Favorites (Known only also on Skill Up).
 
 Columns:
 
@@ -228,8 +233,8 @@ for the products to your plan, adds those materials to the Cart, and lists vendo
 ### 7.1b Craft Deals
 
 Its own page (sidebar, under Crafting). Materials used by at least one recipe, listed now 20%+ under their
-usual price over the last **1**, **3** or **7 days** (buttons on the right), for the profession picked at the
-top or, with **All professions**, every one: profession, price now, usual, discount, saving per unit, how many
+usual price over the last **1**, **3** or **7 days** (buttons on the right), for every profession in one list
+(the Profession column says which use it): price now, usual, discount, saving per unit, how many
 units are at that price and what they cost in total, how many recipes use it, how many are listed, and when it
 was seen. Your own listings are left out (a TSM price can't tell them apart). `T` marks a TSM price. Click a
 column to sort, tick rows and **Add to cart**, click a row to open its chart. The terminal's own crafting page
@@ -340,7 +345,7 @@ all your characters hold) to the plan and the Cart, then opens the Cart.
 
 ### 7.7 Favorites
 
-The crafts you starred, per profession, in the same layout as Crafts.
+The crafts you starred, from every profession in one list, best profit first, in the same layout as Crafts.
 
 ### 7.8 Gold
 
@@ -402,13 +407,20 @@ lowest buyout; market value if nobody lists it), with how that compares to its u
 Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and
 click **Post**. All of a stackable item goes up in one post; other items one stack per post.
 
-The game only lets an addon post one auction per click or key press, so that is the floor. AuctionX makes each
-press count: every click on **Post** posts the next ticked item straight away, without waiting for the last one
-to land, and the button shows what's next and how many are left ("Post Fish Oil (2 left)"). Faster still:
-roll the **mouse wheel** over the Post button (one post per notch), or bind a key to **AuctionX: Post from bags:
-post next** in the game's Key Bindings and tap it. (Where the game does let an addon post on a timer, the button
-reads **Post all** and one click posts everything, one every 2 seconds; click **Stop** to stop. AuctionX tries
-that once and remembers if your game says no.)
+Each click on **Post** posts the next ticked item in full: every unit of a stackable good, or every copy of
+gear that doesn't stack (five identical greens go up as five auctions from one click). Only an item split over
+several partial stacks takes one click per stack. Clicks never wait for the last post to land, and the button
+shows what's next and how many are left ("Post Fish Oil (2 left)"). The mouse wheel over the Post button (one
+post per notch) and a key bound to **AuctionX: Post from bags: post next** in the game's Key Bindings work as
+clicks too. (Where the game lets an addon post on a timer, the button reads **Post all** and one click posts
+everything, one every 2 seconds; click **Stop** to stop. AuctionX tries that once and remembers if your game
+says no.)
+
+**Custom sell.** Each row has a **Custom sell** button on the right. It opens a small window for that item:
+type the quantity (**Max** for everything you have), the price each (like `1g 20s 5c`, `35s` or `1.5` for gold;
+**Lowest** puts back the lowest listing), pick 2h / 8h / 24h, and check the total, deposit and how the price
+compares to usual before you click **Post**. Stackable goods and gear that doesn't stack go up in one click.
+An item in several partial stacks goes up one stack per click, and the window counts down how many are left.
 
 If the game asks for confirmation (a price far from usual), the button turns into **Confirm post**. Each row
 shows the deposit the post takes, and the line above the table the ticked total against your gold: a post

@@ -1,7 +1,7 @@
 -- AuctionX: the Post from bags page. Everything in your bags that can go on the
 -- auction house, priced at the lowest listing up now (Post.lua, AX.Post). Tick items,
--- pick a duration and click Post: Post all where the game posts from a timer, else each
--- click (or mouse wheel notch over Post, or the "Post next" key) posts the next item.
+-- pick a duration and click Post: each click (or mouse wheel notch over Post, or the
+-- "Post next" key) posts the next whole item; Post all where the game posts from a timer.
 local AX = select(2, ...)
 local FI = AX.Terminal
 ---@class AXT.PostTab
@@ -11,13 +11,14 @@ local W = FI.Widgets
 local C = FI.colors
 
 local ROW_H = 28
-local NAME_RIGHT = -570
+local SELL_W = 84 -- the Custom sell button at the right of each row
+local NAME_RIGHT = -570 - SELL_W
 local COLS = {
-  { key = "q", label = "Qty", r = -500, dir = -1 },
-  { key = "each", label = "Lowest listing", r = -370, dir = -1 },
-  { key = "vs", label = "vs usual", r = -270, dir = -1 },
-  { key = "dep", label = "Deposit", r = -150, dir = -1 },
-  { key = "total", label = "Total", r = -16, dir = -1 },
+  { key = "q", label = "Qty", r = -500 - SELL_W, dir = -1 },
+  { key = "each", label = "Lowest listing", r = -370 - SELL_W, dir = -1 },
+  { key = "vs", label = "vs usual", r = -270 - SELL_W, dir = -1 },
+  { key = "dep", label = "Deposit", r = -150 - SELL_W, dir = -1 },
+  { key = "total", label = "Total", r = -16 - SELL_W, dir = -1 },
 }
 local MONEY = { each = W.MoneyColumn(), dep = W.MoneyColumn(), total = W.MoneyColumn() }
 
@@ -57,6 +58,11 @@ local function makeRow(parent)
     end
   end
   r.check:SetScript("OnClick", toggle)
+  r.sell = W.Button(r, "Custom sell", SELL_W - 8, 22)
+  r.sell:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+  r.sell:SetScript("OnClick", function()
+    if r.entry then T:OpenCustom(r.entry) end
+  end)
   r:SetScript("OnClick", toggle)
   r:SetScript("OnEnter", function(self)
     if not self.entry then return end
@@ -153,11 +159,13 @@ function T:Build(parent)
   self.post:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
     GameTooltip:AddLine("Post")
-    GameTooltip:AddLine("Posts every ticked item at the lowest price listed now, for the chosen duration: all of it for stackable goods, one stack otherwise.", 0.8, 0.8, 0.8, true)
-    GameTooltip:AddLine("The game allows one post per click, so each click posts the next ticked item straight away, with no waiting in between. Quicker: roll the mouse wheel over this button (one post per notch) or bind a key to AuctionX \"Post next\" in Key Bindings.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Posts ticked items at the lowest price listed now, for the chosen duration. Each click posts a whole item: every unit of a stackable good, or every copy of gear that doesn't stack, in one go. Only items split over several partial stacks take one click per stack.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Clicks never wait for the last post to land. The mouse wheel over this button and the AuctionX \"Post next\" key binding work as clicks too.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   self.post:HookScript("OnLeave", GameTooltip_Hide)
+
+  self:BuildCustom(f)
 
   AX.Post.onChange = function()
     if f:IsVisible() then T:Refresh() end
@@ -200,4 +208,180 @@ function T:Refresh()
   self.post:SetLabel(P.batch and "Stop" or P.Confirming() and "Confirm post"
     or nxt and (P.ClickOnly() and ("Post %s (%d left)"):format(AX.ItemName(nxt.id), left) or ("Post all (%d)"):format(left)) or "Post")
   self.msg:SetText(P.msg or "")
+  self:CustomUpdate()
+end
+
+-- Custom sell: one item, your own quantity, price each and duration, with the deposit
+-- and total, then Post (AX.PostCustom). Commodities and non-stacking items go up in one
+-- post; items in several partial stacks one stack per click, the window counting down.
+local function money(c)
+  c = math.floor(c or 0)
+  local g, sv, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+  local t = {}
+  if g > 0 then t[#t + 1] = g .. "g" end
+  if sv > 0 then t[#t + 1] = sv .. "s" end
+  if cp > 0 or #t == 0 then t[#t + 1] = cp .. "c" end
+  return table.concat(t, " ")
+end
+
+function T:BuildCustom(parent)
+  local box = W.Box(parent, C.panel, C.gold)
+  box:SetSize(360, 250)
+  box:SetPoint("CENTER")
+  box:SetFrameLevel(parent:GetFrameLevel() + 40)
+  box:EnableMouse(true)
+  box:Hide()
+  self.custom = box
+
+  box.icon = box:CreateTexture(nil, "ARTWORK")
+  box.icon:SetSize(24, 24)
+  box.icon:SetPoint("TOPLEFT", 14, -14)
+  box.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  box.title = W.Text(box, 14, C.text)
+  box.title:SetPoint("LEFT", box.icon, "RIGHT", 8, 0)
+  box.title:SetPoint("RIGHT", box, "RIGHT", -14, 0)
+
+  local function label(text, y)
+    local fs = W.Text(box, 12, C.soft)
+    fs:SetText(text)
+    fs:SetPoint("TOPLEFT", 16, y - 6)
+    return fs
+  end
+  label("Quantity", -52)
+  box.qty = W.EditBox(box, 70, "Qty", true)
+  box.qty:SetPoint("TOPLEFT", 120, -52)
+  box.have = W.Text(box, 11, C.muted)
+  box.have:SetPoint("LEFT", box.qty, "RIGHT", 8, 0)
+  local maxB = W.Button(box, "Max", 44, 20)
+  maxB:SetPoint("TOPRIGHT", -14, -55)
+  maxB:SetScript("OnClick", function()
+    if box.e then box.qty:SetText(tostring(box.e.count)); T:CustomUpdate() end
+  end)
+
+  label("Price each", -86)
+  box.price = W.EditBox(box, 120, "e.g. 1g20s", true)
+  box.price:SetPoint("TOPLEFT", 120, -86)
+  local lowB = W.Button(box, "Lowest", 60, 20)
+  lowB:SetPoint("TOPRIGHT", -14, -89)
+  lowB:SetScript("OnClick", function()
+    if box.e and box.e.unit then box.price:SetText(money(box.e.unit)); T:CustomUpdate() end
+  end)
+
+  label("Duration", -120)
+  box.durs = {}
+  local prev
+  for i = 1, 3 do
+    local b = W.Button(box, AX.Post.DurationLabel(i), 56, 22, "pill")
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 120, -120) end
+    b:SetScript("OnClick", function() box.dur = i; T:CustomUpdate() end)
+    box.durs[i], prev = b, b
+  end
+
+  box.info = W.Text(box, 12, C.text)
+  box.info:SetPoint("TOPLEFT", 16, -156)
+  box.info:SetPoint("RIGHT", -14, 0)
+  box.info:SetJustifyH("LEFT")
+  box.info:SetWordWrap(true)
+
+  box.post = W.Button(box, "Post", 150, 28, "gold")
+  box.post:SetPoint("BOTTOMLEFT", 14, 14)
+  box.post:SetScript("OnClick", function() T:CustomPost() end)
+  local cancel = W.Button(box, "Close", 90, 28, "pill")
+  cancel:SetPoint("BOTTOMRIGHT", -14, 14)
+  cancel:SetScript("OnClick", function() box:Hide() end)
+
+  for _, e in ipairs({ box.qty, box.price }) do
+    e:HookScript("OnTextChanged", function() T:CustomUpdate() end)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  end
+  parent:HookScript("OnHide", function() box:Hide() end)
+end
+
+function T:OpenCustom(e)
+  local box = self.custom
+  box.e, box.left, box.dur = e, nil, AX.Post.Duration()
+  box.icon:SetTexture(FI:ItemIcon(e.id) or 134400)
+  box.title:SetText(AX.ItemName(e.id))
+  box.title:SetTextColor(FI:ItemQualityColor(e.id))
+  box.qty:SetText(tostring(e.count))
+  box.price:SetText(e.unit and money(e.unit) or "")
+  box:Show()
+  self:CustomUpdate()
+end
+
+-- what the window would post now: qty, unit price (nil if unreadable)
+local function customValues(box)
+  local q = tonumber(box.qty:GetText() or "")
+  local unit = FI.ParseMoney(box.price:GetText())
+  return q and math.floor(q) or nil, unit
+end
+
+function T:CustomUpdate()
+  local box = self.custom
+  local e = box and box.e
+  if not (e and box:IsShown()) then return end
+  -- the bags change as posts land: follow the item's current entry
+  local fresh
+  for _, o in ipairs(AX.Post.items) do
+    if o.id == e.id then fresh = o end
+  end
+  if not fresh then box:Hide(); return end
+  e, box.e = fresh, fresh
+  if box.left then box.left = math.min(box.left, e.count) end
+  for i, b in pairs(box.durs) do b:SetSelected(i == box.dur) end
+  box.have:SetText(("of %d"):format(e.count))
+  local q, unit = customValues(box)
+  if box.left then q = box.left end
+  local lines = {}
+  if not q or q < 1 or q > e.count then
+    lines[1] = ("|cffff6666Quantity: 1 to %d.|r"):format(e.count)
+  elseif not unit or unit < 1 then
+    lines[1] = "|cffff6666Price: type it like 1g 20s 5c, 35s or 1.5 (gold).|r"
+  else
+    local singles = true
+    for _, l in ipairs(e.locs) do
+      if (l.count or 1) ~= 1 then singles = false end
+    end
+    local whole = e.commodity or singles -- all of it in one post
+    local dep = AX.PostDeposit(e, box.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
+    lines[1] = ("Total %s for %d"):format(FI.Coins(unit * q), q)
+    if dep then
+      lines[1] = lines[1] .. (", deposit %s%s"):format(FI.Coins(dep), whole and "" or " per stack")
+    end
+    local usual = AX.Usual and AX.Usual(e.id)
+    if usual and usual > 0 then
+      lines[2] = ("%s the usual price (%s)."):format(FI.ColoredPercent(unit / usual - 1), FI.Coins(usual))
+    end
+    if not whole and #e.locs > 1 then
+      lines[#lines + 1] = "In several stacks: one stack per click."
+    end
+  end
+  if box.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.left) end
+  box.info:SetText(table.concat(lines, "\n"))
+  local ok = q and q >= 1 and q <= e.count and unit and unit >= 1
+  box.post:SetEnabled(ok and true or false)
+  box.post:SetLabel(AX.Post.Confirming() and "Confirm post" or box.left and ("Post (%d left)"):format(box.left) or "Post")
+end
+
+function T:CustomPost()
+  local box = self.custom
+  local e = box.e
+  if not e then return end
+  if AX.Post.Confirming() then
+    AX.PostStep()
+    return self:CustomUpdate()
+  end
+  local q, unit = customValues(box)
+  if not (q and unit) then return end
+  local want = box.left or q
+  local sent = AX.PostCustom(e.id, want, unit, box.dur)
+  if sent > 0 then
+    local left = want - sent
+    if left <= 0 or e.commodity then
+      box:Hide()
+    else
+      box.left = left
+    end
+  end
+  self:CustomUpdate()
 end

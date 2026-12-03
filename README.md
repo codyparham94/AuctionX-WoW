@@ -48,7 +48,7 @@ button on a profession window, which also selects that profession) opens it on t
   (`!`) and the usual price is used instead.
 - `?` says where the recipe comes from: whether you or an alt know it, the recipe item if one was seen in
   your scans (and its AH price), otherwise most likely a trainer. Click it for a Wowhead link to copy.
-- The star adds a craft to the **Favorites** tab (per profession). `x` hides a craft. **Clear** brings hidden
+- The star adds a craft to the **Favorites** tab (all professions in one list). `x` hides a craft. **Clear** brings hidden
   crafts back and resets tracking and quantities (favorites stay).
 - **Scan** searches this profession's reagents and products, stalest first (same pacing and 150-item cap
   as Watch Scan; click again for the rest). **Expand all**, **Track crafts** (show only ticked crafts),
@@ -73,7 +73,7 @@ button on a profession window, which also selects that profession) opens it on t
   because it has the whole ladder. The parser reads the same TSM data from
   `TradeSkillMaster_AppHelper\AppData.lua` into `latest.json` (`tsm` per item) and uses it the same way.
 - **Craft Deals** (its own page): reagents (your own listings left out) now 20%+ under their usual price over the last
-  **1**, **3** or **7 days**, for this profession or **All professions** (median of the lowest ask per scan, TSM market
+  **1**, **3** or **7 days**, all professions in one list (median of the lowest ask per scan, TSM market
   value if never scanned), with the saving per unit, units at that price and their total cost, how many crafts use it,
   how many are listed and when seen. `T` marks a TSM min-buyout price (no ladder, so units show `?`). Tick rows to
   add them to the cart; click one for its chart.
