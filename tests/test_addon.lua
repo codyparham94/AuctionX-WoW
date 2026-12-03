@@ -1354,7 +1354,7 @@ do
     stacks = stacks + 1
   end
   P.items = {
-    { id = 3, count = 2, unit = 10, commodity = false, locs = { { bag = 0, slot = 3, count = 1 }, { bag = 0, slot = 4, count = 1 } } },
+    { id = 3, count = 3, unit = 10, commodity = false, locs = { { bag = 0, slot = 3, count = 2 }, { bag = 0, slot = 4, count = 1 } } },
   }
   P.ticked[3] = true
   AX.PostClick()
@@ -1364,6 +1364,36 @@ do
   eq(P.ticked[3], true, "ticked until the last stack is up")
   fire("AUCTION_HOUSE_AUCTION_CREATED")
   eq(P.ticked[3], nil, "unticked when the last is up")
+  -- items that don't stack: all of them in one call (multisell), done when the last is up
+  local margs
+  C_AuctionHouse.PostItem = function(_, _, qty, _, buyout)
+    stacks = stacks + 1
+    margs = { qty, buyout }
+  end
+  P.items = {
+    {
+      id = 6,
+      count = 3,
+      unit = 50,
+      commodity = false,
+      locs = { { bag = 1, slot = 1, count = 1 }, { bag = 1, slot = 2, count = 1 }, { bag = 1, slot = 3, count = 1 } },
+    },
+    { id = 7, count = 1, unit = 10, commodity = true, locs = { { bag = 1, slot = 4, count = 1 } } },
+  }
+  P.ticked[6], P.ticked[7] = true, true
+  stacks = 0
+  AX.PostClick()
+  eq(stacks, 1, "one call for all three")
+  eq(margs[1] == 3 and margs[2] == 50, true, "quantity 3, buyout per auction")
+  AX.PostClick()
+  eq(stacks, 1, "the next press goes to the next item, not the same one again")
+  fire("AUCTION_HOUSE_AUCTION_CREATED")
+  eq(P.ticked[6], true, "not done after the first auction")
+  fire("AUCTION_MULTISELL_UPDATE", 3, 3)
+  eq(P.ticked[6], nil, "done when the multisell says all are up")
+  eq(P.inflight[1] and P.inflight[1].id, 7, "the commodity is still on its way")
+  fire("AUCTION_HOUSE_AUCTION_CREATED")
+  eq(#P.inflight, 0, "and then it lands")
   -- Custom sell: your quantity and price; commodities in one post, items one stack per press
   local cargs
   C_AuctionHouse.PostCommodity = function(_, dur, qty, unit)
