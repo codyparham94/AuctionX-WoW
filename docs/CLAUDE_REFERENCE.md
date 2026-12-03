@@ -423,8 +423,9 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
   = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart
   est. cost skip your own units (tier[3]); axparse.py matches (its deposit stays the 24 h one).
-- Gold above the window's top right (UI/Main.lua `UI.goldText`): `GetCoinTextureString(GetMoney())`, on
-  `PLAYER_MONEY` and when shown.
+- Gold in the title bar right of Options, level with it (UI/Main.lua `UI.goldText`, on its own frame at the
+  button's level): `GetCoinTextureString(GetMoney())`, on `PLAYER_MONEY` and when shown; `fitGold` hides it on
+  `OnSizeChanged` when it wouldn't fit left of the centred title.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
   user typing only (each row has a 22 px star: `FI.Alerts:Watch`/`Unwatch`, lit when watched; a star click refocuses the box so
   the list stays open); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with

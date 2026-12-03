@@ -238,7 +238,7 @@ is now called **Craft profit**.
 Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back (your own
 Price Alerts are not affected).
 
-Your gold shows just above the window's top right corner. Est. sold now leaves out listings that were about
+Your gold shows in the title bar, right of the Options button. Est. sold now leaves out listings that were about
 to run out (they most likely expired), and a price that jumps more than 25% has to show in two scans in a row
 before it counts (a wall posted and pulled can't lift it). Resets show an **Est. profit** (what sells back in
 7 days, after the AH cut and lost deposits); the Lab needs 3+ trades (5+ to be firm) and counts every sale 3%

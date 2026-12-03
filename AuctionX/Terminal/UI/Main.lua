@@ -276,18 +276,34 @@ function UI:Build()
   self.backBtn, self.fwdBtn = back, fwd
   self:DrawNav()
 
-  -- AuctionX: your gold, just above the window's top right, in the game's coin icons
-  local gold = W.Text(f, 13, C.text, true)
-  gold:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -8, 4)
+  -- AuctionX: your gold, in the title bar right of Options and level with it, in the
+  -- game's coin icons. It sits on its own frame at the button's level so the title
+  -- strip doesn't cover it, and hides when the window is too narrow to fit it left of
+  -- the centred title.
+  local goldHolder = CreateFrame("Frame", nil, f)
+  goldHolder:SetFrameLevel(top)
+  goldHolder:SetPoint("LEFT", options, "RIGHT", 10, 0)
+  goldHolder:SetSize(1, 20)
+  local gold = W.Text(goldHolder, 13, C.text, true)
+  gold:SetPoint("LEFT")
+  gold:SetJustifyH("LEFT")
+  local titleText = (f.TitleContainer and f.TitleContainer.TitleText) or f.TitleText
+  local function fitGold()
+    local tw = titleText and titleText.GetStringWidth and titleText:GetStringWidth() or 60
+    local room = (f:GetWidth() or 0) / 2 - tw / 2 - ((f.native and 62 or 8) + options:GetWidth() + 10) - 12
+    goldHolder:SetShown((gold:GetStringWidth() or 0) <= room)
+  end
   local function drawGold()
     local m = GetMoney and GetMoney() or 0
     gold:SetText(GetCoinTextureString and GetCoinTextureString(m) or FI.Coins(m))
+    fitGold()
   end
   drawGold()
   local goldEvents = CreateFrame("Frame", nil, f)
   goldEvents:RegisterEvent("PLAYER_MONEY")
   goldEvents:SetScript("OnEvent", drawGold)
   f:HookScript("OnShow", drawGold)
+  f:HookScript("OnSizeChanged", fitGold)
   self.goldText = gold
 
   -- AuctionX: Refresh, left of the close button: pulls in AuctionX's newest prices,
