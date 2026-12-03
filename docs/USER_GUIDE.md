@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.2.0**.
+covers every feature of version **3.2.1**.
 
 Contents
 
@@ -393,7 +393,8 @@ again after each auction house visit. It has a sidebar of pages:
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices).
-- **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
+- **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale. Click an
+  auction (or one on its way by mail) to open its chart.
 - **Post from bags**: see above.
 
 The button at the top right shows the time to the next full scan and turns into **Full scan ready** when
