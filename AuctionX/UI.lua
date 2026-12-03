@@ -144,6 +144,21 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.ShowImport()
   elseif cmd == "theme" or cmd == "themes" then
     AX.Terminal.ThemeCommand(rest)
+  elseif cmd == "prices" or cmd == "tsm" then
+    local src = AX.PriceSources()
+    local scans = AX.House().scans
+    AX.Print(
+      ("price sources, in order: your scans (%d stored)%s, then TradeSkillMaster: %s."):format(
+        #scans,
+        src.history and ", the shared price history" or "",
+        src.tsm == "ok" and "prices loaded"
+          or src.tsm == "nodata" and "installed, but no prices (run the TSM desktop app)"
+          or "not installed"
+      )
+    )
+    if src.tsm ~= "ok" then
+      AX.ShowTSMTip(true)
+    end
   elseif cmd == "watch" then
     local sub, arg = rest:match("^(%S*)%s*(.-)$")
     local id = ParseId(arg)
@@ -169,7 +184,7 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.Refresh()
   else
     AX.Print(
-      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax watch [add|del <link or id>|clear|recipes], /ax theme [name or number]"
+      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax prices (where prices come from), /ax watch [add|del <link or id>|clear|recipes], /ax theme [name or number]"
     )
   end
 end

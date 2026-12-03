@@ -518,11 +518,67 @@ TSM_API = {
 local _, src = AX.Current(2771)
 eq(src, "TSM", "stale scan falls back to TSM")
 eq(AX.UnitCost(2771, 4), 600, "TSM min buyout prices the material")
-eq(AX.Usual(2771), 160, "TSM market value is the usual price")
-eq(AX.GonePerDay(2771), 7, "TSM region sold per day")
+-- our own data comes first; TSM only fills in where we have none
+eq(AX.Usual(2771), 100, "our 7-day median beats TSM's market value")
+eq(AX.GonePerDay(2771) ~= 7, true, "our own sold per day beats TSM's")
+eq(AX.Usual(2772), nil, "no data at all: no usual price")
+TSM_API.GetCustomPriceValue = function(key, item)
+  local t = { ["dbminbuyout"] = 150, ["dbmarket"] = 160, ["dbregionsoldperday"] = 7 }
+  if item == "i:2771" or item == "i:2772" then
+    return t[key]
+  end
+end
+AX.TSM("x", 1) -- a fresh TSM cache for the new values
+advance(61)
+eq(AX.Usual(2772), 160, "no history of our own: TSM market value")
+eq(AX.GonePerDay(2772), 7, "no history of our own: TSM region sold per day")
+eq(AX.PostAt(2771), 100, "post at our usual price, not TSM's")
+eq(AX.PostAt(2772), 160, "post at TSM's market value when we have no history")
+eq(AX.PriceSources().tsm, "ok", "TSM with prices")
+eq(AX.TSMTip(), nil, "no tip when TSM has prices")
 AX.latest[2771] = { t = now, s = "100:10" }
 eq(AX.UnitCost(2771, 4), 400, "a fresh scan beats TSM")
+TSM_API.GetCustomPriceValue = function() end
+advance(61)
+eq(AX.PriceSources().tsm, "nodata", "TSM addon without the desktop app's prices")
+eq(AX.TSMTip(), "appNoticed", "tip: install the TSM desktop app")
 TSM_API = nil
+eq(AX.PriceSources().tsm, "off", "no TSM")
+local tipFlag, tipText = AX.TSMTip()
+eq(tipFlag, "depsNoticed", "tip: install TSM and its app")
+eq(tipText:find("desktop app", 1, true) ~= nil, true, "the tip names the desktop app")
+-- the shared price history (AuctionX_History) counts as our data: usual and sold per day
+do
+  local function b36(n)
+    local d, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    repeat
+      local r = n % 36
+      out = d:sub(r + 1, r + 1) .. out
+      n = math.floor(n / 36)
+    until n == 0
+    return out
+  end
+  -- three points an hour apart: min 300, 330, 360; qty 20 -> 14 -> 10 (10 gone in 2 h)
+  local t0 = now - 3 * 3600
+  local pts = {
+    b36(t0) .. ",8c,k,8c",
+    b36(3600) .. "," .. b36(330) .. ",e," .. b36(330),
+    b36(3600) .. ",a0,a,a0",
+  }
+  AuctionX_History = { t = 42, houses = { [AX.HouseKey()] = { [7778] = table.concat(pts, ";") } } }
+  TSM_API = {
+    GetCustomPriceValue = function(key)
+      return ({ dbmarket = 999, dbregionsoldperday = 1 })[key]
+    end,
+  }
+  advance(61)
+  eq(AX.Usual(7778), 330, "history median beats TSM")
+  eq(AX.GonePerDay(7778), 10 / 7200 * 86400, "sold per day from history quantity drops")
+  eq(AX.PriceSources().history, true, "history addon seen")
+  AuctionX_History, TSM_API = nil, nil
+  advance(61)
+  eq(AX.Usual(7778), nil, "history gone: nothing")
+end
 -- deals: cheap fresh ladder, and a TSM-only price
 AX.latest[2771] = { t = now, s = "50:2,200:5" }
 local d = AX.Deals(999)
@@ -990,11 +1046,14 @@ do
   AX.AddPicksToCart()
   eq(AX.PickCount(), 0, "ticks cleared")
   eq(AX.CartItems()[2771].q, 8, "ticks of one item add up")
-  local realTSM = AX.TSM
+  local realTSM, realUsual = AX.TSM, AX.Usual
   AX.TSM = function(key, id)
     if key == "dbmarket" then
       return ({ [2771] = 120, [2320] = 10 })[id]
     end
+  end
+  AX.Usual = function(id) -- the cart pays up to the usual price
+    return AX.TSM("dbmarket", id)
   end
   commodity[2771] = {
     { unitPrice = 100, quantity = 3, numOwnerItems = 1 },
@@ -1115,7 +1174,7 @@ do
   fire("AUCTION_HOUSE_CLOSED")
   C_AuctionHouse.GetItemCommodityStatus, Enum.ItemCommodityStatus = nil, nil
   wipe(AX.CartItems())
-  AX.TSM = realTSM
+  AX.TSM, AX.Usual = realTSM, realUsual
   AuctionHouseFrame = nil
 end
 
@@ -1140,16 +1199,16 @@ end
 
 -- post: market price in whole copper
 do
-  local realTSM = AX.TSM
-  AX.TSM = function(key, id)
-    return key == "dbmarket" and id == 2771 and 6961 or nil
+  local realTSM, realUsual = AX.TSM, AX.Usual
+  AX.Usual = function(id)
+    return id == 2771 and 6961.4 or nil
   end
   eq(AX.PostAt(2771), 6961, "market in copper")
-  AX.TSM = function(key)
-    return key == "dbmarket" and 30 or nil
+  AX.Usual = function()
+    return 30
   end
   eq(AX.PostAt(2771), 30, "25c-ish items stay in copper")
-  AX.TSM = realTSM
+  AX.Usual = realUsual
   local bag = AX.BagItems()
   eq(bag[1].id, 2771, "bag item listed")
   eq(bag[1].count, 20, "bag count")
@@ -1193,11 +1252,11 @@ do
   end
   eq(AX.BagPostPrice(2771), 42, "bag post at the lowest listing")
   AX.LowestOther = function() end
-  AX.TSM = function(key)
-    return key == "dbmarket" and 30 or nil
+  AX.Usual = function()
+    return 30
   end
   eq(AX.BagPostPrice(2771), 30, "no listing: market")
-  AX.TSM, AX.LowestOther = realTSM, realLowest
+  AX.TSM, AX.Usual, AX.LowestOther = realTSM, realUsual, realLowest
   -- Post all: the click posts the first, the rest follow on a timer
   local P = AX.Post
   local realRebuild, realLoc = P.Rebuild, ItemLocation
