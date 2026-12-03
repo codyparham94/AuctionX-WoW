@@ -88,6 +88,7 @@ read_globals = {
   "RAID_CLASS_COLORS",
   "ScrollBoxListMixin",
   "StaticPopup_Show",
+  "CANCEL",
   "TSM_API",
   "TomTom",
   "TooltipDataProcessor",

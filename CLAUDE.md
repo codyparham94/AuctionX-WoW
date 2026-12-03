@@ -18,7 +18,9 @@ change affects install, commands or the tab list. A PR that changes behaviour wi
 
 - Ban safety: every auction house request starts from a click or key press; no unattended loops or timers
   that send requests. Keep the pacing constants conservative.
-- One hardware click or key press = one purchase step or one post.
+- One hardware click or key press = one purchase step. Posting is the one exception (asked for by the
+  player): Post from bags' **Post all** posts every ticked item from one click, one each `POST_GAP` s,
+  and falls back to one post per click when the game blocks posting outside a click.
 - Only add frames and hooks; never replace Blizzard's or other addons' frames.
 - No personal details (PC names, IPs, account names) in `docs/USER_GUIDE.md`, addon strings or release
   notes: the addon is shared publicly.
