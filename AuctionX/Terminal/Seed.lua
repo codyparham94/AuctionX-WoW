@@ -5,7 +5,7 @@
 -- little each frame, and the data is then dropped from memory.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Seed
+---@class AXT.Seed
 local SD = {}
 FI.Seed = SD
 

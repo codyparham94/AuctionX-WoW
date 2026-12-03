@@ -11,7 +11,7 @@
 -- auction at a time and bought at the AH itself.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Ladder
+---@class AXT.Ladder
 local L = {}
 FI.Ladder = L
 

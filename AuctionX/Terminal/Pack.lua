@@ -12,7 +12,7 @@
 -- reading realm.items.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Pack
+---@class AXT.Pack
 local P = {}
 FI.Pack = P
 
@@ -249,8 +249,8 @@ end
 ---An item's price data: its own, or (with a price pack) a read-only view of it with the
 ---pack's newer price and history. Never save it or write to it.
 ---@param itemID integer
----@param realm GT.Realm?
----@return GT.Item?
+---@param realm AXT.Realm?
+---@return AXT.Item?
 function FI:Item(itemID, realm)
   realm = realm or self:Realm()
   local pk, s = entry(realm, itemID)
@@ -281,7 +281,7 @@ end
 
 ---Just the price (nil when there's none), cheaper than FI:Item
 ---@param itemID integer
----@param realm GT.Realm?
+---@param realm AXT.Realm?
 ---@return integer? copper
 function FI:Price(itemID, realm)
   realm = realm or self:Realm()
@@ -295,7 +295,7 @@ function FI:Price(itemID, realm)
 end
 
 ---Is the item's price one from the pack? (Then `imported` says when it's from.)
----@param it GT.Item?
+---@param it AXT.Item?
 function P.Is(it) return it ~= nil and it.packT ~= nil end
 
 -- Days the pack covers, for "how often is this listed" (same keys as realm.scanDays)

@@ -657,14 +657,14 @@ eq(ma.ahead, 5, "units ahead")
 eq(ma.by, 18, "undercut by")
 eq(ma.repost, 99, "repost suggestion")
 -- a listing whose time ran out since the last look is "ended?", not counted as listed
-local skull = AuctionXDB.chars["Tester"]
-local keepAt = skull.auctionsAt
-skull.auctionsAt = now - 3 * 86400
+local tester = AuctionXDB.chars["Tester"]
+local keepAt = tester.auctionsAt
+tester.auctionsAt = now - 3 * 86400
 local ended = AX.MyAuctions()[1]
 eq(ended.gone, true, "time ran out: ended")
 eq(ended.by, nil, "ended listings are not undercut")
 eq((AX.Holdings()[2771] or { ah = 0 }).ah, 0, "ended listings are not on the AH in Inventory")
-skull.auctionsAt = keepAt
+tester.auctionsAt = keepAt
 
 -- shopping: tracked craft x2 needs 6 ore (have 20) and 2 thread (vendor)
 AX.db.settings.crafts = { qty = { [1] = 2 }, tracked = { [1] = true }, hidden = {} }

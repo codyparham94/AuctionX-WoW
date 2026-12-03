@@ -4,7 +4,7 @@
 -- inside a click.
 local AX = select(2, ...)
 local FI = AX.Terminal
----@class GT.PostTab
+---@class AXT.PostTab
 local T = { sort = { sort = "total", dir = -1 } }
 FI.PostTab = T
 local W = FI.Widgets

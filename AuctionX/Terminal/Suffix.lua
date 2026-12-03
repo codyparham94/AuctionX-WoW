@@ -12,7 +12,7 @@
 -- (only for items that have shown a suffix; only full scans fill it, guild sync doesn't)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.Suffix
+---@class AXT.Suffix
 local SX = {}
 FI.Suffix = SX
 

@@ -13,7 +13,7 @@
 local FI = select(2, ...).Terminal
 local STRIDE_OF_HISTORY = 4
 -- margin = what you pocket per item after any AH cut, divided by what you pay
----@class GT.Deals
+---@class AXT.Deals
 local DL = { minMargin = 0.05, alertMargin = 0.10, maxAge = 3600 }
 FI.Deals = DL
 local CUT = 0.05 -- the AH's cut: set for the market at the start of each search (FI:CutRate)
@@ -22,7 +22,7 @@ DL.DE_PRICE_AGE = 24 * 3600  -- materials priced in the last day only
 DL.DE_SELL_DAYS = 2          -- count only as many as the materials' AH sales cover in 2 days
 
 ---One deal: an item listed under what it's worth. Prices in copper.
----@class GT.Deal
+---@class AXT.Deal
 ---@field id integer
 ---@field kind "Rare"|"Flip"|"Vendor"|"Disenchant"
 ---@field price integer      the cheapest listing
@@ -52,7 +52,7 @@ DL.DE_SELL_DAYS = 2          -- count only as many as the materials' AH sales co
 ---@field cap integer?       Disenchant: most units whose materials sell within DE_SELL_DAYS
 ---@field pace number?       Disenchant: items' worth of materials the AH takes a day (nil = unknown)
 ---@field slowest integer?   Disenchant: the material that sets that pace
----@field mats GT.DEMatSales[]? Disenchant: each material and how fast it sells
+---@field mats AXT.DEMatSales[]? Disenchant: each material and how fast it sells
 ---@field sdEach number?     Disenchant: spread of one item's value after the cut (std. deviation)
 
 local MIN_PROFIT = 100 -- 1s: ignore crumbs
@@ -146,9 +146,9 @@ local function cutoffFor(worth, margin) return worth / (1 + margin) end
 
 -- One item: its best deal at the loosest margin (DL.FLOOR), or nil
 ---@param id integer
----@param it GT.Item
+---@param it AXT.Item
 ---@param now integer
----@return GT.Deal?
+---@return AXT.Deal?
 local function evaluate(id, it, now)
   local levels, qtyKnown = listings(it)
   local cheapest = levels[1]
@@ -273,7 +273,7 @@ end
 
 -- Units and profit of a deal at a stricter margin (e.g. 0.20); nil if it no longer
 -- qualifies. Third value: units listed under that price before any cap.
----@param d GT.Deal
+---@param d AXT.Deal
 ---@param minMargin number
 ---@return integer? units
 ---@return number? profit
@@ -397,7 +397,7 @@ local function alert(raw)
   local deals = DL:Filter(raw, DL.alertMargin)
   local seen = DL.alerted or {}
   local fresh, total = 0, 0
-  local top ---@type GT.Deal?
+  local top ---@type AXT.Deal?
   local now = {}
   for _, d in ipairs(deals) do
     now[d.id] = true
