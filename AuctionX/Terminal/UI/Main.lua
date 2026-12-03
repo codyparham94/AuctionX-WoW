@@ -22,7 +22,7 @@ UI.GROUPS = {
   { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "loot", "Loot" }, { "lab", "Lab" } } },
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
-  { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" } } },
+  { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "upgrades", "Gear Upgrades" } } },
   { "Portfolio", { { "post", "Post from bags" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
     { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
@@ -461,6 +461,7 @@ function UI:Build()
   end
   self.tabs.ax = hostTab("CraftsDock", "AuctionX's recipe data is missing.")
   self.tabs.post = FI.PostTab:Build(body)
+  self.tabs.upgrades = FI.UpgradesTab:Build(body)
   -- The newest tab is built on its own: if it fails, the error is reported and the
   -- other tabs still work (an empty Ledger tab instead of a broken window).
   local built, ledger = pcall(function() return FI.LedgerTab:Build(body) end)

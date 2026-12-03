@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02 and 2026-12-03 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: prices per random suffix.
 -- Gear like "Bloodwoven Wraps of the Owl" / "...of the Monkey" is one item ID with a
 -- random suffix, and the suffix decides most of what it's worth. Prices keyed by item
@@ -7,7 +7,8 @@
 -- daily history, and deals and tooltips judge a suffixed item by its own suffix.
 --
 -- Saved in realm.sfx[itemID][suffixID] = {
---   n = "Bloodwoven Wraps of the Owl", seen, mkt, min, qty, d = depth (flat price,
+--   n = "Bloodwoven Wraps of the Owl", l = its item string (for its stats: Gear Upgrades),
+--   seen, mkt, min, qty, d = depth (flat price,
 --   quantity pairs, cheapest first), h = { day, market price, ... } one point per day }
 -- (only for items that have shown a suffix; only full scans fill it, guild sync doesn't)
 ---@type string, AuctionXTerminal
@@ -101,6 +102,9 @@ function SX.Read(acc, names, itemID, link, unit, count)
   e[#e + 1] = unit
   e[#e + 1] = count
   if name then names[itemID .. ":" .. suffix] = name end
+  -- AuctionX: the item string too, so Gear Upgrades can read this suffix's stats
+  local str = link:match("item:[%-%d:]+")
+  if str then names["l:" .. itemID .. ":" .. suffix] = str end
 end
 
 local function byPrice(a, b) return a[1] < b[1] end
@@ -124,6 +128,7 @@ function SX:Save(realm, acc, names, now, markGone)
       local v = item[suffix]
       if not v then v = { h = {} }; item[suffix] = v end
       v.n = names[itemID .. ":" .. suffix] or v.n
+      v.l = names["l:" .. itemID .. ":" .. suffix] or v.l
       v.mkt, v.min, v.qty, v.seen = H.MarketPrice(flat, qty), flat[1], qty, now
       v.d = H.Depth(flat, 10)
       -- one point a day: the day's latest market price

@@ -59,7 +59,7 @@ button on a profession window, which also selects that profession) opens it on t
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
 - Pages: **Timed Trades** (Market); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting); **Cart**, **Raid Items**,
-  **Vendor** (Shopping); **Gold**, **Inventory** (Portfolio).
+  **Vendor**, **Gear Upgrades** (Shopping); **Gold**, **Inventory** (Portfolio).
 - **Timed Trades**: items cheap at the quiet morning hours and dearer at the busy evening ones on most of the last
   7 days (hourly prices from the shared price database), with buy and sell prices, profit after the cut and
   deposit, days held and a suggested amount a day.
@@ -84,7 +84,7 @@ button on a profession window, which also selects that profession) opens it on t
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
   unlimited-stock reagent prices.
 - **Other tabs**. On any table, left click opens the item's Chart page and right click opens the item's
-  price history. Only the Cart's **Buy next** / **Buy all**, the Chart's **Buy** and Post from bags' **Post all** buy or post.
+  price history. Only the Cart's **Buy next** / **Buy all**, the Chart's **Buy**, Gear Upgrades' **Buy** and Post from bags' **Post all** buy or post.
   - **Ticks and Add to cart**: every craft and material row on Crafts, Favorites, Raid Items (both views), Skill Up,
     Crates and Writs has a tick box on its left (the item itself, with the row's quantity: crafts x yield for a
     craft, the needed count for a material). **Add to cart** (bottom right of the window) puts every ticked row in
@@ -111,6 +111,9 @@ button on a profession window, which also selects that profession) opens it on t
   - **Inventory**: every item across characters (bags, bank, mail, on the AH), valued at the usual price,
     with gold, items, auctions and net worth.
   - **Vendor**: listings below what a vendor pays for them.
+  - **Gear Upgrades** (warriors: Arms, Fury, Protection): the best AH upgrade per equipment slot for your level
+    and spec, from the last scan: stat weights, a max price, % upgrade, the total for every slot, other options
+    per slot; right-click to buy (search, then Buy on the live price).
   - **Crates**: Waylaid Crates listed on the AH, with the cheapest way to fill each one (buying vs crafting
     each part), ranked by gold per Merchant's Favor.
   - **Skill Up**: the cheapest way from your current skill to a target (75/150/225/300, default your cap),
