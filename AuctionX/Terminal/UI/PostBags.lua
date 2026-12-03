@@ -1,7 +1,7 @@
 -- AuctionX: the Post from bags page. Everything in your bags that can go on the
 -- auction house, priced at the lowest listing up now (Post.lua, AX.Post). Tick items,
--- pick a duration and click Post: Post all where the game posts from a timer, else each
--- click (or mouse wheel notch over Post, or the "Post next" key) posts the next item.
+-- pick a duration and click Post: each click (or mouse wheel notch over Post, or the
+-- "Post next" key) posts the next whole item; Post all where the game posts from a timer.
 local AX = select(2, ...)
 local FI = AX.Terminal
 ---@class AXT.PostTab
@@ -159,8 +159,8 @@ function T:Build(parent)
   self.post:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
     GameTooltip:AddLine("Post")
-    GameTooltip:AddLine("Posts every ticked item at the lowest price listed now, for the chosen duration: all of it for stackable goods, one stack otherwise.", 0.8, 0.8, 0.8, true)
-    GameTooltip:AddLine("The game allows one post per click, so each click posts the next ticked item straight away, with no waiting in between. Quicker: roll the mouse wheel over this button (one post per notch) or bind a key to AuctionX \"Post next\" in Key Bindings.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Posts ticked items at the lowest price listed now, for the chosen duration. Each click posts a whole item: every unit of a stackable good, or every copy of gear that doesn't stack, in one go. Only items split over several partial stacks take one click per stack.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Clicks never wait for the last post to land. The mouse wheel over this button and the AuctionX \"Post next\" key binding work as clicks too.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   self.post:HookScript("OnLeave", GameTooltip_Hide)
@@ -212,8 +212,8 @@ function T:Refresh()
 end
 
 -- Custom sell: one item, your own quantity, price each and duration, with the deposit
--- and total, then Post (AX.PostCustom). Commodities go up in one post; other items one
--- stack per click, the window counting down what is left.
+-- and total, then Post (AX.PostCustom). Commodities and non-stacking items go up in one
+-- post; items in several partial stacks one stack per click, the window counting down.
 local function money(c)
   c = math.floor(c or 0)
   local g, sv, cp = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
@@ -338,17 +338,22 @@ function T:CustomUpdate()
   elseif not unit or unit < 1 then
     lines[1] = "|cffff6666Price: type it like 1g 20s 5c, 35s or 1.5 (gold).|r"
   else
-    local dep = AX.PostDeposit(e, box.dur, e.commodity and q or math.min(q, e.locs[1] and e.locs[1].count or q))
+    local singles = true
+    for _, l in ipairs(e.locs) do
+      if (l.count or 1) ~= 1 then singles = false end
+    end
+    local whole = e.commodity or singles -- all of it in one post
+    local dep = AX.PostDeposit(e, box.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
     lines[1] = ("Total %s for %d"):format(FI.Coins(unit * q), q)
     if dep then
-      lines[1] = lines[1] .. (", deposit %s%s"):format(FI.Coins(dep), e.commodity and "" or " per stack")
+      lines[1] = lines[1] .. (", deposit %s%s"):format(FI.Coins(dep), whole and "" or " per stack")
     end
     local usual = AX.Usual and AX.Usual(e.id)
     if usual and usual > 0 then
       lines[2] = ("%s the usual price (%s)."):format(FI.ColoredPercent(unit / usual - 1), FI.Coins(usual))
     end
-    if not e.commodity and #e.locs > 1 then
-      lines[#lines + 1] = "One stack per click (the game posts these one by one)."
+    if not whole and #e.locs > 1 then
+      lines[#lines + 1] = "In several stacks: one stack per click."
     end
   end
   if box.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.left) end
