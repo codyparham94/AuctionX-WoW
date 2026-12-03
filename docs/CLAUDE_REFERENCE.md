@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -281,7 +281,12 @@ line `AX.Post.msg`. **Post all** (`PostClick`): sets `P.batch`, posts the first 
 `BatchNext` posts the next every `POST_GAP` (2 s) via `PostStep(true)`, waiting for the bags to settle. Stops
 when nothing is ticked, the AH closes, a post needs a confirm, Post is clicked again, or a timed post is
 blocked: `ADDON_ACTION_BLOCKED`/`FORBIDDEN` for AuctionX, a pcall error, or no `AUCTION_HOUSE_AUCTION_CREATED`
-within `POST_WAIT` (`P.pending`). Blocked sets `P.blocked` (session): then each click posts one item. `/ax post` (`AX.TogglePost`)
+within `POST_WAIT` (`P.pending`). Blocked sets `P.blocked` (session): then each click posts one item.
+Deposit: `AX.PostDeposit(e, dur)` = `CalculateCommodityDeposit` / `CalculateItemDeposit` (nil if missing);
+`PostStep` refuses when it is over `GetMoney()`; the page shows a Deposit column and the ticked total vs gold.
+A post counts only on `AUCTION_HOUSE_AUCTION_CREATED` (`Created`: untick, chat line, message); a
+`UI_ERROR_MESSAGE` / `AUCTION_HOUSE_SHOW_ERROR` within `POST_WAIT` of a post (`Refused`) marks it not posted
+and stops Post all. `BAG_UPDATE_DELAYED` only rebuilds the list. `/ax post` (`AX.TogglePost`)
 opens that page. Durations index 1/2/3 labelled from
 `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved `postDuration`. `PostStep`: first ticked item with a
 price; commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur, oneStack, nil,
