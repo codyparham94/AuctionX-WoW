@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -227,8 +227,9 @@ mails each count once.
 the scan buttons and profession switcher always. The window (`AuctionXCrafts`) only ever shows inside the
 terminal's AuctionX page (`AX.CraftsDock(page)`: built inside the page at scale 1, top-centred; `nil`
 hides it). `W` = the page's width when first built (min `BASE_W` 942; also `AX.UI.W`); columns are laid out
-for 942 and stretched by `COLK` (`AX.UI.COLK`), so a terminal resized later keeps the first width until
-`/reload`. Terminal sizes: cells use `W.Font(13)`, headers `W.Font(12)` (`TermFont`), rows `ROW_H` 28 (deals 26,
+for 942 and stretched by `COLK` (`AX.UI.COLK`), and laid out again when the page is resized
+(`WatchSize` hooks the page's OnSizeChanged/OnShow, 0.3 s settle, then `Refit`: a new window for the new
+width and height, same tab; `win.builtW/H` = the size it was built for; the old frames stay hidden). Terminal sizes: cells use `W.Font(13)`, headers `W.Font(12)` (`TermFont`), rows `ROW_H` 28 (deals 26,
 panels' `ROW` 26), no title text (profession icons sit there). Built for `DESIGN_H = 776`; `Fit(n, rowH)` (also `AX.UI.Fit`, used by every panel's table) drops
 rows by however much the page is shorter when the window is first built (min 4; an unlaid page counts as
 550, the smallest). Sized `W` x `DESIGN_H` right after it is made, so a build error leaves it visible; the
@@ -351,7 +352,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   material rows, deal rows and RecipeInfo) opens the terminal's Chart on the item (`ChartTab:SetItem`,
   `UI:Show("chart")`); a recipe row opens its product's chart when the click is in the name column, else it
   expands.
-- Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a list under the box on
+- Terminal Auctions page: a row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
+- Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
   user typing only; `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
   first. Used by the Chart watchlist box (click = watch + chart). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from

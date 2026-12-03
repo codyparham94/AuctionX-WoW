@@ -1797,12 +1797,14 @@ local function CreateWindow(parent)
   end
   FIT = math.max(0, DESIGN_H - h)
   local pw = tonumber(parent and parent:GetWidth()) or 0
+  local builtH = tonumber(parent and parent:GetHeight()) or 0
   W = math.max(BASE_W, math.floor(pw))
   COLK = (W - 2 * PAD) / (BASE_W - 2 * PAD)
   AX.UI.W, AX.UI.COLK = W, COLK
   win = CreateFrame("Frame", "AuctionXCrafts", parent, "BackdropTemplate")
   win:SetPoint("TOP")
   win:SetSize(W, DESIGN_H) -- the real height is set below, once the rows are placed
+  win.builtW, win.builtH = pw, builtH -- the page size it was laid out for (Refit)
   -- the terminal's AuctionX page (AX.CraftsDock): clear, no frame of its own
   win:EnableMouse(true)
 
@@ -2122,6 +2124,46 @@ end
 
 -- The terminal's AuctionX page shows this window inside itself at full size; nil
 -- hides it (the page closed). False without recipe data.
+-- The page changed size (the terminal was resized): lay the window out again for the
+-- new size, on the same tab. Waits for the resize to settle.
+local function Refit(parent)
+  if not (win and win.hosted == parent and parent:IsVisible()) then
+    return
+  end
+  local w, h = tonumber(parent:GetWidth()) or 0, tonumber(parent:GetHeight()) or 0
+  if math.abs(w - (win.builtW or 0)) < 3 and math.abs(h - (win.builtH or 0)) < 3 then
+    return
+  end
+  -- ponytail: the old frames are hidden, not freed (WoW can't free frames); a resize
+  -- costs one window's worth of frames, fine for the few resizes a session sees
+  win:Hide()
+  win = nil
+  CreateWindow(parent)
+  AX.CraftsDock(parent)
+  AX.SelectTab(state.tab or "crafts")
+end
+
+local refitWatched = {}
+local function WatchSize(parent)
+  if refitWatched[parent] or not parent.HookScript then
+    return
+  end
+  refitWatched[parent] = true
+  local token = 0
+  local function later()
+    token = token + 1
+    local mine = token
+    C_Timer.After(0.3, function()
+      if mine == token then
+        Refit(parent)
+      end
+    end)
+  end
+  parent:HookScript("OnSizeChanged", later)
+  parent:HookScript("OnShow", later)
+end
+AX.CraftsRefit = Refit
+
 function AX.CraftsDock(parent)
   if not AX.RECIPES then
     return false
@@ -2135,6 +2177,7 @@ function AX.CraftsDock(parent)
   if not win then
     CreateWindow(parent)
   end
+  WatchSize(parent)
   if win.hosted ~= parent then
     win.hosted = parent
     win:SetParent(parent)
