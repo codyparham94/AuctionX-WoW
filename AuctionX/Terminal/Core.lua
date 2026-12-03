@@ -390,6 +390,44 @@ function FI:FindItem(text)
   return prefix
 end
 
+-- Items whose name holds text (2+ letters), for a search box's suggestions: names
+-- that start with it first, then the rest, each alphabetical; at most max.
+---@return { id: integer, name: string, icon: any }[]
+function FI:MatchItems(text, max)
+  local needle = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if #needle < 2 or self:ItemIDFromLink(text) then return {} end
+  local seen, starts, has = {}, {}, {}
+  local function try(itemID, name)
+    if seen[itemID] or type(name) ~= "string" then return end
+    local at = name:lower():find(needle, 1, true)
+    if not at then return end
+    seen[itemID] = true
+    local list = at == 1 and starts or has
+    list[#list + 1] = { id = itemID, name = name }
+  end
+  local realm = self:Realm()
+  local known = AX.db and AX.db.items or {}
+  for itemID, it in pairs(realm and realm.items or {}) do
+    local k = known[itemID]
+    try(itemID, (FI.GetItemInfo(itemID)) or it.n or (type(k) == "table" and k.n))
+  end
+  for itemID, it in pairs(known) do
+    if type(it) == "table" then try(itemID, it.n) end
+  end
+  local function byName(a, b) return a.name < b.name end
+  table.sort(starts, byName)
+  table.sort(has, byName)
+  local out = {}
+  for _, list in ipairs({ starts, has }) do
+    for _, e in ipairs(list) do
+      if #out >= max then return out end
+      e.icon = self:ItemIcon(e.id)
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
 -- ---------------------------------------------------------------------------
 -- Saved data
 -- ---------------------------------------------------------------------------

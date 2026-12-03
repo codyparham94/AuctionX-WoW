@@ -143,11 +143,11 @@ function T:Build(parent)
 
   self.post = W.Button(f, "Post", 240, 32, "gold")
   self.post:SetPoint("BOTTOMRIGHT", -16, 16)
-  self.post:SetScript("OnClick", function() AX.PostStep() end)
+  self.post:SetScript("OnClick", function() AX.PostClick() end)
   self.post:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_TOP")
-    GameTooltip:AddLine("Post")
-    GameTooltip:AddLine("Each click posts one ticked item at the lowest price listed now, for the chosen duration: all of it for stackable goods, one stack otherwise. The game only lets an addon post inside a click.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Post all")
+    GameTooltip:AddLine("Posts every ticked item, one every 2 seconds, at the lowest price listed now, for the chosen duration: all of it for stackable goods, one stack otherwise. Click again to stop. If the game won't post outside a click, each click posts one item.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   self.post:HookScript("OnLeave", GameTooltip_Hide)
@@ -186,6 +186,7 @@ function T:Refresh()
   local dur = P.Duration()
   for i, b in pairs(self.durs) do b:SetSelected(i == dur) end
   local nxt = P.Next()
-  self.post:SetLabel(P.Confirming() and "Confirm post" or nxt and ("Post " .. AX.ItemName(nxt.id)) or "Post")
+  self.post:SetLabel(P.batch and "Stop" or P.Confirming() and "Confirm post"
+    or nxt and (P.blocked and ("Post " .. AX.ItemName(nxt.id)) or ("Post all (%d)"):format(n)) or "Post")
   self.msg:SetText(P.msg or "")
 end
