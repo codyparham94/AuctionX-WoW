@@ -15,7 +15,7 @@ local COLS = {
   { key = "top", label = "Up to", r = -526 },
   { key = "cost", label = "Cost", r = -424 },
   { key = "relist", label = "Relist at", r = -322 },
-  { key = "profit", label = "Profit", r = -206 },
+  { key = "profit", label = "Est. profit", r = -206 },
   { key = "days", label = "Sells back", r = -100 },
   { key = "sold", label = "Sold/Day", r = -16 },
 }
@@ -79,8 +79,14 @@ local function makeRow(parent)
       GameTooltip:AddDoubleLine("Then the cheapest left", "none: you set the price", m[1], m[2], m[3], 1, 1, 1)
     end
     GameTooltip:AddDoubleLine("Relist at", FI.Coins(x.relist) .. " each", m[1], m[2], m[3], 1, 1, 1)
-    GameTooltip:AddDoubleLine("Profit if all sell (after the " .. FI:CutText() .. " cut)", "+" .. FI.Coins(x.profit), m[1], m[2], m[3], C.up[1], C.up[2], C.up[3])
-    local dep = FI.Auctions:DepositEach(x.id)
+    if x.profit then
+      local pc = x.profit > 0 and C.up or C.down
+      GameTooltip:AddDoubleLine(("Est. profit in %d days"):format(FI.Resets.HORIZON), (x.profit > 0 and "+" or "") .. FI.Coins(math.floor(x.profit + 0.5)), m[1], m[2], m[3], pc[1], pc[2], pc[3])
+    else
+      GameTooltip:AddDoubleLine("Est. profit", "? (no sales seen yet)", m[1], m[2], m[3], C.muted[1], C.muted[2], C.muted[3])
+    end
+    GameTooltip:AddDoubleLine("Best case, if every unit sells", "+" .. FI.Coins(math.floor(x.best + 0.5)), m[1], m[2], m[3], 1, 1, 1)
+    local dep = x.deposit
     if dep then
       GameTooltip:AddDoubleLine("Deposit to relist them all", FI.Coins(dep * x.units) .. " (back as they sell)", m[1], m[2], m[3], 1, 1, 1)
       GameTooltip:AddLine("|cffe8b84aLost on any that expire unsold: relisting slow sellers costs it again each time.|r", 1, 1, 1, true)
@@ -90,7 +96,7 @@ local function makeRow(parent)
     GameTooltip:AddDoubleLine("Sold a day (est.)", perDay(x.soldPerDay), m[1], m[2], m[3], 1, 1, 1)
     GameTooltip:AddDoubleLine("Listed in total", FI.Number(x.listed), m[1], m[2], m[3], 1, 1, 1)
     GameTooltip:AddLine(" ")
-    GameTooltip:AddLine("|cff9e998fRelist price: its usual 14-day price, or just under the cheapest listing left. Est. sold counts cancelled and expired listings too, so selling back can take longer than shown. Others may relist cheap: only spend what you can hold.|r", 1, 1, 1, true)
+    GameTooltip:AddLine(("|cff9e998fEst. profit: what sells back in %d days at its est. sales a day, after the %s cut, minus deposits lost relisting the rest daily; units left over count at what they cost. Relist price: its usual 14-day price, or just under the cheapest listing left. Est. sold can still count cancelled listings, so selling back can take longer than shown. Others may relist cheap: only spend what you can hold.|r"):format(FI.Resets.HORIZON, FI:CutText()), 1, 1, 1, true)
     GameTooltip:AddLine("|cff9e998fClick: find it on the AH. Right-click: its profile.|r")
     GameTooltip:Show()
   end)
@@ -126,7 +132,7 @@ local function updateRow(r, i)
   r.cells.relist:SetMoney(x.relist)
   setColor(r.cells.relist, C.soft)
   r.cells.profit:SetMoney(x.profit, true)
-  setColor(r.cells.profit, C.up)
+  setColor(r.cells.profit, not x.profit and C.muted or x.profit > 0 and C.up or C.down)
   r.cells.days:SetText(daysText(x.days))
   setColor(r.cells.days, not x.days and C.muted or x.days > 3 and C.down or C.text)
   r.cells.sold:SetText(perDay(x.soldPerDay))
@@ -198,6 +204,6 @@ function D:RefreshResets()
   else
     self.resetEmpty:Hide()
   end
-  self.resetFooter:SetText(t and ("%d reset%s from your full scan %s  ·  buys everything under 80%% of the usual price  ·  profit after the %s cut, if every unit sells"):format(
-    #rows, #rows == 1 and "" or "s", FI.Ago(t), FI:CutText()) or "")
+  self.resetFooter:SetText(t and ("%d reset%s from your full scan %s  ·  buys everything under 80%% of the usual price  ·  est. profit: what sells in %d days, after the %s cut and lost deposits"):format(
+    #rows, #rows == 1 and "" or "s", FI.Ago(t), FI.Resets.HORIZON, FI:CutText()) or "")
 end

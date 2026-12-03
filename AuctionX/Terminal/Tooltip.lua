@@ -178,7 +178,7 @@ local function addLines(tooltip, itemID, link)
       local n = FI.Disenchant:Samples(itemID)
       if n > 0 then detail(("Odds include %d of your disenchants"):format(n), "") end
     end
-    tooltip:AddLine("|cff9e998fGreen pays the most after the 5% AH cut.|r")
+    tooltip:AddLine("|cff9e998fGreen pays the most after the " .. FI:CutText() .. " AH cut.|r")
   end
   tooltip.fiLastItem, tooltip.fiLastAdded = itemID, GetTime()
   tooltip:Show()

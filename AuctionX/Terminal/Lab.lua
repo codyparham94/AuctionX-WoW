@@ -16,7 +16,8 @@ local DAY = 86400
 local CUT = 0.05 -- the AH's cut: set for the market at the start of each test (FI:CutRate)
 LB.LOOKBACK = 60 * DAY   -- history used
 LB.MIN_DAYS = 7          -- an item needs this many days of prices to be tested
-LB.MIN_TRADES = 2        -- a result needs this many trades to be shown
+LB.MIN_TRADES = 3        -- a result needs this many trades to be shown (two can be luck)
+LB.UNDERCUT = 0.03       -- every sale is taken 3% under the day's price: you get undercut
 LB.MIN_WIN = 0.6         -- ...and to have made money on this share of them (one lucky week isn't a pattern)
 LB.DAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 LB.DAY_FULL = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }
@@ -40,9 +41,12 @@ function LB:Series(itemID, now)
   local raw = realm and realm.items[itemID]
   local it = FI.Pack:Walk(realm, itemID, raw, now - self.LOOKBACK)
   if not it or not it.h then return nil end
+  CUT = FI:CutRate() -- (the Profile tab tests without a Run)
   local tz = tzOffset(now)
   local list = FI.History.CandleSeries(it, DAY, tz)
-  local s = { days = {}, price = {}, sold = {} }
+  -- one deposit lost a trade: an auction undercut once expires and is posted again
+  -- (0 until a post of yours has taught AuctionX the deposit rate)
+  local s = { days = {}, price = {}, sold = {}, dep = FI.Auctions and FI.Auctions:DepositEach(itemID) or 0 }
   local from = now - self.LOOKBACK
   local all = {}
   for _, c in ipairs(list) do
@@ -64,12 +68,14 @@ function LB:Series(itemID, now)
   return s
 end
 
--- How a list of trades did. Each trade: { buyDay, sellDay, buy, sell }
-local function summarize(trades)
+-- How a list of trades did. Each trade: { buyDay, sellDay, buy, sell }. A sale counts
+-- LB.UNDERCUT under its day's price, after the AH cut, less one deposit (s.dep).
+local function summarize(trades, s)
   if #trades == 0 then return nil end
+  local dep = s and s.dep or 0
   local n, wins, sumPct, sumProfit, best, worst = #trades, 0, 0, 0, -math.huge, math.huge
   for _, tr in ipairs(trades) do
-    local profit = tr.sell * (1 - CUT) - tr.buy
+    local profit = tr.sell * (1 - LB.UNDERCUT) * (1 - CUT) - tr.buy - dep
     local pct = profit / tr.buy * 100
     tr.profit, tr.pct = profit, pct
     if profit > 0 then wins = wins + 1 end
@@ -90,14 +96,14 @@ function LB:WeeklyFlip(s, buyDow, sellDow)
       trades[#trades + 1] = { buyDay = d, sellDay = d + hold, buy = s.price[d], sell = s.price[d + hold] }
     end
   end
-  local r = summarize(trades)
+  local r = summarize(trades, s)
   if r then r.buyDow, r.sellDow, r.hold = buyDow, sellDow, hold end
   return r
 end
 
 LB.MIN_EDGE = 3           -- % average return a result needs, after the cut
 LB.MIN_LISTED = 0.75      -- share of days in its span an item must have a price on
-LB.FIRM_TRADES = 3        -- fewer trades than this: shown as early
+LB.FIRM_TRADES = 5        -- fewer trades than this: shown as early
 LB.SHARE = 0.1            -- of a day's estimated sales, what one player can sell at a time
 
 ---The weekly flip for an item. Days you pick are tested as they are. A day left as nil
@@ -138,7 +144,7 @@ function LB:BestWeekly(s, buyDow, sellDow)
       end
     end
   end
-  local r = summarize(trades)
+  local r = summarize(trades, s)
   if not r then return nil end
   r.buyDow, r.sellDow, r.walk = lastB, lastS, true
   if r.n >= self.MIN_TRADES and r.wins / r.n >= self.MIN_WIN then return r end
@@ -188,7 +194,7 @@ function LB:Dip(s, dip, maxHold)
     holding.sellDay, holding.sell, holding.open = last, s.price[last], true
     trades[#trades + 1] = holding
   end
-  local r = summarize(trades)
+  local r = summarize(trades, s)
   if r then r.dip, r.maxHold, r.open = dip, maxHold, holding end
   return r
 end

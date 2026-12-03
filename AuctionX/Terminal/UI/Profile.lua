@@ -8,7 +8,6 @@ local FI = select(2, ...).Terminal
 local T = FI.ChartTab
 local W = FI.Widgets
 local C = FI.colors
-local DAY = 86400
 local ROW_GAP = 19
 
 -- A panel: a heading and label/value rows
@@ -220,7 +219,7 @@ function T:DrawProfile(id)
       local c = best.pct >= 0 and "|cff66c761" or "|cffff7366"
       w.flip:SetText(("Best flip: %s > %s  %s%+.1f%%|r (%d/%d)"):format(LB.DAY_NAMES[best.buyDow], LB.DAY_NAMES[best.sellDow], c, best.pct, best.wins, best.n))
     else
-      w.flip:SetText("|cff9e998fNo weekly flip with 2+ weeks yet.|r")
+      w.flip:SetText("|cff9e998fNo weekly flip with 3+ weeks yet.|r")
     end
   else
     w.note:SetText(("Needs %d days of prices."):format(LB.MIN_DAYS))
