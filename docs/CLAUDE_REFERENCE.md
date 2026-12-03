@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.7**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.8**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -368,7 +368,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   RebuildLatest, BAG_UPDATE_DELAYED) or 15 s; used by Inventory, Vendor, Raid (both), Crates, Writs and
   Craft Deals (`AX.Deals` per skill/days; `DealList` copies the rows before adding fields).
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
-  user typing only (each row has a star: `FI.Alerts:Watch`/`Unwatch`, lit when watched); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
+  user typing only (each row has a 22 px star: `FI.Alerts:Watch`/`Unwatch`, lit when watched; a star click refocuses the box so
+  the list stays open); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
   first, from a cached sorted name index (`NameIndex`: saved names only, no GetItemInfo, rebuilt after
   120 s; `FI:ResetNameIndex`); `W.Suggest` looks up 0.15 s after typing pauses. Used by the Chart watchlist box (click = watch + chart) and the header's `UI.findBox` ("Search items", left
   of the scan status; click or Enter = `UI:ShowItem`). Hook it after the box's `SetScript`s.
