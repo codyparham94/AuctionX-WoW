@@ -9,6 +9,9 @@ Full feature guide: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Code reference for
 
 ## Install
 
+Easiest: install **AuctionX Forever** with the CurseForge app (every release is uploaded there automatically).
+By hand:
+
 1. Download `AuctionX-<version>.zip` from the
    [latest release](https://github.com/codyparham94/AuctionX-WoW/releases/latest) and unzip it into
    `World of Warcraft\_forever_\Interface\AddOns\`.
@@ -236,7 +239,8 @@ It installs the latest release if it is newer than the installed TOC version and
 
 Feature branches open PRs into `integration`; `integration` opens PRs into `main`. Both branches require the
 CI checks (luacheck, `stylua --check .`, Lua and parser tests, app `go test`) to pass. Bumping `## Version:` in
-`AuctionX/AuctionX.toc` and merging to `main` publishes release `v<version>` with the addon zip and `AuctionX.exe`.
+`AuctionX/AuctionX.toc` and merging to `main` publishes release `v<version>` with the addon zip and `AuctionX.exe`, and uploads the zip to CurseForge
+(needs the `CF_API_KEY` Actions secret).
 
 ## Tests
 
