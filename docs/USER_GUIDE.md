@@ -221,7 +221,7 @@ is now called **Craft profit**.
 Rare find pop-ups are off; `/axt rare on` brings them back (your own Price Alerts are not affected).
 
 **Search items** (top bar) finds any item as you type: click a suggestion (or press Enter) to open its
-chart. Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
+chart, or click its star to add it to (or take it off) your watchlist. The watchlist's own box has the stars too. Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
 
 **Your own portrait.** Make a folder `Interface\AddOns\AuctionX_Custom` with a 128x128 `portrait.tga`, a
 `Custom.lua` holding `AuctionX_Portrait = "Interface\\AddOns\\AuctionX_Custom\\portrait"` and an
