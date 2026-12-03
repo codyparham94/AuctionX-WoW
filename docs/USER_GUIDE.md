@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.11.0**.
+covers every feature of version **3.12.0**.
 
 Contents
 
@@ -416,11 +416,14 @@ clicks too. (Where the game lets an addon post on a timer, the button reads **Po
 everything, one every 2 seconds; click **Stop** to stop. AuctionX tries that once and remembers if your game
 says no.)
 
-**Custom sell.** Each row has a **Custom sell** button on the right. It opens a small window for that item:
-type the quantity (**Max** for everything you have), the price each (like `1g 20s 5c`, `35s` or `1.5` for gold;
-**Lowest** puts back the lowest listing), pick 2h / 8h / 24h, and check the total, deposit and how the price
-compares to usual before you click **Post**. Stackable goods and gear that doesn't stack go up in one click.
-An item in several partial stacks goes up one stack per click, and the window counts down how many are left.
+**Custom sell.** Each row has a **Custom sell** button on the right. It opens that item's **Chart** page with
+the **Sell** panel open under Market Depth, so you see the price history, the listings and your post together.
+Type the quantity (**Max** for everything you have) and the price each (like `1g 20s 5c`, `35s` or `1.5` for
+gold; **Lowest** puts back the lowest listing), or click a Market Depth price to sell just under it. Pick 2h /
+8h / 24h, check the total, deposit and how the price compares to usual, and click **Post**. Stackable goods and
+gear that doesn't stack go up in one click; an item in several partial stacks one stack per click, with the
+panel counting down what's left. The Chart page's own **Sell** button (next to Buy) opens the same panel for
+the item shown.
 
 If the game asks for confirmation (a price far from usual), the button turns into **Confirm post**. Each row
 shows the deposit the post takes, and the line above the table the ticked total against your gold: a post

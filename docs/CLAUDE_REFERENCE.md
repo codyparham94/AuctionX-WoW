@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.11.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.12.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -332,14 +332,17 @@ the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolut
 0. `AUCTION_MULTISELL_FAILURE` -> `Refused`. `Prune` gives a multisell 2 s per auction left. Installed AH
 addons post the same way (one call per hardware event; the "many at once" comes from a single call's
 quantity), none chains posts on a timer.
-**Custom sell** (3.9.0): each row has a **Custom sell** button (`SELL_W` column at the right, other columns
-shifted left) opening `T.custom` (`T:BuildCustom`/`OpenCustom`/`CustomUpdate`/`CustomPost`): quantity (+ Max),
-price each (`FI.ParseMoney`, + Lowest), duration pills (own `box.dur`, not saved), total, deposit
-(`AX.PostDeposit(e, dur, qty)`, qty is optional), % vs `AX.Usual`. Post calls `AX.PostCustom(id, qty, unit,
-dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom)` (also used by `PostStep`): commodity = one
-`PostCommodity` of qty; items = the next stack not in flight, `min(stack, qty)`, one per click (`box.left`
-counts down). Custom posts never untick; confirm requests go through `P.confirm` like the others. Returns the
-count sent (0 when nothing went out).
+**Custom sell** (3.9.0, moved to the Chart page in 3.12.0): each Post from bags row has a **Custom sell** button
+(`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)` plus the Chart's **Sell
+panel** (`T.sell`, Chart.lua `T:BuildSell`/`OpenSell`/`SellUpdate`/`SellPost`/`SellAtLevel`/`Selling`), drawn over
+Price Alerts under Market Depth. The Chart header also has a **Sell** button (`tab.sellBtn`) opening it for the
+item shown. Fields: quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`box.dur`, not
+saved); info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. While it is open,
+a left-click on a depth level sets the price to `FI.Ladder.PostPrice(levels, i)` (right-click still posts from
+the ladder). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
+multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
+next stack not in flight, `min(stack, qty)`, one per click (`box.left` counts down). Custom posts never untick.
+The panel redraws on `AX.Post.onSellChange`; it hides when the Chart shows another item.
 
 ### Colors (Crafts.lua palette)
 Fixed palette in Crafts.lua (`BG BAR LINE EDGE ACCENT TABBG HEAD` + accent-alpha `ACCENT_FILL` .3,
