@@ -51,7 +51,7 @@ local function build()
   bg:SetPoint("CENTER")
 
   local icon = button:CreateTexture(nil, "ARTWORK")
-  icon:SetTexture("Interface\\AddOns\\AuctionX\\Media\\Logo")
+  icon:SetTexture(FI.PortraitTexture())
   icon:SetSize(20, 20)
   icon:SetPoint("CENTER")
 

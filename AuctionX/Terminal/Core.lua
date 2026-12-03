@@ -390,6 +390,13 @@ function FI:FindItem(text)
   return prefix
 end
 
+-- The portrait's texture: AuctionX's logo, or your own picture from a separate local
+-- addon (AuctionX_Custom, never shipped) that sets AuctionX_Portrait to its path.
+function FI.PortraitTexture()
+  local own = _G.AuctionX_Portrait
+  return type(own) == "string" and own ~= "" and own or "Interface\\AddOns\\AuctionX\\Media\\Logo"
+end
+
 -- Items whose name holds text (2+ letters), for a search box's suggestions: names
 -- that start with it first, then the rest, each alphabetical; at most max.
 ---@return { id: integer, name: string, icon: any }[]
