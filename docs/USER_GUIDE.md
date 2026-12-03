@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.14.0**.
+covers every feature of version **3.14.1**.
 
 Contents
 
@@ -646,6 +646,9 @@ Items without one show "no price" and can't be ticked. Scan the item, or install
 **Prices are missing for things I haven't scanned.** That's what TradeSkillMaster fills in. Install the TSM
 addon and the TSM desktop app (https://tradeskillmaster.com/install) and keep the app running. `/ax prices`
 tells you whether AuctionX sees TSM's prices.
+
+**A page says "AuctionX page error", or chat says a page failed to build.** That page hit a bug; the other
+pages still work. Send the message (or a screenshot) so it can be fixed.
 
 **My data didn't save.** The game writes addon data only on `/reload`, logout or a normal exit, not on a crash.
 

@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.14.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.14.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -53,7 +53,10 @@ docs/                this file, USER_GUIDE.md
    require `-Server <IPv4 or name>` (existing client tasks already pass it, so they keep working).
 8. CI must pass: `luacheck` (new globals go in `.luacheckrc` `globals`/`read_globals`), `stylua --check .`
    (v2.6.0, `stylua.toml`), Lua + parser tests, `go vet/test` in `app/`. `AuctionX/Terminal/` is excluded
-   from luacheck (`exclude_files`) and stylua (`.styluaignore`): it keeps its upstream style.
+   from luacheck (`exclude_files`) and stylua (`.styluaignore`): it keeps its upstream style. Since luacheck
+   doesn't see it, a Terminal file that uses `AX.` must declare `local AX = select(2, ...)` itself (there is
+   no global `AX` in the game; 3.12.0's Chart.lua missed this and broke the window until 3.14.1). The Lua
+   tests check every Terminal file for this and build the whole window (`UI:Build`) with every page.
 9. **License: GPL-2.0.** `AuctionX/Terminal/` is adapted from a GPL-2.0 addon, so AuctionX ships under
    GPL-2.0 (`LICENSE` at the repo root and in `AuctionX/`, which goes in the release zip). Every file in
    `Terminal/` starts with a "Modified for AuctionX on <date>" line (GPL 2a); keep it, and add to it when you
@@ -380,7 +383,10 @@ window move/size, market cards and Auctions/Browse columns were removed in 3.0.0
 
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
-`UI/Main.lua`, 1200x654, min 1102x614: the body is then `W` = 942 wide). When the AH opens (`settings.dock`) it takes the game AH window's
+`UI/Main.lua`, 1200x654, min 1102x614: the body is then `W` = 942 wide). `UI:Build` builds each page
+through `page(key, module)`, which `pcall`s `module:Build(body)`: a page that fails is reported (error frame +
+chat "The <key> page failed to build") and replaced by a page showing the error, so the other pages and the
+sidebar keep working. `UI:Show` also `pcall`s the page's `Refresh`. When the AH opens (`settings.dock`) it takes the game AH window's
 top-left spot and `AX.TuckAH(true)` (Window.lua) moves the game window out of sight: alpha 0, unclamped,
 anchored off the left edge of the screen; `Apply` keeps it there while `tucked`. It stays shown, so the AH
 session, buying, posting and scans keep working. A tuck asked before `AuctionHouseFrame` exists (first AH open

@@ -1818,6 +1818,78 @@ do
   eq(#UI.hist, 2, "a new page drops the forward steps")
   UI.Show = realShow
 end
+-- The whole terminal window builds in one go, every page with it (3.14.1: the Chart
+-- page used a global AX that doesn't exist, which stopped every page after it building)
+do
+  local UI = AX.Terminal.UI
+  local errs = {}
+  local realHandler = geterrorhandler
+  geterrorhandler = function()
+    return function(e)
+      errs[#errs + 1] = tostring(e)
+    end
+  end
+  local VERBS = { "Set", "Get", "Is", "Has", "Can", "Create", "Register", "Unregister", "Enable", "Disable", "Show", "Hide", "Hook" }
+  for _, v in ipairs({ "Clear", "Lock", "Unlock", "Start", "Stop", "Add", "Raise", "Lower", "Click", "Insert", "Scroll" }) do
+    VERBS[#VERBS + 1] = v
+  end
+  for _, v in ipairs({ "Update", "Refresh", "Highlight", "Unhighlight" }) do
+    VERBS[#VERBS + 1] = v
+  end
+  local function isMethod(k)
+    for _, v in ipairs(VERBS) do
+      if k:sub(1, #v) == v then
+        return true
+      end
+    end
+    return false
+  end
+  -- sizes and the like come back as numbers while the window lays itself out
+  local realIndex = frameMeta.__index
+  frameMeta.__index = function(_, k)
+    if type(k) == "string" and (k:find("Width$") or k:find("Height$") or k:find("Scale$") or k:find("Level$")) then
+      return function()
+        return 100
+      end
+    end
+    if k == "GetText" then
+      return function()
+        return ""
+      end
+    end
+    -- child pieces of the game's templates (NineSlice, Text...) aren't there: methods only
+    if type(k) == "string" and not isMethod(k) then
+      return nil
+    end
+    return realIndex(_, k)
+  end
+  local hadParent = UIParent
+  UIParent = UIParent or CreateFrame("Frame")
+  local ok, err = pcall(UI.Build, UI)
+  UIParent = hadParent
+  frameMeta.__index = realIndex
+  geterrorhandler = realHandler
+  eq(ok, true, "terminal window builds: " .. tostring(err))
+  for _, e in ipairs(errs) do
+    print("  build error: " .. e)
+  end
+  eq(#errs, 0, "no page fails to build")
+  for _, key in ipairs({ "overview", "chart", "deals", "lab", "loot", "pnl", "craft", "auctions", "ax", "post", "upgrades", "ledger" }) do
+    eq(type(UI.tabs[key]), "table", "page built: " .. key)
+  end
+  eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
+  -- no terminal file may lean on a global AX: there isn't one in the game
+  local toc = assert(io.open(ADDON_DIR .. "/AuctionX.toc")):read("*a")
+  for line in toc:gmatch("[^\r\n]+") do
+    local file = line:match("^Terminal\\(.+%.lua)$")
+    if file then
+      local src = assert(io.open(ADDON_DIR .. "/Terminal/" .. (file:gsub("\\", "/")))):read("*a")
+      local uses = src:find("%f[%w_]AX%.") or src:find("%f[%w_]AX%[")
+      local declares = src:find("local%s+AX%s*=") or src:find("local%s+[%w_]+%s*,%s*AX%s*=")
+      eq(not uses or declares ~= nil, true, "Terminal/" .. file .. " declares its local AX")
+    end
+  end
+end
 -- Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua)
 do
   local UP = AX.Upgrades

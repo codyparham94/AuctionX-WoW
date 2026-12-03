@@ -1,7 +1,10 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: chart tab (watchlist, candlestick chart, market depth, alerts)
----@type string, AuctionXTerminal
-local FI = select(2, ...).Terminal
+-- AuctionX: AX is the addon's namespace (the Custom sell box calls AX.Post). It must be
+-- a local here: there is no global AX, and a missing one stopped the whole window building.
+local AX = select(2, ...)
+---@type AuctionXTerminal
+local FI = AX.Terminal
 ---@class AXT.ChartTab
 local T = { tf = "1W", watchSort = { sort = "name", dir = 1 }, view = "Chart" }
 FI.ChartTab = T
