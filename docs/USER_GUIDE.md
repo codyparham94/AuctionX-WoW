@@ -243,7 +243,7 @@ is now called **Craft profit**.
 Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back (your own
 Price Alerts are not affected).
 
-Your gold shows just above the window's top right corner. Est. sold now leaves out listings that were about
+Your gold shows in the title bar, right of the Options button. Est. sold now leaves out listings that were about
 to run out (they most likely expired), and a price that jumps more than 25% has to show in two scans in a row
 before it counts (a wall posted and pulled can't lift it). Resets show an **Est. profit** (what sells back in
 7 days, after the AH cut and lost deposits); the Lab needs 3+ trades (5+ to be firm) and counts every sale 3%
@@ -450,10 +450,12 @@ again after each auction house visit. It has a sidebar of pages:
   cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
   chart. Market Depth
-  and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
-  to buy up to it (two clicks: price, then confirm) or right-click to post under it. Or type a quantity in the
-  box by the item's name: it shows the total at the cheapest listings, and **Buy** buys that many (two clicks
-  again). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
+  and price alerts. Click **Market Depth** at the AH to load the item's live listings ("Live" shows while
+  they are under 2 minutes old); then click a price to buy up to it (two clicks: price, then confirm) or
+  right-click to post under it. Or type a quantity in the box by the item's name: it shows the total at the
+  cheapest listings, and **Buy** buys that many (two clicks again). Buying never waits for a reload: the first
+  click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
+  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices).

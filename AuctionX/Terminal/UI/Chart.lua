@@ -264,7 +264,10 @@ local function buildRight(tab)
   load:SetHeight(22)
   load:SetScript("OnClick", function()
     if not FI.ahOpen then return FI:Print("Open the Auction House to load live listings.") end
-    if T.itemID and FI.Ladder:Load(T.itemID) then T:DrawDepth(FI:Item(T.itemID)) end
+    if not T.itemID then return end
+    local sent, why = FI.Ladder:Load(T.itemID)
+    if sent then return T:DrawDepth(FI:Item(T.itemID)) end
+    if why == "busy" then FI:Print("The Auction House is busy: click again in a moment.") end
   end)
   load:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -337,11 +340,21 @@ local function buildRight(tab)
   local ah = W.Heading(box, "Price Alerts")
   ah:SetPoint("TOPLEFT", 12, -12)
 
-  -- a ladder purchase waiting on your click: covers the alerts while it lasts
-  local ob = W.Box(side, C.panel, C.gold)
-  ob:SetAllPoints(box)
-  ob:SetFrameLevel(box:GetFrameLevel() + 10)
+  -- a ladder purchase waiting on your click: a solid dialog in the middle of the screen,
+  -- above everything (on UIParent, so the window's opacity doesn't see through it)
+  local ob = W.Box(UIParent, { 0.06, 0.06, 0.06 }, C.gold, 1)
+  ob:SetSize(320, 132)
+  ob:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+  ob:SetFrameStrata("FULLSCREEN_DIALOG")
+  ob:SetToplevel(true)
+  ob:SetClampedToScreen(true)
   ob:EnableMouse(true)
+  -- closing the chart (or the window) lets a purchase not yet confirmed go
+  tab:HookScript("OnHide", function()
+    ob:Hide()
+    local o = FI.Ladder.order
+    if o and o.state ~= "buying" then FI.Ladder:Cancel() end
+  end)
   ob.head = W.Heading(ob, "Buy")
   ob.head:SetPoint("TOPLEFT", 12, -12)
   ob.text = W.Text(ob, 12, C.text)
@@ -350,7 +363,7 @@ local function buildRight(tab)
   ob.text:SetJustifyH("LEFT")
   ob.text:SetWordWrap(true)
   ob.buy = W.Button(ob, "Buy", 90, 28, "gold")
-  ob.buy:SetPoint("BOTTOMLEFT", 12, 12)
+  ob.buy:SetPoint("BOTTOMRIGHT", ob, "BOTTOM", -4, 12)
   ob.buy:SetScript("OnClick", function() FI.Ladder:Confirm() end)
   ob.cancel = W.Button(ob, "Cancel", 90, 28, "pill")
   ob.cancel:SetPoint("LEFT", ob.buy, "RIGHT", 8, 0)
@@ -473,6 +486,13 @@ function T:DrawDepth(it)
   local id = self.itemID
   local levels, listed, live, depthT = FI.Ladder:Levels(id, it)
   self.ladder = levels
+  -- live listings go stale after Ladder.LIVE seconds: redraw then, so "Live" never outstays them
+  local cur = live and FI.Ladder:Live(id)
+  if cur then
+    FI:Debounce("ladderLive", math.max(1, FI.Ladder.LIVE - (GetTime() - cur.t)) + 0.2, function()
+      if tab:IsShown() then self:DrawDepth(self.itemID and FI:Item(self.itemID)) end
+    end)
+  end
   local qmax, wallI = 0, nil
   for i, lv in ipairs(levels) do
     if i > #tab.depthRows then break end
@@ -512,7 +532,7 @@ function T:DrawDepth(it)
   if FI.ahOpen and id then
     -- AuctionX: live listings load on a click of the Market Depth title, never by themselves
     text = text .. "\n|cff9e998f" .. (live and "Click a price to buy up to it, right-click to post under it. Click Market Depth to refresh."
-      or "Click Market Depth to load live listings.") .. "|r"
+      or "Click a price to buy up to it (the game quotes first). Click Market Depth to load live listings.") .. "|r"
   end
   tab.wall:SetText(text)
   self:DrawOrder()
@@ -540,12 +560,8 @@ function T:BuyQty()
   local n = tonumber(self.frame.buyQty:GetText())
   if not (n and n > 0) then return FI:Print("Type how many to buy first.") end
   if not FI.ahOpen then return FI:Print("Open the Auction House to buy.") end
-  local L = FI.Ladder
-  if not L:Live(id) then
-    L:Load(id)
-    return FI:Print("Loading live listings for %s: click Buy again in a moment.", FI:ItemLink(id) or FI:ItemName(id))
-  end
-  local ok, why = L:Buy(id, nil, n)
+  -- no reload first: the game quotes the real price before anything is bought
+  local ok, why = FI.Ladder:Buy(id, nil, n)
   if not ok and why then FI:Print(why) end
 end
 
@@ -554,11 +570,12 @@ function T:DrawOrder()
   local tab = self.frame
   local o = FI.Ladder.order
   local ob = tab.orderBox
-  ob:SetShown(o ~= nil)
+  ob:SetShown(o ~= nil and tab:IsVisible())
   if not o then return end
   local name = FI:ItemName(o.id) or ("item " .. o.id)
   if o.state == "pricing" then
-    ob.text:SetText(("%s x%s, up to %s each.\n|cff9e998fGetting the game's price...|r"):format(name, FI.Number(o.qty), FI.Coins(o.upTo)))
+    local upTo = o.upTo and (", up to %s each"):format(FI.Coins(o.upTo)) or ""
+    ob.text:SetText(("%s x%s%s.\n|cff9e998fGetting the game's price...|r"):format(name, FI.Number(o.qty), upTo))
   elseif o.state == "ready" then
     local q = o.quote
     local moved = FI.Ladder.Moved(o) and ("\n|cffffb34dUp %s since the ladder: listings moved.|r"):format(FI.Money(q.total - o.est)) or ""
@@ -577,11 +594,16 @@ function T:LadderClick(i, button)
   if button ~= "RightButton" and self:Selling() then return self:SellAtLevel(i) end
   local L = FI.Ladder
   if not FI.ahOpen then return FI:Print("Open the Auction House to trade from the ladder.") end
-  if not L:Live(id) then
-    L:Load(id)
-    return FI:Print("Loading live listings for %s: click again in a moment.", FI:ItemLink(id) or FI:ItemName(id))
+  if button == "RightButton" then
+    -- posting prices off the ladder itself, so it needs the listings as they are now
+    if not L:Live(id) then
+      local sent, why = L:Load(id)
+      if not sent and why == "busy" then return FI:Print("The Auction House is busy: click again in a moment.") end
+      return FI:Print("Loading live listings for %s: right-click again in a moment.", FI:ItemLink(id) or FI:ItemName(id))
+    end
+    return L:Post(id, i)
   end
-  if button == "RightButton" then return L:Post(id, i) end
+  -- buying: the game quotes the real price before anything is bought, so no reload first
   local ok, why = L:Buy(id, i)
   if not ok and why then FI:Print(why) end
 end

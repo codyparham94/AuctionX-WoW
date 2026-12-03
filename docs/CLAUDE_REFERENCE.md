@@ -431,8 +431,19 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
   `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
-  `T:BuyQty` (Buy click / Enter) loads live listings if needed, then `FI.Ladder:Buy(id, nil, n)` (refuses if
-  fewer than n are listed by others), so the same Buy box over the alerts confirms it.
+  `T:BuyQty` (Buy click / Enter) calls `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
+  plans on `L:BuyLevels(id)`: live listings if current (`LIVE` 120 s), else the last ones seen this AH visit,
+  else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
+  listed" only on live listings; on an older ladder that is short it asks for n anyway with `est = nil`. A
+  left-click on a ladder row buys the same way; a right-click (post) still needs live listings and loads them.
+  The quote/confirm box (`tab.orderBox`) is a solid dialog on UIParent (FULLSCREEN_DIALOG, centre of the
+  screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
+- `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last
+  commodity results; `ITEM_SEARCH_RESULTS_UPDATED` clears it) and no request is outstanding; otherwise
+  `SendSearchQuery`. A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
+  Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
+  sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
+  when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
 - Crafts Qty: `-`/`+` (`step`) or the EditBox `qedit` over the number (numeric, 1..200; Enter/focus loss sets
   `Prefs().qty[spell]`, Esc keeps it).
 - Item clicks on AuctionX pages: `SearchAH(id)` (Crafts.lua, also `AX.UI.SearchAH`, used by every panel row,
@@ -460,8 +471,9 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
   = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart
   est. cost skip your own units (tier[3]); axparse.py matches (its deposit stays the 24 h one).
-- Gold above the window's top right (UI/Main.lua `UI.goldText`): `GetCoinTextureString(GetMoney())`, on
-  `PLAYER_MONEY` and when shown.
+- Gold in the title bar right of Options, level with it (UI/Main.lua `UI.goldText`, on its own frame at the
+  button's level): `GetCoinTextureString(GetMoney())`, on `PLAYER_MONEY` and when shown; `fitGold` hides it on
+  `OnSizeChanged` when it wouldn't fit left of the centred title.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
   user typing only (each row has a 22 px star: `FI.Alerts:Watch`/`Unwatch`, lit when watched; a star click refocuses the box so
   the list stays open); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
