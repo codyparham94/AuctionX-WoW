@@ -724,6 +724,7 @@ RECIPES_LUA = os.path.join(HERE, "AuctionX", "Recipes.lua")
 VENDOR_SEED = {2320: 10, 2321: 100, 4291: 500, 8343: 2000, 14341: 5000, 2678: 10, 159: 25}
 AH_CUT, SPIKE = 0.95, 1.5
 DEPOSIT, SALE_RATE = 0.6, 0.5  # 24 h deposit = 60% of vendor sell price; default chance a listing sells
+MIN_SALE_RATE = 0.1  # below this a listing is taken to sell 1 time in 10 (at most 9 relists)
 FRESH = 2 * 3600  # a scanned ladder older than this loses to TSM's min buyout
 
 
@@ -766,11 +767,12 @@ def unit_cost(s, need, vendor=None):
     if not tiers and stats(s):  # an old summary: its lowest price for what was listed
         mn, qty = stats(s)[:2]
         tiers = [(mn, qty, 0)]
-    for p, q, _ in tiers:
+    for p, q, own in tiers:
         if left <= 0 or (vendor and p >= vendor):
             break
-        take = min(left, q)
-        total, left, top = total + take * p, left - take, p
+        take = min(left, q - (own or 0))  # your own listings can't be bought
+        if take > 0:
+            total, left, top = total + take * p, left - take, p
     if left > 0 and vendor:
         total, left = total + left * vendor, 0
     return total, top, left
@@ -798,9 +800,11 @@ def craft_ranking(recipes, items, usual, vendor, known, sell=None, sale_rate=Non
                 missing = missing or left > 0
                 mats.append({"id": rid, "qty": qty, "cost": total, "top": top, "vendor": v, "short": left})
             sale = unit * count * AH_CUT
-            # deposit is refunded on a sale: it costs deposit x the chance of not selling
+            # deposit is refunded on a sale; each listing that doesn't sell loses it and is
+            # posted again: (1 - p) / p lost deposits per sale (as the addon)
             deposit = (sell or {}).get(item, 0) * DEPOSIT * count
-            deposit_cost = deposit * (1 - (sale_rate or {}).get(item, SALE_RATE))
+            p = max(MIN_SALE_RATE, (sale_rate or {}).get(item, SALE_RATE))
+            deposit_cost = deposit * (1 - p) / p
             rows.append({"spell": spell, "name": name, "item": item, "count": count, "cost": cost,
                          "sale": round(sale), "deposit": round(deposit), "profit": round(sale - cost - deposit_cost), "spike": spike,
                          "missing_mats": missing, "known": known.get(str(spell)) or known.get(name),

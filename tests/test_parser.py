@@ -72,7 +72,7 @@ def main():
         assert (w["cost"], w["sale"], w["spike"], w["known"]) == (90 * 2 + 120 + 10, 1900, True, ["Skull-Forever"]), w
         d2 = ax.craft_ranking({"Test": [(1, "Widget", 500, 2, [(2771, 3), (2320, 1)])]}, items,
                               {500: 1000}, ax.VENDOR_SEED, {}, {500: 35}, {500: 0.9})["Test"][0]
-        assert d2["deposit"] == 42 and d2["profit"] == round(1900 - 310 - 42 * 0.1), d2
+        assert d2["deposit"] == 42 and d2["profit"] == round(1900 - 310 - 42 * 0.1 / 0.9), d2
         assert ax.post_price("100:1,150:50") == 149
         assert sum(map(len, ax.load_recipes().values())) == 2336
         assert "crafts" in out["houses"]["Alliance-18"]

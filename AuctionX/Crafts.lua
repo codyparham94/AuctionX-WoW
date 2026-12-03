@@ -9,6 +9,7 @@ local AH_CUT = 0.95 -- auction house keeps 5%
 local SPIKE = 1.5 -- post price this far above usual = spike, priced at usual
 local DEPOSIT = 0.6 -- 24 h deposit = 60% of vendor sell price per unit (2 h: 1/12 of that)
 local SALE_RATE = 0.5 -- chance a listing sells, when TSM has no region sale rate
+local MIN_SALE_RATE = 0.1 -- below this a listing is taken to sell 1 time in 10 (at most 9 relists)
 local DEAL = 0.8 -- reagent at or below 80% of usual = deal
 local SLOW = 0.1 -- products selling fewer units a day than this are never a Buy signal
 
@@ -312,14 +313,37 @@ function AX.UnitCost(id, need)
     if left <= 0 or (vendor and t[1] >= vendor) then
       break
     end
-    local take = math.min(left, t[2])
-    total, left, top = total + take * t[1], left - take, t[1]
+    local take = math.min(left, t[2] - (t[3] or 0)) -- your own listings can't be bought
+    if take > 0 then
+      total, left, top = total + take * t[1], left - take, t[1]
+    end
   end
   local ah = need - left
   if left > 0 and vendor then
     total, left = total + left * vendor, 0
   end
   return total, top, left, ah
+end
+
+-- The deposit per unit, as a share of the vendor sell price, for the duration you post
+-- with (Post from bags' choice): DEPOSIT is the longest one's, shorter ones pay their
+-- share of it (2 h of 24 h = 1/12).
+function AX.DepositRate()
+  local P, d = AX.Post, AX.db.settings.postDuration or 3
+  local function hours(i)
+    local l = P and P.DurationLabel and P.DurationLabel(i)
+    return tonumber(l and l:match("(%d+)"))
+  end
+  local h, top = hours(d), hours(3)
+  return DEPOSIT * ((h and top and top > 0) and h / top or 1)
+end
+
+-- What posting costs in deposits you don't get back: each listing that doesn't sell loses
+-- its deposit and is posted again, so with a sale rate p a sale takes (1 - p) / p lost
+-- deposits on average (p = 0.5: one).
+function AX.LostDeposits(deposit, rate)
+  local p = math.max(MIN_SALE_RATE, rate or SALE_RATE)
+  return deposit * (1 - p) / p
 end
 
 -- rec = { name, out, count, "id:qty,..." }. Returns a table or nil when the
@@ -364,11 +388,11 @@ function AX.PriceRecipe(rec, crafts)
   r.listed = listed < math.huge and listed or nil
   r.seen = t
   r.sale = unit * r.units * AH_CUT
-  -- the deposit comes back when the auction sells, so it costs deposit x the
-  -- chance it doesn't (TSM region sale rate)
+  -- the deposit comes back when the auction sells; each one that doesn't sell is lost
+  -- and posted again (TSM region sale rate)
   local sell = AX.SellPrice(out)
-  r.deposit = sell and sell * DEPOSIT * r.units or 0
-  r.depositCost = r.deposit * (1 - (AX.TSM("dbregionsalerate", out) or SALE_RATE))
+  r.deposit = sell and sell * AX.DepositRate() * r.units or 0
+  r.depositCost = AX.LostDeposits(r.deposit, AX.TSM("dbregionsalerate", out))
   r.profit = r.sale - r.cost - r.depositCost
   r.pct = r.cost > 0 and r.profit / r.cost or nil
   r.sold = AX.GonePerDay(out)
