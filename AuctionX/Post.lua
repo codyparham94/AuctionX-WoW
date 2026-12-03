@@ -149,12 +149,26 @@ local function Say(text)
   Changed()
 end
 
+-- Items that don't stack, more than one of them: the game posts them all from one call
+-- (PostItem with quantity n, one auction each at the buyout given, "multisell").
+local function Singles(e)
+  if e.commodity or #e.locs < 2 then
+    return false
+  end
+  for _, l in ipairs(e.locs) do
+    if (l.count or 1) ~= 1 then
+      return false
+    end
+  end
+  return true
+end
+
 -- The deposit for posting e (what one post of it puts up, or qty of it) for dur: the
 -- game's own figure, or nil when the client can't say.
 function AX.PostDeposit(e, dur, qty)
   local ca = C_AuctionHouse
   local l = e.locs and e.locs[1]
-  qty = qty or e.commodity and e.count or (l and l.count) or e.count
+  qty = qty or (e.commodity or Singles(e)) and e.count or (l and l.count) or e.count
   local ok, dep
   if e.commodity and ca.CalculateCommodityDeposit then
     ok, dep = pcall(ca.CalculateCommodityDeposit, e.id, dur, qty)
@@ -181,7 +195,9 @@ end
 local function Prune(now)
   now = now or GetTime()
   for i = #inflight, 1, -1 do
-    if now - inflight[i].at > POST_LOST then
+    local f = inflight[i]
+    -- a multisell still creating auctions gets 2 s per auction to go
+    if now - f.at > POST_LOST + (f.left or 0) * 2 then
       table.remove(inflight, i)
     end
   end
@@ -196,14 +212,15 @@ local function Sent(id, key)
   return false
 end
 
--- The next ticked item with a price and the bag slot to post from, skipping posts on their way.
+-- The next ticked item with a price and the bag slot to post from, skipping posts on their
+-- way; third value true when all of it goes up in one multisell call.
 function P.Next()
   Prune()
   for _, e in ipairs(P.items) do
     if P.ticked[e.id] and e.unit then
-      if e.commodity then
+      if e.commodity or Singles(e) then
         if not Sent(e.id) and e.locs[1] then
-          return e, e.locs[1]
+          return e, e.locs[1], not e.commodity
         end
       else
         for _, l in ipairs(e.locs) do
@@ -327,8 +344,9 @@ AX.On("ADDON_ACTION_FORBIDDEN", Blocked)
 
 -- Sends one post of qty from bag slot l of entry e at unit each: the deposit check, the
 -- call, a confirm request (parked in P.confirm) or the post put in flight. custom posts
--- (Custom sell) never untick. True when the post went out.
-local function Send(e, l, qty, unit, dur, timed, custom)
+-- (Custom sell) never untick. multi: qty single items in one PostItem call (buyout is per
+-- auction, so unit). True when the post went out.
+local function Send(e, l, qty, unit, dur, timed, custom, multi)
   local loc = Loc(l.bag, l.slot)
   if not loc then
     Say("|cffff6666This client has no ItemLocation: cannot post.|r")
@@ -348,7 +366,7 @@ local function Send(e, l, qty, unit, dur, timed, custom)
     ok, res = pcall(C_AuctionHouse.PostCommodity, loc, dur, qty, unit)
   else
     -- buyout of the whole stack; no bid
-    ok, res = pcall(C_AuctionHouse.PostItem, loc, dur, qty, nil, unit * qty)
+    ok, res = pcall(C_AuctionHouse.PostItem, loc, dur, qty, nil, multi and unit or unit * qty)
   end
   if not ok then
     P.batch = false
@@ -358,9 +376,12 @@ local function Send(e, l, qty, unit, dur, timed, custom)
     Say("|cffff6666Post failed: " .. tostring(res) .. "|r")
     return false
   end
-  local f = { id = e.id, key = not e.commodity and Key(l) or nil, at = GetTime(), qty = qty, unit = unit, dur = dur }
+  local f = { id = e.id, key = not (e.commodity or multi) and Key(l) or nil, at = GetTime(), qty = qty, unit = unit, dur = dur }
+  if multi and qty > 1 then
+    f.left = qty -- auctions still to be created by this one call
+  end
   -- the item comes off the list once its last stack is on its way
-  f.untick = not custom and e.commodity
+  f.untick = not custom and (e.commodity or multi)
   if not custom and not f.untick then
     f.untick = true
     for _, o in ipairs(e.locs) do
@@ -377,7 +398,7 @@ local function Send(e, l, qty, unit, dur, timed, custom)
         if e.commodity then
           confirm(loc, dur, qty, unit)
         else
-          confirm(loc, dur, qty, nil, unit * qty)
+          confirm(loc, dur, qty, nil, multi and unit or unit * qty)
         end
       end
       P.confirm = f
@@ -414,13 +435,13 @@ function AX.PostStep(timed)
     end
     return Say(ok and "Confirmed." or "|cffff6666The confirm did not go through.|r")
   end
-  local e, l = P.Next()
+  local e, l, multi = P.Next()
   if not e then
     P.batch = false
     return Say(#inflight > 0 and "All ticked items sent, waiting for the auction house..." or "Nothing ticked to post.")
   end
   local dur = Settings().postDuration
-  Send(e, l, e.commodity and e.count or l.count, e.unit, dur, timed)
+  Send(e, l, e.commodity and e.count or multi and #e.locs or l.count, e.unit, dur, timed, false, multi)
 end
 
 -- Custom sell (a row's Sell button on Post from bags): post qty of item id at unit each
@@ -458,6 +479,14 @@ function AX.PostCustom(id, qty, unit, dur)
     qty = math.min(qty, e.count)
     return Send(e, e.locs[1], qty, unit, dur, false, true) and qty or 0
   end
+  if Singles(e) then
+    if Sent(e.id) then
+      Say("Still waiting for the last post of this item...")
+      return 0
+    end
+    qty = math.min(qty, #e.locs)
+    return Send(e, e.locs[1], qty, unit, dur, false, true, qty > 1) and qty or 0
+  end
   for _, l in ipairs(e.locs) do
     if not Sent(e.id, Key(l)) then
       local q = math.min(qty, l.count)
@@ -481,8 +510,7 @@ function AX.TogglePost()
 end
 
 -- the auction is up: now it counts (the oldest post on its way)
-local function Created()
-  P.pending = nil
+local function Finish()
   local p = table.remove(inflight, 1)
   if p then
     if p.untick then
@@ -501,6 +529,34 @@ local function Created()
   P.Rebuild()
 end
 
+local function Created()
+  P.pending = nil
+  local p = inflight[1]
+  -- a multisell: each auction it creates may say so; it is done when the last one is up
+  if p and p.left then
+    p.at = GetTime()
+    if not p.ms then
+      p.left = p.left - 1
+    end
+    if p.left > 0 then
+      return P.Rebuild()
+    end
+  end
+  Finish()
+end
+
+-- multisell progress (created of total); the absolute count wins over counting Created
+AX.On("AUCTION_MULTISELL_UPDATE", function(created, total)
+  local p = inflight[1]
+  if p and p.left and created and total then
+    p.ms, p.at = true, GetTime()
+    p.left = total - created
+    if p.left <= 0 then
+      Finish()
+    end
+  end
+end)
+
 -- the game said no (not enough gold for the deposit, and the like) while a post was on its way
 local function Refused(_, msg)
   local p = inflight[1]
@@ -512,6 +568,9 @@ local function Refused(_, msg)
 end
 AX.On("UI_ERROR_MESSAGE", Refused)
 AX.On("AUCTION_HOUSE_SHOW_ERROR", Refused)
+AX.On("AUCTION_MULTISELL_FAILURE", function()
+  Refused(nil, "the auction house stopped part way")
+end)
 
 local function Settle()
   P.Rebuild()

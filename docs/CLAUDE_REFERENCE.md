@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.9.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.10.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -315,8 +315,14 @@ A post counts only on `AUCTION_HOUSE_AUCTION_CREATED` (`Created`: untick, chat l
 marks it not posted (stays ticked) and stops Post all. `BAG_UPDATE_DELAYED` only rebuilds the list;
 `AUCTION_HOUSE_SHOW` clears flight, confirm and batch. `/ax post` (`AX.TogglePost`) and the title bar **Sell**
 button open that page. Durations index 1/2/3 labelled from `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved
-`postDuration`. `PostStep`: commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur,
-oneStack, nil, unit*qty)`. The game allows one post call per hardware event, so one press = one post is the floor.
+`postDuration`. `PostStep`: commodity -> `PostCommodity(loc, dur, allUnits, unit)`; non-stacking items in
+several slots (`Singles(e)`: not commodity, 2+ locs, every count 1) -> one **multisell** `PostItem(loc, dur,
+n, nil, unit)` (buyout per auction; the game creates n auctions; 3.10.0); else `PostItem(loc, dur, oneStack,
+nil, unit*qty)`. A multisell flight entry has `left` (auctions still to come): `Created` counts it down until
+the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolutely (`ms`); `Finish()` pops at
+0. `AUCTION_MULTISELL_FAILURE` -> `Refused`. `Prune` gives a multisell 2 s per auction left. Installed AH
+addons post the same way (one call per hardware event; the "many at once" comes from a single call's
+quantity), none chains posts on a timer.
 **Custom sell** (3.9.0): each row has a **Custom sell** button (`SELL_W` column at the right, other columns
 shifted left) opening `T.custom` (`T:BuildCustom`/`OpenCustom`/`CustomUpdate`/`CustomPost`): quantity (+ Max),
 price each (`FI.ParseMoney`, + Lowest), duration pills (own `box.dur`, not saved), total, deposit
