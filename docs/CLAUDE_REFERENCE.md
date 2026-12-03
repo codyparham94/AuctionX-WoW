@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.10.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.11.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -171,7 +171,7 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
 - Craft Deals page (Panels.lua `CreateDeals`/`RefreshDeals`, panel key "deals", sidebar `ax:deals`): `DealList`
-  merges `AX.Deals(sk, days)` over every `AX.RECIPES` skill (always all since 3.10.0; the "This profession" /
+  merges `AX.Deals(sk, days)` over every `AX.RECIPES` skill (always all since 3.11.0; the "This profession" /
   "All professions" toggle and `deals.all` are gone), one row per item, `prof` = its professions joined in name
   order; adds `save`, `name`, `cartQty = n`; cached 5 s per days. Columns `DEALS` (sortable, ticks with pick "deals").
   The Crafts body no longer has a deals card: its list is `Fit(20, ROW_H)` rows.
@@ -241,7 +241,7 @@ mails each count once.
 ### Main window chrome (Crafts.lua)
 `RefreshCrafts` shows Expand/Track/Profitable/Search only on Crafts and Favorites, Known only also on Skill Up;
 the profession selector (icons, `< name >`; `win.profIcons`, `win.prof/profPrev/profNext`) and Scan profession
-only on pages not in `NO_PROF` (3.10.0: just Crafts and Skill Up). `Layout()` (run by `RefreshCrafts`) on a
+only on pages not in `NO_PROF` (3.11.0: just Crafts and Skill Up). `Layout()` (run by `RefreshCrafts`) on a
 `NO_PROF` page hides them, moves Full Scan/Stop (`win.fullBtn/stopBtn`) and the search box up `LIFT` (34) into
 the selector's row (search box left of Refresh), and shifts the crafts body up `LIFT` on Favorites. `NO_PROF`
 panels are anchored `LIFT` higher (TOPLEFT 0,LIFT / BOTTOMRIGHT) and built with `GAIN = LIFT`, so `Fit` gives
