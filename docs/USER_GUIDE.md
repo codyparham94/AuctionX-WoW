@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.2.3**.
+covers every feature of version **3.2.4**.
 
 Contents
 
@@ -218,7 +218,8 @@ was seen. Your own listings are left out (a TSM price can't tell them apart). `T
 column to sort, tick rows and **Add to cart**, click a row to open its chart. The terminal's own crafting page
 is now called **Craft profit**.
 
-Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
+**Search items** (top bar) finds any item as you type: click a suggestion (or press Enter) to open its
+chart. Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
 
 **Your own portrait.** Make a folder `Interface\AddOns\AuctionX_Custom` with a 128x128 `portrait.tga`, a
 `Custom.lua` holding `AuctionX_Portrait = "Interface\\AddOns\\AuctionX_Custom\\portrait"` and an
