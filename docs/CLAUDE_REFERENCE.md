@@ -364,7 +364,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 - Rare find pop-ups (Terminal/Deals.lua) are off unless `FI.settings.rareAlerts == true` (`/axt rare on`);
   the Deals page still lists Rare finds, and Price Alerts (Alerts.lua) are separate.
 - Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a solid list under the box on
-  user typing only; `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
+  user typing only (each row has a star: `FI.Alerts:Watch`/`Unwatch`, lit when watched); `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
   first. Used by the Chart watchlist box (click = watch + chart) and the header's `UI.findBox` ("Search items", left
   of the scan status; click or Enter = `UI:ShowItem`). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
