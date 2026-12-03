@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.1.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -155,6 +155,13 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
   < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`.
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
+- Craft Deals page (Panels.lua `CreateDeals`/`RefreshDeals`, panel key "deals", sidebar `ax:deals`): `DealList`
+  merges `AX.Deals(sk, days)` over the current skill or every `AX.RECIPES` skill (`deals.all`), adds `prof`,
+  `save`, `name`, `cartQty = n`; cached 5 s per scope/days. Columns `DEALS` (sortable, ticks with pick "deals").
+  The Crafts body no longer has a deals card: its list is `Fit(20, ROW_H)` rows.
+- Back / Forward (Terminal/UI/Main.lua): `UI.hist` of `{ tab, item }` (item = Chart's itemID), `UI:Note(tab)` at
+  the end of `UI:Show` and from `ChartTab:SetItem` while on the chart; `UI:Go(step)` replays one with
+  `navigating` set; buttons `backBtn`/`fwdBtn` under Options, `UI:DrawNav` enables them.
 - `AX.Deals(skill, days)`: items used by >= 1 recipe of *this* profession (`used > 0`; its own products are
   in `ProfessionItems` too), not vendor-priced, whose lowest ask by someone else (tiers minus own units
   `tier[3]`) is <= 0.8 x `ScanUsual(days)` (or TSM dbmarket). `n`, `cost`, `listed` exclude own units.
@@ -301,7 +308,7 @@ and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
 while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons 20 px high so 20 entries fit the smallest
 window) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
-Crafting = Crafts, Favorites, Craft deals (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
+Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
 Items, Vendor; Portfolio = Auctions, Post from bags, P&L, Ledger, Gold, Inventory. `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
@@ -338,6 +345,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
   `T:BuyQty` (Buy click / Enter) loads live listings if needed, then `FI.Ladder:Buy(id, nil, n)` (refuses if
   fewer than n are listed by others), so the same Buy box over the alerts confirms it.
+- Crafts Qty: `-`/`+` (`step`) or the EditBox `qedit` over the number (numeric, 1..200; Enter/focus loss sets
+  `Prefs().qty[spell]`, Esc keeps it).
 - Item clicks on AuctionX pages: `SearchAH(id)` (Crafts.lua, also `AX.UI.SearchAH`, used by every panel row,
   material rows, deal rows and RecipeInfo) opens the terminal's Chart on the item (`ChartTab:SetItem`,
   `UI:Show("chart")`); a recipe row opens its product's chart when the click is in the name column, else it
@@ -347,7 +356,9 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   first. Used by the Chart watchlist box (click = watch + chart). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
   `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
-- Portrait: the goat portrait in a gold ring (`Media/Logo`, 128x128 RGBA TGA; photo inside radius 53.5) on the portrait's center; the minimap button uses it too.
+- Portrait: the goat portrait in a gold ring (`Media/Logo`, 128x128 RGBA TGA; photo inside radius 53.5) on the portrait's center; the minimap button uses it too. `FI.PortraitTexture()` (Terminal/Core.lua) returns
+  `_G.AuctionX_Portrait` instead when set: a separate local addon `AuctionX_Custom` (OptionalDeps, never in the
+  repo or the zip) sets it to its own 128x128 TGA, for a picture that can't ship.
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
   `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.
 

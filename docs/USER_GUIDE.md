@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.1.0**.
+covers every feature of version **3.2.0**.
 
 Contents
 
@@ -185,7 +185,7 @@ Columns:
 | tick box | pick this craft for the cart (the product, crafts x yield) |
 | `+` / `-` | expand to the materials |
 | Craft | name; `xN` when a craft makes several; `(alt)` an alt knows it; `(unknown)` nobody does |
-| Qty | how many times to craft; `-` and `+` change it (steps of 1 up to 5, then 5, up to 200). Materials are priced up the real ladder, so more crafts can cost more per craft |
+| Qty | how many times to craft; `-` and `+` change it (steps of 1 up to 5, then 5, up to 200), or click the number and type it (Enter sets it, Esc keeps the old one). Materials are priced up the real ladder, so more crafts can cost more per craft |
 | Cost | materials for that many crafts; "no price" when not enough is listed |
 | Sells for | sale after the 5% cut; `!` = spiked price, the usual one is used |
 | Profit / Profit % | green when positive |
@@ -208,11 +208,22 @@ time window, click it to search the product.
 for the products to your plan, adds those materials to the Cart, and lists vendor materials in chat.
 **Clear** resets tracking, quantities and hidden crafts (favorites stay).
 
-**Deals** (bottom panel). Materials used by at least one recipe of this profession, listed now 20%+ under their
-usual price over the last **1**, **3** or **7 days** (buttons on the right): price now, usual, discount, saving
-per unit, how many units are at that price and what they cost in total, how many recipes use it, and how many
-are listed. Your own listings are left out (a TSM price can't tell them apart). `T` marks a TSM price. Click to
-search.
+### 7.1b Craft Deals
+
+Its own page (sidebar, under Crafting). Materials used by at least one recipe, listed now 20%+ under their
+usual price over the last **1**, **3** or **7 days** (buttons on the right), for the profession picked at the
+top or, with **All professions**, every one: profession, price now, usual, discount, saving per unit, how many
+units are at that price and what they cost in total, how many recipes use it, how many are listed, and when it
+was seen. Your own listings are left out (a TSM price can't tell them apart). `T` marks a TSM price. Click a
+column to sort, tick rows and **Add to cart**, click a row to open its chart. The terminal's own crafting page
+is now called **Craft profit**.
+
+Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
+
+**Your own portrait.** Make a folder `Interface\AddOns\AuctionX_Custom` with a 128x128 `portrait.tga`, a
+`Custom.lua` holding `AuctionX_Portrait = "Interface\\AddOns\\AuctionX_Custom\\portrait"` and an
+`AuctionX_Custom.toc` listing `Custom.lua`. The portrait and minimap button then show your picture; updates of
+AuctionX leave that folder alone.
 
 ### 7.2 Raid Items
 
