@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.11.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.11.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -428,8 +428,19 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
   `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
-  `T:BuyQty` (Buy click / Enter) loads live listings if needed, then `FI.Ladder:Buy(id, nil, n)` (refuses if
-  fewer than n are listed by others), so the same Buy box over the alerts confirms it.
+  `T:BuyQty` (Buy click / Enter) calls `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
+  plans on `L:BuyLevels(id)`: live listings if current (`LIVE` 120 s), else the last ones seen this AH visit,
+  else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
+  listed" only on live listings; on an older ladder that is short it asks for n anyway with `est = nil`. A
+  left-click on a ladder row buys the same way; a right-click (post) still needs live listings and loads them.
+  The quote/confirm box (`tab.orderBox`) is a solid dialog on UIParent (FULLSCREEN_DIALOG, centre of the
+  screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
+- `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last
+  commodity results; `ITEM_SEARCH_RESULTS_UPDATED` clears it) and no request is outstanding; otherwise
+  `SendSearchQuery`. A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
+  Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
+  sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
+  when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
 - Crafts Qty: `-`/`+` (`step`) or the EditBox `qedit` over the number (numeric, 1..200; Enter/focus loss sets
   `Prefs().qty[spell]`, Esc keeps it).
 - Item clicks on AuctionX pages: `SearchAH(id)` (Crafts.lua, also `AX.UI.SearchAH`, used by every panel row,

@@ -1619,6 +1619,72 @@ do
   eq(top, 12, "highest price paid")
   q = T.Ladder.ForQty(lv, 100)
   eq(q, 57, "only what is listed")
+  -- Chart Buy / ladder loads: a refresh only refreshes the AH's current search
+  do
+    local L, CA = T.Ladder, C_AuctionHouse
+    local wasOpen, refreshed, started = T.ahOpen, 0, nil
+    T.ahOpen = true
+    CA.RefreshCommoditySearchResults = function()
+      refreshed = refreshed + 1
+    end
+    CA.StartCommoditiesPurchase = function(id, n)
+      started = { id, n }
+    end
+    CA.ConfirmCommoditiesPurchase = function() end
+    CA.CancelCommoditiesPurchase = function() end
+    wipe(L.live)
+    wipe(L.sent)
+    L.current = nil
+    L.order = nil
+    commodity[8831] = { { unitPrice = 3156, quantity = 56, numOwnerItems = 0 }, { unitPrice = 3200, quantity = 234, numOwnerItems = 0 } }
+    calls.search = nil
+    eq(L:Load(8831), true, "first load sent")
+    eq(calls.search, 8831, "first load is a search")
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+    eq(L:Live(8831) ~= nil, true, "listings live")
+    eq(L.current, 8831, "current search remembered")
+    -- something else searched since (a scan, the cart): a refresh would get no answer
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+    calls.search = nil
+    L:Load(8831)
+    eq(calls.search, 8831, "another item searched since: a new search, not a refresh")
+    eq(refreshed, 0, "no refresh sent")
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+    calls.search = nil
+    L:Load(8831)
+    eq(refreshed, 1, "still the current search: a refresh")
+    -- that refresh is never answered: a click inside ANSWER sends nothing, after it a search
+    L:Load(8831)
+    eq(refreshed, 1, "nothing stacked on a request on its way")
+    advance(L.ANSWER + 1)
+    L:Load(8831)
+    eq(calls.search, 8831, "unanswered refresh: the next load searches")
+    -- listings gone stale: Buy still starts at once (the game's quote is the price)
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+    advance(L.LIVE + 1)
+    eq(L:Live(8831), nil, "listings stale")
+    local ok = L:Buy(8831, nil, 20)
+    eq(ok, true, "Buy with a stale ladder starts the purchase")
+    eq(started and started[2], 20, "asks the game to price 20")
+    eq(L.order.est, 20 * 3156, "estimate from the last ladder")
+    L:Cancel()
+    -- more than the old ladder showed: the game decides
+    started = nil
+    eq(L:Buy(8831, nil, 500), true, "stale ladder short: still asks the game")
+    eq(started and started[2], 500, "asks for 500")
+    eq(L.order.est, nil, "no estimate")
+    L:Cancel()
+    -- live listings that are short: say so instead
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+    local ok2, why = L:Buy(8831, nil, 500)
+    eq(ok2, false, "live and short: not started")
+    eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
+    commodity[8831] = nil
+    wipe(L.live)
+    wipe(L.sent)
+    L.current = nil
+    T.ahOpen = wasOpen
+  end
   -- search suggestions: names holding the text, those starting with it first
   AX.db.items[990001] = { n = "Big Zqxite" }
   AX.db.items[990002] = { n = "Zqxite Ore" }
