@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.8.0**.
+covers every feature of version **3.8.2**.
 
 Contents
 
@@ -435,10 +435,12 @@ again after each auction house visit. It has a sidebar of pages:
   cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
   chart. Market Depth
-  and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
-  to buy up to it (two clicks: price, then confirm) or right-click to post under it. Or type a quantity in the
-  box by the item's name: it shows the total at the cheapest listings, and **Buy** buys that many (two clicks
-  again). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
+  and price alerts. Click **Market Depth** at the AH to load the item's live listings ("Live" shows while
+  they are under 2 minutes old); then click a price to buy up to it (two clicks: price, then confirm) or
+  right-click to post under it. Or type a quantity in the box by the item's name: it shows the total at the
+  cheapest listings, and **Buy** buys that many (two clicks again). Buying never waits for a reload: the first
+  click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
+  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices).
