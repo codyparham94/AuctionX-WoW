@@ -447,7 +447,29 @@ C_Item.GetItemInfo = function(id)
 end
 local rd = AX.RankProfession(999, 2)[1]
 eq(rd.deposit, 35 * 0.6 * 4, "deposit for 4 units")
-eq(rd.profit, 3800 - 680 - 84 * 0.5, "half the deposit expected lost")
+-- a 50% sale rate: one listing in two expires, so a sale loses one deposit on average
+eq(rd.profit, 3800 - 680 - 84, "one lost deposit per sale at a 50% sale rate")
+eq(AX.LostDeposits(100, 0.25), 300, "25%: three lost deposits per sale")
+eq(AX.LostDeposits(100, 0.01), 900, "floored at a 10% sale rate")
+eq(AX.LostDeposits(100, 1), 0, "always sells: nothing lost")
+-- shorter posts pay their share of the 24 h deposit
+eq(AX.DepositRate(), 0.6, "24 h: 60% of the vendor price")
+AX.db.settings.postDuration = 1
+eq(AX.DepositRate(), 0.6 * 2 / 24, "2 h: a twelfth of it")
+AX.db.settings.postDuration = 2
+eq(AX.DepositRate(), 0.6 * 8 / 24, "8 h: a third")
+AX.db.settings.postDuration = nil
+-- your own listings can't be bought: costs walk past them
+do
+  local realCurrent = AX.Current
+  AX.Current = function()
+    return { { 10, 5, 3 }, { 20, 10, 0 } }
+  end
+  eq(AX.UnitCost(1, 4), 2 * 10 + 2 * 20, "2 of the 5 at 10c are others'")
+  local bq, bc = AX.BuyUpTo("10:5:3,20:10", 15)
+  eq(bq == 2 and bc, 20, "buy up to: only others' units")
+  AX.Current = realCurrent
+end
 eq(AuctionXDB.items[500].v, 35, "sell price cached")
 eq(r.signal, "Wait", "spiked sale says wait")
 eq(AX.Signal({ profit = 10, cost = 100, usualCost = 100 }), "Buy", "buy signal")

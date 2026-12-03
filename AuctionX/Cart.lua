@@ -619,7 +619,7 @@ function AX.CartRows()
         if t[1] > r.max or n >= left then
           break
         end
-        local take = math.min(left - n, t[2])
+        local take = math.min(left - n, t[2] - (t[3] or 0)) -- not your own listings
         n, cost = n + take, cost + take * t[1]
       end
       r.cost, r.atMarket = cost, n
