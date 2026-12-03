@@ -22,10 +22,10 @@ local function Settings()
   return s
 end
 
--- Post price: market value in whole copper, at least 1c. (2.6.0 rounded to
+-- Post price: the usual price (our own history, else TSM market) in whole copper, at least 1c. (2.6.0 rounded to
 -- whole silver, which posted a 25c item at 1s; this auction house takes copper.)
 function AX.PostAt(id)
-  local p = AX.TSM("dbmarket", id) or AX.Usual(id)
+  local p = AX.Usual(id)
   if not p then
     return nil
   end

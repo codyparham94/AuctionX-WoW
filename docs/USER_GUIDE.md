@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.5.1**.
+covers every feature of version **3.6.0**.
 
 Contents
 
@@ -53,14 +53,19 @@ updated. Every new version goes to CurseForge automatically. To install by hand 
 2. Start the game, and make sure AuctionX is ticked in the AddOns list on the character screen.
 3. Type `/ax` in game. The AuctionX window opens.
 
-**Optional addon that makes prices better.** AuctionX works on its own, but it reads this when present:
+**Recommended: TradeSkillMaster and the TSM desktop app.** AuctionX works on its own: it prices everything
+from your own scans. Those only know what you have scanned, though, so we suggest installing the free
+**TradeSkillMaster** addon *and* the **TSM desktop app** (get both at https://tradeskillmaster.com/install).
+The desktop app runs next to the game and keeps TSM's auction house prices up to date; without it the TSM
+addon has no prices to give. AuctionX then uses TSM only where your own data has nothing:
 
 | Addon | What AuctionX gets from it |
 |---|---|
-| **TradeSkillMaster** (with the TSM desktop app keeping its AuctionDB synced) | market value (used as the "usual" price), region sale rate and sold per day, and a lowest-buyout price for anything you have not searched in the last two hours |
+| **TradeSkillMaster** (with the TSM desktop app running) | a usual price and sold per day for items you have no scans of, the region sale rate (how often a listing sells, used for deposit losses), and a lowest-buyout price for anything you have not searched in the last two hours |
 
-If it is missing, AuctionX shows a one-time popup after login listing what is missing. Click OK and it
-won't ask again.
+When TSM is missing, or installed but without the desktop app's prices, AuctionX shows a one-time tip about
+10 seconds after login, with the download link ready to copy. Click OK and it won't show again. Type
+`/ax prices` any time to see where your prices come from and get the link again.
 
 **Updating.** Replace the `AuctionX` folder with the new one while the game is closed. Your saved data is
 kept (it lives in `WTF\Account\<account>\SavedVariables\AuctionX.lua`, not in the addon folder).
@@ -92,18 +97,24 @@ how many units sit at it, cheapest first. This is why it can tell you what buyin
 under 2 hours old. Older than that, and TSM is installed, TSM's lowest buyout is used instead (marked
 **T** or **TSM** in the tables; it has no ladder, so unit counts show "?"). With no TSM, the older scan is used.
 
-**Usual price.** What the item normally costs. In order of preference: TSM's market value, then the median
-of the lowest price over your own scans of the last 7 days, then TSM's region average.
+**Where prices come from.** Your own data first, TSM second. "Your own data" is your scans plus, if you
+have it, the shared price history addon (`AuctionX_History`, made by the optional off-game sync tools).
+TSM fills in only for items you have no history of.
 
-**Market price.** In the Cart, Post from bags and the Auctions tab columns, "market" means TSM's market
-value, or the usual price when TSM has none.
+**Usual price.** What the item normally costs. In order of preference: the median of the lowest price over
+your own scans (and the shared price history) of the last 7 days, then TSM's market value, then TSM's
+region average.
+
+**Market price.** In the Cart, Post from bags and the Auctions tab columns, "market" means the usual price:
+your own 7-day median, else TSM's market value.
 
 **Post price (what an item sells for).** One copper under the cheapest listing, except that a tiny lowest
 listing (3 units or fewer) more than 20% below the next one is ignored as a mistake or bait. If that post
 price is more than 1.5 times the usual price, it is a **spike** (marked `!`) and the usual price is used.
 
-**Sold per day.** TSM's region sold per day when available, otherwise estimated from units that disappeared
-between your full scans (this also counts cancels and expiries, so it reads a little high).
+**Sold per day.** Estimated from units that disappeared between points of the shared price history, else
+between your full scans (this also counts cancels and expiries, so it reads a little high). TSM's region
+sold per day is used for items you have neither for.
 
 **Last sold / recent sales.** The game doesn't report other players' purchases, so AuctionX infers them:
 units missing from the cheapest tiers between two scans of an item count as bought. A cancelled cheap
@@ -359,7 +370,7 @@ Other ways into the Cart: **Add tracked** (Cart tab: what your tracked crafts ar
 and mail of every character), **Stock up**, **Shop all** and **Shop open**.
 
 **The Cart tab.** Per item: want, bought, left, **Max (market)** (the highest price per unit it will pay:
-TSM market value, else the usual price), lowest now, estimated cost, and a status (filled, over market, none
+the usual price, which is your own 7-day median, else TSM's market value), lowest now, estimated cost, and a status (filled, over market, none
 listed, how many are at or below market...). Boxes: items, still to buy, estimated cost, your gold. The Cart
 is kept per auction house.
 
@@ -472,6 +483,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | open the Post from bags page |
 | `/ax theme [name or number]` | list the color themes, or pick one (also in Options) |
+| `/ax prices` | where prices come from (your scans, shared history, TSM) and the TSM download tip |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |
 
@@ -546,8 +558,12 @@ mail: last mailbox visit).
 
 **Buy all says "Slow down" / "server is busy".** It is pacing itself; press again in a moment.
 
-**The post price looks odd.** It is TSM's market value (or your usual price). Items without one show "no
-price" and can't be ticked.
+**The post price looks odd.** It is your usual price (your own 7-day median, else TSM's market value).
+Items without one show "no price" and can't be ticked. Scan the item, or install TSM and its desktop app.
+
+**Prices are missing for things I haven't scanned.** That's what TradeSkillMaster fills in. Install the TSM
+addon and the TSM desktop app (https://tradeskillmaster.com/install) and keep the app running. `/ax prices`
+tells you whether AuctionX sees TSM's prices.
 
 **My data didn't save.** The game writes addon data only on `/reload`, logout or a normal exit, not on a crash.
 
@@ -560,10 +576,10 @@ Alliance turn-in NPCs.
 |---|---|
 | Ladder | every price tier of an item with its unit count, cheapest first |
 | Lowest ask / Now | the cheapest listing |
-| Usual | normal price: TSM market value, else your 7-day median lowest ask |
-| Market | TSM market value, else usual |
+| Usual | normal price: your 7-day median lowest ask (with the shared history), else TSM market value |
+| Market | the usual price |
 | Spike `!` | post price over 1.5 x usual; usual is used instead |
-| Sold/d | units sold per day (TSM region rate, else from your scans) |
+| Sold/d | units sold per day (from your history, else TSM's region rate) |
 | Signal | Buy / Fair / Wait (see 7.1) |
 | Fill | the cheapest way to get what a crate or writ asks for |
 | Per Favor / Per 100 rep | total cost per Merchant's Favor / per 100 supply reputation |

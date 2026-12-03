@@ -883,16 +883,16 @@ def export(db, path=os.path.join(DATA, "latest.json"), now=None):
                             known.setdefault(r["name"], []).append(key)
             lad = {k: dict(v, ladder_s=",".join(":".join(map(str, t)) for t in v["ladder"]) or
                            "S%d:%d:%d:%d" % (v["min"], v["qty"], v["median"], v["tiers"])) for k, v in items.items()}
-            # TSM, like the addon: market value is the usual price; its min buyout stands in for
-            # a ladder older than FRESH; region sold per day is the sales rate.
+            # TSM, like the addon, only where our own data has nothing: market value (then region
+            # market) is the usual price, region sold per day the sales rate; its min buyout stands
+            # in for a ladder older than FRESH.
             for item_id, ts in tsm.items():
-                own_usual = usual.get(item_id)
-                usual[item_id] = ts.get("market") or own_usual or ts.get("region_market")
+                usual[item_id] = usual.get(item_id) or ts.get("market") or ts.get("region_market")
                 it = lad.get(item_id)
                 if ts.get("min_buyout") and (not it or now - it["seen"] >= FRESH):
                     lad[item_id] = dict(it or {}, ladder_s="%d:%d" % (ts["min_buyout"], ts.get("num_auctions") or 10 ** 9),
                                         qty=ts.get("num_auctions") or 0, seen=synced)
-                if ts.get("region_sold_per_day") is not None:
+                if ts.get("region_sold_per_day") is not None and (lad.get(item_id) or {}).get("gone_per_day") is None:
                     lad.setdefault(item_id, {"ladder_s": "", "qty": 0})["gone_per_day"] = ts["region_sold_per_day"]
             usual = {k: v for k, v in usual.items() if v}
             sell = {k: v for k, v in db.execute("SELECT id, sell FROM items WHERE sell IS NOT NULL")}

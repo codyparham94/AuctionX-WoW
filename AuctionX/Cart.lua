@@ -1,5 +1,5 @@
 -- AuctionX Cart: items ticked on any list, bought at or below their market
--- price (TSM market value) until each quantity is filled.
+-- price (the usual price: our own history, else TSM) until each quantity is filled.
 -- Ban safety: the client only lets a buy happen inside a click, so nothing
 -- here runs on its own. Every click of "Buy next" does exactly one step:
 -- search one item, start one purchase, or confirm it. No loops, no timers
@@ -40,9 +40,9 @@ function AX.CartAdd(id, q)
   c.q = c.q + q
 end
 
--- Highest unit price the cart pays: the TSM market value, else the usual price.
+-- Highest unit price the cart pays: the usual price (our own history first, then TSM).
 function AX.CartMax(id)
-  return AX.TSM("dbmarket", id) or AX.Usual(id)
+  return AX.Usual(id)
 end
 
 ---------------------------------------------------------------------------
@@ -778,8 +778,8 @@ local function CreateCart(parent, top)
   K.Foot(
     p,
     top - 92 - 22 - n * ROW - 26,
-    "Tick items or materials on any list, then Add to cart. Buy all buys everything at or below the TSM market price "
-      .. "(else your usual price): one purchase per press (key binding or /ax buy works too). Buy next steps one item by hand. Click a row: its chart. "
+    "Tick items or materials on any list, then Add to cart. Buy all buys everything at or below its usual price "
+      .. "(your price history, else TSM's market value): one purchase per press (key binding or /ax buy works too). Buy next steps one item by hand. Click a row: its chart. "
       .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click or x: remove."
   )
   return p
