@@ -5,7 +5,7 @@
 -- Not linked yet, it shows your own trades and where to link up.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
----@class GT.LedgerTab
+---@class AXT.LedgerTab
 local T = { view = "Trades", period = "All", who = "both", sort = { sort = "t", dir = -1 }, itemSort = { sort = "paid", dir = -1 } }
 FI.LedgerTab = T
 local W = FI.Widgets

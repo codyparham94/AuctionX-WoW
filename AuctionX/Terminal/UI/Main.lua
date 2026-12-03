@@ -3,7 +3,7 @@
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 local AX = select(2, ...) -- AuctionX: for the AX button and hiding the game's AH window
----@class GT.UI
+---@class AXT.UI
 local UI = { tabs = {} }
 FI.UI = UI
 local W = FI.Widgets

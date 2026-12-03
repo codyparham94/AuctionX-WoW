@@ -26,7 +26,7 @@ function UnitFactionGroup()
   return "Alliance"
 end
 function UnitName()
-  return "Skull"
+  return "Tester"
 end
 function GetRealmName()
   return "Forever"
@@ -253,8 +253,8 @@ fire("ADDON_LOADED", "AuctionX")
 fire("PLAYER_ENTERING_WORLD")
 runTimers()
 eq(AX.HouseKey(), "Alliance-18", "house key")
-eq(AuctionXDB.chars["Skull"].bags[2771], 20, "bag count")
-eq(AuctionXDB.chars["Skull"].gold, 320000, "gold")
+eq(AuctionXDB.chars["Tester"].bags[2771], 20, "bag count")
+eq(AuctionXDB.chars["Tester"].gold, 320000, "gold")
 eq(AuctionXDB.goldLog[date("%Y-%m-%d")], 320000, "account gold logged for today")
 
 -- Ladder maths on the handoff's Tin Ore ladder (2026-11-17, 962 units, 18 tiers)
@@ -377,7 +377,7 @@ runTimers()
 
 -- own auctions
 fire("OWNED_AUCTIONS_UPDATED")
-eq(AuctionXDB.chars["Skull"].auctions[1].q, 20, "own auction")
+eq(AuctionXDB.chars["Tester"].auctions[1].q, 20, "own auction")
 
 -- plan import
 local ok = AX.SetPlan("AX1;B:2771:125:95;S:3576:140:20;W:2589")
@@ -657,14 +657,14 @@ eq(ma.ahead, 5, "units ahead")
 eq(ma.by, 18, "undercut by")
 eq(ma.repost, 99, "repost suggestion")
 -- a listing whose time ran out since the last look is "ended?", not counted as listed
-local skull = AuctionXDB.chars["Skull"]
-local keepAt = skull.auctionsAt
-skull.auctionsAt = now - 3 * 86400
+local tester = AuctionXDB.chars["Tester"]
+local keepAt = tester.auctionsAt
+tester.auctionsAt = now - 3 * 86400
 local ended = AX.MyAuctions()[1]
 eq(ended.gone, true, "time ran out: ended")
 eq(ended.by, nil, "ended listings are not undercut")
 eq((AX.Holdings()[2771] or { ah = 0 }).ah, 0, "ended listings are not on the AH in Inventory")
-skull.auctionsAt = keepAt
+tester.auctionsAt = keepAt
 
 -- shopping: tracked craft x2 needs 6 ore (have 20) and 2 thread (vendor)
 AX.db.settings.crafts = { qty = { [1] = 2 }, tracked = { [1] = true }, hidden = {} }
