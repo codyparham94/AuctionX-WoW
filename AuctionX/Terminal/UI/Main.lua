@@ -20,7 +20,7 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 -- in the "ax" page: Crafts.lua and its panels) in one list.
 UI.GROUPS = {
   { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "loot", "Loot" }, { "lab", "Lab" } } },
-  { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:favorites", "Favorites" }, { "craft", "Craft deals" },
+  { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" } } },
   { "Portfolio", { { "auctions", "Auctions" }, { "post", "Post from bags" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
@@ -253,6 +253,19 @@ function UI:Build()
   local options = buildOptions(f, top)
   options:SetPoint("TOPLEFT", f, "TOPLEFT", f.native and 62 or 8, -1)
   self.optionsButton = options
+
+  -- AuctionX: Back / Forward under Options, through the pages (and charted items) you
+  -- went to, like a browser (UI:Note, UI:Go)
+  local back = W.Button(f, "<", 26, 20)
+  back:SetFrameLevel(top)
+  back:SetPoint("TOPLEFT", options, "BOTTOMLEFT", 0, -4)
+  back:SetScript("OnClick", function() UI:Go(-1) end)
+  local fwd = W.Button(f, ">", 26, 20)
+  fwd:SetFrameLevel(top)
+  fwd:SetPoint("LEFT", back, "RIGHT", 4, 0)
+  fwd:SetScript("OnClick", function() UI:Go(1) end)
+  self.backBtn, self.fwdBtn = back, fwd
+  self:DrawNav()
 
   -- AuctionX: Refresh, left of the close button: pulls in AuctionX's newest prices,
   -- reads your auctions again at the AH and redraws the open tab (one click, one read)
@@ -548,6 +561,39 @@ function UI:Show(tab, noOpen)
     local ok, err = pcall(AX.SelectTab, axKey)
     if not ok then geterrorhandler()(err) end
   end
+  self:Note(tab)
+end
+
+-- History for Back / Forward: { tab, item } (item = the Chart's item), at most 50
+UI.hist, UI.histI = {}, 0
+function UI:Note(tab)
+  if self.navigating then return end
+  local e = { tab = tab, item = tab == "chart" and FI.ChartTab and FI.ChartTab.itemID or nil }
+  local cur = self.hist[self.histI]
+  if cur and cur.tab == e.tab and cur.item == e.item then return end
+  for i = #self.hist, self.histI + 1, -1 do self.hist[i] = nil end
+  self.hist[#self.hist + 1] = e
+  if #self.hist > 50 then table.remove(self.hist, 1) end
+  self.histI = #self.hist
+  self:DrawNav()
+end
+
+function UI:Go(step)
+  local e = self.hist[self.histI + step]
+  if not e then return end
+  self.histI = self.histI + step
+  self.navigating = true
+  if e.item then FI.ChartTab:SetItem(e.item) end
+  local ok, err = pcall(self.Show, self, e.tab)
+  self.navigating = false
+  if not ok then geterrorhandler()(err) end
+  self:DrawNav()
+end
+
+function UI:DrawNav()
+  if not self.backBtn then return end
+  if self.histI > 1 then self.backBtn:Enable() else self.backBtn:Disable() end
+  if self.histI < #self.hist then self.fwdBtn:Enable() else self.fwdBtn:Disable() end
 end
 
 function UI:Toggle()
