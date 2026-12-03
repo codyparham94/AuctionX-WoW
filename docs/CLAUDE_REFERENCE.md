@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.6.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.7.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -371,6 +371,19 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `AX.HouseKey()`, `AX.HistoryPoints`) and `AX.House().scans` (`AX.Stats`) into the terminal's home market
   with `History.Merge(..., { fine = true })` (points within 10 min skipped), 6 ms a frame. Runs 6 s after
   login/reload, on `FI_AH_CLOSED` and on Refresh; `FI.db.axHistoryT` / `axScanT` remember what came over.
+  Each point's price is `AXHistory.PointPrice(min, median, ladder)`: a full ladder gets `H.MarketPrice`
+  (like the terminal's own scans); a summary or `AuctionX_History` point keeps its min unless min x `I.STRAY`
+  (3) < median, then the point is dropped (a lone 5c listing of a ~6s cloth made candles hit 0, 3.7.0).
+- Outlier filtering (3.7.0, Terminal/History.lua): `H.Bad(h, i)` = `H.Spike` (thin scans, 4x) or `H.Outlier`
+  (any qty: > `OUTLIER_X` (3)x or < 1/3 of the median of up to `OUTLIER_N` (6) priced neighbours each side
+  within 2 days, as many from each side when both have 2+, needs 3). Read-time only: `it.h` is never changed.
+  Used by `CandleSeries(it, slot, tz, raw)` (cache key `slot` or `slot.."r"`; `raw` keeps everything),
+  `Stats` change windows and `dailyValues` (market value, usual price, typical low, recent value).
+  `H.MarketPrice` drops a cheap head under `MARKET_HEAD` (2%) of the wanted units before a 1.5x jump.
+  ChartView: **Show raw** toggle (`view.showRaw`, not saved) draws raw candles; MAs always use the filtered
+  series (`self.series` = filtered, `self.maCount`); `V.FitRange` fits the y-axis to values within
+  `FIT_X` (3)x of the window's median close unless more than `FIT_SHARE` (15%) of closes are outside
+  (a real move); the plot clips what's past the edge.
 - Full scans: automatic on AH open and every 15 min while the AH is open (Scanner.lua `auto` frame, every
   5 s checks `ahOpen`, `autoScan`, idle and `CooldownLeft() == 0`), the user's choice 2026-12-02;
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
