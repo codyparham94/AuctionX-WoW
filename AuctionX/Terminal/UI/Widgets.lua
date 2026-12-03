@@ -9,6 +9,29 @@ local W = {}
 FI.Widgets = W
 local C = FI.colors
 
+-- Text, textures and edges drawn in the accent (C.gold), so a theme change (Theme.lua)
+-- can recolor them in place. Weak keys: a region that's gone is forgotten.
+local accented = setmetatable({}, { __mode = "k" })
+local function remember(obj, kind, color, alpha)
+  if color == C.gold then accented[obj] = { kind, alpha } end
+end
+local function near(a, b) return math.abs(a - b) < 0.01 end
+-- old: the accent's previous { r, g, b }; new: the accent table now
+function W.Recolor(old, new)
+  for obj, e in pairs(accented) do
+    local kind = e[1]
+    if kind == "text" then
+      -- only text still in the old accent: a cell recolored since (green, grey) keeps its color
+      local r, g, b = obj:GetTextColor()
+      if type(r) == "number" and near(r, old[1]) and near(g, old[2]) and near(b, old[3]) then obj:SetTextColor(new[1], new[2], new[3]) end
+    elseif kind == "tex" then
+      obj:SetColorTexture(new[1], new[2], new[3], e[2] or 1)
+    elseif kind == "edge" then
+      obj:SetBackdropBorderColor(new[1], new[2], new[3], 1)
+    end
+  end
+end
+
 W.FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 W.NUMFONT = "Fonts\\ARIALN.TTF"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -60,6 +83,7 @@ function W.Box(parent, bg, border, alpha, flat)
     f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     f:SetBackdropColor(bg[1], bg[2], bg[3], alpha or bg[4] or 1)
     f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
+    remember(f, "edge", border)
     return f
   end
   f:SetBackdrop({ bgFile = WHITE, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
@@ -72,6 +96,7 @@ function W.Box(parent, bg, border, alpha, flat)
   edge:SetBackdrop({ edgeFile = PANEL_EDGE, edgeSize = 14 })
   local c = border == C.border and PANEL_GREY or border
   edge:SetBackdropBorderColor(c[1], c[2], c[3], c[4] or 1)
+  remember(edge, "edge", border)
   f.edge = edge
   function f:SetBackdropBorderColor(r, g, b, a) self.edge:SetBackdropBorderColor(r, g, b, a) end
   return f
@@ -80,6 +105,7 @@ end
 function W.Tex(parent, color, alpha, layer)
   local t = parent:CreateTexture(nil, layer or "ARTWORK")
   t:SetColorTexture(color[1], color[2], color[3], alpha or color[4] or 1)
+  remember(t, "tex", color, alpha or color[4] or 1)
   return t
 end
 
@@ -129,6 +155,7 @@ function W.Text(parent, size, color, num, flags)
   end
   color = color or C.text
   fs:SetTextColor(color[1], color[2], color[3])
+  remember(fs, "text", color)
   fs:SetJustifyH("LEFT")
   fs:SetWordWrap(false)
   return fs
@@ -314,6 +341,7 @@ local function navButton(parent, label)
   hl:SetAllPoints()
   hl:SetBlendMode(hasAtlas(NAV_ATLAS .. "-highlight") and "BLEND" or "ADD")
   hl:Hide()
+  b.art = { bg, sel, hl } -- tinted by the theme (Theme.lua)
   b:SetScript("OnEnter", function() hl:Show() end)
   b:SetScript("OnLeave", function() hl:Hide() end)
   local text = W.Text(b, W.SIZE.label, C.gold)
@@ -340,6 +368,7 @@ function W.Sidebar(parent, groups, onPick)
     bg:SetAtlas("auctionhouse-background-categories", false)
     bg:SetPoint("TOPLEFT", 3, -3)
     bg:SetPoint("BOTTOMRIGHT", -3, 3)
+    g.artBg = bg
   end
   local y = -10
   for _, group in ipairs(groups) do
@@ -697,6 +726,7 @@ function W.Line(parent, color, thickness)
   if not parent.CreateLine then return nil end
   local l = parent:CreateLine(nil, "ARTWORK")
   l:SetColorTexture(color[1], color[2], color[3], 1)
+  remember(l, "tex", color, 1)
   l:SetThickness(thickness or 1.5)
   return l
 end
