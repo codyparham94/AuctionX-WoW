@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.3.0**.
+covers every feature of version **3.3.1**.
 
 Contents
 
@@ -111,8 +111,11 @@ of any crafting material it sells in unlimited stock. When a vendor is cheaper t
 vendor price is used and the material shows "vendor".
 
 **Profit.** Sale after the 5% cut, minus materials, minus the expected deposit loss. The auction deposit
-(24 h: 60% of the item's vendor sell price; 2 h is one twelfth of that) comes back when the auction sells,
-so the cost is the deposit times the chance it doesn't sell (TSM's region sale rate, else 50%).
+(24 h: 60% of the item's vendor sell price; shorter durations pay their share, so 2 h is one twelfth, for
+the duration you post with in Post from bags) comes back when the auction sells. Each listing that doesn't
+sell loses it and goes up again, so a sale costs (1 - p) / p deposits on average, p being TSM's region sale
+rate (else 50%: one deposit per sale; never more than nine). Material costs and buy-up-to amounts leave out
+your own listings, since you can't buy those.
 
 ## 5. Scanning
 
