@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.0.3**.
+covers every feature of version **3.1.0**.
 
 Contents
 
@@ -344,8 +344,10 @@ Row controls: click to search; **Shift-click** +1, **Ctrl-Shift-click** +10, **S
 Rules it follows: never above the max price; never your own listings; stackable goods buy the cheapest
 units first up to what is left and what your gold covers; other items buy the cheapest single stack that
 fits what is left. If the server's price comes back higher than planned, the purchase is cancelled. Items with
-nothing at or below market are skipped for the round ("Done for now"); press again later to look again. It
-won't buy while a watch scan is running.
+nothing at or below market are skipped for the round ("Done for now"). When the round ends with items over
+market, a window lists them (lowest price vs market and the extra cost): **Buy anyway** buys them at up to 1.5
+times their lowest price now (still one step per press) until the auction house closes. It won't buy while a
+watch scan is running.
 
 ## 9. At the auction house
 
@@ -353,9 +355,10 @@ won't buy while a watch scan is running.
 that can be auctioned, priced at the lowest listing someone else has up now (from your last scan, else TSM's
 lowest buyout; market value if nobody lists it), with how that compares to its usual price and the total.
 Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and
-each click of **Post** posts one ticked item: all of it for stackable goods, one stack for others. If the game
-asks for confirmation (a price far from usual), the button turns into **Confirm post**. The game only lets an
-addon post inside a click, so it is one click per item: it can't list everything in one go.
+click **Post all**: it posts every ticked item, one every 2 seconds (all of it for stackable goods, one stack
+for others). Click it again (**Stop**) to stop. If the game asks for confirmation (a price far from usual), it
+pauses and the button turns into **Confirm post**. If the game won't let an addon post outside a click, Post
+all stops after the first item and says so; from then on each click posts one item.
 
 **The terminal.** When the auction house opens, the AuctionX terminal opens in its place: the game's own
 auction house window never shows (it stays open out of sight, so buying and posting still work), and the
@@ -373,7 +376,9 @@ again after each auction house visit. It has a sidebar of pages:
 - **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; a time slot with
   no scan shows a grey candle at the last price), Market Depth
   and price alerts. Click **Market Depth** at the AH to load the item's live listings; then click a price
-  to buy up to it (two clicks: price, then confirm) or right-click to post under it. The Profile view shows
+  to buy up to it (two clicks: price, then confirm) or right-click to post under it. Or type a quantity in the
+  box by the item's name: it shows the total at the cheapest listings, and **Buy** buys that many (two clicks
+  again). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices).
@@ -436,7 +441,8 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 
 - Every request to the auction house starts from your click or key press. Nothing runs on a timer by itself;
   every scan ends on its own.
-- One click or key press is one purchase step or one post. No bulk buying or posting in a single press.
+- One click or key press is one purchase step. Posting is the exception you can choose: Post all posts the
+  ticked items one every 2 seconds from one click.
 - Searches are paced well under what Blizzard's own UI sends while you browse, wait for the game to say the
   auction house is ready, and back off when the server drops a request.
 - Full scans respect the 15-minute account limit, including scans made by other addons.
