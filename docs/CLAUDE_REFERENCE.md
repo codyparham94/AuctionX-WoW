@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.0.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.1.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -78,7 +78,7 @@ docs/                this file, USER_GUIDE.md
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
 | Writs.lua | Craftsman's Writs tab | `WRITS`, `WRIT_TIERS`, `WritList`, `WritRows` |
 | Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
-| Post.lua | bag post list and the one-click post step behind the terminal's Post from bags page (Terminal/UI/PostBags.lua) | `PostAt`, `BagPostPrice`, `BagItems`, `PostStep`, `TogglePost`, `Post` (`items`, `ticked`, `msg`, `Rebuild`, `Next`, `Duration`, `DurationLabel`, `Confirming`, `onChange`) |
+| Post.lua | bag post list and the one-click post step behind the terminal's Post from bags page (Terminal/UI/PostBags.lua) | `PostAt`, `BagPostPrice`, `BagItems`, `PostClick`, `PostStep`, `TogglePost`, `Post` (`items`, `ticked`, `msg`, `batch`, `blocked`, `pending`, `Rebuild`, `Next`, `Duration`, `DurationLabel`, `Confirming`, `onChange`) |
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Window.lua | keeps the game's AH window open but out of sight while the terminal shows (alpha 0, off screen) | `TuckAH`, `AHTucked` |
@@ -250,6 +250,11 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
   `AUCTION_HOUSE_PURCHASE_COMPLETED`. Commodity plan buys cheapest units <= max (excluding own) up to
   left and gold; item plan takes the cheapest stack <= max that fits (not own). Steps stale after 15 s.
   Refuses while a watch scan runs. Skipped items (over market, none listed, no price) reset each round.
+- **Over market**: the plan functions return a 3rd value (lowest) when over market; `OnResults` keeps it in
+  `buy.over[id]`. When a round ends (`CartStep` idle / `Prep`), `AX.CartAskOver` shows StaticPopup
+  `AUCTIONX_OVER_MARKET` (items, lowest vs market, extra cost); **Buy anyway** (`AX.CartAllowOver`) sets
+  `buy.allow[id]` = lowest x `OVER_CAP` (1.5), used instead of `AX.CartMax` for that item's plan and price
+  check, then calls `AX.CartBuyAll`. `buy.allow`/`buy.over` clear when the AH closes.
 - **Buy all** (`AX.CartBuyAll`): sets `buy.auto`; `Prep` searches the next item (1.5 s gap, throttle
   ready), on commodity results immediately asks the price (pcall, 4 s fallback to `ready`); each press
   performs the pending ready/confirm step. Stops: cart done, AH closed, 3 failures in a row, watch scan.
@@ -259,8 +264,13 @@ No window of its own: `AX.Post.items` = unbound, `IsSellItemValid` bag items gro
 each priced `AX.BagPostPrice` (lowest current listing), rebuilt on AH open, `BAG_UPDATE_DELAYED` and
 `AUCTION_HOUSE_AUCTION_CREATED`; `AX.Post.ticked[id]`; `AX.Post.onChange` redraws the page. The terminal page
 (`FI.PostTab`, sidebar "Post from bags") is a sortable table (check, item, Qty, Lowest listing, vs usual =
-price / `AX.Usual` - 1, Total), All / None, duration pills, a gold **Post** button (label: next item, or
-"Confirm post") calling `AX.PostStep`, and the message line `AX.Post.msg`. `/ax post` (`AX.TogglePost`)
+price / `AX.Usual` - 1, Total), All / None, duration pills, a gold **Post** button calling `AX.PostClick`
+(label "Post all (n)", "Stop" while it runs, "Confirm post", or "Post <item>" once `blocked`), and the message
+line `AX.Post.msg`. **Post all** (`PostClick`): sets `P.batch`, posts the first item in the click, then
+`BatchNext` posts the next every `POST_GAP` (2 s) via `PostStep(true)`, waiting for the bags to settle. Stops
+when nothing is ticked, the AH closes, a post needs a confirm, Post is clicked again, or a timed post is
+blocked: `ADDON_ACTION_BLOCKED`/`FORBIDDEN` for AuctionX, a pcall error, or no `AUCTION_HOUSE_AUCTION_CREATED`
+within `POST_WAIT` (`P.pending`). Blocked sets `P.blocked` (session): then each click posts one item. `/ax post` (`AX.TogglePost`)
 opens that page. Durations index 1/2/3 labelled from
 `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved `postDuration`. `PostStep`: first ticked item with a
 price; commodity -> `PostCommodity(loc, dur, allUnits, unit)`; else `PostItem(loc, dur, oneStack, nil,
@@ -324,6 +334,13 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua), never on the 10 s
   redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
+- Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
+  `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
+  `T:BuyQty` (Buy click / Enter) loads live listings if needed, then `FI.Ladder:Buy(id, nil, n)` (refuses if
+  fewer than n are listed by others), so the same Buy box over the alerts confirms it.
+- Search suggestions: `W.Suggest(editBox, match, onPick, rows)` (UI/Widgets.lua) drops a list under the box on
+  user typing only; `FI:MatchItems(text, max)` (Core.lua) = names holding the text (2+ letters), starts-with
+  first. Used by the Chart watchlist box (click = watch + chart). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
   `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
 - Portrait: the AX coin (`Media/Logo`) on the portrait's center; the minimap button uses it too.

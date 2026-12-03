@@ -60,6 +60,18 @@ function L.UpTo(levels, i)
   return qty, cost
 end
 
+-- What buying n takes, cheapest first (others' listings only): how many there are
+-- (at most n), what they cost, and the highest price paid.
+function L.ForQty(levels, n)
+  local qty, cost, top = 0, 0, nil
+  for _, lv in ipairs(levels) do
+    if qty >= n then break end
+    local k = math.min(lv.qty - lv.own, n - qty)
+    if k > 0 then qty, cost, top = qty + k, cost + k * lv.price, lv.price end
+  end
+  return qty, cost, top
+end
+
 -- The price to post at for level i: 1c under it, or at it when every listing there
 -- is yours already (undercutting yourself only loses money).
 function L.PostPrice(levels, i)
@@ -166,7 +178,8 @@ end
 
 -- First click: ask the game to price everything up to level i. Returns false and a
 -- reason it can't.
-function L:Buy(id, i)
+-- First click: buy up to ladder level i, or (n given) n at the cheapest listings.
+function L:Buy(id, i, n)
   local ca = CA()
   if not FI.ahOpen then return false, "Open the Auction House to buy from the ladder." end
   if not (ca and ca.StartCommoditiesPurchase and ca.ConfirmCommoditiesPurchase) then
@@ -174,17 +187,24 @@ function L:Buy(id, i)
   end
   local live = self:Live(id)
   if not live then return false, "Loading live listings first: click again in a moment." end
-  local lv = live.levels[i]
-  if not lv then return false, nil end
-  local qty, cost = L.UpTo(live.levels, i)
-  if qty <= 0 then return false, "Everything up to that price is yours." end
+  local qty, cost, upTo
+  if n then
+    qty, cost, upTo = L.ForQty(live.levels, n)
+    if qty < n then return false, ("Only %s listed by others right now."):format(FI.Number(qty)) end
+  else
+    local lv = live.levels[i]
+    if not lv then return false, nil end
+    qty, cost = L.UpTo(live.levels, i)
+    upTo = lv.price
+    if qty <= 0 then return false, "Everything up to that price is yours." end
+  end
   if GetMoney and GetMoney() < cost then
     return false, ("That's %s for %s, more than you have (%s)."):format(FI.Money(cost), FI.Number(qty), FI.Money(GetMoney()))
   end
   if self.order then self:Cancel() end
   local ok = pcall(ca.StartCommoditiesPurchase, id, qty)
   if not ok then return false, "The game wouldn't price that purchase. Try again." end
-  local o = { id = id, qty = qty, upTo = lv.price, est = cost, t = GetTime(), state = "pricing" }
+  local o = { id = id, qty = qty, upTo = upTo, est = cost, t = GetTime(), state = "pricing" }
   self.order = o
   FI:Fire("FI_LADDER", "pricing")
   -- a quote that sits unconfirmed is let go, so a later click can't buy at it

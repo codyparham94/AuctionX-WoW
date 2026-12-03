@@ -793,6 +793,66 @@ function W.RowHover(r)
   r:HookScript("OnLeave", function(self) self.hover:Hide(); unlight(self) end)
 end
 
+-- Suggestions under edit box e while you type: match(text) gives { id, name, icon }
+-- entries; a click on one calls onPick(id). Text set by the addon (a shift-click
+-- link, a clear) shows none.
+local SUGGEST_H = 22
+function W.Suggest(e, match, onPick, rows)
+  rows = rows or 8
+  local box = W.Box(e:GetParent(), C.panel, C.border)
+  box:SetFrameStrata("DIALOG")
+  box:SetPoint("TOPLEFT", e, "BOTTOMLEFT", 0, -2)
+  box:SetPoint("TOPRIGHT", e, "BOTTOMRIGHT", 0, -2)
+  box:Hide()
+  box.rows = {}
+  for i = 1, rows do
+    local r = CreateFrame("Button", nil, box)
+    r:SetHeight(SUGGEST_H)
+    r:SetPoint("TOPLEFT", 1, -1 - (i - 1) * SUGGEST_H)
+    r:SetPoint("RIGHT", -1, 0)
+    W.RowHover(r)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(16, 16)
+    r.icon:SetPoint("LEFT", 4, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.text = W.Text(r, 12, C.text)
+    r.text:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+    r.text:SetPoint("RIGHT", -4, 0)
+    r.text:SetJustifyH("LEFT")
+    r.text:SetWordWrap(false)
+    r:SetScript("OnClick", function(self)
+      box:Hide()
+      onPick(self.id)
+    end)
+    box.rows[i] = r
+  end
+  function box:Fill(list)
+    for i, r in ipairs(self.rows) do
+      local m = list[i]
+      r.id = m and m.id
+      if m then
+        r.icon:SetTexture(m.icon)
+        r.text:SetText(m.name)
+      end
+      r:SetShown(m ~= nil)
+    end
+    local n = math.min(#list, #self.rows)
+    self:SetHeight(n * SUGGEST_H + 2)
+    self:SetShown(n > 0)
+  end
+  e:HookScript("OnTextChanged", function(self, user)
+    box:Fill(user and match(self:GetText(), rows) or {})
+  end)
+  e:HookScript("OnEnterPressed", function() box:Hide() end)
+  e:HookScript("OnEscapePressed", function() box:Hide() end)
+  -- (later, so a click on a suggestion lands before the box goes)
+  e:HookScript("OnEditFocusLost", function()
+    C_Timer.After(0.2, function() box:Hide() end)
+  end)
+  e.suggest = box
+  return box
+end
+
 -- Refills a row that the mouse may be on: its old colors go back first, then the new
 -- ones light up (a refresh or a scroll under a still mouse).
 function W.RefillRow(r, fill, ...)
