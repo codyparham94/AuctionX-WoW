@@ -304,7 +304,32 @@ end
 
 -- Latest ladder per item for the current house: id -> { t, s }.
 AX.latest = {}
+-- Page data cache: a page's rows are worked out again only when prices or bags changed
+-- (AX.DataChanged: a scan stored, latest rebuilt, bags updated) or CACHE_TTL seconds
+-- passed, so switching pages and the window's redraws don't redo the sums.
+-- ponytail: other inputs (quest log, settings) show within CACHE_TTL; call
+-- AX.DataChanged where one must show at once.
+local CACHE_TTL = 15
+local cache, dataVersion = {}, 0
+function AX.DataChanged()
+  dataVersion = dataVersion + 1
+end
+local function pack(...)
+  return { n = select("#", ...), ... }
+end
+-- fn(...)'s results for this key, from the cache while still current
+function AX.Cached(key, fn, ...)
+  local c = cache[key]
+  if not (c and c.v == dataVersion and GetTime() - c.t < CACHE_TTL) then
+    c = { v = dataVersion, t = GetTime(), r = pack(fn(...)) }
+    cache[key] = c
+  end
+  return unpack(c.r, 1, c.r.n)
+end
+AX.On("BAG_UPDATE_DELAYED", AX.DataChanged)
+
 function AX.RebuildLatest()
+  AX.DataChanged()
   wipe(AX.latest)
   local house = AX.House()
   table.sort(house.scans, function(a, b)
@@ -319,6 +344,7 @@ end
 
 -- Adds a finished scan record { t, kind, items = { [id] = ladder } }.
 function AX.StoreScan(rec)
+  AX.DataChanged()
   local house = AX.House()
   table.insert(house.scans, rec)
   for id, s in pairs(rec.items) do
