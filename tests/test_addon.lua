@@ -242,6 +242,7 @@ for _, file in ipairs({
   "Timed.lua",
   "Cart.lua",
   "Post.lua",
+  "Upgrades.lua",
 }) do
   local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
   chunk("AuctionX", AX)
@@ -1816,5 +1817,206 @@ do
   UI:Show("overview")
   eq(#UI.hist, 2, "a new page drops the forward steps")
   UI.Show = realShow
+end
+-- Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua)
+do
+  local UP = AX.Upgrades
+  local T = AX.Terminal
+  -- stats as the game reports them
+  local stats = {
+    ["item:100"] = { ITEM_MOD_STRENGTH_SHORT = 10, RESISTANCE0_NAME = 100 }, -- worn helm
+    ["item:101"] = { ITEM_MOD_STRENGTH_SHORT = 15, RESISTANCE0_NAME = 120 }, -- better helm
+    ["item:102"] = { ITEM_MOD_STRENGTH_SHORT = 30 }, -- big helm, level 40
+    ["item:103"] = { ITEM_MOD_STAMINA_SHORT = 25, RESISTANCE0_NAME = 300 }, -- tank helm
+    ["item:200:0:0:0:0:0:5"] = { ITEM_MOD_AGILITY_SHORT = 8 }, -- ring "of the Monkey"
+    ["item:200:0:0:0:0:0:6"] = { ITEM_MOD_INTELLECT_SHORT = 8 }, -- ring "of the Owl"
+    ["item:300"] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20, ITEM_MOD_STRENGTH_SHORT = 5 }, -- two-hander
+    ["item:301"] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 }, -- worn sword
+    ["item:400"] = { ITEM_MOD_CRIT_RATING_SHORT = 14, ITEM_MOD_CRIT_MELEE_RATING_SHORT = 14 }, -- 1% crit, reported twice
+  }
+  GetItemStats = function(link)
+    return stats[link:match("item:[%-%d:]+")]
+  end
+  local items = {
+    [100] = { "Worn Helm", 2, 1, "INVTYPE_HEAD", 4, 4 },
+    [101] = { "Better Helm", 2, 25, "INVTYPE_HEAD", 4, 4 },
+    [102] = { "Big Helm", 3, 40, "INVTYPE_HEAD", 4, 4 },
+    [103] = { "Tank Helm", 2, 28, "INVTYPE_HEAD", 4, 4 },
+    [104] = { "Robe of Wisdom", 2, 20, "INVTYPE_HEAD", 4, 7 }, -- a libram: not for warriors
+    [200] = { "Ring", 2, 20, "INVTYPE_FINGER", 4, 0 },
+    [300] = { "Great Axe", 2, 25, "INVTYPE_2HWEAPON", 2, 1 },
+    [301] = { "Short Sword", 1, 10, "INVTYPE_WEAPON", 2, 7 },
+  }
+  local realInstant, realInfo = C_Item.GetItemInfoInstant, C_Item.GetItemInfo
+  C_Item.GetItemInfoInstant = function(id)
+    local i = items[id]
+    if i then
+      return id, nil, nil, i[4], 1, i[5], i[6]
+    end
+  end
+  C_Item.GetItemInfo = function(id)
+    local i = items[tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))]
+    if i then
+      return i[1], "|Hitem:" .. id .. "|h[" .. i[1] .. "]|h", i[2], 30, i[3]
+    end
+  end
+  local worn = { [1] = "item:100", [16] = "item:301" }
+  GetInventoryItemLink = function(_, slot)
+    return worn[slot]
+  end
+  UP.ClearCache()
+  eq(UP.NormaliseStats(stats["item:400"]).CRIT_RATING, 14, "crit reported twice counts once")
+  eq(UP.Score({ STRENGTH = 10, ARMOR = 100 }, "Arms", "head"), 10 + 1, "Arms score: strength + a little armor")
+  eq(UP.Score({ DPS = 10 }, "Fury", "offhand"), 25, "Fury off hand: half the DPS weight")
+  eq(UP.WeaponLocs("Arms", "offhand", 30), nil, "Arms: no off hand")
+  eq(UP.WeaponLocs("Fury", "offhand", 19) == nil and UP.WeaponLocs("Fury", "offhand", 20) ~= nil, true, "Fury dual wields from 20")
+  local realm = {
+    lastScan = now,
+    items = {
+      [101] = { qty = 1, min = 20000, seen = now },
+      [102] = { qty = 1, min = 30000, seen = now },
+      [103] = { qty = 2, min = 15000, seen = now },
+      [104] = { qty = 1, min = 100, seen = now },
+      [200] = { qty = 3, min = 5000, seen = now },
+      [300] = { qty = 1, min = 900000, seen = now },
+      [999] = { qty = 5, min = 10, seen = now }, -- not gear
+    },
+    sfx = { [200] = { [5] = { qty = 1, min = 8000, n = "Ring of the Monkey" }, [6] = { qty = 2, min = 5000, n = "Ring of the Owl" } } },
+  }
+  local cands = UP.Candidates(realm)
+  eq(#cands, 6, "gear only, one per suffix, libram left out")
+  local res = UP.Evaluate(cands, { spec = "Arms", level = 30, max = 500000 })
+  local head = res.slots.head
+  eq(head.best.c.id, 101, "Arms head: the better helm")
+  eq(head.nextLevel, 40, "the big helm comes at 40")
+  eq(math.floor(head.best.pct * 100 + 0.5), 47, "+47% over the worn helm (16.2 vs 11)")
+  eq(res.slots.rings.best.c.name, "Ring of the Monkey", "rings: agility suffix, not intellect")
+  eq(res.slots.rings.best.pct, nil, "empty ring slot: new")
+  eq(res.slots.mainhand.over.c.id, 300, "two-hander over the max price")
+  eq(res.slots.mainhand.best, nil, "no main hand within the max")
+  eq(res.slots.offhand.unused, true, "Arms: off hand unused")
+  eq(res.count, 2, "two slots with an upgrade")
+  eq(res.total, 20000 + 8000, "their total")
+  local tank = UP.Evaluate(cands, { spec = "Protection", level = 30, max = 500000 })
+  eq(tank.slots.head.best.c.id, 103, "Protection head: the stamina/armor helm")
+  local rich = UP.Evaluate(cands, { spec = "Arms", level = 30, max = 1000000, rich = true })
+  eq(rich.slots.mainhand.best.c.id, 300, "Rich mode: the two-hander within a bigger max")
+  -- the page builds and draws (frames whose size getters answer numbers)
+  do
+    local realIndex = frameMeta.__index
+    frameMeta.__index = function(t, k)
+      if k:match("^%l") then
+        return nil -- a field the page never set
+      elseif k:match("^Get.*Width$") or k:match("^Get.*Height$") or k == "GetFrameLevel" then
+        return function()
+          return 0
+        end
+      elseif k == "GetText" then
+        return function()
+          return ""
+        end
+      elseif k == "HasFocus" or k == "IsMouseOver" or k == "GetChecked" then
+        return function()
+          return false
+        end
+      elseif k == "IsEnabled" then
+        return function()
+          return true
+        end
+      end
+      return realIndex(t, k)
+    end
+    local realRealm = T.Realm
+    T.Realm = function()
+      return realm
+    end
+    MOCK_SHOWN = true
+    local okB, errB = pcall(function()
+      local page = T.UpgradesTab:Build(CreateFrame("Frame"))
+      eq(page ~= nil, true, "page frame")
+      T.UpgradesTab:Refresh()
+      T.UpgradesTab.slot = "rings"
+      T.UpgradesTab:DrawOptions()
+      T.UpgradesTab:DrawBuy({ phase = "ready", cand = cands[1], plan = { price = 100, link = "x", moved = true } })
+    end)
+    MOCK_SHOWN = nil
+    frameMeta.__index = realIndex
+    T.Realm = realRealm
+    eq(okB, true, "Gear Upgrades page builds and draws: " .. tostring(errB))
+    eq(T.UpgradesTab.res and T.UpgradesTab.res.slots.head.best.c.id, 101, "page shows the helm")
+    eq(#T.UpgradesTab.opts, 1, "ring options listed")
+    UP.onBuy = nil
+  end
+  -- the page's data, from the terminal's market
+  eq(type(T.UpgradesTab), "table", "Gear Upgrades page module")
+  T.Realm = function()
+    return realm
+  end
+  local run = UP.Run({ spec = UP.Spec(), level = 30, max = UP.Settings().max })
+  eq(UP.Spec(), "Arms", "no talents: Arms")
+  eq(UP.Settings().max, 500000, "max price 50g by default")
+  eq(run.lastScan, now, "last scan time")
+  eq(run.slots.head.best.c.id, 101, "page data: the helm")
+  UP.SetSpec("Fury")
+  eq(UP.Spec(), "Fury", "spec saved per character")
+  UP.Settings().spec = {}
+  -- buying: search, read results (matching suffix only), confirm
+  AuctionHouseFrame = AuctionHouseFrame or {}
+  local realAHShown = AuctionHouseFrame.IsShown
+  AuctionHouseFrame.IsShown = function()
+    return true
+  end
+  local sent, bid = nil, nil
+  local realCA = {}
+  for _, k in ipairs({
+    "SendSearchQuery",
+    "MakeItemKey",
+    "GetNumItemSearchResults",
+    "GetItemSearchResultInfo",
+    "PlaceBid",
+    "IsThrottledMessageSystemReady",
+  }) do
+    realCA[k] = C_AuctionHouse[k]
+  end
+  C_AuctionHouse.IsThrottledMessageSystemReady = function()
+    return true
+  end
+  C_AuctionHouse.MakeItemKey = function(id)
+    return { itemID = id }
+  end
+  C_AuctionHouse.SendSearchQuery = function(key)
+    sent = key.itemID
+  end
+  C_AuctionHouse.GetNumItemSearchResults = function()
+    return 2
+  end
+  C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
+    if i == 1 then
+      return { auctionID = 11, buyoutAmount = 4000, itemLink = "|Hitem:200:0:0:0:0:0:6:0|h[Ring of the Owl]|h" }
+    end
+    return { auctionID = 12, buyoutAmount = 8500, itemLink = "|Hitem:200:0:0:0:0:0:5:0|h[Ring of the Monkey]|h" }
+  end
+  C_AuctionHouse.PlaceBid = function(id, amount)
+    bid = { id, amount }
+  end
+  local monkey = res.slots.rings.best.c
+  eq(UP.StartBuy(monkey), true, "first click searches")
+  eq(sent, 200, "searched the ring")
+  eq(bid, nil, "nothing bought on the first click")
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
+  eq(UP.buy.phase, "ready", "results read")
+  eq(UP.buy.plan.auctionID, 12, "the Monkey listing, not the cheaper Owl")
+  eq(UP.Confirm(), true, "second click buys")
+  eq(bid[1] == 12 and bid[2] == 8500, true, "bid at its buyout")
+  fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
+  eq(UP.buy.phase, nil, "done")
+  eq(UP.bought[monkey.link], true, "bought ring left out until the next scan")
+  for k, v in pairs(realCA) do
+    C_AuctionHouse[k] = v
+  end
+  AuctionHouseFrame.IsShown = realAHShown
+  C_Item.GetItemInfoInstant, C_Item.GetItemInfo = realInstant, realInfo
+  GetItemStats, GetInventoryItemLink = nil, nil
+  T.Realm = nil
 end
 print("all addon tests passed")

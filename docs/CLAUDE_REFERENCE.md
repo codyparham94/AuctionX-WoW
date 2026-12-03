@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.13.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.14.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -34,7 +34,8 @@ docs/                this file, USER_GUIDE.md
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
-   `AX.PostStep`. Exception: Buy all may call `StartCommoditiesPurchase` right after its own search results
+   `AX.PostStep`, and for gear `AX.Upgrades.Confirm` (the Gear Upgrades confirm box's Buy click: one `PlaceBid`;
+   its search is `AX.Upgrades.StartBuy`, one `SendSearchQuery` per click). Exception: Buy all may call `StartCommoditiesPurchase` right after its own search results
    (pcall; asks the price only, the confirm still needs a press).
 3. **Pacing constants** (Scan.lua): full scan = `ReplicateItems`, one per 15 min per account, shared with
    AuctionMaster (`AX.LastReplicate` reads its stamp; BootyBay Broker support removed in 2.8.1). Watch scan: >= 2 s between
@@ -80,6 +81,7 @@ docs/                this file, USER_GUIDE.md
 | Timed.lua | Timed Trades tab (`ax:timed`): items cheap in the quiet-hours window and dearer in the busy one, day after day | `AX.Timed` = `T` (`Analyze`, `Rows`, `Item`, `Windows`, `Offset`, `WindowText`, `Reset`, constants) |
 | Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
 | Post.lua | bag post list and the one-click post step behind the terminal's Post from bags page (Terminal/UI/PostBags.lua) | `PostAt`, `BagPostPrice`, `BagItems`, `PostClick`, `PostStep`, `TogglePost`, `Post` (`items`, `ticked`, `msg`, `batch`, `blocked`, `pending`, `Rebuild`, `Next`, `Duration`, `DurationLabel`, `Confirming`, `onChange`) |
+| Upgrades.lua | Gear Upgrades engine (terminal page Terminal/UI/Upgrades.lua, sidebar Shopping > Gear Upgrades, tab key `upgrades`): spec stat weights, candidates from the terminal's last scan, per-slot BEST, two-click buy | `Upgrades` (`WEIGHTS`, `DPS_SHARE`, `SLOTS`, `USABLE`, `NormaliseStats`, `Score`, `BaseCost`, `Value`, `Info`, `Stats`, `Candidates`, `Equipped`, `Evaluate`, `Run`, `Spec/SetSpec/TalentSpec`, `Settings`, `StartBuy`, `PlanBuy`, `Confirm`, `Cancel`, `buy`, `bought`, `onBuy`) |
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Window.lua | keeps the game's AH window open but out of sight while the terminal shows (alpha 0, off screen) | `TuckAH`, `AHTucked` |
@@ -115,7 +117,8 @@ vendor[id] = copper                   -- merchant capture (unlimited stock, plai
 ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, ch}}, seen = {[key]=n} }
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
-settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (1|2|3), depsNoticed, appNoticed, backfillId, ladderFix }
+settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (1|2|3), depsNoticed, appNoticed, backfillId, ladderFix,
+             upgrades = { spec = {[charKey] = "Arms"|"Fury"|"Protection"}, max = copper (default 50g), rich = true|nil } }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -389,7 +392,7 @@ while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 18 px high,
 fit the smallest window: 10 + 25 per group + 19 per entry must stay under ~554 px) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor; Portfolio = Post from bags, Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -492,6 +495,38 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   repo or the zip) sets it to its own 128x128 TGA, for a picture that can't ship.
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
   `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.
+
+### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
+AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence
+is all rights reserved). Warrior only (Arms, Fury, Protection); other classes see a note.
+- Candidates (`UP.Candidates(realm)`, realm = `AX.Terminal:Realm()`): every `realm.items[id]` with `qty > 0`, `min > 0`,
+  class 2/4, a non-empty equip loc and usable by a warrior (`UP.USABLE`: weapon/armor subclasses). An item with
+  suffix variants in `realm.sfx[id]` is one candidate per listed suffix at `v.min`, link `v.l` (item string saved
+  by Terminal/Suffix.lua since this release) or built as `item:ID:0:0:0:0:0:SUFFIX`. `UP.Info` caches
+  GetItemInfoInstant/GetItemInfo (required level, quality, icon); unloaded items are requested
+  (`C_Item.RequestLoadItemDataByID`) and counted in `UP.pending`; the page redraws on `GET_ITEM_INFO_RECEIVED`
+  (1 s debounce) while some are pending.
+- Score = sum of `GetItemStats` values x `UP.WEIGHTS[spec]` (keys normalised by `NormaliseStats`: `ITEM_MOD_`/`_SHORT`
+  stripped, `RESISTANCE0_NAME` = ARMOR, melee crit/hit/haste merged and counted once). Forever reports percent stats
+  as ratings (crit 14 = 1%, hit 10, dodge 12, parry 15, block 5), so weights are per rating point. Weapon DPS x
+  `WEIGHTS.DPS` x `DPS_SHARE[spec][slot]` (Fury off hand 0.5, ranged 0.15-0.2).
+- Slots (`UP.SLOTS`): 15, rings and trinkets compare against the weaker worn one. Weapons by spec (`WeaponLocs`):
+  Arms = two-hander in Main Hand, Off Hand unused (its worn score adds the off hand's); Fury = one-handers, off hand
+  from level 20; Protection = one-hander + shield. Items already worn in that slot (same id) are skipped.
+- `UP.Evaluate(cands, {spec, level, max, rich, bought})`: gain = score - worn; `pct = gain / worn` (nil = empty slot,
+  shown "new"). Required level > planned level -> `nextLevel` (lowest, within max); price > max -> `over` (cheapest);
+  else an option. Options sorted by `UP.Value` = gain / (price + `BaseCost(level)` = level^2 x 10 copper) or, Rich mode,
+  by gain; top `UP.OPTIONS` (40) kept; `best` = first. `top` = best value across slots; `total`/`count` = BEST per slot.
+- Page: spec pills (saved per character, default = talent tab with most points), max price g/s/c boxes, Rich mode,
+  Level -/+ (plan ahead, not saved), status (last scan, gear items, upgrades), weights tooltip, 2-column slot grid
+  (left-click = that slot's options on the right, right-click = buy BEST, shift-click links), options list (left =
+  Chart page, right = buy), footer total. Redraws on `FI_SCAN_DONE`, `FI_DATA_MERGED`, equipment change, level up.
+- Buy: `StartBuy(cand)` (click) sends one item search; `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `PlanBuy` picks the
+  cheapest others' listing with the same suffix (`Suffix.FromLink(r.itemLink)`) -> phase "ready", the confirm box
+  (UIParent, FULLSCREEN_DIALOG) shows the live price (flags > 1.1x the scan price or more than your gold);
+  its Buy click = `Confirm()` = `PlaceBid(auctionID, buyout)`. `AUCTION_HOUSE_PURCHASE_COMPLETED` -> `UP.bought[link]`
+  (left out until the next `REPLICATE_ITEM_LIST_UPDATE`). 8 s search timeout. Doesn't use the Cart (the Cart buys by
+  item id and could pick the wrong suffix).
 
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
@@ -630,9 +665,14 @@ and open a single PR to integration (faster with strict protection).
 | Cart max price / buy rules | Cart.lua `CartMax`, `CartPlanCommodity`, `CartPlanItem` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
+| Gear Upgrades weights / slots / BEST rule | Upgrades.lua `WEIGHTS`, `DPS_SHARE`, `SLOTS`, `WeaponLocs`, `USABLE`, `BaseCost` |
 | Window colors | Crafts.lua "palette" block (terminal colors) |
 
 ## 13. Known gaps / quirks
+
+- Gear Upgrades: warrior weights only; weights are our own estimates (not simulated); "Use:"/"Chance on hit" effects
+  and set bonuses score 0; weapon skill (polearms, staves need training) and class-restricted items are not checked;
+  a Fury/Protection character holding a two-hander compares one-handers against it.
 
 - Cart/post API names come from the retail `C_AuctionHouse` API; behaviour on this client was assumed.
 - Gear search results share one ladder per item id (item levels/suffixes mixed).
