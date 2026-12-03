@@ -1,0 +1,15 @@
+name: CF discovery (temporary)
+on:
+  push:
+    branches: [ci/cf-discovery]
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CF: ${{ secrets.CF_API_KEY }}
+        run: |
+          echo "token set: ${CF:+yes}"
+          curl -sf -H "X-Api-Token: $CF" https://wow.curseforge.com/api/game/version-types | jq -c '.[] | {id,name,slug}'
+          echo ----
+          curl -sf -H "X-Api-Token: $CF" https://wow.curseforge.com/api/game/versions | jq -c '[.[] | {id,gameVersionTypeID,name}] | sort_by(.gameVersionTypeID) | .[]' | tail -400
