@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: small UI building blocks. Where the game has its own piece (red
 -- buttons, tabs, search boxes) we use it, so the addon looks like part of the game.
 -- The flat look is the fallback for a client without those templates.
@@ -310,7 +310,8 @@ end
 -- list on the left of the game's Auction House. That list loads only with the Auction
 -- House, so its art is used here, not its template.
 -- ---------------------------------------------------------------------------
-local NAV_W, NAV_H, NAV_PAD = 132, 20, 7
+-- AuctionX (3.13.0): 18 high so 23 entries fit the smallest window
+local NAV_W, NAV_H, NAV_PAD = 132, 18, 7
 local NAV_ATLAS = "auctionhouse-nav-button"
 W.NAV_WIDTH = NAV_W + NAV_PAD * 2
 

@@ -205,6 +205,8 @@ CREATE TABLE IF NOT EXISTS tsm_log (t INTEGER, item_id INTEGER, min_buyout INTEG
 CREATE TABLE IF NOT EXISTS chars (key TEXT PRIMARY KEY, house TEXT, t INTEGER, json TEXT);
 CREATE TABLE IF NOT EXISTS plan (id INTEGER PRIMARY KEY CHECK (id = 1), t INTEGER, raw TEXT);
 CREATE TABLE IF NOT EXISTS vendor (id INTEGER PRIMARY KEY, price REAL);
+CREATE TABLE IF NOT EXISTS hourly (house TEXT, hour INTEGER, auctions INTEGER, data BLOB,
+    PRIMARY KEY (house, hour)) WITHOUT ROWID;
 """
 
 
@@ -237,6 +239,11 @@ def connect(path=os.path.join(DATA, "auctionx.db")):
     db.executescript(SCHEMA)
     if "sell" not in _cols(db, "items"):  # databases from before deposits
         db.execute("ALTER TABLE items ADD COLUMN sell INTEGER")
+    if not db.execute("SELECT 1 FROM hourly LIMIT 1").fetchone():  # databases from before Timed Trades
+        _rebuild_hourly(db, {(h, t // 3600) for h, t in db.execute(
+            "SELECT house, t FROM scans WHERE kind IN ('api','full') AND summary=0 AND t>=?",
+            (int(time.time()) - TIMED_KEEP,)).fetchall()})
+        db.commit()
     return db
 
 
@@ -288,6 +295,8 @@ def _store_scan(db, sid, house, t, kind, lad, latest=True):
                    + ("latest.ladder LIKE 'S%' AND excluded.t >= latest.t" if summary else
                       "latest.ladder LIKE 'S%' OR excluded.t >= latest.t"),
                    (house, item_id, t, kind, s))
+    if kind in TIMED_KINDS:
+        _rebuild_hourly(db, {(house, t // 3600)})
 
 
 def scan_stats(db, sid):
@@ -551,6 +560,7 @@ def prune_api(db, now):
         for table, col in (("scan_ladders", "scan_id"), ("scan_stats", "scan_id"), ("scans", "id")):
             db.execute("DELETE FROM %s WHERE %s=?" % (table, col), (sid,))
     db.execute("DELETE FROM latest WHERE kind='api' AND t<?", (now - API_KEEP,))
+    db.execute("DELETE FROM hourly WHERE hour<?", ((now - TIMED_KEEP) // 3600,))
     _rebuild_daily(db, {(house, t // 86400) for _, house, t in old})
     return len(old)
 
@@ -840,6 +850,122 @@ def recent_stats(db, house, since):
         "SELECT id, t, kind FROM scans WHERE house=? AND t>=? ORDER BY t", (house, since)).fetchall()]
 
 
+# --------------------------------------------------------------------------
+# Timed Trades: hour-by-hour prices of the last week, so the addon can find items
+# that are cheap at the quiet hours (morning) and dearer at the busy ones (evening).
+# `hourly` keeps one row per house per UTC hour: the average auction count of that
+# hour's complete scans (Blizzard API + in-game full scans) and a blob
+# {item_id: "price qty"}, price = the market price (cheapest 15%, like the terminal's
+# History.MarketPrice) averaged over the hour's scans.
+# --------------------------------------------------------------------------
+TIMED_KINDS = ("api", "full")
+TIMED_KEEP = 8 * 86400  # hourly rows kept this long
+TIMED_DAYS = 7  # hours sent to the addon
+TIMED_MIN_HOURS = 12  # an item needs at least this many hours with a price ...
+TIMED_MIN_QTY = 5  # ... this many units listed on average ...
+TIMED_MIN_SWING = 1.12  # ... and its dearest hour of day at least this much over its cheapest
+TIMED_MAX_ITEMS = 1000  # the biggest swings in money (swing x units, capped) when more pass; keeps History.lua small
+MARKET_JUMP, MARKET_HEAD = 1.5, 0.02
+
+
+def market_price(tiers):
+    """Average of the cheapest 15% of units, stopping at a 1.5x jump; a cheap head under 2% of
+    the wanted units before such a jump is dropped (Terminal/History.lua H.MarketPrice)."""
+    total = sum(q for _, q, *_ in tiers)
+    want = max(1, -(-total * 15 // 100))
+    got = s = 0
+    prev = None
+    for tier in tiers:
+        p, q = tier[0], tier[1]
+        if got > 0 and p > prev * MARKET_JUMP:
+            if got >= want * MARKET_HEAD:
+                break
+            got = s = 0
+        take = min(q, want - got)
+        s += p * take
+        got += take
+        prev = p
+        if got >= want:
+            break
+    return round(s / got) if got else 0
+
+
+def _rebuild_hourly(db, touched):
+    """Recomputes `hourly` for each (house, UTC hour) from that hour's detailed api/full scans."""
+    for house, hour in touched:
+        rows = db.execute("SELECT id, auctions FROM scans WHERE house=? AND t>=? AND t<? AND summary=0 AND kind IN "
+                          "(%s)" % ",".join("'%s'" % k for k in TIMED_KINDS),
+                          (house, hour * 3600, (hour + 1) * 3600)).fetchall()
+        per = {}
+        for sid, _ in rows:
+            for item_id, s in scan_ladders(db, sid).items():
+                if s.startswith("S"):
+                    continue
+                tiers = ladder(s)
+                p = market_price(tiers)
+                if p > 0:
+                    v = per.setdefault(item_id, [0, 0, 0])
+                    v[0] += p
+                    v[1] += sum(t[1] for t in tiers)
+                    v[2] += 1
+        counts = [a for _, a in rows if a]
+        if not per:
+            db.execute("DELETE FROM hourly WHERE house=? AND hour=?", (house, hour))
+            continue
+        db.execute("INSERT OR REPLACE INTO hourly VALUES (?,?,?,?)", (
+            house, hour, round(sum(counts) / len(counts)) if counts else None,
+            pack({k: "%d %d" % (round(v[0] / v[2]), round(v[1] / v[2])) for k, v in per.items()})))
+
+
+def timed_points(db, house, now):
+    """(first hour, {hour: auctions}, {item_id: [(hour, price, qty), ...]}) for the last TIMED_DAYS,
+    only items with enough hours, units and an hour-of-day swing worth a look."""
+    start = (now - TIMED_DAYS * 86400) // 3600
+    auctions, items = {}, {}
+    for hour, a, blob in db.execute("SELECT hour, auctions, data FROM hourly WHERE house=? AND hour>=? ORDER BY hour",
+                                    (house, start)).fetchall():
+        if a:
+            auctions[hour] = a
+        for item_id, v in unpack(blob).items():
+            p, q = v.split()
+            items.setdefault(item_id, []).append((hour, int(p), int(q)))
+    worth = {}
+    for item_id, pts in items.items():
+        qty = sum(q for _, _, q in pts) / len(pts)
+        if len(pts) < TIMED_MIN_HOURS or qty < TIMED_MIN_QTY:
+            continue
+        by = {}
+        for hour, p, _ in pts:
+            by.setdefault(hour % 24, []).append(p)
+        meds = [sorted(v)[(len(v) - 1) // 2] for v in by.values()]
+        if min(meds) > 0 and max(meds) >= min(meds) * TIMED_MIN_SWING:
+            worth[item_id] = (max(meds) - min(meds)) * min(qty, 50)
+    best = sorted(worth, key=lambda k: -worth[k])[:TIMED_MAX_ITEMS]
+    return start, auctions, {k: items[k] for k in best}
+
+
+def timed_lua(db, now):
+    """The `timed` part of AuctionX_History: { [house] = { s = first UTC hour, a = "auctions per hour",
+    i = { [itemId] = "hourGap,price,qty;..." } } }, base 36; an empty `a` entry = no count that hour."""
+    out = ["timed = {"]
+    for (house,) in db.execute("SELECT DISTINCT house FROM hourly ORDER BY house").fetchall():
+        start, auctions, items = timed_points(db, house, now)
+        if not items:
+            continue
+        last = max(h for pts in items.values() for h, _, _ in pts)
+        out.append('[%s] = { s = %d, a = "%s", i = {' % (json.dumps(house), start, ",".join(
+            b36(auctions[h]) if h in auctions else "" for h in range(start, last + 1))))
+        for item_id, pts in sorted(items.items()):
+            prev, enc = start, []
+            for hour, p, q in pts:
+                enc.append("%s,%s,%s" % (b36(hour - prev), b36(p), b36(q)))
+                prev = hour
+            out.append('[%d]="%s",' % (item_id, ";".join(enc)))
+        out.append("} },")
+    out.append("},")
+    return out
+
+
 def export(db, path=os.path.join(DATA, "latest.json"), now=None):
     now = now or int(time.time())
     names = dict(db.execute("SELECT id, name FROM items"))
@@ -977,7 +1103,9 @@ def history_lua(db, now=None):
     Points are "t,min,qty,median" joined by ";", base 36, t as the gap to the previous point."""
     now = now or int(time.time())
     out = ["-- Generated by axparse.py from the shared price database. Do not edit.",
-           "AuctionX_History = { v = 1, t = %d, houses = {" % now]
+           "AuctionX_History = { v = 1, t = %d," % now]
+    out += timed_lua(db, now)
+    out.append("houses = {")
     for (house,) in db.execute("SELECT DISTINCT house FROM scans ORDER BY house").fetchall():
         out.append("[%s] = {" % json.dumps(house))
         for item_id, lst in sorted(history_points(db, house, now).items()):

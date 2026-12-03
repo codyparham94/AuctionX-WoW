@@ -143,6 +143,22 @@ def main():
             ax.store_api(db, "Alliance-18", t, lad, 4, now=T0 + 6 * 3600)
         assert db.execute("SELECT COUNT(*) FROM scans WHERE kind='api' AND summary=0").fetchone()[0] == 2
         assert db.execute("SELECT ladder FROM latest WHERE item_id=2771").fetchone()[0] == "125:5"
+        # Timed Trades: market price like the terminal's; one `hourly` row per hour with api/full scans
+        assert ax.market_price([(5, 1), (600, 3000)]) == 600  # a stray 5c head is dropped
+        assert ax.market_price([(100, 100), (5000, 10000)]) == 100  # stops at the wall
+        hr = db.execute("SELECT auctions, data FROM hourly WHERE house='Alliance-18' AND hour=?",
+                        ((T0 + 5 * 3600) // 3600,)).fetchone()
+        assert hr and hr[0] == 4 and ax.unpack(hr[1])[2771] == "125 5", hr
+        h0 = T0 // 3600
+        for h in range(h0, h0 + 24):  # 2589: 1s mornings, 1s50 evenings; 2592 flat
+            p = 150 if h % 24 >= 12 else 100
+            db.execute("INSERT INTO hourly VALUES ('Test-1',?,?,?)", (h, 1000 + p, ax.pack({2589: "%d 10" % p, 2592: "100 10"})))
+        start, auctions, items = ax.timed_points(db, "Test-1", T0 + 86400)
+        assert list(items) == [2589] and len(items[2589]) == 24 and auctions[h0] == 1000 + items[2589][0][1], items.keys()
+        tl = "\n".join(ax.timed_lua(db, T0 + 86400))
+        assert '["Test-1"] = { s = %d' % start in tl and '[2589]="' in tl and "[2592]" not in tl, tl[:200]
+        assert "timed = {" in ax.history_lua(db, T0 + 86400)
+        db.execute("DELETE FROM hourly WHERE house='Test-1'")
         slot = ax.HIST_SLOT
         api_pts = [p for p in ax.history_points(db, "Alliance-18", T0 + 7 * 3600)[3576] if p[1] == 900]
         assert api_pts and all(p[0] % slot == slot // 2 for p in api_pts), api_pts  # 6-hour slots

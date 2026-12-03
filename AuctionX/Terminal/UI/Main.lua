@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -19,7 +19,7 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 -- auction house pages and AuctionX's own ("ax:<key>" = AX.SelectTab(key), all shown
 -- in the "ax" page: Crafts.lua and its panels) in one list.
 UI.GROUPS = {
-  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "loot", "Loot" }, { "lab", "Lab" } } },
+  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "loot", "Loot" }, { "lab", "Lab" } } },
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" } } },

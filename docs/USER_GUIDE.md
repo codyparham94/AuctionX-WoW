@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.12.0**.
+covers every feature of version **3.13.0**.
 
 Contents
 
@@ -163,7 +163,7 @@ Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** b
 window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
 page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Raid Items, Vendor) and You
-(Gold, Inventory). Your auctions and the ledger are on the terminal's Auction House side.
+(Gold, Inventory). **Timed Trades** sits in the Market group. Your auctions and the ledger are on the terminal's Auction House side.
 
 **Title bar**
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
@@ -280,6 +280,29 @@ opens the Cart. Tip: stock up before raid nights, sell on them.
 into what they are made of; vendor goods (vials, spices, water) are left out. Columns: **Recipes** (how many
 raid crafts use it; click the row to list them), Now, Usual, vs, **Market** (TSM market value) and **vs market**
 (above or below it), Buy hr, Sell hr, Sold/d, Flip.
+
+### 7.2b Timed Trades
+
+In the terminal's **Market** group. Items that, over the last 7 days, were cheap at the auction house's
+quietest hours (usually the morning) and dearer at its busiest (the evening), so you can buy in the
+morning and post the same evening.
+
+- **The windows** are in the title, in your own clock: the 4-hour block with the fewest listings (buy) and
+  the one with the most (sell), worked out from listings counted every hour. Until there are enough counts
+  it uses 7-11 AM and 7-11 PM, and says so.
+- **Columns**: **Now** (lowest ask, green when it's at or under the usual morning price), **Buy at** and
+  **Sell at** (the typical price in each window), **Rise**, **Profit/u** (after the 5% auction cut, the
+  deposit and the deposits you lose on relists), **Held** (on how many days, of those that saw both windows,
+  the evening price was 10%+ over the morning one and paid), **Listed AM** (units listed in the morning),
+  **Sold/d**, **Buy/d** (a suggested amount a day: half the morning listing or 30% of daily sales, whichever is
+  less, so the evening market can take them; when sales aren't known, a quarter of the morning listing, 20 at most) and **Est./day** (Profit/u x Buy/d, the default order).
+- Only items listed on 2+ days with the pattern on at least 60% of them, 5+ units in the morning and a
+  profit show. Single cheap or dear listings are left out the same way the chart leaves them out.
+- **Hover** a row for each day's morning and evening price. **Left click**: its chart. **Right click**:
+  watch it (a `*` marks watched items). **Tick** rows, then **Add to cart**: the Cart gets the Buy/d amount.
+- **Where the hours come from**: the shared price database (section 15) keeps every item's price hour by hour
+  from the hourly Blizzard snapshots and your full scans, and passes a week of it to the game. Without it the
+  page uses your own in-game scans of the last 2 days, which is rarely enough; with it, give it a few days.
 
 ### 7.3 Vendor
 
@@ -566,7 +589,8 @@ auction house; they only read files the game already wrote.
   `data\blizzard_api.json` (see the README), the parser also checks every 15 minutes for a new snapshot of your auction house (Blizzard publishes about one an hour)
   from Blizzard's official web API, so the chart has hourly history even when you are not online. This is a
   web request outside the game, so it cannot trip the auction house's limits. Blizzard only allows its data to
-  be kept 30 days, so these snapshots are deleted after that; your own scans are kept.
+  be kept 30 days, so these snapshots are deleted after that; your own scans are kept. The database also
+  keeps a price per item per hour for 8 days, which feeds **Timed Trades** (section 7.2b).
 - **Updater** (`tools/update.ps1`): installs the latest release if it is newer.
 
 ## 16. Troubleshooting and FAQ

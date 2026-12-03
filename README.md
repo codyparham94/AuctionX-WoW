@@ -58,8 +58,11 @@ button on a profession window, which also selects that profession) opens it on t
   Hover it for each sale's time; click it for price history. The **Last sold** column shows how long ago
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
-- Pages: **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting); **Cart**, **Raid Items**,
+- Pages: **Timed Trades** (Market); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting); **Cart**, **Raid Items**,
   **Vendor** (Shopping); **Gold**, **Inventory** (Portfolio).
+- **Timed Trades**: items cheap at the quiet morning hours and dearer at the busy evening ones on most of the last
+  7 days (hourly prices from the shared price database), with buy and sell prices, profit after the cut and
+  deposit, days held and a suggested amount a day.
 - **Gold** tab: gold across all your characters (from each one's last login), the change since yesterday and
   over 7 days (the addon logs the account total once a day), and the game's gold and auction statistics for
   the logged-in character, where this client provides them.
