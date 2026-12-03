@@ -27,7 +27,7 @@ button on a profession window, which also selects that profession) opens it on t
 - `<` `>` at the top right pick the profession (all 13 with item-making recipes, 2,336 recipes from the
   game's own tables).
 - Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
-  material or a craft's name to open its chart), icon and name, a `-` `+` quantity (materials are walked up the real listings, so
+  material or a craft's name to open its chart), icon and name, a `-` `+` quantity (or click it and type) (materials are walked up the real listings, so
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
 - Click any column header (in the craft list or Deals) to sort: highest first, click again for lowest
   first, a third time back to the default (best profit). Names sort A-Z first.
@@ -67,9 +67,12 @@ button on a profession window, which also selects that profession) opens it on t
   searched in the last 2 hours (shown as `TSM` on material lines). A fresh search always wins, because it
   has the whole ladder. The parser reads the same TSM data from `TradeSkillMaster_AppHelper\AppData.lua`
   into `latest.json` (`tsm` per item) and uses it the same way in the craft ranking.
-- **Deals** (bottom): this profession's reagents (your own listings left out) now 20%+ under their usual price over the last **1**, **3**
-  or **7 days** (buttons on the Deals bar; median of the lowest ask per scan, TSM market value if never scanned), with the saving per unit, units at that price and their total cost, how many crafts use it
-  and how many are listed. `T` marks a TSM min-buyout price (no ladder, so units show `?`). Click to search.
+- **Craft Deals** (its own page): reagents (your own listings left out) now 20%+ under their usual price over the last
+  **1**, **3** or **7 days**, for this profession or **All professions** (median of the lowest ask per scan, TSM market
+  value if never scanned), with the saving per unit, units at that price and their total cost, how many crafts use it,
+  how many are listed and when seen. `T` marks a TSM min-buyout price (no ladder, so units show `?`). Tick rows to
+  add them to the cart; click one for its chart.
+- **Back / Forward** (`<` `>` under Options): through the pages and charted items you visited.
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
   unlimited-stock reagent prices.
 - **Other tabs**. On any table, left click opens the item's Chart page and right click opens the item's

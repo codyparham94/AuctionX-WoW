@@ -1488,7 +1488,119 @@ local function RefreshRaid(p)
 end
 
 ---------------------------------------------------------------------------
+-- Craft Deals: reagents listed well under their usual price (AX.Deals), for the
+-- profession picked above or all of them, over the last 1, 3 or 7 days.
+local DEALS = {
+  { "Item", 200, "LEFT", "name" },
+  { "Profession", 96, "LEFT", "prof" },
+  { "Price now", 80, nil, "now" },
+  { "Usual", 80, nil, "usual" },
+  { "Discount", 64, nil, "off" },
+  { "Save/unit", 76, nil, "save" },
+  { "Units", 56, nil, "n" },
+  { "Total cost", 90, nil, "cost" },
+  { "Used by", 54, nil, "used" },
+  { "Avail", 54, nil, "listed" },
+  { "Seen", 60, nil, "seen" },
+}
+local deals = { days = 7, all = false }
+
+-- ponytail: recomputed at most every 5 s (AX.Deals walks every recipe); a scan
+-- landing inside those 5 s shows on the next refresh.
+local function DealList()
+  local skill = U.Skill()
+  local key = (deals.all and "all" or skill) .. ":" .. deals.days
+  if deals.key == key and deals.list and GetTime() - deals.at < 5 then
+    return deals.list
+  end
+  local by, list = {}, {}
+  for sk, def in pairs(AX.RECIPES) do
+    if deals.all or sk == skill then
+      for _, d in ipairs(AX.Deals(sk, deals.days)) do
+        local e = by[d.id]
+        if e then
+          e.used = e.used + d.used
+          e.prof = e.prof .. ", " .. def.name
+        else
+          d.prof, d.save, d.name = def.name, d.usual - d.now, AX.ItemName(d.id)
+          d.cartQty = d.n
+          by[d.id] = d
+          list[#list + 1] = d
+        end
+      end
+    end
+  end
+  deals.key, deals.list, deals.at = key, list, GetTime()
+  return list
+end
+
+local function CreateDeals(parent, top)
+  local p = Panel(parent)
+  p.title = Title(p, top - 4, "")
+  p.dayBtns = {}
+  for i, days in ipairs({ 7, 3, 1 }) do
+    local b = U.Button(p, days .. " day", 52, function()
+      deals.days = days
+      AX.RefreshCrafts()
+    end, 20)
+    b:SetPoint("TOPRIGHT", -U.PAD - (i - 1) * 56, top - 2)
+    b.days = days
+    p.dayBtns[i] = b
+  end
+  p.scope = U.Button(p, "", 130, function()
+    deals.all = not deals.all
+    AX.RefreshCrafts()
+  end, 20)
+  p.scope:SetPoint("TOPRIGHT", -U.PAD - 3 * 56 - 4, top - 2)
+  local n = U.Fit(22, ROW)
+  p.tbl = Table(p, top - 26, DEALS, n)
+  p.tbl.pick = "deals"
+  p.tbl.s.sort, p.tbl.s.dir = "off", -1
+  Scrolls(p, p.tbl)
+  Foot(
+    p,
+    top - 26 - 22 - n * ROW - 8,
+    "Reagents listed 20%+ under their usual price (your scans over the chosen days; T = TSM's price). "
+      .. "Units and Total cost: what is listed under that line. Tick rows, then Add to cart. Click a row: its chart."
+  )
+  return p
+end
+
+local function RefreshDeals(p)
+  local list = DealList()
+  local save = 0
+  for _, d in ipairs(list) do
+    save = save + (d.n or 0) * d.save
+  end
+  p.title:SetText(
+    ("Craft Deals  |cff999999%s: %d reagents under their usual, %s saved if you buy them all|r"):format(
+      deals.all and "all professions" or AX.RECIPES[U.Skill()].name,
+      #list,
+      M(save)
+    )
+  )
+  p.scope:SetText(deals.all and "All professions" or "This profession")
+  MarkDays(p, deals.days)
+  Fill(p.tbl, list, function(e)
+    return {
+      Name(e),
+      e.prof,
+      M(e.now) .. (e.src == "TSM" and " |cff66ccffT|r" or ""),
+      "|cff999999" .. M(e.usual) .. "|r",
+      ("|cff66ff66-%d%%|r"):format(e.off * 100),
+      "|cff66ff66" .. M(e.save) .. "|r",
+      e.n and tostring(e.n) or "?",
+      e.cost and M(e.cost) or "?",
+      tostring(e.used),
+      e.listed and tostring(e.listed) or "?",
+      e.seen and AX.Ago(e.seen) or "",
+    }
+  end)
+end
+
+---------------------------------------------------------------------------
 for _, def in ipairs({
+  { key = "deals", label = "Craft Deals", create = CreateDeals, refresh = RefreshDeals },
   { key = "inventory", label = "Inventory", create = CreateInventory, refresh = RefreshInventory },
   { key = "finds", label = "Vendor", create = CreateVendor, refresh = RefreshVendor },
   { key = "skillup", label = "Skill Up", create = CreateSkillUp, refresh = RefreshSkillUp },
