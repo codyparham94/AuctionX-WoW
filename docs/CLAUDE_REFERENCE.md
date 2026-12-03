@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.2.6**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.2.7**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -360,7 +360,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   material rows, deal rows and RecipeInfo) opens the terminal's Chart on the item (`ChartTab:SetItem`,
   `UI:Show("chart")`); a recipe row opens its product's chart when the click is in the name column, else it
   expands.
-- Terminal Auctions page: a row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
+- Terminal Auctions page: no Bid column; "Lowest" shows ReadyCheck-Ready when the auction's unit price <= the
+  live ladder's lowest (else the scan's `mkt`) (`atLowest`). A row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
 - Rare find pop-ups (Terminal/Deals.lua) are off unless `FI.settings.rareAlerts == true` (`/axt rare on`);
   the Deals page still lists Rare finds, and Price Alerts (Alerts.lua) are separate.
 - Page data cache (Core.lua): `AX.Cached(key, fn, ...)` keeps a panel's rows until `AX.DataChanged()` (StoreScan,
