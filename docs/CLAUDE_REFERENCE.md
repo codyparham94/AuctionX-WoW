@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.5.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.6.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -114,7 +114,7 @@ vendor[id] = copper                   -- merchant capture (unlimited stock, plai
 ledger = { list = {{t, k="sold"|"bought"|"expired"|"cancelled", name, id, q, g, ch}}, seen = {[key]=n} }
 goldLog["YYYY-MM-DD"] = account total copper
 lastReplicate = time of last full scan (ours or a captured one)
-settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (1|2|3), depsNoticed, backfillId, ladderFix }
+settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (1|2|3), depsNoticed, appNoticed, backfillId, ladderFix }
 ```
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
@@ -137,9 +137,24 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 
 - `AX.Current(id)` -> tiers, src, t: our ladder if < 2 h old (`FRESH`); else TSM `dbminbuyout` as one tier
   `{min, dbnumauctions or math.huge}` (src "TSM"); else the stale ladder; else `{}`. Summary -> one tier.
-- `AX.Usual(id)` = TSM `dbmarket` -> own 7-day median of lowest ask per scan (`ScanUsual`) -> TSM
-  `dbregionmarketavg`. `hist.usual` is only built for ids passed to `BuildHistory` (current profession).
-- `AX.GonePerDay(id)` = TSM `dbregionsoldperday` -> units gone between consecutive full scans <= 48 h apart.
+- **Source order (3.6.0): our data first, TSM only where we have none.** "Our data" = `house.scans` plus
+  `AuctionX_History` points (`AX.HistoryPoints`; the owner's sync server, Blizzard API every 15 min; players
+  from CurseForge don't have it). TSM is optional; nothing may require it.
+- `hist` cache (Crafts.lua) is per item, filled lazily, reset by `Sync()` when the scan count/last t or
+  `AuctionX_History.t` changes. `Mins(id)`: lowest ask per own scan in `HIST_DAYS` (7) + history points not
+  within `SAME_SCAN` (600 s bucket +-1) of an own scan of that item (the parser ships our scans too).
+  `BuildHistory` is now just `Sync`.
+- `AX.ScanUsual(id, days)` = median of `Mins(id)` in `days` (<= 7). `AX.Usual(id)` = `ScanUsual(id, 7)` ->
+  TSM `dbmarket` -> TSM `dbregionmarketavg`.
+- `AX.GonePerDay(id)` = history qty drops between points <= 48 h apart (`GoneFromHistory`) -> units gone
+  between consecutive own full scans <= 48 h apart (`GoneFromScans`) -> TSM `dbregionsoldperday`.
+- Sale rate for lost deposits stays TSM `dbregionsalerate` -> 0.5 (we have no own estimate).
+- `AX.PriceSources()` -> `{tsm = "off"|"nodata"|"ok", history, historyT}`; "nodata" = `TSM_API` present but
+  no `dbmarket`/`dbminbuyout` for any of `TSM_PROBE` (common cloth/ore/herbs: TSM desktop app not running).
+  `AX.TSMTip(src)` -> settings flag (`depsNoticed` no TSM, `appNoticed` no app data) + text, or nil.
+  `AX.ShowTSMTip(force)` (Core.lua): `C_Timer.After(10)` from PLAYER_ENTERING_WORLD; StaticPopup
+  `AUCTIONX_DEPS` with an edit box holding `AX.TSM_URL` (copyable), flag set OnHide, also prints to chat.
+  `/ax prices` (alias `tsm`) prints the order and forces the tip when TSM isn't "ok".
 - `AX.MarketSales(id, n)`: inferred public sales: units gone from tiers priced <= the next scan's top tier
   between two detailed scans <= 2 days apart. Cancels look like sales. Drives "Last sold" and the expanded
   craft's sales line.
@@ -182,7 +197,7 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
   264011-264160, tier by id). Writs seen in scans named "Craftsman's Writ: X" are auto-added by recipe
   name (`found`). `WRIT_TIERS = {name, rep, coinCopper, sealedWritId}`. Net = writ ask (0 if held) + fill -
   coin; ranked per 100 rep. Sealed Writs use the tier's average fill.
-- Cart max price `AX.CartMax` = TSM dbmarket -> Usual. Market post price `AX.PostAt` = TSM dbmarket -> Usual,
+- Cart max price `AX.CartMax` = `AX.Usual` (own first). Market post price `AX.PostAt` = `AX.Usual`,
   whole copper, min 1c (2.6.2; 2.6.0 rounded to silver, wrong). Post from bags asks `AX.BagPostPrice` =
   `AX.LowestOther` (lowest listing by someone else: fresh scan, TSM dbminbuyout, older scan), rounded to
   copper, else `AX.PostAt`.
@@ -417,7 +432,8 @@ The terminal has its own: `/axt` (Terminal/Core.lua, `/axt help` lists them) and
 
 `` (or `crafts`, `c`) terminal on the last AuctionX page (or close it); `scan` full scan; `watchscan`; `post` Post from bags
 page; `buy` Buy all step; `cart` open Cart page;
-`import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists). Unknown -> help line.
+`import` plan box; `watch [add|del|remove <link|id> | clear | recipes]` (no arg lists); `prices` (or `tsm`)
+price-source status + TSM tip. Unknown -> help line.
 
 Plan string: `AX1;B:<id>:<maxUnit>:<qty>;S:<id>:<postUnit>:<qty>;W:<id>` (whitespace ignored). Adds a tooltip
 line.
@@ -441,7 +457,7 @@ start A-Z); `missing` rows always last; nil values last.
   overwrites detail; chars replaced only by newer `t`), SQLite schema `items, scans, scan_ladders,
   scan_stats (zlib blobs), daily, latest, tsm_snaps, tsm_log, chars, plan, vendor`; `export` ->
   `data/latest.json` (per house: items with ladders, gone_per_day, tsm; `crafts` ranking with the same
-  maths); `write_history` -> `AuctionX_History` addon (every scan 7 d, daily to 60 d, weekly to 1 y);
+  maths and source order: own usual/gone first, TSM only where missing); `write_history` -> `AuctionX_History` addon (every scan 7 d, daily to 60 d, weekly to 1 y);
   `snapshot_tsm` stores TSM AppData sections (full weekly, changed rows otherwise). `--watch` re-parses on
   file change; `--serve [port]` (8765) is the LAN sync server (private IPs only): `POST /upload?pc=`,
   `GET /ping`, `/history/stamp`, `/history/*.{toc,lua}`, `/client.ps1`, `/install-sync.ps1`.
@@ -503,7 +519,8 @@ and open a single PR to integration (faster with strict protection).
 |---|---|
 | Pacing / throttle numbers | Scan.lua top constants; Cart.lua `SEARCH_GAP`, `WAIT_*`, `MAX_FAILS`; Post.lua `POST_WAIT` |
 | Profit maths (cut, deposit, spike, signal) | Crafts.lua top constants, `PriceRecipe`, `Signal`; mirror in axparse.py `craft_ranking` and app/web/app.js |
-| Usual / current price sources | Crafts.lua `Usual`, `Current`, `TSM`, `FRESH` |
+| Usual / current price sources | Crafts.lua `Usual`, `GonePerDay`, `Mins`, `Sync`, `Current`, `TSM`, `FRESH` |
+| TSM install tip | Core.lua `AX.TSMTip`, `AX.ShowTSMTip`, `AX.TSM_URL`; Crafts.lua `AX.PriceSources`, `TSM_PROBE` |
 | Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
 | A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua) |
 | Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
