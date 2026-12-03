@@ -1513,6 +1513,37 @@ local function CreateListRow(i)
   row.cells[3]:ClearAllPoints()
   row.cells[3]:SetPoint("CENTER", qbox, "CENTER", 0, 0)
   row.cells[3]:SetWidth(30)
+  -- or type it: click the number, type, Enter (or click away) sets it, Esc keeps the old one
+  local qedit = CreateFrame("EditBox", nil, qbox)
+  qedit:SetSize(30, 18)
+  qedit:SetPoint("CENTER")
+  qedit:SetAutoFocus(false)
+  qedit:SetNumeric(true)
+  qedit:SetMaxLetters(3)
+  qedit:SetJustifyH("CENTER")
+  qedit:SetFontObject(TermFont(13) or "GameFontHighlight")
+  qedit:SetScript("OnEditFocusGained", function(self)
+    self.keep = nil
+    row.cells[3]:Hide()
+    self:SetText(tostring(row.e and row.e.r and row.e.r.crafts or 1))
+    self:HighlightText()
+  end)
+  qedit:SetScript("OnEditFocusLost", function(self)
+    local n = tonumber(self:GetText())
+    self:SetText("")
+    row.cells[3]:Show()
+    if self.keep or not n or not (row.e and row.e.r) then
+      return
+    end
+    n = math.max(1, math.min(200, n))
+    Prefs().qty[row.e.r.spell] = n > 1 and n or nil
+    Redraw(true)
+  end)
+  qedit:SetScript("OnEnterPressed", qedit.ClearFocus)
+  qedit:SetScript("OnEscapePressed", function(self)
+    self.keep = true
+    self:ClearFocus()
+  end)
   -- favorite
   row.fav = CreateFrame("Button", nil, row)
   row.fav:SetSize(16, 16)
