@@ -797,7 +797,7 @@ end
 -- entries; a click on one calls onPick(id). Text set by the addon (a shift-click
 -- link, a clear) shows none. Each row's star adds the item to the watchlist (lit when
 -- watched; a click on a lit one removes it).
-local SUGGEST_H, SUGGEST_WAIT = 22, 0.15
+local SUGGEST_H, SUGGEST_WAIT = 26, 0.15
 function W.Suggest(e, match, onPick, rows)
   rows = rows or 8
   local box = W.Box(e:GetParent(), { 0.06, 0.06, 0.06 }, C.border, 1) -- solid: it opens over the list
@@ -817,7 +817,7 @@ function W.Suggest(e, match, onPick, rows)
     r.icon:SetPoint("LEFT", 4, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     r.star = CreateFrame("Button", nil, r)
-    r.star:SetSize(16, 16)
+    r.star:SetSize(22, 22)
     r.star:SetPoint("RIGHT", -4, 0)
     r.star.tex = r.star:CreateTexture(nil, "ARTWORK")
     r.star.tex:SetAllPoints()
@@ -831,6 +831,9 @@ function W.Suggest(e, match, onPick, rows)
       if not r.id then return end
       if FI.Alerts:IsWatched(r.id) then FI.Alerts:Unwatch(r.id) else FI.Alerts:Watch(r.id) end
       self:Draw()
+      -- keep searching: the box keeps its text and the list stays open
+      e:SetFocus()
+      box:Show()
     end)
     r.star:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -878,7 +881,7 @@ function W.Suggest(e, match, onPick, rows)
   e:HookScript("OnEscapePressed", function() box:Hide() end)
   -- (later, so a click on a suggestion lands before the box goes)
   e:HookScript("OnEditFocusLost", function()
-    C_Timer.After(0.2, function() box:Hide() end)
+    C_Timer.After(0.2, function() if not e:HasFocus() then box:Hide() end end)
   end)
   e.suggest = box
   return box
