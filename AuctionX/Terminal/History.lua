@@ -319,8 +319,10 @@ end
 
 ---@param depth number[]?
 ---@param soon number[]? units about to run out, from Scanner.lua
+---@param exact boolean? the item's live listings, read just now (Ladder.lua): a jump in price
+---  is what's listed, so it isn't held back for a second scan to confirm it
 ---@return AXT.Item
-function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
+function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon, exact)
   local it = realm.items[itemID]
   if not it then
     it = { h = {} }
@@ -329,7 +331,8 @@ function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
   local h = it.h
   local n = #h
   local sold = 0
-  if qty > 0 then mkt = confirmRise(it, mkt, now, n >= STRIDE and h[n - STRIDE + 1] or nil) end
+  if qty > 0 and not exact then mkt = confirmRise(it, mkt, now, n >= STRIDE and h[n - STRIDE + 1] or nil) end
+  if exact then it.raw, it.rawT = nil, nil end
   if n >= STRIDE then
     local prevT, prevQ = h[n - STRIDE + 1], h[n - STRIDE + 3]
     -- Units that vanished since the last scan were bought (or cancelled/expired).
