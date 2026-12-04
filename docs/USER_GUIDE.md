@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.14.2**.
+covers every feature of version **3.14.3**.
 
 Contents
 
@@ -488,7 +488,8 @@ Quick sell panel is hidden with it. Closing the terminal closes the auction hous
 every page: the market pages below and AuctionX's own (crafting profit, favorites, skill up, writs, crates,
 the cart, raid items, vendor flips, gold and inventory; see section 7). `/ax` opens it on the last AuctionX
 page you used, anywhere. **Refresh** (next to the close button) pulls in
-AuctionX's newest prices, reads your auctions again and redraws the page. The terminal starts with all of
+AuctionX's newest prices, reads your auctions again and redraws the page; on the Chart page at the auction house
+it also loads the item's live listings. The terminal starts with all of
 AuctionX's price history (your scans and the shared history), added a little at a time after you log in and
 again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
@@ -501,8 +502,9 @@ again after each auction house visit. It has a sidebar of pages:
   cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
   chart. Market Depth
-  and price alerts. Click **Market Depth** at the AH to load the item's live listings ("Live" shows while
-  they are under 2 minutes old); then click a price to buy up to it (two clicks: price, then confirm) or
+  and price alerts. Click **Market Depth** (or **Refresh** at the top right) at the AH to load the item's live
+  listings ("Live" shows while they are under 2 minutes old). They update the whole page: the price, the chart,
+  the stats and Market Depth show what is listed right now, so listings that sold since the last scan drop out; then click a price to buy up to it (two clicks: price, then confirm) or
   right-click to post under it. Or type a quantity in the box by the item's name: it shows the total at the
   cheapest listings, and **Buy** buys that many (two clicks again). Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and

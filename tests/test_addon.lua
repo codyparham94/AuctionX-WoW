@@ -1774,6 +1774,33 @@ do
     local ok2, why = L:Buy(8831, nil, 500)
     eq(ok2, false, "live and short: not started")
     eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
+    -- live listings go into the item's history: the cheap ones that sold are gone from
+    -- the price and the depth (Refresh / Market Depth click on the Chart page)
+    do
+      local realm = T:Market("home")
+      local itl = realm.items[8831]
+      eq(itl ~= nil and itl.d ~= nil and itl.d[1], 3156, "live depth recorded")
+      eq(itl.qty, 290, "listed now")
+      advance(60)
+      commodity[8831] = { { unitPrice = 6000, quantity = 200, numOwnerItems = 0 } }
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(itl.mkt, 6000, "a jump in live price shows at once (no second scan needed)")
+      eq(itl.d[1], 6000, "sold-out level gone from the depth")
+      eq(itl.qty, 200, "listed now after the sale")
+      eq(itl.h[#itl.h], 90, "est. sold from the drop")
+      local n = #itl.h
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#itl.h, n, "same second: no second point")
+      local wasFull = CA.HasFullCommoditySearchResults
+      CA.HasFullCommoditySearchResults = function()
+        return false
+      end
+      advance(60)
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#itl.h, n, "partial results not recorded")
+      CA.HasFullCommoditySearchResults = wasFull
+      realm.items[8831] = nil
+    end
     commodity[8831] = nil
     wipe(L.live)
     wipe(L.sent)

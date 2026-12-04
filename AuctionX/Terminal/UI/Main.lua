@@ -307,11 +307,17 @@ function UI:Build()
   self.goldText = gold
 
   -- AuctionX: Refresh, left of the close button: pulls in AuctionX's newest prices,
-  -- reads your auctions again at the AH and redraws the open tab (one click, one read)
+  -- reads your auctions again at the AH and redraws the open tab. On the Chart page at the
+  -- AH it also asks for the item's live listings (one search; the page redraws when they come).
   local refresh = W.Button(f, "Refresh", 64, 20)
   refresh:SetFrameLevel(top)
   refresh:SetPoint("TOPRIGHT", f, "TOPRIGHT", -30, -1)
   refresh:SetScript("OnClick", function()
+    local chart = FI.ChartTab
+    if FI.ahOpen and UI.current == "chart" and chart and chart.itemID and FI.Ladder then
+      local sent, why = FI.Ladder:Load(chart.itemID)
+      if not sent and why == "busy" then FI:Print("The Auction House is busy: click Refresh again in a moment.") end
+    end
     if FI.AXHistory then FI.AXHistory:Run() end
     if FI.ahOpen and FI.Auctions then FI.Auctions:Query() end
     FI.History.cache = nil
@@ -320,7 +326,7 @@ function UI:Build()
   refresh:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Refresh")
-    GameTooltip:AddLine("Pulls in AuctionX's newest prices, reads your auctions again at the Auction House and redraws this tab.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Pulls in AuctionX's newest prices, reads your auctions again at the Auction House and redraws this tab. On the Chart page at the Auction House it also loads the item's live listings.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   refresh:HookScript("OnLeave", GameTooltip_Hide)
