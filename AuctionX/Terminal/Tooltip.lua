@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: Auction House value on every item tooltip (bags, bank, mail, links...)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -38,18 +38,25 @@ FI.TOOLTIP_LINES = {
   { key = "vendorEach", label = "Vendor (ea)", hint = "What a vendor pays for one (shown on stacks)" },
   { key = "market", label = "Market", hint = "The AH market price of the whole stack" },
   { key = "marketEach", label = "Market (ea)", hint = "The AH market price of one (shown on stacks)" },
+  { key = "usual", label = "Worth", hint = "What it's usually worth (its last 3 days), shown when the market price right now is far above that: one odd listing can't make it look valuable. Net Worth counts this." },
   { key = "tsm", label = "TSM", hint = "TradeSkillMaster's price for the whole stack, when TSM is installed (/axt tsm picks which)" },
   { key = "de", label = "Disenchant", hint = "What its disenchant materials are worth" },
   { key = "cap", label = "Buy cap", hint = "Your quick-buy cap for the item, if you set one" },
   { key = "qty", label = "Buy quantity", hint = "The smallest listing your quick-buy key takes (/axt quantity), shown under a buy cap" },
 }
 
+-- What each tooltip last got, so the same item isn't added twice in one frame. Kept
+-- here rather than as fields on the game's tooltips: AuctionX keeps its notes off
+-- Blizzard's frames (whatever an addon writes there is tainted).
+local lastAdded = setmetatable({}, { __mode = "k" })
+
 -- A few clean lines: Vendor, Market, Disenchant (for the whole stack), the price of
 -- one on a stack, and your buy cap. The one that pays most is green. Hold Shift for
 -- the details.
 local function addLines(tooltip, itemID, link)
   if not FI.db or not FI.settings.tooltip or not itemID then return end
-  if tooltip.fiLastItem == itemID and tooltip.fiLastAdded == GetTime() then return end
+  local last = lastAdded[tooltip]
+  if last and last.id == itemID and last.t == GetTime() then return end
   local realm = FI:Realm()
   local it = realm and FI:Item(itemID)
   local market = it and it.mkt
@@ -92,6 +99,14 @@ local function addLines(tooltip, itemID, link)
   if stack and vendor then add("vendorEach", "Vendor (ea)", "vendor", vendor, nil, true) end
   add("market", marketLabel, "market", market)
   if stack and market then add("marketEach", "Market (ea)", "market", market, nil, true) end
+  -- the market right now far above what it usually goes for (one odd listing on a thin
+  -- market): what it's really worth, the value Net Worth and the bag total use
+  if market and not variant then
+    local usual = FI:ValuePrice(itemID, realm)
+    if usual and usual < market * 0.67 then
+      add("usual", "Worth |cff9e998f(usual price)|r", "market", usual)
+    end
+  end
   if tsm then
     local src = FI.TSM:Source()
     add("tsm", src == FI.TSM.DEFAULT_SOURCE and "TSM market" or ("TSM |cff9e998f" .. src .. "|r"), "tsm", tsm)
@@ -180,7 +195,7 @@ local function addLines(tooltip, itemID, link)
     end
     tooltip:AddLine("|cff9e998fGreen pays the most after the " .. FI:CutText() .. " AH cut.|r")
   end
-  tooltip.fiLastItem, tooltip.fiLastAdded = itemID, GetTime()
+  lastAdded[tooltip] = { id = itemID, t = GetTime() }
   tooltip:Show()
 end
 

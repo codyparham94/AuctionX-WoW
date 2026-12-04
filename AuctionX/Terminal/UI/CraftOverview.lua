@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: crafting overview (how all your recipes are doing)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -67,12 +67,23 @@ local function moverRows(box, count)
   box.empty:SetText("Needs a week of scans to compare against.")
 end
 
+-- how many mover rows fit the panel (row i spans 34 + (i-1)*30 down to 28 below that,
+-- with 4 to spare at the bottom): a shorter window shows fewer instead of drawing
+-- them past the panel and out of the window
+local function rowsThatFit(box)
+  local h = box:GetHeight() or 0
+  if h <= 0 then return 0 end
+  return math.max(0, math.min(#box.rows, math.floor((h - 66) / 30) + 1))
+end
+
 local function fillMovers(box, list)
+  box.list = list
   local any = false
+  local fit = rowsThatFit(box)
   for i, r in ipairs(box.rows) do
     local m = list[i]
-    if m then
-      any = true
+    if m then any = true end
+    if m and i <= fit then
       r:Show()
       r.recipeID = m.row.recipeID
       r.icon:SetTexture(FI:ItemIcon(m.row.rec.o))
@@ -233,6 +244,7 @@ function K:BuildOverview(tab)
       { key = "now", label = "Profit Now", r = -110 }, { key = "delta", label = "Change", r = -14 },
     }, state, function() K:RefreshOverview() end)
     moverRows(box, 6)
+    box:SetScript("OnSizeChanged", function(self) if self.list then fillMovers(self, self.list) end end)
   end
   f.up, f.down = up, down
   return f

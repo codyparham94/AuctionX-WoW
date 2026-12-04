@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: P&L tab with a shareable card (goblin included)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -212,7 +212,7 @@ end
 -- what a trade's type says in the list (a plain label: the amount carries the color)
 local KINDS = {
   flip = "Flip", farmed = "Farmed", part = "Flip+", crafted = "Crafted", buy = "Bought", deal = "Deal",
-  made = "Made", used = "Used", de = "DE'd", vendor = "Vendor",
+  made = "Made", used = "Used", de = "DE'd", vendor = "Vendor", gone = "Gone",
 }
 P.amountColumn = W.MoneyColumn()
 
@@ -317,7 +317,12 @@ local function buildSide(tab)
     r.kind:SetText(KINDS[kind])
     r.item:SetText((e.q and e.q > 1) and (e.i .. " x" .. e.q) or e.i)
     r.item:SetTextColor(C.text[1], C.text[2], C.text[3])
-    if kind == "made" or kind == "used" or kind == "de" then
+    if kind == "gone" then
+      -- written off: what it cost is a loss
+      local s = P.summary
+      r.amt:SetMoney(-((s and s.goneCostOf[e]) or 0), true)
+      r.amt:SetTextColor(C.down[1], C.down[2], C.down[3])
+    elseif kind == "made" or kind == "used" or kind == "de" then
       -- a craft or a use moves no gold: show what it cost you (muted)
       local s = P.summary
       local cost = s and ((kind == "made" and s.craftCostOf[e]) or (kind == "de" and s.deCostOf[e]) or s.usedCostOf[e])
@@ -454,6 +459,15 @@ function P:TradeTooltip(owner, e)
     tip("Materials cost", money(s.craftCostOf[e]))
     GameTooltip:AddLine("Materials you bought on the AH count at what you paid; your own at "
       .. ((FI.settings.ownMats == "free") and "nothing" or "market price") .. "; vendor ones at the vendor price.", 0.55, 0.58, 0.64, true)
+  elseif kind == "gone" then
+    tip("Written off", money(s.goneCostOf[e]), C.down)
+    if e.k == "de" then
+      GameTooltip:AddLine("Disenchanted, but no dust was seen: what it cost is a loss.", 0.55, 0.58, 0.64, true)
+    elseif e.wasUse then
+      GameTooltip:AddLine("Logged as \"used\" by an older version. You're an enchanter and it's gear: it was disenchanted, so what it cost is a loss.", 0.55, 0.58, 0.64, true)
+    else
+      GameTooltip:AddLine("Bought, but no longer in your bags, bank, mailbox or auctions, and never seen sold: most likely disenchanted, used up, deleted or mailed to another character. What it cost is a loss.", 0.55, 0.58, 0.64, true)
+    end
   elseif e.k == "use" then
     tip("Used yourself", ("%d (drank, ate, equipped...)"):format(s.usedOf[e] or q))
     tip("They had cost", money(s.usedCostOf[e]))
@@ -474,6 +488,7 @@ end
 -- from your materials), farmed, buy, deal, made (a craft)
 function P:Kind(e)
   if e.k == "craft" then return "made" end
+  if e.k == "gone" or (e.k == "de" and self.summary and self.summary.goneCostOf[e]) then return "gone" end
   if e.k == "use" then return "used" end
   if e.k == "de" then return "de" end
   if e.k == "vendor" then return "vendor" end
@@ -556,6 +571,7 @@ function P:Refresh()
   if #results > 0 then lines[#lines + 1] = table.concat(results, "  ·  ") end
   local parts = {}
   if s.uses > 0 then parts[#parts + 1] = ("Used yourself |cffaab4c0%s|r"):format(FI.Coins(s.used)) end
+  if s.written > 0 then parts[#parts + 1] = ("written off |cffff7366%s|r"):format(FI.Coins(s.written)) end
   if s.holdingUnits > 0 then parts[#parts + 1] = ("holding |cffe6e0d1%s|r unsold"):format(FI.Coins(s.holding)) end
   if #parts > 0 then lines[#lines + 1] = table.concat(parts, "  ·  ") end
   if #lines == 0 then lines[1] = "Profit = what you sold for, minus the AH cut and what those units cost." end
@@ -588,10 +604,11 @@ function P:Refresh()
   card.stamp:SetText(date("%B %d, %Y"))
 
   local recent = {}
-  local want = ({ Flips = { flip = true, part = true, crafted = true, made = true, de = true, vendor = true }, Farmed = { farmed = true, part = true },
+  local want = ({ Flips = { flip = true, part = true, crafted = true, made = true, de = true, vendor = true, gone = true }, Farmed = { farmed = true, part = true },
     Bought = { buy = true, deal = true }, Used = { used = true } })[self.show]
   for _, e in ipairs(FI.Ledger:Data().entries) do
-    local shown = (e.k ~= "use" or (s.usedOf[e] or 0) > 0) and (e.k ~= "de" or s.deCostOf[e]) -- uses of farmed copies aren't listed
+    local shown = (e.k ~= "use" or (s.usedOf[e] or 0) > 0) and (e.k ~= "de" or s.deCostOf[e] or s.goneCostOf[e])
+      and (e.k ~= "gone" or s.goneCostOf[e]) -- uses of farmed copies aren't listed
     if shown and e.t >= from and (not want or want[self:Kind(e)]) then recent[#recent + 1] = e end
   end
   -- in the order picked by the headers (amount: what it added or cost you)
@@ -599,6 +616,7 @@ function P:Refresh()
   local get = ({
     amount = function(e)
       if e.k == "sale" or e.k == "vendor" then return e.g - e.f end
+      if P.summary.goneCostOf[e] then return -P.summary.goneCostOf[e] end
       if e.k == "use" then return -(P.summary.usedCostOf[e] or 0) end
       if e.k == "craft" then return -(P.summary.craftCostOf[e] or 0) end
       if e.k == "de" then return -(P.summary.deCostOf[e] or 0) end

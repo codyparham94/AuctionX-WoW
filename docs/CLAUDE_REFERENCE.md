@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.14.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.15.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -394,16 +394,17 @@ of a session) is kept as pending and applied by `Apply` once `Hook` finds the fr
 shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
-while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 18 px high, 19 a step, so 23 entries
-fit the smallest window: 10 + 25 per group + 19 per entry must stay under ~554 px) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
+heading and 4 between groups (2026-12-04, for the 24th page), so 24 entries fit the smallest window: 10 + 21 per
+group + 18 per entry must stay under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
-**Refresh** left of the close X (`UI.refreshButton`: `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH,
-redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`. Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
+**Refresh** left of the close X (`UI.refreshButton`: on the Chart page at the AH first `FI.Ladder:Load(ChartTab.itemID)`
+(3.15.0; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`. Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
 Portfolio (Post from bags, Auctions, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
 price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
@@ -430,6 +431,15 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   within 2 days, as many from each side when both have 2+, needs 3). Read-time only: `it.h` is never changed.
   Used by `CandleSeries(it, slot, tz, raw)` (cache key `slot` or `slot.."r"`; `raw` keeps everything),
   `Stats` change windows and `dailyValues` (market value, usual price, typical low, recent value).
+- Time order (Terminal/History.lua): everything that walks `it.h` assumes it is in time order. `H.Repair(h, now)`
+  drops points more than `H.FUTURE` (3600 s) past now and sorts (stable) when out of order; `H.RepairItem(it)`
+  also re-takes `seen`/`mkt`/`qty` from the last priced point when the latest one was a future point.
+  Called by `CandleSeries` (on a cache miss), `Merge` (before walking, and it never accepts future points),
+  `Record` (when a merged point is later than the scan) and once per `H.REPAIR_VERSION` at login
+  (`H.RepairAll`, `FI.db.histRepair`). Out of order, `CandleSeries` opened a second candle for a slot it had
+  already passed, so two candles drew on one spot (Arcanite Bar, Dec 3). Cause: `AuctionX_History` carried
+  22nd-century points (format 2 packs read as days, see `_history_points`) and 6-hour API points at the
+  slot's middle, later than the scans recorded next.
   `H.MarketPrice` drops a cheap head under `MARKET_HEAD` (2%) of the wanted units before a 1.5x jump.
   ChartView: **Show raw** toggle (`view.showRaw`, not saved) draws raw candles; MAs always use the filtered
   series (`self.series` = filtered, `self.maCount`); `V.FitRange` fits the y-axis to values within
@@ -441,8 +451,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
   (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
-  listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua), never on the 10 s
-  redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
+  listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
+  Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
   `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
   `T:BuyQty` (Buy click / Enter) calls `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
@@ -458,6 +468,14 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
   sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
   when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
+- Live listings into history (3.15.0): `COMMODITY_SEARCH_RESULTS_UPDATED` (Ladder.lua) calls `L.Record(id, levels,
+  listed, rows)`, which `H.Record`s them on `FI:Market(FI.ahMarket or "home")` like a one-item scan (market price,
+  min, qty, rows as listings, `H.Depth(flat, 10)`, est. sold from the qty drop) with `exact = true` (10th arg:
+  skips `confirmRise`, a live price jump shows at once). Skipped when `HasFullCommoditySearchResults` is false,
+  on an empty read, or when the item's last point is not older than `time()`. Then `FI_LADDER` with the item id
+  makes the Chart run a full `T:Refresh()` (price, candles, stats, depth); other `FI_LADDER` reasons (order
+  states) redraw only the depth. Fixes 3.14.2: listings that sold stayed in the price and depth until the next
+  full scan, and Refresh never asked the AH.
 - Crafts Qty: `-`/`+` (`step`) or the EditBox `qedit` over the number (numeric, 1..200; Enter/focus loss sets
   `Prefs().qty[spell]`, Esc keeps it).
 - Item clicks on AuctionX pages: `SearchAH(id)` (Crafts.lua, also `AX.UI.SearchAH`, used by every panel row,
@@ -481,6 +499,41 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   ChartView: a **Draw** toggle draws trend lines saved per item in `realm.draw[id]` = `{ t1, p1, t2, p2, ray }`.
   Crafting, P&L and tooltip labels name the market's AH cut (`FI:CutText`). Not taken: guild sync, sharing,
   leaderboard, partner links, data packs, slash-command additions, and the upstream's own auction re-reads.
+- Upstream sync 2026-12-04, 3.15.0 (Terminal/ files 3-way merged from the upstream's later versions, its casino,
+  collectible cards, alternate skin, history sharing/shared-file import and data-pack site feed left out):
+  - Deals.lua: `fairValue` also returns `recent` (`H.RecentValue(it, now, 3)`, lowered to the last day's) and how
+    many days; a flip's `fair` is capped at `recent` and at the previous scan's price (within 12 h); rare finds
+    seen on 2+ of the last 3 days are judged by `recent`. `buyers`: no flip when 0 sold in 7 days over >= 6 scan
+    gaps (<= 12 h) on >= 3 days. Categories: `DL:Category(id)` (key "7:<subclass>" for split trade goods, else the
+    class id), `CategoryName`, `CategoryOrder`; each deal gets `d.cat` in `finish`; Deals page dropdown
+    `D.catChoice`, saved in `settings.dealCategory`, applied last (`D:SetCategories(counts, picked)`).
+  - History.lua: `H.BoughtFromDepth(prevD, prevQ, newD, qty)`: sold = units gone from levels at or under the new
+    cheapest price (nil without both books); `H.Record` uses it when `it.dt == prevT`. `it.goneAt` = the scan that
+    found none listed. `H.RecentValue` also returns the day count.
+  - Pack.lua: `FI:ValuePrice(id, realm)` = min(`FI:Price`, `RecentValue(3)` or `FairValue`): used by Net Worth,
+    Ledger bag/bank totals and the tooltip line `usual` ("Worth (usual price)", when < 0.67 x market).
+  - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
+    line, unrealized gains from `L:Summary(0, who).open`). `L:Data(who)` and `L:Summary(since, who)` take a character.
+  - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
+    (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
+    beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
+    BANKFRAME_CLOSED / login; `L:RepairDisenchants()` turns old enchanter "use" of gear into "gone" once.
+    `/axt pnl check`. P&L kind "Gone".
+  - Auctions.lua: modern list matched by auction id + line first (stacks sold in parts), `A.DropDoubledMail`,
+    `e.due`; a read that isn't complete is never saved (`A:Read` retries 3x); deposit rate cached per market
+    (`depositRate`, cleared on `FI_AUCTIONS_CHANGED`); chat watched with `hooksecurefunc` (no AddMessage
+    replacement), `FI.Readable(msg)` skips secret chat values in instances.
+  - Disenchant.lua: target from the mouse on `GLOBAL_MOUSE_DOWN` and the locked item on cast start (no bag-use hooks).
+  - Scanner.lua: `S.requestMarket`; a full scan's answer is read only at that AH; `lastScanRequest` set only when
+    the request was accepted. Lab.lua: each day judged against the `FILTER_DAYS` before it (no look-ahead), skips
+    `c.fill` candles. Import.lua: Auctionator imports noted per market (`realm.importSeen`).
+  - Sell.lua: `S.Bait(id, price)` (under `BAIT_RATIO` 0.7 of `FairValue` with the market down there too):
+    `/axt sell` asks for a second press; Post from bags (UI/PostBags.lua) flags the row "(bait?)", tooltip, and
+    **All** skips it.
+  - ChartView: `slotForData` widens candles to the usual gap between prices; price zoom `yZoom`/`yCenter`
+    (`V:ZoomPrice`, `V:ResetPrice`, Ctrl-wheel on the plot, wheel/drag/double-click on `view.axis`).
+  - CraftOverview movers show only rows that fit (`rowsThatFit`). Options: Price History (Auctionator import toggle,
+    Import now). Main.lua keeps AuctionX's own docking (the upstream's saved AH spot isn't used).
 - Money math (3.3.1): craft deposit = vendor sell price x `AX.DepositRate()` (60% for the longest duration,
   shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
   = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart
@@ -566,7 +619,9 @@ Pages without the profession selector are listed in Crafts.lua `NO_PROF` (timed 
   buy and in the sell window and the average units listed in the buy window. A day counts when it has both.
 - `T.Analyze`: day holds when sell >= buy x (1 + `MIN_RISE` 10%) and sell x 0.95 - buy - dep > 0; dep =
   vendor sell x `AX.DepositRate()` + `AX.LostDeposits` (TSM region sale rate). Row kept when days >=
-  `MIN_DAYS` (2), held >= 2 and >= `MIN_HELD` (60%) of days, median profit > 0, median morning listing >=
+  `need` and held >= `need` and >= `MIN_HELD` (60%) of days, where `need` = `MIN_DAYS` (2), or the number of
+  days with both windows when fewer exist (early picks while the hourly data is young; `info.need`, footer
+  says so), median profit > 0, median morning listing >=
   `MIN_QTY` (5). Buy/d = floor(min(listed x 0.5, sold/d x 0.3)) (`AX.GonePerDay`), or min(listed x 0.25, 20)
   when sales are unknown, at least 1. Est./day =
   profit x Buy/d (default order). `T.Rows(now)` caches per data key for `REUSE` (300 s).
@@ -608,12 +663,15 @@ start A-Z); `missing` rows always last; nil values last.
   `store_api` = detailed scan `kind='api'`, `source='Blizzard API'`, updates `latest`. `prune_api` deletes
   `kind='api'` scans, ladders, stats and `latest` rows older than `API_KEEP` (30 d, Blizzard's terms) and
   rebuilds their `daily` days. `history_points` folds 'api' scans in the per-scan week into one point per
-  `HIST_SLOT` (6 h). `gone_per_day` still uses `kind='full'` only.
+  `HIST_SLOT` (6 h), at the slot's middle but never after its newest snapshot. `prune_api` also runs
+  `prune_future`: scans dated over `FUTURE_SLACK` (3600 s) past now are deleted (and `history_points` skips
+  them). `gone_per_day` still uses `kind='full'` only.
   `import_history(db, sv)` (run by `run` for each `history_files(sv_dir)` match next to an ingested
   `AuctionX.lua`, once per file change; read-only): another addon's market history, found by shape:
   SavedVariables whose head has `["realms"]` and `["indexVersion"]`, `realms[market].items[id].h` (stride 4:
   t, market price, qty, sold) + `AddOns/*/Data.lua` packs `{market, base, items="d,price,qty;..."}` (base 36,
-  t = (base+d)*86400+43200) for the same markets. Market -> house by faction (`_import_house`, only if
+  t = min(pack.t, (base+d)*slot + slot/2), slot = `pack.slot` or 86400: format 2 packs count base and d in
+  6-hour slots; reading them as days put points in the 22nd century) for the same markets. Market -> house by faction (`_import_house`, only if
   exactly one house). Stored as summary scans `kind='import'` (pack days: `kind='api'`, they are Blizzard data), `source='other addon'`, ladder
   `S<mkt>:<qty>:<mkt>:1`, never written to `latest` (`_store_scan(latest=False)`); an item-day already
   covered by a non-import scan is skipped. They feed `daily`, `history_points`/`AuctionX_History` and the

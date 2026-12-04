@@ -69,6 +69,12 @@ local function makeRow(parent)
     if not self.entry then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
     GameTooltip:SetItemByID(self.entry.id)
+    local bait, usual = FI.Sell.Bait(self.entry.id, self.entry.unit)
+    if bait then
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(("Possible bait: the lowest listing is well under its usual price (%s) and the market just dropped there."):format(FI.Money(usual)), 1, 0.6, 0.2, true)
+      GameTooltip:AddLine("That drop can be one seller's cheap listing, there to get you to sell yours low. \"All\" leaves it unticked.", 0.8, 0.8, 0.8, true)
+    end
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", GameTooltip_Hide)
@@ -83,6 +89,8 @@ local function updateRow(r, i)
   r.icon:SetTexture(FI:ItemIcon(e.id) or 134400)
   r.name:SetText(row.name)
   r.name:SetTextColor(FI:ItemQualityColor(e.id))
+  -- a possible bait price (FI.Sell.Bait): flagged, hover for why
+  if row.bait then r.name:SetText("|cffff9933(bait?)|r " .. row.name) end
   r.check:SetChecked(AX.Post.ticked[e.id] and true or false)
   r.check:SetEnabled(e.unit ~= nil)
   r.cells.q:SetText(FI.Number(e.count))
@@ -122,8 +130,9 @@ function T:Build(parent)
   local all = W.Button(f, "All", 60, 24)
   all:SetPoint("RIGHT", none, "LEFT", -4, 0)
   all:SetScript("OnClick", function()
+    -- (rows flagged as a possible bait price stay unticked: tick them yourself)
     for _, e in ipairs(AX.Post.items) do
-      if e.unit then AX.Post.ticked[e.id] = true end
+      if e.unit and not FI.Sell.Bait(e.id, e.unit) then AX.Post.ticked[e.id] = true end
     end
     T:Refresh()
   end)
@@ -186,6 +195,7 @@ function T:Refresh()
       vs = (e.unit and usual and usual > 0) and (e.unit / usual - 1) or nil,
       total = e.unit and e.unit * e.count or nil,
       dep = AX.PostDeposit(e, dur),
+      bait = FI.Sell.Bait(e.id, e.unit),
     }
     rows[#rows + 1] = row
     if P.ticked[e.id] and e.unit then n, sum, deps = n + 1, sum + row.total, deps + (row.dep or 0) end

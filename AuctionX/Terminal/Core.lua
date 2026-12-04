@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: core (saved data, helpers, events, slash commands)
 
 -- The ---@ comments are type annotations for the Lua language server (editor
@@ -121,6 +121,17 @@ function FI:Fire(event, ...)
       end
     end
   end
+end
+
+-- Chat text an addon may read. In battlegrounds (the "has joined the battle" lines at
+-- the start, for one) and other instances, this client hands addons some chat lines as
+-- "secret" values: they can be passed on to the chat window, but reading, comparing or
+-- using one as a table key is an error. AuctionX leaves those lines alone.
+---@param msg any
+---@return boolean
+function FI.Readable(msg)
+  if issecretvalue and issecretvalue(msg) then return false end
+  return type(msg) == "string"
 end
 
 -- Runs fn once after `delay` seconds, however many times it is asked for meanwhile
@@ -470,10 +481,10 @@ end
 ---@field deLearned table<integer, boolean>? found out in game: true = can be disenchanted, false = can't
 ---@field deYields table<string, {n: integer, out: table<integer, {h: integer, q: integer}>}>?  your disenchants by table row (AXT.DEBand.key): n done, and per material how often it came (h) and how many in all (q)
 ---@field loot table?                        Loot.lua
----@field importSeen table<string, integer>   Import.lua: newest Auctionator day imported per item (created by the first import)
 ---@field lastImport integer?
 ---@field lastScanRequest integer?
 ---@field indexVersion integer?
+---@field histRepair integer?    History.lua H.RepairAll: histories put back in time order (version)
 
 ---@class AXT.Settings
 ---@field autoScan boolean
@@ -498,6 +509,7 @@ end
 ---@field rarePct number?          0.20 = 20% under the usual price
 ---@field rareMinGold integer?     copper
 ---@field rareMinDays integer?
+---@field dealCategory string?     the Deals tab's Category filter: a FI.Deals:Category key (nil = all)
 ---@field ownMats "free"|"market"|nil  how the P&L values your own materials
 
 ---One realm and faction's market.
@@ -843,6 +855,15 @@ SlashCmdList.AXTERMINAL = function(msg)
     FI.UI:Show("deals")
   elseif cmd == "craft" or cmd == "crafting" then
     FI.UI:Show("craft")
+  elseif cmd == "pnl" and rest:lower() == "check" then
+    -- count what you have now and write off what the P&L holds beyond it
+    local n, why = FI.Ledger:Reconcile()
+    if n then
+      FI:Print(n > 0 and ("P&L check: wrote off %d item%s you no longer have."):format(n, n == 1 and "" or "s")
+        or "P&L check: everything the P&L holds is in your bags, bank, mail or auctions.")
+    else
+      FI:Print("P&L check couldn't run: %s", why or "unknown")
+    end
   elseif cmd == "pnl" then
     FI.UI:Show("pnl")
   elseif cmd == "ledger" then

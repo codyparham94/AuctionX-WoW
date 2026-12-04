@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: full Auction House scans
 -- Uses C_AuctionHouse.ReplicateItems (modern AH: one full dump, Blizzard allows one
 -- every 15 minutes per account). Falls back to the classic "getAll" query if the
@@ -60,15 +60,18 @@ function S:Start(manual)
 
   self.mode = mode
   self.requested = GetTime()
+  -- the auction house asked: the answer is only read as that market's (see below)
+  self.requestMarket = FI.ahMarket or FI.market or "home"
   setState("waiting")
   local ok, err
   if mode == "replicate" then
-    FI.db.lastScanRequest = time()
     ok, err = pcall(C_AuctionHouse.ReplicateItems)
+    if ok then FI.db.lastScanRequest = time() end -- (a refused request doesn't start the 15 minutes)
   else
     ok, err = pcall(QueryAuctionItems, "", nil, nil, 0, nil, nil, true, false, nil)
   end
   if not ok then
+    self.requestMarket = nil
     setState("idle")
     return FI:Print("The Auction House refused the scan request (%s).", tostring(err))
   end
@@ -285,12 +288,12 @@ worker:SetScript("OnUpdate", function()
   end
 end)
 
-local function begin(total)
+local function begin(total, market)
   S.total = total or 0
   S.done = 0
   S.acc, S.soon = {}, {}
   S.sacc, S.snames = {}, {}
-  S.market = FI.ahMarket or FI.market -- which auction house this scan belongs to
+  S.market = market -- which auction house this scan belongs to
   setState("processing")
   if S.total == 0 then
     local ok, err = pcall(startFinish)
@@ -304,15 +307,21 @@ FI:On("REPLICATE_ITEM_LIST_UPDATE", function()
   -- an empty list is the AH still getting ready (a real AH always has auctions):
   -- keep waiting for the next update instead of recording "everything sold out"
   if total == 0 then return end
+  -- The answer says nothing of which AH it's from. It's read only at the auction house
+  -- it was asked at: walked from Orgrimmar's to Booty Bay's (or closed it) while it came,
+  -- it's not saved as the wrong market's prices.
+  local here = FI.ahMarket or FI.market or "home"
   if S.state == "waiting" and S.mode == "replicate" then
-    begin(total)
+    if FI.ahOpen and S.requestMarket == here then begin(total, here) end
   elseif S.state == "idle" and FI.ahOpen and time() - (FI.db.lastScanRequest or 0) < S.COOLDOWN
     and (FI.db.lastFullScan or 0) < (FI.db.lastScanRequest or 0) then
-    -- our own scan, arriving after we stopped waiting for it
+    -- our own scan, arriving after we stopped waiting for it (after a /reload we can't
+    -- tell where it was asked, so it's left alone)
+    if S.requestMarket ~= here then return end
     S.mode = "replicate"
     S.requested = GetTime()
     FI:Print("The scan arrived, reading it now.")
-    begin(total)
+    begin(total, here)
   elseif S.state == "idle" and FI.ahOpen and time() - (FI.db.lastFullScan or 0) > 600 then
     -- Another addon (e.g. Auctionator's Full Scan) asked for the full AH. Blizzard's
     -- 15-minute limit is shared, so read the same results instead of missing out.
@@ -320,7 +329,7 @@ FI:On("REPLICATE_ITEM_LIST_UPDATE", function()
     S.mode = "replicate"
     S.requested = GetTime()
     FI:Print("Reading the full scan another addon just requested.")
-    begin(total)
+    begin(total, here)
   end
 end)
 
@@ -328,7 +337,8 @@ FI:On("AUCTION_ITEM_LIST_UPDATE", function()
   if S.state == "waiting" and S.mode == "legacy" then
     -- With getAll, the "batch" is every auction on the AH
     local batch = GetNumAuctionItems("list")
-    begin(batch)
+    local here = FI.ahMarket or FI.market or "home"
+    if FI.ahOpen and S.requestMarket == here then begin(batch, here) end
   end
 end)
 

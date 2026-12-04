@@ -187,13 +187,23 @@ function T.Analyze(data, now)
   now = now or time()
   local off = T.Offset(now)
   local buy, sell, auto = T.Windows(data.auctions, off)
-  local rows, seen = {}, {}
+  local rows, seen, results = {}, {}, {}
   for id, pts in pairs(data.items) do
     local r = T.Item(pts, buy, sell, off, now)
+    results[id] = r
     for _, e in ipairs(r.list) do
       seen[e.d] = true
     end
-    if r.days >= T.MIN_DAYS then
+  end
+  local n = 0
+  for _ in pairs(seen) do
+    n = n + 1
+  end
+  -- While the data is younger than MIN_DAYS (the hourly prices only started recently),
+  -- ask for every day there is, so the page shows early picks instead of nothing.
+  local need = math.max(1, math.min(T.MIN_DAYS, n))
+  for id, r in pairs(results) do
+    if r.days >= need then
       local dep = deposit(id)
       for _, e in ipairs(r.list) do
         e.ok = e.s >= e.b * (1 + T.MIN_RISE) and e.s * AH_CUT - e.b - dep > 0
@@ -201,7 +211,7 @@ function T.Analyze(data, now)
       end
       local b, s, q = median(r.buys), median(r.sells), median(r.qty)
       local profit = s * AH_CUT - b - dep
-      if r.held >= T.MIN_DAYS and r.held >= r.days * T.MIN_HELD and profit > 0 and q >= T.MIN_QTY then
+      if r.held >= need and r.held >= r.days * T.MIN_HELD and profit > 0 and q >= T.MIN_QTY then
         local sold = AX.GonePerDay(id)
         local per
         if sold and sold > 0 then
@@ -236,11 +246,7 @@ function T.Analyze(data, now)
   table.sort(rows, function(a, b)
     return a.est > b.est
   end)
-  local n = 0
-  for _ in pairs(seen) do
-    n = n + 1
-  end
-  return rows, { buy = buy, sell = sell, auto = auto, days = n }
+  return rows, { buy = buy, sell = sell, auto = auto, days = n, need = need }
 end
 
 -- The shared database's hourly prices for this house, decoded once per History.lua.
@@ -405,7 +411,14 @@ local function Refresh(p)
   local src = info.source == "db" and "hourly prices from the shared price database"
     or "your in-game scans of the last 2 days (the shared price database gives a full week)"
   local status = ("%d of %d days had both windows (%s)."):format(info.days, T.DAYS, src)
-  if #rows == 0 then
+  if info.days > 0 and info.need < T.MIN_DAYS then
+    status = status
+      .. (" |cffffd100Early picks:|r only %d day of data so far, so one good day is enough; from %d days on, an item needs %d+."):format(
+        info.days,
+        T.MIN_DAYS,
+        T.MIN_DAYS
+      )
+  elseif #rows == 0 then
     status = status .. (" An item shows once its pattern held on %d+ days."):format(T.MIN_DAYS)
   end
   p.foot:SetText(

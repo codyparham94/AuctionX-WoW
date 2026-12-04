@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: estimated disenchant value
 -- Expected value of disenchanting a piece of gear: each possible result's chance x
 -- average quantity x what that material sells for. The game doesn't tell addons what
@@ -434,30 +434,88 @@ end
 -- which item you clicked while a spell was waiting for a target, then see whether
 -- the disenchant went through or the game said it can't be disenchanted, and what
 -- landed in your bags right after.
+--
+-- This only watches. It used to hook the game's UseContainerItem and
+-- PickupContainerItem, which sit on the path of every item you use from your bags,
+-- and a player placing WoW Forever's sleeping bag got AuctionX blamed for "an action
+-- only available to the Blizzard UI". Now nothing of AuctionX's runs when you use
+-- an item: we look at what's under the mouse when you click while a spell waits for
+-- a target, and at which bag item the cast locks.
 -- ---------------------------------------------------------------------------
 local DISENCHANT = 13262
 local LOOT_WINDOW = 10 -- seconds after the cast that its materials can arrive
 local target
-local function noteTarget(bag, slot)
-  if not (SpellIsTargeting and SpellIsTargeting()) then return end
-  local id = C_Container and C_Container.GetContainerItemID and C_Container.GetContainerItemID(bag, slot)
-    or (GetContainerItemID and GetContainerItemID(bag, slot))
-  if id then target = { id = id, t = GetTime() } end
+
+local function itemAt(bag, slot)
+  if type(bag) ~= "number" or type(slot) ~= "number" or slot < 1 then return nil end
+  if C_Container and C_Container.GetContainerItemID then return C_Container.GetContainerItemID(bag, slot) end
+  return GetContainerItemID and GetContainerItemID(bag, slot)
 end
-if hooksecurefunc then
-  if C_Container then
-    if C_Container.PickupContainerItem then hooksecurefunc(C_Container, "PickupContainerItem", noteTarget) end
-    if C_Container.UseContainerItem then hooksecurefunc(C_Container, "UseContainerItem", noteTarget) end
+
+-- The item under the mouse: from a bag button (the game's own say their bag with
+-- GetBagID; most bag addons' keep the old layout, the bag's number on the parent and
+-- the slot's on the button), else from the tooltip that button opened. Only reads.
+local function itemUnderMouse()
+  local focus
+  if GetMouseFoci then
+    local list = GetMouseFoci()
+    focus = list and list[1]
+  elseif GetMouseFocus then
+    focus = GetMouseFocus()
   end
-  if PickupContainerItem then hooksecurefunc("PickupContainerItem", noteTarget) end
-  if UseContainerItem then hooksecurefunc("UseContainerItem", noteTarget) end
+  if type(focus) ~= "table" or not focus.GetID then return nil end
+  local bag
+  if focus.GetBagID then bag = focus:GetBagID()
+  elseif focus.GetParent and focus:GetParent() and focus:GetParent().GetID then bag = focus:GetParent():GetID() end
+  local id = itemAt(bag, focus:GetID())
+  if id then return id end
+  if GameTooltip:IsShown() and GameTooltip:GetOwner() == focus and GameTooltip.GetItem then
+    local _, link = GameTooltip:GetItem()
+    return FI:ItemIDFromLink(link)
+  end
 end
+
+local function noteFromMouse()
+  local ok, id = pcall(itemUnderMouse)
+  if ok and id then target = { id = id, t = GetTime() } end
+end
+
+-- the one bag item a cast has locked (a disenchant holds its item until it's done);
+-- nil when none or more than one is locked
+local function lockedItem()
+  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return nil end
+  local found
+  for bag = 0, FI.LastBag() do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.isLocked then
+        if found then return nil end
+        found = info.itemID
+      end
+    end
+  end
+  return found
+end
+
+-- the click that picks a spell's target: the button goes down before the game acts
+-- on the click, so the spell is still waiting for its target here
+FI:On("GLOBAL_MOUSE_DOWN", function()
+  if SpellIsTargeting and SpellIsTargeting() then noteFromMouse() end
+end)
 
 local function isDisenchant(spellID)
   if spellID == DISENCHANT then return true end
   local name = FI.SpellName(spellID)
   return name ~= nil and name == FI.SpellName(DISENCHANT)
 end
+
+-- a disenchant has started: the bag item it locked is the one being disenchanted
+-- (surer than the click, which a bag addon's button can hide from us)
+FI:On("UNIT_SPELLCAST_START", function(_, unit, _, spellID)
+  if unit ~= "player" or not isDisenchant(spellID) then return end
+  local ok, id = pcall(lockedItem)
+  if ok and id then target = { id = id, t = GetTime() } end
+end)
 
 function D:Learn(itemID, can)
   if not itemID or not FI.db then return end
@@ -526,7 +584,10 @@ FI:On("CHAT_MSG_LOOT", function(_, msg)
 end)
 FI:On("UI_ERROR_MESSAGE", function(_, _, msg)
   local cant = _G.SPELL_FAILED_CANT_BE_DISENCHANTED or "Item cannot be disenchanted"
-  if msg == cant and target and GetTime() - target.t < 5 then
+  if msg ~= cant then return end
+  -- (the mouse is still on the item you tried)
+  if not (target and GetTime() - target.t < 5) then noteFromMouse() end
+  if target and GetTime() - target.t < 5 then
     D:Learn(target.id, false)
     target = nil
   end
