@@ -506,7 +506,8 @@ again after each auction house visit. It has a sidebar of pages:
   them, double-click it to fit the candles again; where the data is thin, like a few prices a day, each candle
   covers the usual gap between prices instead of leaving lone candles among empty hours; **Draw** lets you
   drag trend lines on it, Shift for a ray, right-click to delete one, saved per item; a time slot with
-  no scan shows a grey candle at the last price). Stray prices are left out of the candles, moving
+  no scan shows a grey candle at the last price; each time slot has exactly one candle, and price points
+  with an impossible date are dropped). Stray prices are left out of the candles, moving
   averages and market value: a scan whose price is over 3x (or under a third of) the scans around it, like one
   cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the

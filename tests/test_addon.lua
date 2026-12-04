@@ -1576,6 +1576,35 @@ do
   eq(fc[1].lo, 600, "filtered candle's low skips the stray listing")
   local rc = H.CandleSeries({ h = hh }, 6 * 3600, 0, true)
   eq(rc[1].lo, 5, "Show raw keeps it")
+  -- out of time order (a merged point dated later than the next scans) and a 22nd-century
+  -- point: each slot still gets exactly one candle, and the bad point is dropped
+  local base = time() - 10 * 3600
+  hh = {}
+  for _, p in ipairs({ { 0, 500 }, { 3 * 3600, 510 }, { 1800, 520 }, { 3600 + 5, 530 }, { 2 ^ 32, 999 } }) do
+    for _, v in ipairs({ base + p[1], p[2], 10, 0 }) do
+      hh[#hh + 1] = v
+    end
+  end
+  local oit = { h = hh, seen = base + 2 ^ 32, mkt = 999 }
+  local oc = H.CandleSeries(oit, 3600, 0)
+  local slots = {}
+  for k, c in ipairs(oc) do
+    eq(slots[c.t], nil, "one candle per slot (" .. k .. ")")
+    slots[c.t] = true
+    if k > 1 then
+      eq(c.t > oc[k - 1].t, true, "candles in time order")
+    end
+  end
+  eq(#oit.h, 4 * H.STRIDE, "future point dropped")
+  eq(oit.seen, base + 3 * 3600, "latest price taken from what's left")
+  eq(oit.mkt, 510, "and its price")
+  local _, again = H.Repair(oit.h, time())
+  eq(again, false, "a repaired history needs nothing more")
+  -- a scan recorded after a merged point that is later than it lands in order
+  local rr = { items = { [7] = { h = { base, 500, 10, 0, time() + 600, 510, 10, 0 } } } }
+  H.Record(rr, 7, time(), 520, 520, 10, 1)
+  eq(rr.items[7].h[5], time(), "scan slotted in before the later point")
+  eq(H.Merge({ items = {} }, 8, { { time() + 2 ^ 32, 500, 1 } }, { fine = true }), 0, "future points never merge")
   -- the axis fits the usual range, so a raw 5c wick can't flatten the chart
   local CV = AX.Terminal.ChartView
   local axis = {}
