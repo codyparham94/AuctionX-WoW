@@ -287,6 +287,71 @@ local function confirmRise(it, mkt, t, prevT)
   return was
 end
 
+-- A point this far past "now" has a wrong time (the shared history once dated Blizzard data
+-- packs in the 22nd century, and every scan recorded after one landed out of order)
+H.FUTURE = 3600
+-- Puts a history back in time order and drops points dated in the future. Returns the
+-- history (the same table when nothing was wrong) and whether it changed. Candles,
+-- merges and price lookups all walk the history assuming time order: out of order, one
+-- time slot got two candles drawn on top of each other.
+function H.Repair(h, now)
+  now = now or time()
+  local limit, sorted, future = now + H.FUTURE, true, false
+  for i = 1, #h, STRIDE do
+    if h[i] > limit then future = true end
+    if i > STRIDE and h[i] < h[i - STRIDE] then sorted = false end
+  end
+  if sorted and not future then return h, false end
+  local pts = {}
+  for i = 1, #h, STRIDE do
+    if h[i] <= limit then pts[#pts + 1] = { h[i], h[i + 1], h[i + 2], h[i + 3], #pts } end
+  end
+  table.sort(pts, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    return a[5] < b[5] -- (stable)
+  end)
+  local out = {}
+  for _, p in ipairs(pts) do
+    out[#out + 1], out[#out + 2], out[#out + 3], out[#out + 4] = p[1], p[2], p[3], p[4]
+  end
+  return out, true
+end
+
+-- Repairs an item's history (H.Repair) and, when its latest price was one of the
+-- future points, takes the latest price from what's left. Returns true when it changed.
+function H.RepairItem(it, now)
+  if not it.h then return false end
+  now = now or time()
+  local h, changed = H.Repair(it.h, now)
+  if not changed then return false end
+  it.h = h
+  local limit = now + H.FUTURE
+  if (it.seen or 0) > limit or (it.imported or 0) > limit or (it.packT or 0) > limit then
+    it.seen, it.imported, it.packT, it.mkt, it.qty, it.min, it.d, it.dt = nil, nil, nil, nil, 0, nil, nil, nil
+    for i = #h - STRIDE + 1, 1, -STRIDE do
+      if h[i + 1] > 0 then
+        it.seen, it.mkt, it.qty = h[i], h[i + 1], h[i + 2]
+        break
+      end
+    end
+  end
+  return true
+end
+
+-- Every item of every market, once per H.REPAIR_VERSION (run at login)
+H.REPAIR_VERSION = 1
+function H.RepairAll(db, now)
+  if (db.histRepair or 0) >= H.REPAIR_VERSION then return 0 end
+  local n = 0
+  for _, realm in pairs(db.realms or {}) do
+    for _, it in pairs(type(realm) == "table" and realm.items or {}) do
+      if type(it) == "table" and H.RepairItem(it, now) then n = n + 1 end
+    end
+  end
+  db.histRepair = H.REPAIR_VERSION
+  return n
+end
+
 ---@param depth number[]?
 ---@param soon number[]? units about to run out, from Scanner.lua
 ---@return AXT.Item
@@ -316,6 +381,8 @@ function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
   h[n + 2] = mkt
   h[n + 3] = qty
   h[n + 4] = sold
+  -- (a merged point later than this scan: put it back in time order)
+  if n >= STRIDE and h[n - STRIDE + 1] > now then H.RepairItem(it, now) end
 
   if qty > 0 then
     it.mkt = mkt
@@ -473,6 +540,11 @@ function H.CandleSeries(it, slot, tz, raw)
   local key = raw and slot .. "r" or slot
   local cached = byItem[key]
   if cached and cached.sig == sig then return cached.list end
+  -- out of time order, one slot got two candles drawn on the same spot
+  if H.RepairItem(it) then
+    h = it.h
+    sig = #h .. ":" .. (h[#h - STRIDE + 1] or 0) .. ":" .. (h[#h - STRIDE + 2] or 0) .. ":" .. tz
+  end
   local list, cur, prev, prevT = {}, nil, nil, nil
   for i = 1, #h, STRIDE do
     local t, m, s = h[i], h[i + 1], H.SoldAt(h, i)
@@ -731,6 +803,7 @@ function H.Merge(realm, itemID, points, opts)
     it = { h = {} }
     realm.items[itemID] = it
   end
+  H.RepairItem(it) -- (the walk below needs the history in time order)
   local h = it.h
   local nh = #h
   for k = 2, #points do
@@ -740,9 +813,10 @@ function H.Merge(realm, itemID, points, opts)
   -- Which points are new. j walks the history: the first point at or after this one
   -- (fine) or on or after its day (daily).
   local accept, j, lastAdded = nil, 1, nil
+  local limit = time() + H.FUTURE
   for k = 1, #points do
     local p = points[k]
-    if p[2] and p[2] > 0 then
+    if p[2] and p[2] > 0 and p[1] <= limit then
       local t, taken = p[1], false
       if fine then
         -- skipped when any point we have (or just added) is within 10 minutes of it
@@ -979,5 +1053,12 @@ FI:On("PLAYER_LOGIN", function()
   FI.db.repairedImports = true
   if ok and fixed > 0 then
     FI:Print("Fixed %s prices that an Auctionator import had replaced with a single cheap listing.", FI.Number(fixed))
+  end
+end)
+FI:On("PLAYER_LOGIN", function()
+  if not FI.db then return end
+  local ok, n = pcall(H.RepairAll, FI.db)
+  if ok and n > 0 then
+    FI:Print("Put the price history of %s items back in time order (some points had wrong dates).", FI.Number(n))
   end
 end)

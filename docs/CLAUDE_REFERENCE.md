@@ -430,6 +430,15 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   within 2 days, as many from each side when both have 2+, needs 3). Read-time only: `it.h` is never changed.
   Used by `CandleSeries(it, slot, tz, raw)` (cache key `slot` or `slot.."r"`; `raw` keeps everything),
   `Stats` change windows and `dailyValues` (market value, usual price, typical low, recent value).
+- Time order (Terminal/History.lua): everything that walks `it.h` assumes it is in time order. `H.Repair(h, now)`
+  drops points more than `H.FUTURE` (3600 s) past now and sorts (stable) when out of order; `H.RepairItem(it)`
+  also re-takes `seen`/`mkt`/`qty` from the last priced point when the latest one was a future point.
+  Called by `CandleSeries` (on a cache miss), `Merge` (before walking, and it never accepts future points),
+  `Record` (when a merged point is later than the scan) and once per `H.REPAIR_VERSION` at login
+  (`H.RepairAll`, `FI.db.histRepair`). Out of order, `CandleSeries` opened a second candle for a slot it had
+  already passed, so two candles drew on one spot (Arcanite Bar, Dec 3). Cause: `AuctionX_History` carried
+  22nd-century points (format 2 packs read as days, see `_history_points`) and 6-hour API points at the
+  slot's middle, later than the scans recorded next.
   `H.MarketPrice` drops a cheap head under `MARKET_HEAD` (2%) of the wanted units before a 1.5x jump.
   ChartView: **Show raw** toggle (`view.showRaw`, not saved) draws raw candles; MAs always use the filtered
   series (`self.series` = filtered, `self.maCount`); `V.FitRange` fits the y-axis to values within
@@ -608,12 +617,15 @@ start A-Z); `missing` rows always last; nil values last.
   `store_api` = detailed scan `kind='api'`, `source='Blizzard API'`, updates `latest`. `prune_api` deletes
   `kind='api'` scans, ladders, stats and `latest` rows older than `API_KEEP` (30 d, Blizzard's terms) and
   rebuilds their `daily` days. `history_points` folds 'api' scans in the per-scan week into one point per
-  `HIST_SLOT` (6 h). `gone_per_day` still uses `kind='full'` only.
+  `HIST_SLOT` (6 h), at the slot's middle but never after its newest snapshot. `prune_api` also runs
+  `prune_future`: scans dated over `FUTURE_SLACK` (3600 s) past now are deleted (and `history_points` skips
+  them). `gone_per_day` still uses `kind='full'` only.
   `import_history(db, sv)` (run by `run` for each `history_files(sv_dir)` match next to an ingested
   `AuctionX.lua`, once per file change; read-only): another addon's market history, found by shape:
   SavedVariables whose head has `["realms"]` and `["indexVersion"]`, `realms[market].items[id].h` (stride 4:
   t, market price, qty, sold) + `AddOns/*/Data.lua` packs `{market, base, items="d,price,qty;..."}` (base 36,
-  t = (base+d)*86400+43200) for the same markets. Market -> house by faction (`_import_house`, only if
+  t = min(pack.t, (base+d)*slot + slot/2), slot = `pack.slot` or 86400: format 2 packs count base and d in
+  6-hour slots; reading them as days put points in the 22nd century) for the same markets. Market -> house by faction (`_import_house`, only if
   exactly one house). Stored as summary scans `kind='import'` (pack days: `kind='api'`, they are Blizzard data), `source='other addon'`, ladder
   `S<mkt>:<qty>:<mkt>:1`, never written to `latest` (`_store_scan(latest=False)`); an item-day already
   covered by a non-import scan is skipped. They feed `daily`, `history_points`/`AuctionX_History` and the

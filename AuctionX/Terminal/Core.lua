@@ -474,6 +474,7 @@ end
 ---@field lastImport integer?
 ---@field lastScanRequest integer?
 ---@field indexVersion integer?
+---@field histRepair integer?    History.lua H.RepairAll: histories put back in time order (version)
 
 ---@class AXT.Settings
 ---@field autoScan boolean

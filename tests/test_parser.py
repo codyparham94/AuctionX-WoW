@@ -161,8 +161,21 @@ def main():
         db.execute("DELETE FROM hourly WHERE house='Test-1'")
         slot = ax.HIST_SLOT
         api_pts = [p for p in ax.history_points(db, "Alliance-18", T0 + 7 * 3600)[3576] if p[1] == 900]
-        assert api_pts and all(p[0] % slot == slot // 2 for p in api_pts), api_pts  # 6-hour slots
-        assert ax.prune_api(db, T0 + 6 * 3600 + ax.API_KEEP + 1) == 3  # both snapshots and the pack day
+        # one per 6-hour slot, never later than the slot's newest snapshot
+        assert api_pts and all(p[0] // slot * slot <= p[0] <= T0 + 6 * 3600 for p in api_pts), api_pts
+        assert len({p[0] // slot for p in api_pts}) == len(api_pts), api_pts
+        # a format 2 pack (pack.slot: 6 hours) counts in slots, not days; a scan dated in the future is pruned
+        pack2 = os.path.join(d, "Interface", "AddOns", "MarketData_X", "Data.lua")
+        with open(pack2, "w", encoding="utf-8") as f:
+            f.write('MarketPack = { market = "US X - Alliance", slot = 21600, t = %d, base = %d, items = {\n'
+                    '[4593]="0,0;0,%s,5",\n}}' % (T0, T0 // 21600 - 4, ax.b36(170)))
+        ax.import_history(db, gsv)
+        t2 = db.execute("SELECT MAX(t) FROM scans WHERE kind='api' AND summary=1").fetchone()[0]
+        assert t2 == (T0 // 21600 - 4) * 21600 + 10800, t2
+        db.execute("INSERT INTO scans (house, t, kind, source, summary) VALUES ('Alliance-18', ?, 'api', 'x', 1)",
+                    (T0 * 4,))
+        assert ax.prune_future(db, T0 + 7 * 3600) == 1
+        assert ax.prune_api(db, T0 + 6 * 3600 + ax.API_KEEP + 1) == 4  # both snapshots and both packs
         assert not db.execute("SELECT 1 FROM daily WHERE item_id=2771 AND day=?", (day - 3,)).fetchone()
         assert not db.execute("SELECT 1 FROM latest WHERE kind='api'").fetchone()
         # TSM snapshots: full copy, then only changed rows; states rebuild the whole table
