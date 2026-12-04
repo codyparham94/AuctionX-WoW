@@ -187,10 +187,10 @@ function T.Analyze(data, now)
   now = now or time()
   local off = T.Offset(now)
   local buy, sell, auto = T.Windows(data.auctions, off)
-  local rows, seen, per = {}, {}, {}
+  local rows, seen, results = {}, {}, {}
   for id, pts in pairs(data.items) do
     local r = T.Item(pts, buy, sell, off, now)
-    per[id] = r
+    results[id] = r
     for _, e in ipairs(r.list) do
       seen[e.d] = true
     end
@@ -202,7 +202,7 @@ function T.Analyze(data, now)
   -- While the data is younger than MIN_DAYS (the hourly prices only started recently),
   -- ask for every day there is, so the page shows early picks instead of nothing.
   local need = math.max(1, math.min(T.MIN_DAYS, n))
-  for id, r in pairs(per) do
+  for id, r in pairs(results) do
     if r.days >= need then
       local dep = deposit(id)
       for _, e in ipairs(r.list) do
