@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: which market this character trades on.
 -- Every ruleset (Normal, PvP, Roleplay, Roleplay PvP) is its own economy, so each one's
 -- prices are saved apart: "US PvP - Horde", "US PvP - Neutral AH". The realm's name used
@@ -374,14 +374,14 @@ function M:Open()
   end
   if left and not left.realm.claimHint then
     left.realm.claimHint = true
-    FI:Print("Prices saved since the Nov 20 patch could be from more than one kind of realm, so they're set aside. If every %s character you've used since is on a %s realm, type /axt data claim.",
+    FI:Print("Prices saved since the Nov 20 patch could be from more than one ruleset, so they're set aside. If every %s character you've used since is on %s, type /axt data claim.",
       UnitFactionGroup("player"), M.Ruleset())
   end
 end
 
 -- /axt data claim
 function M:Claim()
-  if not M.Ruleset() then return FI:Print("This realm's kind isn't known yet. Set it first: /axt data normal, pvp, rp or rppvp.") end
+  if not M.Ruleset() then return FI:Print("Your ruleset isn't known yet. Set it first: /axt data normal, pvp, rp or rppvp.") end
   if FI.realmKey ~= M.Keys() then return FI:Print("Type /reload first, then /axt data claim.") end
   local moved = self:Gather(true)
   if moved == 0 then return FI:Print("There are no prices set aside.") end

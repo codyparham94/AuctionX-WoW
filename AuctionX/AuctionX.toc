@@ -47,6 +47,7 @@ Terminal\AXHistory.lua
 Terminal\TSM.lua
 Terminal\Partner.lua
 Terminal\Auctions.lua
+Terminal\Portfolio.lua
 Terminal\QuickBuy.lua
 Terminal\Sell.lua
 Terminal\Ladder.lua
@@ -71,6 +72,7 @@ Terminal\UI\BagValue.lua
 Terminal\UI\Craft.lua
 Terminal\UI\CraftOverview.lua
 Terminal\UI\Auctions.lua
+Terminal\UI\Portfolio.lua
 Terminal\UI\PostBags.lua
 Terminal\UI\Upgrades.lua
 Terminal\UI\Ledger.lua

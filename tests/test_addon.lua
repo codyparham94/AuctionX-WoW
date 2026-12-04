@@ -2091,4 +2091,22 @@ do
   GetItemStats, GetInventoryItemLink = nil, nil
   T.Realm = nil
 end
+
+-- Terminal updates (2026-12-04): order-book sales, bait warning, deal categories, value price
+do
+  local T = AX.Terminal
+  local H = T.History
+  -- 100 at 1g and 50 at 2g; next scan: 70 left at 1g, the 2g level gone (cancelled)
+  eq(H.BoughtFromDepth({ 10000, 100, 20000, 50 }, 150, { 10000, 70 }, 70), 30, "only the cheap end counts as sold")
+  -- all of it gone: everything counts
+  eq(H.BoughtFromDepth({ 10000, 100 }, 100, nil, 0), 100, "sold out: all bought")
+  eq(H.BoughtFromDepth(nil, 100, { 10000, 70 }, 70), nil, "no book: unknown")
+  eq(type(T.Sell.Bait), "function", "bait check exists")
+  eq(T.Sell.Bait(nil, 100), false, "no item: no bait")
+  eq(type(T.Deals.CategoryName), "function", "deal categories exist")
+  eq(T.Deals:CategoryOrder("7:9") < T.Deals:CategoryOrder("4"), true, "herbs listed before armor")
+  eq(type(T.ValuePrice), "function", "value price exists")
+  eq(type(T.Ledger.Reconcile), "function", "P&L check exists")
+  eq(T.UI.tabs.worth ~= nil, true, "Net Worth page built")
+end
 print("all addon tests passed")

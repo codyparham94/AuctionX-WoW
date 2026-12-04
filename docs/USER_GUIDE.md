@@ -476,6 +476,12 @@ gear that doesn't stack go up in one click; an item in several partial stacks on
 panel counting down what's left. The Chart page's own **Sell** button (next to Buy) opens the same panel for
 the item shown.
 
+**Possible bait.** A row whose lowest listing is well under the item's usual price (under 70% of its 14-day
+value) while the market price has just dropped there too is marked **(bait?)** in orange: that drop can be one
+seller's cheap listing, put up to get you to sell yours low. Hover the row for the usual price. **All** leaves
+those rows unticked; tick one yourself to post it anyway. `/axt sell` and the Quick sell panel ask for a second
+press on such a price for the same reason.
+
 If the game asks for confirmation (a price far from usual), the button turns into **Confirm post**. Each row
 shows the deposit the post takes, and the line above the table the ticked total against your gold: a post
 whose deposit you can't pay isn't sent, and says so. An item only counts as posted once the auction house
@@ -494,7 +500,10 @@ again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
   every item with its price, 24h % and 7d % change, listings and how many sold. Filter by name, price,
   category and movers.
-- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; **Draw** lets you
+- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; scroll on the price
+  axis at the right, or Ctrl-scroll on the chart, to zoom prices on their own, drag the axis up or down to move
+  them, double-click it to fit the candles again; where the data is thin, like a few prices a day, each candle
+  covers the usual gap between prices instead of leaving lone candles among empty hours; **Draw** lets you
   drag trend lines on it, Shift for a ray, right-click to delete one, saved per item; a time slot with
   no scan shows a grey candle at the last price). Stray prices are left out of the candles, moving
   averages and market value: a scan whose price is over 3x (or under a third of) the scans around it, like one
@@ -509,8 +518,29 @@ again after each auction house visit. It has a sidebar of pages:
   **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
-  selling) and **Lab** (test trading ideas on past prices).
-- **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale. Click an
+  selling) and **Lab** (test trading ideas on past prices). A flip's resale price is never above the item's
+  last 3 days' price, its last day's or the previous scan's, so an item that is crashing doesn't show up as a
+  huge deal. An item nobody bought all week (seen over enough scans to be sure) gets no flip: its "usual price"
+  is just what sellers keep it listed at. The **Category** dropdown (Herb, Cooking, Cloth, Metal & Stone,
+  Armor...) lists only the categories today's deals are in, with how many, and remembers your pick; disenchant
+  deals sit under their gear's category. **Est. sold** reads both scans' listings: only units gone from the
+  cheap end count as sold, so listings posted and cancelled above the market no longer look like sales. The Lab
+  judges each day only against the two weeks before it (it can't peek at later prices).
+- **Net Worth** (under Portfolio): what you own across your characters on this faction: gold, plus what your
+  bags, bank, auctions up and mail on the way would bring, less the AH cut. **Characters** shows a row per
+  character (or pick one in the dropdown); **Holdings** shows every item you own, where it is and what it's
+  worth (hover one to see what it adds). Items are valued at no more than their usual price (the median of their
+  last 3 days), so one troll listing can't inflate them. Unrealized gains show what you bought or crafted and
+  haven't sold at today's price against its cost, and a line tracks your total over time (one point an hour you
+  play). Log in on each alt once, and open your bank and mailbox once, so it can count them. Item tooltips get a
+  **Worth (usual price)** line when the market right now is far above normal; the bag and bank totals use it.
+- **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
+  Disenchants are logged as you cast them, and after you close your mailbox or bank the P&L checks what you
+  really have (bags, gear, bank, mailbox, auctions): anything it still held beyond that is written off as a loss
+  ("Gone"), so gear you bought and disenchanted no longer sits there as "held". `/axt pnl check` runs that check
+  now and says what blocked it, if anything. Mail on the way no longer counts a stack sold in parts twice, a bad
+  read of your auctions never wipes the list, and a full scan is saved only to the auction house it was started
+  at (walk to another AH mid-scan and it's dropped, not saved as the wrong market's prices). Click an
   auction (or one on its way by mail) to open its chart. A green check in the Lowest column means your
   auction is the cheapest one listed.
 - **Post from bags**: see above.

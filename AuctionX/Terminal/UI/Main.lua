@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -23,7 +23,7 @@ UI.GROUPS = {
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "upgrades", "Gear Upgrades" } } },
-  { "Portfolio", { { "post", "Post from bags" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
+  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
     { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
 UI.lastAX = "ax:crafts" -- the AuctionX page /ax opens
@@ -178,6 +178,30 @@ local function buildOptions(f, level)
   local themeChoice = W.Dropdown(panel, themes, function(key) FI.ApplyTheme(key, true) end, 180)
   width = math.max(width, row(themeChoice))
   y = y - 34
+  width = math.max(width, row(W.Heading(panel, "Price History")))
+  y = y - 22
+  toggle("Import Auctionator's history at login", function()
+      if not FI.Import:Available() then return "Auctionator isn't loaded. With it installed, AuctionX adds every day of prices it remembers to your charts." end
+      local last = FI.db.lastImport
+      return "Adds every day of prices Auctionator remembers to your charts, never over a day you scanned yourself."
+        .. (last and ("\n\nLast import: %s."):format(FI.Ago(last)) or "")
+    end,
+    function() return FI.settings.importAuctionator ~= false end,
+    function(on) FI.settings.importAuctionator = on end)
+  local function action(label, hint, onClick)
+    local b = W.Button(panel, label, nil, 20)
+    width = math.max(width, row(b))
+    y = y - 26
+    b:SetScript("OnClick", onClick)
+    b:HookScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(hint, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", GameTooltip_Hide)
+  end
+  action("Import from Auctionator now", "Reads Auctionator's price history again, every item (/axt import).",
+    function() FI.Import:Run(true) end)
   panel:SetSize(math.ceil(width) + OPT_PAD * 2, -y + OPT_PAD - 2)
 
   -- shows what's saved each time it opens (a slash command may have changed it)
@@ -484,6 +508,7 @@ function UI:Build()
   end
   self.tabs.ax = hostTab("CraftsDock", "AuctionX's recipe data is missing.")
   page("post", FI.PostTab)
+  page("worth", FI.PortfolioTab)
   page("upgrades", FI.UpgradesTab)
   page("ledger", FI.LedgerTab)
 
@@ -888,7 +913,7 @@ local CHECKS = {
   { "craft", "Overview", function(v) FI.CraftTab.view = v end }, { "craft", "Recipes", function(v) FI.CraftTab.view = v end },
   { "pnl", "Summary", function(v) FI.PnLTab.view = v end }, { "pnl", "Positions", function(v) FI.PnLTab.view = v end },
   { "ledger", "Trades", function(v) FI.LedgerTab.view = v end }, { "ledger", "By item", function(v) FI.LedgerTab.view = v end },
-  { "auctions" },
+  { "auctions" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
 }
 
 function UI:CheckLayout()
@@ -898,14 +923,14 @@ function UI:CheckLayout()
   local f = self.frame
   local w, h, tab = f:GetWidth(), f:GetHeight(), self.current
   local views = { loot = FI.LootTab.view, craft = FI.CraftTab.view, pnl = FI.PnLTab.view, ledger = FI.LedgerTab.view,
-    lab = FI.LabTab.strategy, chart = FI.ChartTab.view, deals = FI.DealsTab.view }
+    lab = FI.LabTab.strategy, chart = FI.ChartTab.view, deals = FI.DealsTab.view, worth = FI.PortfolioTab.view }
   FI:Print("Checking the layout of every tab at the smallest window size...")
   self:Show(tab)
   f:SetSize(self.MIN_W, self.MIN_H)
   local found, n, i = {}, 0, 0
   local function finish()
     FI.LootTab.view, FI.CraftTab.view, FI.PnLTab.view, FI.LedgerTab.view = views.loot, views.craft, views.pnl, views.ledger
-    FI.LabTab.strategy, FI.ChartTab.view, FI.DealsTab.view = views.lab, views.chart, views.deals
+    FI.LabTab.strategy, FI.ChartTab.view, FI.DealsTab.view, FI.PortfolioTab.view = views.lab, views.chart, views.deals, views.worth
     f:SetSize(w, h)
     self:Show(tab)
     self.checking = nil

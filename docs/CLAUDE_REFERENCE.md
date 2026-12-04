@@ -394,11 +394,12 @@ of a session) is kept as pending and applied by `Apply` once `Hook` finds the fr
 shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
-while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 18 px high, 19 a step, so 23 entries
-fit the smallest window: 10 + 25 per group + 19 per entry must stay under ~554 px) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
+heading and 4 between groups (2026-12-04, for the 24th page), so 24 entries fit the smallest window: 10 + 21 per
+group + 18 per entry must stay under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -481,6 +482,41 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   ChartView: a **Draw** toggle draws trend lines saved per item in `realm.draw[id]` = `{ t1, p1, t2, p2, ray }`.
   Crafting, P&L and tooltip labels name the market's AH cut (`FI:CutText`). Not taken: guild sync, sharing,
   leaderboard, partner links, data packs, slash-command additions, and the upstream's own auction re-reads.
+- Upstream sync 2026-12-04 (Terminal/ files 3-way merged from the upstream's later versions, its casino,
+  collectible cards, alternate skin, history sharing/shared-file import and data-pack site feed left out):
+  - Deals.lua: `fairValue` also returns `recent` (`H.RecentValue(it, now, 3)`, lowered to the last day's) and how
+    many days; a flip's `fair` is capped at `recent` and at the previous scan's price (within 12 h); rare finds
+    seen on 2+ of the last 3 days are judged by `recent`. `buyers`: no flip when 0 sold in 7 days over >= 6 scan
+    gaps (<= 12 h) on >= 3 days. Categories: `DL:Category(id)` (key "7:<subclass>" for split trade goods, else the
+    class id), `CategoryName`, `CategoryOrder`; each deal gets `d.cat` in `finish`; Deals page dropdown
+    `D.catChoice`, saved in `settings.dealCategory`, applied last (`D:SetCategories(counts, picked)`).
+  - History.lua: `H.BoughtFromDepth(prevD, prevQ, newD, qty)`: sold = units gone from levels at or under the new
+    cheapest price (nil without both books); `H.Record` uses it when `it.dt == prevT`. `it.goneAt` = the scan that
+    found none listed. `H.RecentValue` also returns the day count.
+  - Pack.lua: `FI:ValuePrice(id, realm)` = min(`FI:Price`, `RecentValue(3)` or `FairValue`): used by Net Worth,
+    Ledger bag/bank totals and the tooltip line `usual` ("Worth (usual price)", when < 0.67 x market).
+  - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
+    line, unrealized gains from `L:Summary(0, who).open`). `L:Data(who)` and `L:Summary(since, who)` take a character.
+  - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
+    (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
+    beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
+    BANKFRAME_CLOSED / login; `L:RepairDisenchants()` turns old enchanter "use" of gear into "gone" once.
+    `/axt pnl check`. P&L kind "Gone".
+  - Auctions.lua: modern list matched by auction id + line first (stacks sold in parts), `A.DropDoubledMail`,
+    `e.due`; a read that isn't complete is never saved (`A:Read` retries 3x); deposit rate cached per market
+    (`depositRate`, cleared on `FI_AUCTIONS_CHANGED`); chat watched with `hooksecurefunc` (no AddMessage
+    replacement), `FI.Readable(msg)` skips secret chat values in instances.
+  - Disenchant.lua: target from the mouse on `GLOBAL_MOUSE_DOWN` and the locked item on cast start (no bag-use hooks).
+  - Scanner.lua: `S.requestMarket`; a full scan's answer is read only at that AH; `lastScanRequest` set only when
+    the request was accepted. Lab.lua: each day judged against the `FILTER_DAYS` before it (no look-ahead), skips
+    `c.fill` candles. Import.lua: Auctionator imports noted per market (`realm.importSeen`).
+  - Sell.lua: `S.Bait(id, price)` (under `BAIT_RATIO` 0.7 of `FairValue` with the market down there too):
+    `/axt sell` asks for a second press; Post from bags (UI/PostBags.lua) flags the row "(bait?)", tooltip, and
+    **All** skips it.
+  - ChartView: `slotForData` widens candles to the usual gap between prices; price zoom `yZoom`/`yCenter`
+    (`V:ZoomPrice`, `V:ResetPrice`, Ctrl-wheel on the plot, wheel/drag/double-click on `view.axis`).
+  - CraftOverview movers show only rows that fit (`rowsThatFit`). Options: Price History (Auctionator import toggle,
+    Import now). Main.lua keeps AuctionX's own docking (the upstream's saved AH spot isn't used).
 - Money math (3.3.1): craft deposit = vendor sell price x `AX.DepositRate()` (60% for the longest duration,
   shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
   = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart

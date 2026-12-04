@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: deals tab
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -285,6 +285,15 @@ function D:Build(parent)
   local disc = W.Dropdown(tab, { "5%", "10%", "20%", "50%" }, function(v) D.margin = v; D:Refresh() end, 70, "Min margin")
   disc:SetPoint("LEFT", kinds, "RIGHT", 16, 0)
   disc:Select(self.margin)
+
+  -- Category (herbs, cooking, cloth, gear...): lists only the categories the deals on
+  -- screen are in (D:SetCategories), and is kept between sessions
+  local cat = W.Dropdown(tab, { "All" }, function(v)
+    FI.settings.dealCategory = (v ~= "All") and v or nil
+    D:Refresh()
+  end, 140, "Category")
+  cat:SetPoint("LEFT", disc, "RIGHT", 16, 0)
+  self.catChoice = cat
   search:HookScript("OnTextChanged", function(self)
     D.search = self:GetText():lower()
     FI:Debounce("dealsearch", 0.2, function() D:Refresh() end)
@@ -321,6 +330,40 @@ function D:Build(parent)
   return outer
 end
 
+-- The Category filter's pick: a FI.Deals:Category key, or "All"
+function D:Category()
+  return FI.settings and FI.settings.dealCategory or "All"
+end
+
+-- The Category dropdown's options: "All", then each category the deals passing the
+-- other filters are in, with how many. The one picked stays listed even when none of
+-- the deals are in it (a new scan, a tighter margin), so you can see it and pick another.
+function D:SetCategories(counts, picked)
+  local DL = FI.Deals
+  local keys = {}
+  for k in pairs(counts) do keys[#keys + 1] = k end
+  if picked ~= "All" and not counts[picked] then keys[#keys + 1] = picked end
+  table.sort(keys, function(a, b) return DL:CategoryOrder(a) < DL:CategoryOrder(b) end)
+  local entries, sig = { "All" }, {}
+  for _, k in ipairs(keys) do
+    local n = counts[k]
+    entries[#entries + 1] = { n and ("%s (%d)"):format(DL:CategoryName(k), n) or DL:CategoryName(k), k }
+    sig[#sig + 1] = k .. "=" .. (n or 0)
+  end
+  sig = table.concat(sig, ",")
+  local dd = self.catChoice
+  if sig ~= self.catSig then
+    if dd.picking then
+      -- the game's menu is still handling the pick: rebuild it once that's done
+      FI:Debounce("dealCats", 0, function() D:Refresh() end)
+    else
+      self.catSig = sig
+      dd:SetEntries(entries)
+    end
+  end
+  dd:Select(picked)
+end
+
 function D:Refresh()
   if not self.frame then return end
   local resets = self.view == "Resets"
@@ -329,11 +372,13 @@ function D:Refresh()
   self.resetsFrame:SetShown(resets)
   if resets then return self:RefreshResets() end
   if self.kindChoice then self.kindChoice:Select(self.kind) end
+  local cat = self:Category()
   -- Deals are found once per scan (in the background); here we only filter them
   local raw = FI.Deals:Latest()
   if not raw then
     self.rows = {}
     self.list:SetCount(0)
+    self:SetCategories({}, cat)
     local realm = FI:Realm()
     if realm.lastScan and realm.lastScan > 0 and time() - realm.lastScan <= FI.Deals.maxAge then
       -- a search is already queued right after each scan; only start one if not
@@ -355,21 +400,31 @@ function D:Refresh()
   end
   local all = FI.Deals:Filter(raw, MARGINS[self.margin] or 0.05)
   local rows, total = {}, 0
+  -- the category is the last filter: the others decide which categories are offered
+  -- (and how many deals each has), so every one offered shows something
+  local counts, passed = {}, 0
   for _, d in ipairs(all) do
     local ok = self.kind == "All" or d.kind == self.kind
     local floor = MIN_SOLD[self.minSold] or 0
     if ok and floor > 0 then ok = d.soldPerDay and d.soldPerDay >= floor end
     if ok and self.search ~= "" then ok = d.name:lower():find(self.search, 1, true) ~= nil end
     if ok then
+      passed = passed + 1
+      counts[d.cat] = (counts[d.cat] or 0) + 1
+      -- (a disenchant deal is in its gear's category, Armor or Weapon: see FI.Deals:Category)
+      ok = cat == "All" or d.cat == cat
+    end
+    if ok then
       rows[#rows + 1] = d
       total = total + d.profit
     end
   end
+  self:SetCategories(counts, cat)
   local st = self.sortState
   W.SortRows(rows, st.sort, st.dir, SORT_GET[st.sort])
   self.rows = rows
   for k, col in pairs(MONEY) do col:Fit(rows, k) end
-  local fkey = self.kind .. self.margin .. self.minSold .. self.search .. st.sort .. st.dir
+  local fkey = self.kind .. self.margin .. self.minSold .. cat .. self.search .. st.sort .. st.dir
   if fkey ~= self.lastFilter then self.list.offset = 0; self.lastFilter = fkey end
   self.list:SetCount(#rows)
 
@@ -378,7 +433,19 @@ function D:Refresh()
     self.empty:SetText("Deals come from the latest scan, and listings change fast.\nOpen the Auction House and run a full scan to find deals.")
     self.empty:Show()
   elseif #rows == 0 then
-    self.empty:SetText(#all == 0 and "No deals in the latest scan. Try a lower margin, or check back after the next scan." or "No deals match these filters.")
+    local msg
+    if #all == 0 then
+      msg = "No deals in the latest scan. Try a lower margin, or check back after the next scan."
+    elseif cat ~= "All" and passed > 0 then
+      -- the category alone is hiding them: say so, and how many
+      msg = ("No %s deals right now. The Category filter is hiding the other %d deal%s: set it to All to see them.")
+        :format(FI.Deals:CategoryName(cat), passed, passed == 1 and "" or "s")
+    elseif cat ~= "All" then
+      msg = ("No deals match these filters (Category is set to %s)."):format(FI.Deals:CategoryName(cat))
+    else
+      msg = "No deals match these filters."
+    end
+    self.empty:SetText(msg)
     self.empty:Show()
   else
     self.empty:Hide()
