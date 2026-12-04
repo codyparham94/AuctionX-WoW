@@ -298,6 +298,9 @@ morning and post the same evening.
   less, so the evening market can take them; when sales aren't known, a quarter of the morning listing, 20 at most) and **Est./day** (Profit/u x Buy/d, the default order).
 - Only items listed on 2+ days with the pattern on at least 60% of them, 5+ units in the morning and a
   profit show. Single cheap or dear listings are left out the same way the chart leaves them out.
+- **Early picks**: while the price history has only one day with both windows, the page lists items whose
+  pattern held on that one day and says so in the footer. Treat these as tips to check, not proven trades;
+  from the second full day on, items need 2+ days again.
 - **Hover** a row for each day's morning and evening price. **Left click**: its chart. **Right click**:
   watch it (a `*` marks watched items). **Tick** rows, then **Add to cart**: the Cart gets the Buy/d amount.
 - **Where the hours come from**: the shared price database (section 15) keeps every item's price hour by hour

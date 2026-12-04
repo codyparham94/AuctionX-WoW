@@ -619,7 +619,9 @@ Pages without the profession selector are listed in Crafts.lua `NO_PROF` (timed 
   buy and in the sell window and the average units listed in the buy window. A day counts when it has both.
 - `T.Analyze`: day holds when sell >= buy x (1 + `MIN_RISE` 10%) and sell x 0.95 - buy - dep > 0; dep =
   vendor sell x `AX.DepositRate()` + `AX.LostDeposits` (TSM region sale rate). Row kept when days >=
-  `MIN_DAYS` (2), held >= 2 and >= `MIN_HELD` (60%) of days, median profit > 0, median morning listing >=
+  `need` and held >= `need` and >= `MIN_HELD` (60%) of days, where `need` = `MIN_DAYS` (2), or the number of
+  days with both windows when fewer exist (early picks while the hourly data is young; `info.need`, footer
+  says so), median profit > 0, median morning listing >=
   `MIN_QTY` (5). Buy/d = floor(min(listed x 0.5, sold/d x 0.3)) (`AX.GonePerDay`), or min(listed x 0.25, 20)
   when sales are unknown, at least 1. Est./day =
   profit x Buy/d (default order). `T.Rows(now)` caches per data key for `REUSE` (300 s).

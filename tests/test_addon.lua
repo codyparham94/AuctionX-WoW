@@ -1727,6 +1727,23 @@ do
     row.scripts.OnEnter(row) -- the tooltip with the day-by-day prices
     GameTooltip = realTip
     eq(lines, 5, "one tooltip line per day")
+    -- only one day of data so far: early picks from that day instead of an empty page
+    local early = { items = {} }
+    for h = s + 4 * 24, s + 5 * 24 - 1 do
+      local l = hod(h)
+      local am, pm = l >= 7 and l < 11, l >= 19 and l < 23
+      local t = h * 3600 + 1800
+      for id, p in pairs({ [2589] = am and 1000 or pm and 1500 or 1200, [2592] = 1000 }) do
+        early.items[id] = early.items[id] or {}
+        table.insert(early.items[id], { t, p, 50 })
+      end
+    end
+    local erows, einfo = TT.Analyze(early, now)
+    eq(einfo.days, 1, "one day with both windows")
+    eq(einfo.need, 1, "early: one good day is enough")
+    eq(#erows, 1, "early pick listed")
+    eq(erows[1].id, 2589, "the item that rose that evening")
+    eq(info.need, 2, "with 5 days the usual 2+ days")
     AuctionX_History = nil
     TT.Reset()
   end
