@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: deal finder
 -- Looks at the latest scan for listings priced well under what the item is worth:
 --   Rare       - a seldom-listed item well under its usual (60-day) price and its usual lows
@@ -54,6 +54,7 @@ DL.DE_SELL_DAYS = 2          -- count only as many as the materials' AH sales co
 ---@field slowest integer?   Disenchant: the material that sets that pace
 ---@field mats AXT.DEMatSales[]? Disenchant: each material and how fast it sells
 ---@field sdEach number?     Disenchant: spread of one item's value after the cut (std. deviation)
+---@field cat string         its category for the Deals tab's filter (DL:Category)
 
 local MIN_PROFIT = 100 -- 1s: ignore crumbs
 
@@ -73,15 +74,22 @@ local function vendorPrice(id)
   return sell and sell > 0 and sell or nil
 end
 
+-- recent: the last 3 days' price (not counting this scan), and how many days it's from.
+-- A 14-day value lags a falling market: an item that lost 70% this week still had a
+-- "usual" price three times what it sells for now, and showed up as a huge flip.
 local function fairValue(id, it, now)
   local c = fairCache[id]
-  if c and now - c.t < FAIR_TTL then return c.v, c.lt end
+  if c and now - c.t < FAIR_TTL then return c.v, c.lt, c.r, c.rn end
   -- (with a price pack: its days count as well as yours)
   local full = FI:Item(id) or it
   local v = FI.History.FairValue(full, now)
   local lt = FI.History.LongTerm(full, now)
-  fairCache[id] = { t = now, v = v, lt = lt }
-  return v, lt
+  local r, rn = FI.History.RecentValue(full, now, 3)
+  -- and the last day's, for items falling by the hour (a new market finding its level)
+  local d1 = FI.History.RecentValue(full, now, 1)
+  if d1 and r and d1 < r then r = d1 end
+  fairCache[id] = { t = now, v = v, lt = lt, r = r, rn = rn }
+  return v, lt, r, rn
 end
 
 -- ---------------------------------------------------------------------------
@@ -166,7 +174,19 @@ local function evaluate(id, it, now)
       best = { kind = kind, worth = worth, ref = ref, units = units, profit = profit, cap = cap }
     end
   end
-  local fair, lt = fairValue(id, it, now)
+  local fair, lt, recent, recentDays = fairValue(id, it, now)
+  -- never resell above what it went for in the last few days: a falling item is worth
+  -- its recent price, not its 14-day one (rising items keep the lower 14-day value)
+  if fair and recent and recent < fair then fair = recent end
+  -- nor above the scan before this one: an item sliding all day (43g this morning, 17g
+  -- at the last scan, 8g now) is worth 17g at most, not its morning price
+  local h = it.h
+  for i = #h - 3, 1, -STRIDE_OF_HISTORY do
+    if h[i] < it.seen and h[i + 1] > 0 then
+      if fair and now - h[i] <= 12 * 3600 and h[i + 1] < fair then fair = h[i + 1] end
+      break
+    end
+  end
   -- gear with random suffixes: its price mixes every suffix, so flips and rare finds
   -- are judged per suffix further down, each against that suffix's own price
   local variants = FI.Suffix:Variants(FI:Realm(), id)
@@ -175,8 +195,11 @@ local function evaluate(id, it, now)
   local rarePct, rareMin, rareDays = DL:RareSettings()
   if not variants and lt and lt.historical and lt.days >= rareDays and lt.historical >= rareMin
     and isRare(it, lt, DL.realmDays or 0)
-    and cheapest <= lt.historical * (1 - rarePct) and cheapest < lt.typicalLow then
+    and cheapest <= lt.historical * (1 - rarePct) and cheapest < lt.typicalLow
+    -- seen on 2+ of the last 3 days, it's not rare right now: judged by that price
+    and not (recent and (recentDays or 0) >= 2 and cheapest > recent * (1 - rarePct)) then
     local relist = lt.historical
+    if recent and (recentDays or 0) >= 2 then relist = math.min(relist, recent) end
     if qtyKnown then
       for i = 1, #levels, 2 do
         if levels[i] >= lt.typicalLow then relist = math.min(relist, levels[i] - 1); break end
@@ -195,7 +218,32 @@ local function evaluate(id, it, now)
     end
   end
 
-  if fair and not best and not variants then
+  -- A flip needs buyers: an item whose history spans 3+ days with nothing sold in the
+  -- last week has a "usual price" nobody pays. That's the price a seller can set by
+  -- just keeping listings up, then list a few "cheaper" as bait: not a deal.
+  -- (Sales are only measured between scans under 12 hours apart: it takes at least 6
+  -- such gaps on 3 different days in the last week before "none sold" is believed, so
+  -- someone who scans once a day still sees their deals.)
+  local buyers = true
+  do
+    local h, sold7, gaps, days, prevT = it.h, 0, 0, {}, nil
+    for i = 1, #h, STRIDE_OF_HISTORY do
+      local t = h[i]
+      if now - t <= 7 * 86400 then
+        sold7 = sold7 + math.max(0, h[i + 3] or 0)
+        if prevT and t - prevT <= 12 * 3600 then
+          gaps = gaps + 1
+          days[math.floor(t / 86400)] = true
+        end
+      end
+      prevT = t
+    end
+    local nDays = 0
+    for _ in pairs(days) do nDays = nDays + 1 end
+    if sold7 <= 0 and gaps >= 6 and nDays >= 3 then buyers = false end
+  end
+
+  if fair and not best and not variants and buyers then
     -- Realistic relist price: fair value, unless other sellers are already listed
     -- below it (after the cheap ones you'd buy out). Then you'd have to undercut them.
     local relist = fair
@@ -289,7 +337,84 @@ function DL:At(d, minMargin)
   return units, profit, listed
 end
 
+-- ---------------------------------------------------------------------------
+-- Categories, for the Deals tab's Category filter. They come from the game's own
+-- item classes (GetItemInfoInstant knows them without asking the server), named in
+-- the game's language. Trade goods are split by what they are, since that's what
+-- people shop for: herbs, cooking meat, cloth, ore and so on. Each category has a key
+-- that doesn't depend on the language ("7:9" for herbs, "0" for consumables), so the
+-- one you picked is kept between sessions and survives a change of game language.
+-- ---------------------------------------------------------------------------
+local TRADE_GOODS = 7
+-- the trade goods kinds that get their own category, in the order the list shows them
+-- (English names in case the game has none); the rest stay under "Trade Goods"
+local TRADE_SPLIT = {
+  { 9, "Herb" }, { 8, "Cooking" }, { 5, "Cloth" }, { 6, "Leather" }, { 7, "Metal & Stone" },
+  { 10, "Elemental" }, { 12, "Enchanting" }, { 1, "Parts" }, { 2, "Explosives" }, { 3, "Devices" },
+}
+local CLASS_NAMES = {
+  [0] = "Consumable", [1] = "Container", [2] = "Weapon", [3] = "Gem", [4] = "Armor", [5] = "Reagent",
+  [6] = "Projectile", [7] = "Trade Goods", [9] = "Recipe", [11] = "Quiver", [12] = "Quest", [13] = "Key",
+  [15] = "Miscellaneous",
+}
+-- after the trade goods kinds: the rest of trade goods, then the other classes in this order
+local CLASS_ORDER = { 7, 0, 9, 5, 3, 4, 2, 6, 11, 1, 15, 12, 13 }
+
+local catOrder = {}
+for i, s in ipairs(TRADE_SPLIT) do catOrder[TRADE_GOODS .. ":" .. s[1]] = i end
+for i, classID in ipairs(CLASS_ORDER) do catOrder[tostring(classID)] = 20 + i end
+local splitName = {}
+for _, s in ipairs(TRADE_SPLIT) do splitName[s[1]] = s[2] end
+
+local GetClassInfo = (C_Item and C_Item.GetItemClassInfo) or GetItemClassInfo
+local GetSubClassInfo = (C_Item and C_Item.GetItemSubClassInfo) or GetItemSubClassInfo
+local catCache, catNames = {}, {}
+
+-- An item's category key. Disenchant deals are filed under the item's own class
+-- (Armor, Weapon), not under their materials: the row is the piece of gear you buy,
+-- and it's what you'd search the AH for. So "Enchanting" lists the dust and essences
+-- themselves, not gear to disenchant (pick Type: Disenchant for those).
+---@param id integer
+---@return string
+function DL:Category(id)
+  local k = catCache[id]
+  if k then return k end
+  local _, _, _, _, _, classID, subID = FI.GetItemInfoInstant(id)
+  if not classID then return "other" end -- not known to this client (not cached: it may be later)
+  if classID == TRADE_GOODS and splitName[subID] then k = TRADE_GOODS .. ":" .. subID else k = tostring(classID) end
+  catCache[id] = k
+  return k
+end
+
+-- A category's name in the game's language (English when the game has none)
+---@param key string
+---@return string
+function DL:CategoryName(key)
+  local n = catNames[key]
+  if n then return n end
+  local classID, subID = key:match("^(%d+):(%d+)$")
+  if classID then
+    classID, subID = tonumber(classID), tonumber(subID)
+    n = GetSubClassInfo and (GetSubClassInfo(classID, subID)) -- (its 2nd value: is it armor)
+    if not n or n == "" then n = splitName[subID] or "Trade Goods" end
+  elseif tonumber(key) then
+    classID = tonumber(key)
+    n = GetClassInfo and (GetClassInfo(classID))
+    if not n or n == "" then n = CLASS_NAMES[classID] or "Other" end
+  else
+    n = "Other"
+  end
+  catNames[key] = n
+  return n
+end
+
+-- Where a category goes in the list: trade goods kinds first, then the classes
+function DL:CategoryOrder(key)
+  return catOrder[key] or (tonumber(key) and 100 + tonumber(key)) or 999
+end
+
 local function finish(d, now)
+  d.cat = DL:Category(d.id)
   if d.kind == "Disenchant" then
     -- what matters is selling the materials: items' worth of them sold a day
     d.soldPerDay = d.pace
@@ -391,6 +516,13 @@ end
 -- ---------------------------------------------------------------------------
 -- Deal alerts: after a live scan, a pop-up when new deals add up to enough gold
 -- ---------------------------------------------------------------------------
+-- Clicking a pop-up opens the Deals tab: a Category filter that would hide the deal
+-- it names is cleared, so the deal is there to see
+local function reveal(d)
+  local cat = FI.settings.dealCategory
+  if cat and cat ~= d.cat then FI.settings.dealCategory = nil end
+end
+
 local function alert(raw)
   if FI.settings.dealAlerts ~= true then return end -- AuctionX: off unless turned on (/axt deals alert on)
   local threshold = FI.settings.dealAlertGold or 50000 -- 5g
@@ -424,7 +556,7 @@ local function alert(raw)
       FI.Alerts:Toast(bestRare.id,
         ("Rare find: %s"):format(bestRare.name),
         ("%s, %d%% under its usual %s (seen %d days). Click to view."):format(FI.Coins(bestRare.price), math.floor(bestRare.under), FI.Coins(bestRare.ref), bestRare.days),
-        function() FI.DealsTab.kind = "Rare"; FI.UI:Show("deals") end)
+        function() FI.DealsTab.kind = "Rare"; reveal(bestRare); FI.UI:Show("deals") end)
       return
     end
   end
@@ -432,7 +564,7 @@ local function alert(raw)
     FI.Alerts:Toast(top.id,
       ("%d new deal%s worth %s"):format(fresh, fresh == 1 and "" or "s", FI.Coins(total)),
       ("Best: %s, +%s each (%d%% margin). Click to view."):format(top.name, FI.Coins(top.perItem), math.floor(top.margin)),
-      function() FI.UI:Show("deals") end)
+      function() reveal(top); FI.UI:Show("deals") end)
   end
 end
 

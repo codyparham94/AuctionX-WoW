@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: profit and loss from Auction House mail invoices
 -- Every AH sale and purchase arrives as mail with an invoice. When the mailbox is
 -- open we read those invoices once each and keep a ledger per character.
@@ -10,9 +10,11 @@ FI.Ledger = L
 local DAY = 86400
 local MAIL_DAYS = 30 -- AH mail lasts 30 days, so daysLeft tells us roughly when it was sent
 
-function L:Data()
+-- who: another of your characters (the Net Worth tab reads every character's
+-- positions); nil means the one you're playing
+function L:Data(who)
   local realm = FI:Realm()
-  local who = UnitName("player") or "?"
+  who = who or UnitName("player") or "?"
   realm.ledger = realm.ledger or {}
   local d = realm.ledger[who]
   if not d then
@@ -94,7 +96,12 @@ function L:ReadInbox()
       grp.n = grp.n + 1
     end
   end
-  if n == 0 then return end -- nothing loaded (yet): never a reason to change anything
+  if n == 0 then
+    -- nothing loaded (yet): never a reason to change anything. But an empty mailbox
+    -- that's had time to load is a mailbox with nothing in it.
+    self:SnapshotMail(time() - (self.mailShownAt or time()) >= 2)
+    return
+  end
 
   d.seen = d.seen or {}
   -- moving from the old way of remembering mail: what it had counted is counted
@@ -148,6 +155,7 @@ function L:ReadInbox()
     if #seen == 0 then d.seen[key] = nil end
   end
   d.lastInbox = now
+  self:SnapshotMail(false)
   if added > 0 then FI:Fire("FI_LEDGER_CHANGED") end
 end
 
@@ -240,7 +248,7 @@ end
 local CREATED_ONE = toPattern(_G.LOOT_ITEM_CREATED_SELF or "You create: %s.")
 local CREATED_MANY = toPattern(_G.LOOT_ITEM_CREATED_SELF_MULTIPLE or "You create: %sx%d.")
 FI:On("CHAT_MSG_LOOT", function(_, msg)
-  if type(msg) ~= "string" then return end
+  if not FI.Readable(msg) then return end
   local link, n = msg:match(CREATED_MANY)
   if not link then link = msg:match(CREATED_ONE) end
   local id = link and tonumber(link:match("item:(%d+)"))
@@ -310,14 +318,59 @@ local LOOT_ONE = toPattern(_G.LOOT_ITEM_SELF or "You receive loot: %s.")
 local LOOT_MANY = toPattern(_G.LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d.")
 local PUSH_ONE = toPattern(_G.LOOT_ITEM_PUSHED_SELF or "You receive item: %s.")
 local PUSH_MANY = toPattern(_G.LOOT_ITEM_PUSHED_SELF_MULTIPLE or "You receive item: %sx%d.")
-FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
-  if unit ~= "player" then return end
-  local isDE = spellID == DISENCHANT
-  if not isDE and spellID then
-    local n = FI.SpellName(spellID)
-    isDE = n ~= nil and n == FI.SpellName(DISENCHANT)
+local function isDisenchant(spellID)
+  if spellID == DISENCHANT then return true end
+  local n = spellID and FI.SpellName(spellID)
+  return n ~= nil and n == FI.SpellName(DISENCHANT)
+end
+
+-- The one bag item a cast has locked (a disenchant holds its item while casting), by
+-- name; nil when none or more than one is locked
+local function lockedItem()
+  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return nil end
+  local found
+  for bag = 0, FI.LastBag() do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.isLocked then
+        if found then return nil end
+        found = knownName(info.itemID, info.hyperlink) or false
+      end
+    end
   end
-  if isDE then L.de = { t = time(), out = {} } end
+  return found or nil
+end
+
+-- A disenchant is logged the moment the cast goes off, from the item it locked when it
+-- started: watching the bags for it to vanish missed most of them (the dust was slow,
+-- or the AH or mailbox was open, or several went at once). The dust is added to the
+-- entry as it's looted, until the loot window closes.
+FI:On("UNIT_SPELLCAST_START", function(_, unit, _, spellID)
+  if unit ~= "player" or not isDisenchant(spellID) then return end
+  local ok, name = pcall(lockedItem)
+  L.deCast = ok and name and { t = time(), item = name } or nil
+end)
+FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+  if unit ~= "player" or not isDisenchant(spellID) then return end
+  local de = { t = time(), out = {} }
+  L.de = de
+  local cast = L.deCast
+  L.deCast = nil
+  if not (cast and de.t - cast.t <= 15 and FI.db) then return end
+  -- only something with units from the AH in it: a farmed copy's dust is farmed too
+  local open = L:Summary(0).open
+  if (open[cast.item] or 0) <= 0 then return end
+  local d = L:Data()
+  local e = { t = de.t, k = "de", i = cast.item, q = 1, out = de.out, v = 3 }
+  d.entries[#d.entries + 1] = e
+  de.entry = e
+  -- the bag watcher will see the item leave: it was this disenchant, not "used"
+  L.deCredit = L.deCredit or {}
+  L.deCredit[cast.item] = { n = ((L.deCredit[cast.item] or {}).n or 0) + 1, t = de.t }
+  FI:Fire("FI_LEDGER_CHANGED")
+end)
+FI:On("LOOT_CLOSED", function()
+  if L.de and #L.de.out > 0 then L.de.closed = true end
 end)
 -- The item and amount in one of your own loot messages ("You receive loot: [X]x3."),
 -- or nil. Disenchant.lua uses it too.
@@ -326,7 +379,7 @@ end)
 ---@return integer qty
 ---@return string? link
 function L.LootFromChat(msg)
-  if type(msg) ~= "string" then return nil, 0 end
+  if not FI.Readable(msg) then return nil, 0 end -- (secret lines in instances: see FI.Readable)
   local link, n = msg:match(LOOT_MANY)
   if not link then link, n = msg:match(PUSH_MANY) end
   if not link then link = msg:match(LOOT_ONE) or msg:match(PUSH_ONE) end
@@ -335,13 +388,14 @@ function L.LootFromChat(msg)
 end
 FI:On("CHAT_MSG_LOOT", function(_, msg)
   local de = L.de
-  if not de or type(msg) ~= "string" or time() - de.t > 6 then return end
+  if not de or de.closed or not FI.Readable(msg) or time() - de.t > 10 then return end
   local id, n, link = L.LootFromChat(msg)
   if not id then return end
   local name = knownName(id, link)
   if not name then return end
   local mkt = L:PriceByName(name, true) -- (saved, so never Blizzard's)
   de.out[#de.out + 1] = { name, n, mkt or 0 }
+  if de.entry then FI:Fire("FI_LEDGER_CHANGED") end
 end)
 
 -- What a vendor pays for an item (GetItemInfo's 11th value)
@@ -417,6 +471,11 @@ function L:CheckUsed()
   if not before then return end
   local credit = self.craftCredit or {}
   if self.craftCreditAt and time() - self.craftCreditAt > 15 then credit = {}; self.craftCredit = nil end
+  -- disenchants already logged from their cast (kept until their item is seen leaving)
+  local deCredit = self.deCredit or {}
+  for name, c in pairs(deCredit) do
+    if time() - c.t > 60 then deCredit[name] = nil end
+  end
   local bought, gone = self:Bought(), {}
   for name in pairs(bought) do
     local b, n = before.bag[name] or 0, now.bag[name] or 0
@@ -426,6 +485,12 @@ function L:CheckUsed()
       local c = math.min(drop, credit[name])
       drop, credit[name] = drop - c, credit[name] - c
     end
+    local dc = deCredit[name]
+    if drop > 0 and dc then
+      local c = math.min(drop, dc.n)
+      drop, dc.n = drop - c, dc.n - c
+      if dc.n <= 0 then deCredit[name] = nil end
+    end
     local use = math.max(0, drop) + math.max(0, nw - bw) -- plus newly put on
     if use > 0 then gone[name] = use end
   end
@@ -433,9 +498,9 @@ function L:CheckUsed()
   -- only units you still had from the AH (not farmed copies)
   local open = self:Summary(0).open
   local d, added = self:Data(), 0
-  -- the item you just disenchanted
+  -- the item you just disenchanted, when its cast couldn't tell us (logged already otherwise)
   local de = self.de
-  if de and time() - de.t <= 10 and #de.out > 0 then
+  if de and not de.entry and time() - de.t <= 10 and #de.out > 0 then
     local target
     for name, use in pairs(gone) do
       if (open[name] or 0) > 0 and use > 0 and not target then target = name end
@@ -478,7 +543,183 @@ FI:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(3, function() L.carried 
 FI:On("MAIL_INBOX_UPDATE", function()
   FI:Debounce("ledger", 0.5, function() L:ReadInbox() end)
 end)
-FI:On("MAIL_SHOW", function() L:ReadInbox() end)
+FI:On("MAIL_SHOW", function() L.mailShownAt = time(); L:ReadInbox() end)
+
+-- ---------------------------------------------------------------------------
+-- Keeping "held" honest. The P&L holds what you bought until it sees it sold, used or
+-- disenchanted; anything it missed stayed "held" forever, a position that never
+-- closed and an unrealized gain on things you no longer have. So every so often we
+-- count what this character really has (bags, what it's wearing, the bank as last
+-- seen, the mailbox as last seen, auctions up or on their way back) and write off
+-- what the P&L holds beyond that: its cost becomes a loss, as it really was.
+-- ---------------------------------------------------------------------------
+
+-- What's in the mailbox (attachments, by name), each time it's read.
+-- allowEmpty: an empty mailbox counts (when it's surely loaded, not still loading)
+function L:SnapshotMail(allowEmpty)
+  if not (GetInboxNumItems and GetInboxItem) then return end
+  local shown, total = GetInboxNumItems()
+  shown = shown or 0
+  if shown == 0 and not allowEmpty then return end
+  local box = {}
+  for i = 1, shown do
+    for a = 1, (_G.ATTACHMENTS_MAX_RECEIVE or 16) do
+      local name, _, _, count = GetInboxItem(i, a)
+      if type(name) == "string" and name ~= "" then box[name] = (box[name] or 0) + (tonumber(count) or 1) end
+    end
+  end
+  -- more mail than the game shows at once: what's past it is unknown
+  self:Data().mailbox = { t = time(), items = box, complete = (total or shown) <= shown }
+end
+FI:On("MAIL_CLOSED", function()
+  -- only when this visit didn't already record it (after closing, the game may no
+  -- longer show what's in the mailbox)
+  local box = L:Data().mailbox
+  if box and box.t >= (L.mailShownAt or 0) then return end
+  L:SnapshotMail(time() - (L.mailShownAt or time()) >= 1.5)
+end)
+
+-- Old disenchants, logged as "used" by older versions (before disenchants were logged): an enchanter "using" a piece of gear
+-- bought on the AH (often dozens of the same) was disenchanting it, so its cost is a
+-- loss, not something you used up. Done once per character, for enchanters only.
+function L:RepairDisenchants()
+  local d = self:Data()
+  if d.deRepaired then return end
+  local enchanter = (IsPlayerSpell and IsPlayerSpell(DISENCHANT)) or (IsSpellKnown and IsSpellKnown(DISENCHANT))
+  if not enchanter then d.deRepaired = true; return end
+  local unknown, fixed = 0, 0
+  for _, e in ipairs(d.entries) do
+    if e.k == "use" then
+      local _, id = self:PriceByName(e.i)
+      id = id or (FI.GetItemInfoInstant and FI.GetItemInfoInstant(e.i))
+      local classID = id and select(6, FI.GetItemInfoInstant(id))
+      if not classID then
+        unknown = unknown + 1
+      elseif classID == 2 or classID == 4 then -- a weapon or armor
+        e.k, e.g, e.f, e.wasUse, e.v = "gone", 0, 0, true, 3
+        fixed = fixed + 1
+      end
+    end
+  end
+  if unknown == 0 then d.deRepaired = true end -- (else look again next time)
+  if fixed > 0 then FI:Fire("FI_LEDGER_CHANGED") end
+  return fixed
+end
+
+-- What this character has, by name; nil when any of it can't be counted yet
+local function onHand(who)
+  if not (C_Container and C_Container.GetContainerNumSlots) or (C_Container.GetContainerNumSlots(0) or 0) == 0 then return nil, "your bags haven't loaded yet" end
+  local home = FI:Market("home")
+  local d = L:Data()
+  local bank = home.bank and home.bank[who]
+  local mail = d.mailbox
+  if not bank then return nil, "open your bank once, so AuctionX knows what's in it" end
+  if not mail then return nil, "open your mailbox once (and close it), so AuctionX knows what's in it" end
+  if not mail.complete then return nil, "your mailbox has more mail than the game shows at once: empty it a little and open it again" end
+  local have = {}
+  local function add(name, n)
+    if not name then return false end
+    have[name] = (have[name] or 0) + (n or 1)
+    return true
+  end
+  local function byID(id, n)
+    local name, loading = FI:ItemName(id)
+    return not loading and add(name, n)
+  end
+  for bag = 0, FI.LastBag() do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.itemID and not add(knownName(info.itemID, info.hyperlink), info.stackCount or 1) then return nil, "an item in your bags hasn't loaded yet: try again in a moment" end
+    end
+  end
+  for slot = 1, 19 do
+    local id = GetInventoryItemID and GetInventoryItemID("player", slot)
+    if id and not add(knownName(id, GetInventoryItemLink and GetInventoryItemLink("player", slot))) then return nil, "your gear hasn't loaded yet: try again in a moment" end
+  end
+  for id, n in pairs(bank.items or {}) do if not byID(id, n) then return nil, "an item in your bank hasn't loaded yet: try again in a moment" end end
+  for name, n in pairs(mail.items) do add(name, n) end
+  local a = home.auctions and home.auctions[who]
+  if type(a) == "table" then
+    -- every listing (sold ones too, until their money mail is read) and every mail on its way
+    for _, list in pairs(a.lists or {}) do
+      for _, e in ipairs(list) do
+        if not (e.n and add(e.n, e.q or 1)) and not (e.id and byID(e.id, e.q or 1)) then return nil, "one of your auctions hasn't loaded yet: try again in a moment" end
+      end
+    end
+    for _, m in ipairs(a.incoming or {}) do
+      if not (m.n and add(m.n, m.q or 1)) and not (m.id and byID(m.id, m.q or 1)) then return nil, "an item on its way by mail hasn't loaded yet: try again in a moment" end
+    end
+  end
+  return have
+end
+
+-- A window where things move in or out of your bags (asked of the game itself: our
+-- own open/closed notes can miss a close, and then the check would never run)
+-- (The mailbox isn't one: it's counted as it is, right then.)
+local WINDOWS = { BankFrame = "bank", MerchantFrame = "vendor", TradeFrame = "trade", GuildBankFrame = "guild bank",
+  AuctionHouseFrame = "auction house", AuctionFrame = "auction house" }
+local function windowOpen()
+  for name, what in pairs(WINDOWS) do
+    local w = _G[name]
+    if w and w.IsVisible and w:IsVisible() then return what end
+  end
+end
+
+-- Returns how many items were written off, or nil and why it couldn't check
+local function reconcile(self)
+  if not FI.db then return nil, "not loaded yet" end
+  local open = windowOpen()
+  if open then return nil, "close the " .. open .. " first" end
+  if CursorHasItem and CursorHasItem() then return nil, "put down the item on your cursor first" end
+  if InCombatLockdown and InCombatLockdown() then return nil, "not in combat" end
+  local d = self:Data()
+  local mailFrame = _G.MailFrame
+  if mailFrame and mailFrame.IsVisible and mailFrame:IsVisible() then
+    -- the mailbox is open: count it as it is now
+    self:SnapshotMail(time() - (self.mailShownAt or time()) >= 2)
+    if not (d.mailbox and d.mailbox.t >= (self.mailShownAt or 0)) then return nil, "your mailbox is still loading: try again in a moment" end
+  end
+  self:RepairDisenchants()
+  local who = UnitName("player") or "?"
+  local ok, have, why = pcall(onHand, who)
+  if not ok then return nil, "error: " .. tostring(have) end
+  if not have then return nil, why end
+  open = self:Summary(0).open
+  -- each write-off goes just after the last thing that happened to that item, so it
+  -- can't take units a later sale or craft used
+  local last = {}
+  local function seen(name, t) if name and t > (last[name] or 0) then last[name] = t end end
+  for _, e in ipairs(d.entries) do
+    seen(e.i, e.t)
+    for _, m in ipairs(e.r or {}) do seen(m[1], e.t) end
+    for _, o in ipairs(e.out or {}) do seen(o[1], e.t) end
+  end
+  local now, added = time(), 0
+  for name, n in pairs(open) do
+    local gone = n - (have[name] or 0)
+    if gone > 0 then
+      d.entries[#d.entries + 1] = { t = math.min(now, (last[name] or now) + 1), k = "gone", i = name, q = gone, g = 0, f = 0, v = 3 }
+      added = added + 1
+    end
+  end
+  d.reconciled = now
+  if added > 0 then FI:Fire("FI_LEDGER_CHANGED") end
+  return added
+end
+-- (the last reason it couldn't run is kept, so it can be read back from the saved file)
+function L:Reconcile(announce)
+  local added, why = reconcile(self)
+  local d = FI.db and self:Data()
+  if d then d.reconcileWhy = (not added) and { t = time(), why = why } or nil end
+  if added and added > 0 and announce then
+    FI:Print("P&L: wrote off %d item%s you no longer have (not in your bags, bank, mail or auctions).", added, added == 1 and "" or "s")
+  end
+  return added, why
+end
+local function reconcileSoon() FI:Debounce("ledgerReconcile", 3, function() L:Reconcile(true) end) end
+FI:On("MAIL_CLOSED", reconcileSoon)
+FI:On("BANKFRAME_CLOSED", reconcileSoon)
+FI:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(15, reconcileSoon) end)
 
 -- Totals since `since` (a time), for this character.
 --
@@ -487,8 +728,8 @@ FI:On("MAIL_SHOW", function() L:ReadInbox() end)
 -- first, and its profit is what you got (after the AH cut) minus what those units
 -- cost. Units you never bought on the AH (farmed, crafted, looted) aren't counted,
 -- and neither are purchases you haven't sold yet ("holding").
-function L:Summary(since)
-  local d = self:Data()
+function L:Summary(since, who)
+  local d = self:Data(who)
   local s = { income = 0, fees = 0, spent = 0, sales = 0, buys = 0, items = {},
     farmed = 0, farmedSales = 0, holding = 0, holdingUnits = 0, flipOf = {} }
 
@@ -498,7 +739,7 @@ function L:Summary(since)
   for _, e in ipairs(d.entries) do
     if e.i then list[#list + 1] = e end
   end
-  local ORDER = { buy = 1, craft = 2, de = 2, use = 3, sale = 4, vendor = 4 }
+  local ORDER = { buy = 1, craft = 2, de = 2, use = 3, sale = 4, vendor = 4, gone = 5 }
   table.sort(list, function(x, y)
     if x.t ~= y.t then return x.t < y.t end
     return (ORDER[x.k] or 4) < (ORDER[y.k] or 4)
@@ -533,7 +774,7 @@ function L:Summary(since)
   s.farmGross, s.farmFees, s.dealSales, s.dealNet, s.dealCost = 0, 0, 0, 0, 0
   s.craftSales, s.craftNet, s.craftCost, s.crafts, s.craftCostOf, s.craftOf = 0, 0, 0, 0, {}, {}
   s.used, s.uses, s.usedUnits, s.usedOf, s.usedCostOf = 0, 0, 0, {}, {}
-  s.deCostOf = {}
+  s.deCostOf, s.goneCostOf, s.written, s.writtenUnits = {}, {}, 0, 0
   -- take `need` units of an item from the oldest lots
   local function take(name, need)
     local r = { cost = 0, got = 0, own = 0, dealGot = 0, dealCost = 0, craftGot = 0, craftCost = 0, roots = {} }
@@ -555,6 +796,22 @@ function L:Summary(since)
   local function put(name, q, unit, deal, crafted, root, ownUnit)
     lots[name] = lots[name] or {}
     table.insert(lots[name], { q, unit, deal, crafted, root, ownUnit or 0 })
+  end
+  -- Units that left with nothing to show for them (gone from everywhere you keep
+  -- things, or disenchanted into dust we never saw): what they cost is a loss. It
+  -- closes their position like a sale for nothing.
+  local function writeOff(e, r, item)
+    if r.got <= 0 then return end
+    s.goneCostOf[e] = r.cost
+    step({ e = e, root = join(r.roots, e), kind = "sale", gone = true, vendor = false, q = r.got, of = r.got,
+      cost = r.cost, gross = 0, fee = 0, net = 0 })
+    if e.t >= since then
+      s.written, s.writtenUnits = s.written + r.cost, s.writtenUnits + r.got
+      s.spent = s.spent + r.cost
+      local per = s.items[item] or { net = 0 }
+      s.items[item] = per
+      per.net = per.net - r.cost
+    end
   end
   s.ownSold = 0
   for _, e in ipairs(list) do
@@ -587,7 +844,9 @@ function L:Summary(since)
       -- disenchanted something you bought: its cost moves onto the dust and shards,
       -- shared out by what each was worth at the time
       local r = take(e.i, q)
-      if r.got > 0 then
+      if r.got > 0 and #(e.out or {}) == 0 then
+        writeOff(e, r, e.i) -- (no dust seen: nothing to carry its cost)
+      elseif r.got > 0 then
         local root = join(r.roots, e)
         local total, outs = 0, e.out or {}
         for _, o in ipairs(outs) do total = total + math.max(1, o[3] or 0) * o[2] end
@@ -598,6 +857,8 @@ function L:Summary(since)
         s.deCostOf[e] = r.cost
         step({ e = e, root = root, kind = "de", q = r.got, cost = r.cost, outs = outs })
       end
+    elseif e.k == "gone" then
+      writeOff(e, take(e.i, q), e.i)
     elseif e.k == "use" then
       -- used it yourself: what it cost leaves "holding", but it isn't a loss on a flip
       local r = take(e.i, q)
@@ -711,7 +972,8 @@ function L:PriceByName(name, own)
     local it = id and realm.items[id]
     return it and it.mkt, id or nil
   end
-  return id and FI:Price(id, realm) or nil, id or nil
+  -- (what it's worth held: never above its usual price, see FI:ValuePrice)
+  return id and FI:ValuePrice(id, realm) or nil, id or nil
 end
 
 -- names learned later go straight in (FI:ItemName); a new scan can price a miss
@@ -732,10 +994,9 @@ FI:On("FI_DATA_MERGED", forgetMisses)
 -- one position; a position is closed once none of its units are left.
 -- Returns a list of { steps, cost, proceeds, soldCost, usedCost, realized, roi,
 -- openUnits, openCost, openValue, opened, closed, last, status, name, deal }
-local AH_CUT = 0.05
-function L:Positions(since)
+function L:Positions(since, who)
   since = since or 0
-  local s = self:Summary(0)
+  local s = self:Summary(0, who)
   local find, groups, order = s.find, {}, {}
   for _, st in ipairs(s.steps) do
     local r = find(st.root)
@@ -782,7 +1043,7 @@ function L:Positions(since)
         g.openUnits = g.openUnits + lot[1]
         g.openCost = g.openCost + lot[1] * lot[2]
         local mkt = self:PriceByName(name)
-        if mkt then g.openValue = g.openValue + lot[1] * mkt * (1 - AH_CUT) else g.unpriced = g.unpriced + lot[1] end
+        if mkt then g.openValue = g.openValue + lot[1] * mkt * (1 - FI:CutRate()) else g.unpriced = g.unpriced + lot[1] end
         g.held = g.held or {}
         g.held[name] = (g.held[name] or 0) + lot[1]
       end
@@ -792,7 +1053,7 @@ function L:Positions(since)
   for _, g in ipairs(order) do
     table.sort(g.steps, function(a, b)
       if a.e.t ~= b.e.t then return a.e.t < b.e.t end
-      local O = { buy = 1, craft = 2, de = 2, use = 3, sale = 4 }
+      local O = { buy = 1, craft = 2, de = 2, use = 3, sale = 4, gone = 5 }
       return O[a.kind] < O[b.kind]
     end)
     g.realized = g.proceeds - g.soldCost
@@ -883,7 +1144,7 @@ function L:BankValue(who)
   local realm = FI:Realm()
   local total, list, unpriced = 0, {}, 0
   for id, n in pairs(b.items or {}) do
-    local price = FI:Price(id, realm)
+    local price = FI:ValuePrice(id, realm)
     if price and price > 0 then
       local v = price * n
       total = total + v
@@ -916,7 +1177,7 @@ function L:BagValue()
     for slot = 1, C_Container.GetContainerNumSlots(bag) do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.itemID and not info.isBound then
-        total = total + (FI:Price(info.itemID, realm) or 0) * (info.stackCount or 1)
+        total = total + (FI:ValuePrice(info.itemID, realm) or 0) * (info.stackCount or 1)
       end
     end
   end

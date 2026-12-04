@@ -420,12 +420,16 @@ def _history_points(sv_path):
             continue
         pack = _table_with(load_sv(path), "market")
         items, base = out[m.group(1)], int(pack.get("base") or 0)
+        # format 2 packs count `base` and each entry in slots of pack.slot seconds (6 hours), not days;
+        # reading those as days put points 4x as far from 1970 (the 22nd century)
+        slot = int(pack.get("slot") or 86400)
+        newest = int(pack.get("t") or time.time())
         for item_id, s in _items(pack.get("items")).items():
             for entry in s.split(";"):
                 f = entry.split(",")
                 if len(f) == 3 and int(f[1], 36) > 0:  # the 2-field head is "now", already a day entry
-                    items.setdefault(int(item_id), {}).setdefault((base + int(f[0], 36)) * 86400 + 43200,
-                                                                   (int(f[1], 36), int(f[2] or "0", 36), "api"))
+                    t = min(newest, (base + int(f[0], 36)) * slot + slot // 2)
+                    items.setdefault(int(item_id), {}).setdefault(t, (int(f[1], 36), int(f[2] or "0", 36), "api"))
     return out
 
 
@@ -553,6 +557,22 @@ def store_api(db, house, t, lad, n=None, now=None):
     db.commit()
 
 
+FUTURE_SLACK = 3600  # a scan later than this past "now" has a wrong time
+
+
+def prune_future(db, now):
+    """Deletes scans dated after now (+ FUTURE_SLACK): data packs read before the slot fix were stored up
+    to the 22nd century, and once in the game's history every newer scan landed out of order."""
+    bad = db.execute("SELECT id, house, t FROM scans WHERE t>?", (now + FUTURE_SLACK,)).fetchall()
+    for sid, _, _ in bad:
+        for table, col in (("scan_ladders", "scan_id"), ("scan_stats", "scan_id"), ("scans", "id")):
+            db.execute("DELETE FROM %s WHERE %s=?" % (table, col), (sid,))
+    if bad:
+        db.execute("DELETE FROM latest WHERE t>?", (now + FUTURE_SLACK,))
+        _rebuild_daily(db, {(house, t // 86400) for _, house, t in bad})
+    return len(bad)
+
+
 def prune_api(db, now):
     """Deletes Blizzard data older than API_KEEP: its scans, their `latest` rows and their part of `daily`."""
     old = db.execute("SELECT id, house, t FROM scans WHERE kind='api' AND t<?", (now - API_KEEP,)).fetchall()
@@ -561,8 +581,9 @@ def prune_api(db, now):
             db.execute("DELETE FROM %s WHERE %s=?" % (table, col), (sid,))
     db.execute("DELETE FROM latest WHERE kind='api' AND t<?", (now - API_KEEP,))
     db.execute("DELETE FROM hourly WHERE hour<?", ((now - TIMED_KEEP) // 3600,))
+    db.execute("DELETE FROM hourly WHERE hour>?", ((now + FUTURE_SLACK) // 3600,))
     _rebuild_daily(db, {(house, t // 86400) for _, house, t in old})
-    return len(old)
+    return len(old) + prune_future(db, now)
 
 
 def fetch_api(db_path, cfg, since=None):
@@ -1070,16 +1091,21 @@ def history_points(db, house, now):
     pts, slots = {}, {}
     cut = now - HIST_SCANS
     for t, kind, st in recent_stats(db, house, cut):
+        if t > now + FUTURE_SLACK:  # (see prune_future)
+            continue
         for item_id, (mn, qty, med, _) in st.items():
             if kind == "api":  # hourly: one point per HIST_SLOT keeps History.lua small
-                slots.setdefault((item_id, t // HIST_SLOT), []).append((mn, qty, med))
+                slots.setdefault((item_id, t // HIST_SLOT), []).append((mn, qty, med, t))
                 continue
             lst = pts.setdefault(item_id, [])
             if not lst or lst[-1][0] != t:
                 lst.append((t, mn, qty, med))
     for (item_id, slot), vals in slots.items():
         meds = sorted(v[2] for v in vals)
-        pts.setdefault(item_id, []).append((slot * HIST_SLOT + HIST_SLOT // 2, min(v[0] for v in vals),
+        # at the slot's middle, but never after its newest snapshot: a point later than the
+        # scans the game records next lands out of time order there (two candles in one slot)
+        t = min(slot * HIST_SLOT + HIST_SLOT // 2, max(v[3] for v in vals))
+        pts.setdefault(item_id, []).append((t, min(v[0] for v in vals),
                                             round(sum(v[1] for v in vals) / len(vals)), meds[(len(meds) - 1) // 2]))
     weeks = {}
     for item_id, day, mn, qty, med in db.execute(

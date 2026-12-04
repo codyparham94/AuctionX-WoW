@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: daily prices from Blizzard's auction house data.
 -- They come in their own addons, one per market (AuctionXData_US_PvP_Horde ...), built
 -- by tools/prices.py. Only yours are loaded: your faction's at login, the neutral one the
@@ -22,6 +22,7 @@ local STRIDE, DAY = H.STRIDE, H.DAY
 local FORMATS = { [1] = true, [2] = true }
 P.SOURCE = "Blizzard"
 P.KEEP = 28 * DAY             -- nothing older is used, however old the installed pack is
+P.FULL = 21                   -- days of history a full price pack has
 local IMPORT_LOSES = 2 * DAY  -- an imported price must be this much newer to beat the pack's
 local NEAR = 12 * 3600        -- a pack point this close to one of yours adds nothing
 
@@ -104,11 +105,11 @@ function P:Load(which)
     if REGIONS[GetCurrentRegion and GetCurrentRegion() or 0] and not FI.Markets.Ruleset() and anyInstalled() then
       if not home.packHint then
         home.packHint = true
-        FI:Print("AuctionX Data is installed, but the game doesn't say what kind of realm this is. Set it once: /axt data normal, pvp, rp or rppvp.")
+        FI:Print("AuctionX Data is installed, but the game doesn't say which ruleset you're on. Set it once: /axt data normal, pvp, rp or rppvp.")
       end
-      return no("the game doesn't say what kind of realm this is (/axt data normal, pvp, rp or rppvp)")
+      return no("the game doesn't say which ruleset you're on (/axt data normal, pvp, rp or rppvp)")
     end
-    return no("there are none for this realm yet")
+    return no("there are none for this market yet")
   end
   local pack = self.packs[which] and self.packs[which].data
   if not pack then
@@ -224,6 +225,22 @@ local VIEW = { __index = function(v, k)
   return h
 end }
 
+-- When your own data last knew how many were listed: the last scan that saw some, or
+-- one since that saw none (older saves: a "none listed" point after it in the history)
+local function stockTime(it)
+  if not it then return 0 end
+  local seen = it.seen or 0
+  if (it.qty or 0) == 0 then
+    if it.goneAt then return math.max(seen, it.goneAt) end
+    local h = it.h or {}
+    for i = #h - 3, 1, -4 do
+      if h[i] <= seen then break end
+      if h[i + 1] == 0 and h[i + 2] == 0 then return h[i] end
+    end
+  end
+  return seen
+end
+
 local function build(realm, id, pk, s)
   local own = realm.items[id]
   local p, q, t = newest(pk, s)
@@ -232,9 +249,14 @@ local function build(realm, id, pk, s)
   if own then for k, x in pairs(own) do if k ~= "h" then v[k] = x end end end
   v.own, v.pack, v.packed = own, pk, s
   if p and packWins(own, t) then
-    -- (no lowest listing: what your last scan saw isn't the latest any more)
-    v.mkt, v.qty, v.imported, v.src, v.packT = p, q, t, P.SOURCE, t
-    v.min, v.cnt, v.shared = nil, nil, nil
+    v.mkt, v.imported, v.src, v.packT = p, t, P.SOURCE, t
+    v.shared = nil
+  end
+  -- How many are listed is judged on its own: a scan of yours that found it sold out
+  -- is newer than the pack's last price, so "none listed" stands (it used to show the
+  -- pack's older count). (No lowest listing from the pack: your scan's isn't current.)
+  if p and t > stockTime(own) then
+    v.qty, v.min, v.cnt = q or 0, nil, nil
   end
   return setmetatable(v, VIEW)
 end
@@ -243,7 +265,7 @@ local function current(v, own)
   if v.own ~= own then return false end
   if not own then return true end
   return v.ofH == own.h and v.ofN == #own.h and v.ofSeen == own.seen and v.ofImported == own.imported
-    and v.ofMkt == own.mkt and v.ofQty == own.qty
+    and v.ofMkt == own.mkt and v.ofQty == own.qty and v.ofGone == own.goneAt
 end
 
 ---An item's price data: its own, or (with a price pack) a read-only view of it with the
@@ -262,6 +284,7 @@ function FI:Item(itemID, realm)
   if not v then return own end
   if own then
     v.ofH, v.ofN, v.ofSeen, v.ofImported, v.ofMkt, v.ofQty = own.h, #own.h, own.seen, own.imported, own.mkt, own.qty
+    v.ofGone = own.goneAt
   end
   pk.views[itemID] = v
   return v
@@ -294,6 +317,25 @@ function FI:Price(itemID, realm)
   return own and own.mkt
 end
 
+---What one is worth when you own it (Net Worth: bags, bank, mail, auctions up). The
+---market price is the cheapest listings right now, and on a thin market that can be a
+---single listing at ten times what it ever sells for: one such item made a bag "worth"
+---hundreds of gold. So it's never above the item's usual price: the median of its last
+---3 days (daily averages, troll prices left out), or its 14-day value when there's no
+---recent one. A price that has just dropped is used as it is.
+---@return number?
+function FI:ValuePrice(itemID, realm)
+  realm = realm or self:Realm()
+  local now = self:Price(itemID, realm)
+  if not now or now <= 0 then return nil end
+  local it = self:Item(itemID, realm)
+  if not it then return now end
+  local t = time()
+  local usual = FI.History.RecentValue(it, t, 3) or FI.History.FairValue(it, t)
+  if usual and usual > 0 and usual < now then return usual end
+  return now
+end
+
 ---Is the item's price one from the pack? (Then `imported` says when it's from.)
 ---@param it AXT.Item?
 function P.Is(it) return it ~= nil and it.packT ~= nil end
@@ -307,6 +349,12 @@ function P:Days(realm)
     if d >= pk.first then out[math.floor((pk.data.base + d) * pk.slot / DAY)] = true end
   end
   return out
+end
+
+-- Every item the market's pack has prices for (nil without one): { [itemID] = ... }
+function P:Items(realm)
+  local pk = packOf(realm or FI:Realm())
+  return pk and pk.data.items or nil
 end
 
 -- When a market's pack is from (nil without one)
@@ -326,7 +374,7 @@ function P:Command(arg)
   elseif arg == "auto" or RULESETS[arg] then
     local named = FI.Markets.Told()
     if named and RULESETS[arg] and RULESETS[arg] ~= named then
-      return FI:Print("This is a %s realm, so it only shows %s prices.", named, named)
+      return FI:Print("You're on %s, so it only shows %s prices.", named, named)
     end
     if not named then
       FI.db.rulesets = FI.db.rulesets or {}
@@ -334,12 +382,12 @@ function P:Command(arg)
     end
     if self.packs.home and self:Market() ~= self.market then
       -- the other ruleset's prices go at once, not at the next /reload
-      self:Drop("the realm's kind changed (/reload loads its prices)")
+      self:Drop("your ruleset changed (/reload loads its prices)")
     end
   elseif arg == "claim" then
     return FI.Markets:Claim()
   elseif arg ~= "" then
-    return FI:Print("/axt data  |  on  |  off  |  claim  |  auto, pvp, normal, rp, rppvp (your realm's kind)")
+    return FI:Print("/axt data  |  on  |  off  |  claim  |  auto, pvp, normal, rp, rppvp (your ruleset)")
   end
   if arg == "off" then
     -- dropped from memory too: /axt data on needs a /reload to bring it back
@@ -354,9 +402,12 @@ function P:Command(arg)
     local pk = packOf(FI:Market(which))
     if pk then
       any = true
-      local n = 0
+      local n, days = 0, 0
       for _ in pairs(pk.data.items) do n = n + 1 end
-      FI:Print("Daily prices for %s: %s items, from %s.", (pk.data.market:gsub("Neutral$", "Neutral AH")), FI.Number(n), FI.Ago(pk.data.t))
+      for _ in pairs(self:Days(FI:Market(which))) do days = days + 1 end
+      FI:Print("Daily prices for %s: %s items, from %s, with %d %s of history%s.",
+        (pk.data.market:gsub("Neutral$", "Neutral AH")), FI.Number(n), FI.Ago(pk.data.t), days, days == 1 and "day" or "days",
+        days < P.FULL and (" so far (it grows a day at a time, up to %d)"):format(P.FULL) or "")
     end
   end
   if not any then return FI:Print("No daily prices: %s.", self.why or "not loaded") end
@@ -386,7 +437,7 @@ function P.Clean(realm)
     end
     if n == 0 and not it.seen then realm.items[id] = nil end
   end
-  realm.marketBuilt, realm.seedBuilt = nil, nil
+  realm.marketBuilt, realm.seedBuilt, realm.importSeen = nil, nil, nil
   FI.db.importSeen = nil
 end
 

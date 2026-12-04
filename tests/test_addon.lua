@@ -1576,6 +1576,35 @@ do
   eq(fc[1].lo, 600, "filtered candle's low skips the stray listing")
   local rc = H.CandleSeries({ h = hh }, 6 * 3600, 0, true)
   eq(rc[1].lo, 5, "Show raw keeps it")
+  -- out of time order (a merged point dated later than the next scans) and a 22nd-century
+  -- point: each slot still gets exactly one candle, and the bad point is dropped
+  local base = time() - 10 * 3600
+  hh = {}
+  for _, p in ipairs({ { 0, 500 }, { 3 * 3600, 510 }, { 1800, 520 }, { 3600 + 5, 530 }, { 2 ^ 32, 999 } }) do
+    for _, v in ipairs({ base + p[1], p[2], 10, 0 }) do
+      hh[#hh + 1] = v
+    end
+  end
+  local oit = { h = hh, seen = base + 2 ^ 32, mkt = 999 }
+  local oc = H.CandleSeries(oit, 3600, 0)
+  local slots = {}
+  for k, c in ipairs(oc) do
+    eq(slots[c.t], nil, "one candle per slot (" .. k .. ")")
+    slots[c.t] = true
+    if k > 1 then
+      eq(c.t > oc[k - 1].t, true, "candles in time order")
+    end
+  end
+  eq(#oit.h, 4 * H.STRIDE, "future point dropped")
+  eq(oit.seen, base + 3 * 3600, "latest price taken from what's left")
+  eq(oit.mkt, 510, "and its price")
+  local _, again = H.Repair(oit.h, time())
+  eq(again, false, "a repaired history needs nothing more")
+  -- a scan recorded after a merged point that is later than it lands in order
+  local rr = { items = { [7] = { h = { base, 500, 10, 0, time() + 600, 510, 10, 0 } } } }
+  H.Record(rr, 7, time(), 520, 520, 10, 1)
+  eq(rr.items[7].h[5], time(), "scan slotted in before the later point")
+  eq(H.Merge({ items = {} }, 8, { { time() + 2 ^ 32, 500, 1 } }, { fine = true }), 0, "future points never merge")
   -- the axis fits the usual range, so a raw 5c wick can't flatten the chart
   local CV = AX.Terminal.ChartView
   local axis = {}
@@ -1698,6 +1727,23 @@ do
     row.scripts.OnEnter(row) -- the tooltip with the day-by-day prices
     GameTooltip = realTip
     eq(lines, 5, "one tooltip line per day")
+    -- only one day of data so far: early picks from that day instead of an empty page
+    local early = { items = {} }
+    for h = s + 4 * 24, s + 5 * 24 - 1 do
+      local l = hod(h)
+      local am, pm = l >= 7 and l < 11, l >= 19 and l < 23
+      local t = h * 3600 + 1800
+      for id, p in pairs({ [2589] = am and 1000 or pm and 1500 or 1200, [2592] = 1000 }) do
+        early.items[id] = early.items[id] or {}
+        table.insert(early.items[id], { t, p, 50 })
+      end
+    end
+    local erows, einfo = TT.Analyze(early, now)
+    eq(einfo.days, 1, "one day with both windows")
+    eq(einfo.need, 1, "early: one good day is enough")
+    eq(#erows, 1, "early pick listed")
+    eq(erows[1].id, 2589, "the item that rose that evening")
+    eq(info.need, 2, "with 5 days the usual 2+ days")
     AuctionX_History = nil
     TT.Reset()
   end
@@ -1774,6 +1820,35 @@ do
     local ok2, why = L:Buy(8831, nil, 500)
     eq(ok2, false, "live and short: not started")
     eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
+    -- live listings go into the item's history: the cheap ones that sold are gone from
+    -- the price and the depth (Refresh / Market Depth click on the Chart page)
+    do
+      local realm = T:Market("home")
+      local itl = realm.items[8831]
+      eq(itl ~= nil and itl.d ~= nil and itl.d[1], 3156, "live depth recorded")
+      eq(itl.qty, 290, "listed now")
+      advance(60)
+      commodity[8831] = { { unitPrice = 6000, quantity = 200, numOwnerItems = 0 } }
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(itl.mkt, 6000, "a jump in live price shows at once (no second scan needed)")
+      eq(itl.d[1], 6000, "sold-out level gone from the depth")
+      eq(itl.qty, 200, "listed now after the sale")
+      -- (from the order books: every unit at the old cheaper levels is gone, so all 290 sold;
+      -- the 200 at 6000 are new listings)
+      eq(itl.h[#itl.h], 290, "est. sold from the drop")
+      local n = #itl.h
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#itl.h, n, "same second: no second point")
+      local wasFull = CA.HasFullCommoditySearchResults
+      CA.HasFullCommoditySearchResults = function()
+        return false
+      end
+      advance(60)
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#itl.h, n, "partial results not recorded")
+      CA.HasFullCommoditySearchResults = wasFull
+      realm.items[8831] = nil
+    end
     commodity[8831] = nil
     wipe(L.live)
     wipe(L.sent)
@@ -2090,5 +2165,23 @@ do
   C_Item.GetItemInfoInstant, C_Item.GetItemInfo = realInstant, realInfo
   GetItemStats, GetInventoryItemLink = nil, nil
   T.Realm = nil
+end
+
+-- Terminal updates (2026-12-04): order-book sales, bait warning, deal categories, value price
+do
+  local T = AX.Terminal
+  local H = T.History
+  -- 100 at 1g and 50 at 2g; next scan: 70 left at 1g, the 2g level gone (cancelled)
+  eq(H.BoughtFromDepth({ 10000, 100, 20000, 50 }, 150, { 10000, 70 }, 70), 30, "only the cheap end counts as sold")
+  -- all of it gone: everything counts
+  eq(H.BoughtFromDepth({ 10000, 100 }, 100, nil, 0), 100, "sold out: all bought")
+  eq(H.BoughtFromDepth(nil, 100, { 10000, 70 }, 70), nil, "no book: unknown")
+  eq(type(T.Sell.Bait), "function", "bait check exists")
+  eq(T.Sell.Bait(nil, 100), false, "no item: no bait")
+  eq(type(T.Deals.CategoryName), "function", "deal categories exist")
+  eq(T.Deals:CategoryOrder("7:9") < T.Deals:CategoryOrder("4"), true, "herbs listed before armor")
+  eq(type(T.ValuePrice), "function", "value price exists")
+  eq(type(T.Ledger.Reconcile), "function", "P&L check exists")
+  eq(T.UI.tabs.worth ~= nil, true, "Net Worth page built")
 end
 print("all addon tests passed")

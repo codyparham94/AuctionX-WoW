@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: price history, statistics and the AuctionX Index level
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -16,6 +16,7 @@ FI.History = H
 ---@field d number[]?      market depth: flat price, quantity pairs, cheapest first
 ---@field dt integer?      when `d` was taken; only trusted when it equals `seen`
 ---@field seen integer?    last time it was listed
+---@field goneAt integer?  the scan after that which found none listed (Pack.lua: pack counts older than it don't count)
 ---@field adds integer?    points added since the history was last compacted
 ---@field n string?        cached name
 ---@field imported integer? newest point from Auctionator or seed
@@ -287,10 +288,106 @@ local function confirmRise(it, mkt, t, prevT)
   return was
 end
 
+-- Units that most likely SOLD between two full scans, from the order books (price,
+-- qty, ... cheapest first). Buyers buy the cheapest first, so a purchase takes units
+-- off the bottom of the book. Units gone from levels priced ABOVE what's now the
+-- cheapest listing weren't bought (a buyer would have taken the cheaper ones): they
+-- were cancelled or expired. Counting those as sales let a seller fake volume by
+-- posting and cancelling stock above the market, so they no longer count.
+-- nil when the books can't say (no depth from both scans).
+function H.BoughtFromDepth(prevD, prevQ, newD, qty)
+  if type(prevD) ~= "table" or not prevD[1] then return nil end
+  if qty == 0 then return prevQ end -- all gone: no cheaper listing stayed to say otherwise
+  if type(newD) ~= "table" or not newD[1] then return nil end
+  local floor = newD[1]
+  local now = {}
+  for i = 1, #newD, 2 do now[newD[i]] = (now[newD[i]] or 0) + newD[i + 1] end
+  local bought, covered, top = 0, 0, 0
+  for i = 1, #prevD, 2 do
+    local p, q = prevD[i], prevD[i + 1]
+    covered, top = covered + q, p
+    local gone = q - (now[p] or 0)
+    if gone > 0 and p <= floor then bought = bought + gone end
+  end
+  -- units beyond the 10 levels we keep: bought only if the whole book we saw is gone
+  -- (the cheapest listing now is above all of it)
+  if floor > top and prevQ > covered then
+    bought = bought + math.max(0, math.min(prevQ - covered, prevQ - qty - bought))
+  end
+  return math.min(bought, prevQ)
+end
+
+-- A point this far past "now" has a wrong time (the shared history once dated Blizzard data
+-- packs in the 22nd century, and every scan recorded after one landed out of order)
+H.FUTURE = 3600
+-- Puts a history back in time order and drops points dated in the future. Returns the
+-- history (the same table when nothing was wrong) and whether it changed. Candles,
+-- merges and price lookups all walk the history assuming time order: out of order, one
+-- time slot got two candles drawn on top of each other.
+function H.Repair(h, now)
+  now = now or time()
+  local limit, sorted, future = now + H.FUTURE, true, false
+  for i = 1, #h, STRIDE do
+    if h[i] > limit then future = true end
+    if i > STRIDE and h[i] < h[i - STRIDE] then sorted = false end
+  end
+  if sorted and not future then return h, false end
+  local pts = {}
+  for i = 1, #h, STRIDE do
+    if h[i] <= limit then pts[#pts + 1] = { h[i], h[i + 1], h[i + 2], h[i + 3], #pts } end
+  end
+  table.sort(pts, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    return a[5] < b[5] -- (stable)
+  end)
+  local out = {}
+  for _, p in ipairs(pts) do
+    out[#out + 1], out[#out + 2], out[#out + 3], out[#out + 4] = p[1], p[2], p[3], p[4]
+  end
+  return out, true
+end
+
+-- Repairs an item's history (H.Repair) and, when its latest price was one of the
+-- future points, takes the latest price from what's left. Returns true when it changed.
+function H.RepairItem(it, now)
+  if not it.h then return false end
+  now = now or time()
+  local h, changed = H.Repair(it.h, now)
+  if not changed then return false end
+  it.h = h
+  local limit = now + H.FUTURE
+  if (it.seen or 0) > limit or (it.imported or 0) > limit or (it.packT or 0) > limit then
+    it.seen, it.imported, it.packT, it.mkt, it.qty, it.min, it.d, it.dt = nil, nil, nil, nil, 0, nil, nil, nil
+    for i = #h - STRIDE + 1, 1, -STRIDE do
+      if h[i + 1] > 0 then
+        it.seen, it.mkt, it.qty = h[i], h[i + 1], h[i + 2]
+        break
+      end
+    end
+  end
+  return true
+end
+
+-- Every item of every market, once per H.REPAIR_VERSION (run at login)
+H.REPAIR_VERSION = 1
+function H.RepairAll(db, now)
+  if (db.histRepair or 0) >= H.REPAIR_VERSION then return 0 end
+  local n = 0
+  for _, realm in pairs(db.realms or {}) do
+    for _, it in pairs(type(realm) == "table" and realm.items or {}) do
+      if type(it) == "table" and H.RepairItem(it, now) then n = n + 1 end
+    end
+  end
+  db.histRepair = H.REPAIR_VERSION
+  return n
+end
+
 ---@param depth number[]?
 ---@param soon number[]? units about to run out, from Scanner.lua
+---@param exact boolean? the item's live listings, read just now (Ladder.lua): a jump in price
+---  is what's listed, so it isn't held back for a second scan to confirm it
 ---@return AXT.Item
-function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
+function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon, exact)
   local it = realm.items[itemID]
   if not it then
     it = { h = {} }
@@ -299,15 +396,22 @@ function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
   local h = it.h
   local n = #h
   local sold = 0
-  if qty > 0 then mkt = confirmRise(it, mkt, now, n >= STRIDE and h[n - STRIDE + 1] or nil) end
+  if qty > 0 and not exact then mkt = confirmRise(it, mkt, now, n >= STRIDE and h[n - STRIDE + 1] or nil) end
+  if exact then it.raw, it.rawT = nil, nil end
   if n >= STRIDE then
     local prevT, prevQ = h[n - STRIDE + 1], h[n - STRIDE + 3]
     -- Units that vanished since the last scan were bought (or cancelled/expired).
     -- Only trusted when scans are close together. Those that were about to run out
     -- at the last scan (our own, which read the time left) are taken as expired.
-    if now - prevT <= 12 * 3600 and prevQ > qty then
-      sold = prevQ - qty
-      if it.xt == prevT then sold = math.max(0, sold - H.Expired(it.xs, it.xm, now - prevT)) end
+    if now - prevT <= 12 * 3600 then
+      -- with both scans' books: only units gone from the cheap end count as sold
+      local fromBook = it.dt == prevT and H.BoughtFromDepth(it.d, prevQ, depth, qty) or nil
+      if fromBook then
+        sold = fromBook
+      elseif prevQ > qty then
+        sold = prevQ - qty
+      end
+      if sold > 0 and it.xt == prevT then sold = math.max(0, sold - H.Expired(it.xs, it.xm, now - prevT)) end
     end
   end
   it.xs, it.xm = soon and soon[1] or nil, soon and soon[2] or nil
@@ -316,6 +420,8 @@ function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
   h[n + 2] = mkt
   h[n + 3] = qty
   h[n + 4] = sold
+  -- (a merged point later than this scan: put it back in time order)
+  if n >= STRIDE and h[n - STRIDE + 1] > now then H.RepairItem(it, now) end
 
   if qty > 0 then
     it.mkt = mkt
@@ -326,6 +432,8 @@ function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon)
     it.min = nil
   end
   it.qty = qty
+  -- seen is the last scan that saw it listed; goneAt the scan that found none since
+  it.goneAt = qty == 0 and now or nil
   it.cnt = listings
   it.d = depth
   it.dt = depth and now or nil -- depth is only trusted from the scan that made it
@@ -473,6 +581,11 @@ function H.CandleSeries(it, slot, tz, raw)
   local key = raw and slot .. "r" or slot
   local cached = byItem[key]
   if cached and cached.sig == sig then return cached.list end
+  -- out of time order, one slot got two candles drawn on the same spot
+  if H.RepairItem(it) then
+    h = it.h
+    sig = #h .. ":" .. (h[#h - STRIDE + 1] or 0) .. ":" .. (h[#h - STRIDE + 2] or 0) .. ":" .. tz
+  end
   local list, cur, prev, prevT = {}, nil, nil, nil
   for i = 1, #h, STRIDE do
     local t, m, s = h[i], h[i + 1], H.SoldAt(h, i)
@@ -532,7 +645,7 @@ function H.Span(it, now)
 end
 
 -- ---------------------------------------------------------------------------
--- The AuctionX Index: a chain-linked index of the realm's busiest trade goods,
+-- The AuctionX Index: a chain-linked index of the market's busiest trade goods,
 -- starting at 100. Each scan moves it by the weighted geometric average of those
 -- items' price changes since the previous scan (weights = gold traded over 7 days).
 -- Geometric, not arithmetic: a price going +25% then -20% is back where it was, and
@@ -731,6 +844,7 @@ function H.Merge(realm, itemID, points, opts)
     it = { h = {} }
     realm.items[itemID] = it
   end
+  H.RepairItem(it) -- (the walk below needs the history in time order)
   local h = it.h
   local nh = #h
   for k = 2, #points do
@@ -740,9 +854,10 @@ function H.Merge(realm, itemID, points, opts)
   -- Which points are new. j walks the history: the first point at or after this one
   -- (fine) or on or after its day (daily).
   local accept, j, lastAdded = nil, 1, nil
+  local limit = time() + H.FUTURE
   for k = 1, #points do
     local p = points[k]
-    if p[2] and p[2] > 0 then
+    if p[2] and p[2] > 0 and p[1] <= limit then
       local t, taken = p[1], false
       if fine then
         -- skipped when any point we have (or just added) is within 10 minutes of it
@@ -906,7 +1021,7 @@ function H.RecentValue(it, now, days)
   local v = {}
   for i, e in ipairs(list) do v[i] = e.value end
   table.sort(v)
-  return v[math.floor((#v + 1) / 2)]
+  return v[math.floor((#v + 1) / 2)], #v -- (and how many days it's from)
 end
 
 function H.FairValue(it, now)
@@ -979,5 +1094,12 @@ FI:On("PLAYER_LOGIN", function()
   FI.db.repairedImports = true
   if ok and fixed > 0 then
     FI:Print("Fixed %s prices that an Auctionator import had replaced with a single cheap listing.", FI.Number(fixed))
+  end
+end)
+FI:On("PLAYER_LOGIN", function()
+  if not FI.db then return end
+  local ok, n = pcall(H.RepairAll, FI.db)
+  if ok and n > 0 then
+    FI:Print("Put the price history of %s items back in time order (some points had wrong dates).", FI.Number(n))
   end
 end)

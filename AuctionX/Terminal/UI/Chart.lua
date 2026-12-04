@@ -719,10 +719,14 @@ function T:Refresh()
 end
 
 FI:On("FI_WATCH_CHANGED", function() if T.frame and T.frame:IsShown() then T:Refresh() end end)
--- live listings arrived, or a ladder purchase moved on: redraw the ladder only
+-- live listings arrived for this item: they're in its history now (Ladder.lua L.Record), so
+-- redraw the whole page (price, chart, stats, depth); a ladder purchase moved on: the ladder only
 FI:On("FI_LADDER", function(_, what)
   if not (T.frame and T.frame:IsShown() and T.view ~= "Profile") then return end
-  if type(what) == "number" and what ~= T.itemID then return end
+  if type(what) == "number" then
+    if what ~= T.itemID then return end
+    return T:Refresh()
+  end
   T:DrawDepth(T.itemID and FI:Item(T.itemID))
 end)
 FI:On("FI_AH_OPEN", function() if T.frame and T.frame:IsShown() then T:DrawDepth(T.itemID and FI:Item(T.itemID)) end end)

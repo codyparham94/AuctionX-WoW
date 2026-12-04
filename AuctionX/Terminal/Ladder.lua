@@ -120,7 +120,7 @@ function L:Read(id)
     if ok2 and info and info.unitPrice then rows[#rows + 1] = info end
   end
   local levels, listed = L.Group(rows)
-  return levels, listed
+  return levels, listed, #rows
 end
 
 local function searchReady()
@@ -161,12 +161,40 @@ end
 -- another search's results: the AH's current search is no longer a commodity's
 FI:On("ITEM_SEARCH_RESULTS_UPDATED", function() L.current = nil end)
 
+-- AuctionX: a full set of live listings is a scan of that one item: it goes into the item's
+-- history (price, listed, depth, est. sold), so the Chart's price, candles, stats and depth
+-- show what is listed now, not the last full scan (listings that sold since stay gone).
+-- Partial results (the AH sends more on request) and empty reads are left out.
+function L.Record(id, levels, listed, rows)
+  if not (levels and levels[1] and listed and listed > 0) then return false end
+  local ca = CA()
+  if ca and ca.HasFullCommoditySearchResults then
+    local ok, full = pcall(ca.HasFullCommoditySearchResults, id)
+    if ok and full == false then return false end
+  end
+  local H = FI.History
+  local realm = FI.db and FI:Market(FI.ahMarket or "home")
+  if not (H and realm) then return false end
+  local now = time()
+  local it = realm.items[id]
+  local h = it and it.h
+  if h and #h > 0 and h[#h - 3] and h[#h - 3] >= now then return false end -- history stays in time order
+  local flat = {}
+  for _, lv in ipairs(levels) do
+    flat[#flat + 1], flat[#flat + 2] = lv.price, lv.qty
+  end
+  H.Record(realm, id, now, H.MarketPrice(flat, listed), flat[1], listed, rows or #levels, H.Depth(flat, 10), nil, true)
+  H.cache = nil
+  return true
+end
+
 FI:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
   if not id then return end
   L.current, L.sent[id] = id, nil
-  local levels, listed = L:Read(id)
+  local levels, listed, rows = L:Read(id)
   if levels then
     L.live[id] = { t = GetTime(), levels = levels, listed = listed }
+    L.Record(id, levels, listed, rows)
   else
     L.live[id] = { t = GetTime(), levels = {}, listed = 0 }
   end

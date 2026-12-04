@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: Positions (inside the P&L tab)
 -- Every chain from buying to selling, like a broker's trade history: what you
 -- bought and at what price, what you crafted or disenchanted it into, what you sold
@@ -36,7 +36,7 @@ local function key(g) return g.opened .. "|" .. g.name end
 -- what one step says (plain labels: the money columns carry the green and red)
 local ACTIONS = {
   buy = { "Bought", C.soft }, craft = { "Crafted", C.soft }, de = { "Disenchanted", C.soft },
-  use = { "Used", C.soft }, sale = { "Sold", C.soft }, vendor = { "Vendored", C.soft },
+  use = { "Used", C.soft }, sale = { "Sold", C.soft }, vendor = { "Vendored", C.soft }, gone = { "Written off", C.soft },
 }
 local function describe(st)
   local e = st.e
@@ -53,6 +53,10 @@ local function describe(st)
     local outs = {}
     for _, o in ipairs(st.outs or {}) do outs[#outs + 1] = ("%d %s"):format(o[2], o[1]) end
     return ("%s  into %s"):format(e.i, #outs > 0 and table.concat(outs, " + ") or "?")
+  elseif st.gone then
+    if e.k == "de" then return ("%s  disenchanted, no dust seen"):format(e.i) end
+    if e.wasUse then return ("%d %s  disenchanted (logged as used by an older version)"):format(st.q, e.i) end
+    return ("%d %s  gone: not in your bags, bank, mail or auctions, never seen sold"):format(st.q, e.i)
   elseif st.kind == "use" then
     return ("%d %s  yourself"):format(st.q, e.i)
   else
@@ -199,7 +203,7 @@ local function updateRow(r, i)
       r.cells.roi:SetText(FI.Percent(g.roi)); setColor(r.cells.roi, g.roi >= 0 and C.up or C.down)
     end
   elseif row.kind == "step" then
-    local st, a = row.st, ACTIONS[row.st.vendor and "vendor" or row.st.kind]
+    local st, a = row.st, ACTIONS[(row.st.gone and "gone") or (row.st.vendor and "vendor") or row.st.kind]
     r.sDate:SetText(date("%b %d %H:%M", st.e.t))
     r.sAction:SetText(a[1]); setColor(r.sAction, a[2])
     r.sText:SetText(describe(st))
@@ -239,7 +243,9 @@ function V:Build(parent)
   self.frame = f
 
   local show = W.Dropdown(f, { { "All positions", "All" }, "Open", "Closed" }, function(v) V.show = v; V:Refresh() end, 130, "Show")
-  show:SetPoint("TOPLEFT", 200, -14)
+  -- just right of the P&L's view buttons (Summary, Positions, Leaderboard), however wide
+  local views = FI.PnLTab and FI.PnLTab.viewChoice
+  if views then show:SetPoint("LEFT", views, "RIGHT", 16, 0) else show:SetPoint("TOPLEFT", 300, -14) end
   show:Select(self.show)
   local periods = W.Dropdown(f, FI.PnLTab.PERIODS, function(v)
     FI.PnLTab.period = v
@@ -288,13 +294,14 @@ function V:Build(parent)
   self.footer:SetPoint("BOTTOMLEFT", 14, 10)
   self.footer:SetPoint("RIGHT", -14, 0)
   self.footer:SetJustifyH("LEFT")
-  self.footer:SetText("Click a position to see each step. Units are matched oldest first; a position closes once nothing is left. Worth = market price minus the 5% AH cut.")
   self.rows = {}
   return f
 end
 
 function V:Refresh()
   if not self.frame then return end
+  -- (the cut is the market on screen's: 15% at the neutral AH)
+  self.footer:SetText(("Click a position to see each step. Units are matched oldest first; a position closes once nothing is left. Worth = market price minus the %s AH cut."):format(FI:CutText()))
   local P = FI.PnLTab
   self.periodChoice:Select(P.period)
   -- (reused until trades, prices or the period change, so expanding and sorting are instant)

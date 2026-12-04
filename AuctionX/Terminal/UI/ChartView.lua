@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: interactive price chart (TradingView-style)
 --   Crosshair with live legend (O/H/L/C, est. sold, change) and axis tags
 --   Mouse wheel zooms the time range around the cursor; drag pans back in time
@@ -22,7 +22,7 @@ local CANDLE_PX = 8 -- target width of one candle (body + gap)
 local MA_COLORS = { { 0.40, 0.68, 1.00 }, { 0.75, 0.55, 0.98 } } -- MA 7, MA 25
 local REF_USUAL, REF_LOW = { 0.55, 0.62, 0.72 }, { 0.25, 0.85, 0.25 }
 local DRAW_COL = { 0.30, 0.85, 0.90 }
-local HINT = "Scroll: zoom  ·  drag: move  ·  double-click: reset  ·  right-click: price alert"
+local HINT = "Scroll: zoom  ·  drag: move  ·  Ctrl-scroll: prices  ·  double-click: reset  ·  right-click: alert"
 local DRAW_HINT = "Drag: draw a line (Shift: extend it right)  ·  right-click: delete one  ·  Shift-right-click: delete all"
 
 V.PRESETS = {
@@ -38,6 +38,28 @@ local SLOTS = { 300, 600, 900, 1800, 3600, 2 * 3600, 3 * 3600, 4 * 3600, 6 * 360
 local function slotFor(span, width)
   local most = math.max(20, math.floor((width or 400) / CANDLE_PX))
   for _, s in ipairs(SLOTS) do if span / s <= most then return s end end
+  return SLOTS[#SLOTS]
+end
+-- No finer than the prices themselves: where the window holds only a price or two a
+-- day (Auctionator, a few scans), hourly candles would be one lone
+-- candle with empty slots around it. The candle size grows to the usual gap between
+-- prices in the window, so a week of daily prices draws 7 daily candles.
+local function slotForData(slot, h, startT, endT)
+  if not h then return slot end
+  local gaps, prevT = {}, nil
+  for i = #h - 3, 1, -4 do
+    local t = h[i]
+    if t < startT then break end
+    if t <= endT and (h[i + 1] or 0) > 0 then
+      if prevT then gaps[#gaps + 1] = prevT - t end
+      prevT = t
+    end
+  end
+  if #gaps < 2 then return slot end
+  table.sort(gaps)
+  local usual = gaps[math.floor(#gaps / 2) + 1]
+  if usual <= slot then return slot end
+  for _, s in ipairs(SLOTS) do if s >= usual * 0.9 then return math.max(slot, s) end end
   return SLOTS[#SLOTS]
 end
 local function slotName(s)
@@ -229,7 +251,7 @@ end
 -- State
 -- ---------------------------------------------------------------------------
 function V:SetItem(itemID)
-  if itemID ~= self.itemID then self.offset = 0 end
+  if itemID ~= self.itemID then self.offset = 0; self.yZoom, self.yCenter = nil, nil end
   self.itemID = itemID
   self:Draw()
 end
@@ -276,7 +298,7 @@ function V:Draw()
   self.offset = math.max(0, math.min(self.offset, maxSpan))
   local endT = now - self.offset
   local startT = endT - span
-  local slot = slotFor(span, PW)
+  local slot = slotForData(slotFor(span, PW), it and it.h, startT, endT)
   self.tz = self.tz or tzOffset()
   self.endT, self.span, self.slot, self.n = endT, span, slot, span / slot
   local series = (it and it.h) and FI.History.CandleSeries(it, slot, self.tz, self.showRaw) or {}
@@ -330,6 +352,15 @@ function V:Draw()
   if hi == lo then hi, lo = hi * 1.05, lo * 0.95 end
   local pad = (hi - lo) * 0.08
   hi, lo = hi + pad, math.max(0, lo - pad)
+  -- your own price zoom (Ctrl-scroll, or scroll/drag on the price axis), kept while
+  -- the time range changes; the half-range is a share of the automatic one
+  if self.yZoom then
+    local half = (hi - lo) / 2 * self.yZoom
+    local mid = self.yCenter or (hi + lo) / 2
+    mid = math.max(mid, half * 0.2) -- (not so low that the chart is mostly below zero)
+    hi, lo = mid + half, math.max(0, mid - half)
+    if hi - lo < 1 then hi = lo + 1 end
+  end
   self.hi, self.lo = hi, lo
   local function y(p) return (p - lo) / (hi - lo) * PH end
   self.y = y
@@ -673,16 +704,80 @@ function V:Zoom(delta)
   self:Draw()
 end
 
--- Double-click: back to the timeframe you picked, ending now
+-- Price zoom around the cursor's price (wheel up = closer), separate from time
+function V:ZoomPrice(delta, py)
+  if not self.hi or not self.PH or self.hi <= self.lo then return end
+  local f = delta > 0 and 0.85 or 1 / 0.85
+  local zoom = math.max(0.02, math.min(20, (self.yZoom or 1) * f))
+  f = zoom / (self.yZoom or 1)
+  py = math.max(0, math.min(self.PH, py or self.PH / 2))
+  local half = (self.hi - self.lo) / 2
+  local frac = py / self.PH - 0.5
+  local p = (self.hi + self.lo) / 2 + frac * 2 * half
+  self.yZoom = zoom
+  self.yCenter = p - frac * 2 * half * f
+  self:Draw()
+end
+
+-- Price axis back to fitting the candles
+function V:ResetPrice()
+  self.yZoom, self.yCenter = nil, nil
+  self:Draw()
+end
+
+-- Double-click: back to the timeframe you picked, ending now, prices fitted
 function V:Reset()
   self.customSpan = nil
   self.offset = 0
+  self.yZoom, self.yCenter = nil, nil
   self:Draw()
 end
 
 function V:Hook()
   local view, plot = self, self.plot
-  plot:SetScript("OnMouseWheel", function(_, delta) view:Zoom(delta) end)
+  plot:SetScript("OnMouseWheel", function(_, delta)
+    if IsControlKeyDown() then local _, py = view:Cursor(); return view:ZoomPrice(delta, py) end
+    view:Zoom(delta)
+  end)
+  -- the price axis: scroll to zoom prices, drag up/down to move them, double-click to fit
+  local axis = CreateFrame("Frame", nil, plot:GetParent())
+  axis:SetPoint("TOPLEFT", plot, "TOPRIGHT", 0, 0)
+  axis:SetPoint("BOTTOMLEFT", plot, "BOTTOMRIGHT", 0, 0)
+  axis:SetWidth(AXIS_W)
+  axis:SetFrameLevel(plot:GetFrameLevel() + 1)
+  axis:EnableMouse(true)
+  axis:EnableMouseWheel(true)
+  view.axis = axis
+  local function axisY()
+    local _, cy = GetCursorPosition()
+    local s = axis:GetEffectiveScale()
+    return cy / s - (axis:GetBottom() or 0)
+  end
+  axis:SetScript("OnMouseWheel", function(_, delta) view:ZoomPrice(delta, axisY()) end)
+  axis:SetScript("OnMouseDown", function()
+    local t = GetTime()
+    if view.axisClick and t - view.axisClick < 0.35 then view.axisClick = nil; return view:ResetPrice() end
+    view.axisClick = t
+    if view.hi then view.axisDrag = { axisY(), (view.hi + view.lo) / 2, view.hi - view.lo } end
+  end)
+  axis:SetScript("OnMouseUp", function() view.axisDrag = nil end)
+  axis:SetScript("OnUpdate", function()
+    local d = view.axisDrag
+    if not d or not view.PH or view.PH <= 0 then return end
+    local dy = axisY() - d[1]
+    if math.abs(dy) < 1 then return end
+    view.axisClick = nil
+    view.yZoom = view.yZoom or 1
+    view.yCenter = d[2] - dy / view.PH * d[3]
+    view:Draw()
+  end)
+  axis:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Price axis", 1, 0.82, 0)
+    GameTooltip:AddLine("Scroll: zoom prices in or out\nDrag up or down: move prices\nDouble-click: fit the candles again\n(Ctrl-scroll on the chart does the same zoom.)", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  axis:SetScript("OnLeave", GameTooltip_Hide)
   plot:SetScript("OnMouseDown", function(_, button)
     if not view.data or #view.data == 0 then return end
     local x, py = view:Cursor()
