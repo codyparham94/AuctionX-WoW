@@ -1816,7 +1816,9 @@ do
       eq(itl.mkt, 6000, "a jump in live price shows at once (no second scan needed)")
       eq(itl.d[1], 6000, "sold-out level gone from the depth")
       eq(itl.qty, 200, "listed now after the sale")
-      eq(itl.h[#itl.h], 90, "est. sold from the drop")
+      -- (from the order books: every unit at the old cheaper levels is gone, so all 290 sold;
+      -- the 200 at 6000 are new listings)
+      eq(itl.h[#itl.h], 290, "est. sold from the drop")
       local n = #itl.h
       fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
       eq(#itl.h, n, "same second: no second point")
