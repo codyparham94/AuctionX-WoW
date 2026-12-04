@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.14.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.15.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -404,7 +404,7 @@ shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and set
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
 **Refresh** left of the close X (`UI.refreshButton`: on the Chart page at the AH first `FI.Ladder:Load(ChartTab.itemID)`
-(3.14.3; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`. Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
+(3.15.0; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`. Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
 Portfolio (Post from bags, Auctions, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
 price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
@@ -452,7 +452,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
   (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
-  Refresh on the Chart page (3.14.3), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
+  Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
   `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
   `T:BuyQty` (Buy click / Enter) calls `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
@@ -468,7 +468,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
   sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
   when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
-- Live listings into history (3.14.3): `COMMODITY_SEARCH_RESULTS_UPDATED` (Ladder.lua) calls `L.Record(id, levels,
+- Live listings into history (3.15.0): `COMMODITY_SEARCH_RESULTS_UPDATED` (Ladder.lua) calls `L.Record(id, levels,
   listed, rows)`, which `H.Record`s them on `FI:Market(FI.ahMarket or "home")` like a one-item scan (market price,
   min, qty, rows as listings, `H.Depth(flat, 10)`, est. sold from the qty drop) with `exact = true` (10th arg:
   skips `confirmRise`, a live price jump shows at once). Skipped when `HasFullCommoditySearchResults` is false,
@@ -499,7 +499,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   ChartView: a **Draw** toggle draws trend lines saved per item in `realm.draw[id]` = `{ t1, p1, t2, p2, ray }`.
   Crafting, P&L and tooltip labels name the market's AH cut (`FI:CutText`). Not taken: guild sync, sharing,
   leaderboard, partner links, data packs, slash-command additions, and the upstream's own auction re-reads.
-- Upstream sync 2026-12-04 (Terminal/ files 3-way merged from the upstream's later versions, its casino,
+- Upstream sync 2026-12-04, 3.15.0 (Terminal/ files 3-way merged from the upstream's later versions, its casino,
   collectible cards, alternate skin, history sharing/shared-file import and data-pack site feed left out):
   - Deals.lua: `fairValue` also returns `recent` (`H.RecentValue(it, now, 3)`, lowered to the last day's) and how
     many days; a flip's `fair` is capped at `recent` and at the previous scan's price (within 12 h); rare finds
