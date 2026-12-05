@@ -1855,6 +1855,97 @@ do
     L.current = nil
     T.ahOpen = wasOpen
   end
+  -- Chart Buy on a non-commodity (a recipe): the game never quotes those, so the item is
+  -- searched and each Buy click buys one listing, cheapest first, others' only
+  do
+    local L, CA = T.Ladder, C_AuctionHouse
+    local wasOpen = T.ahOpen
+    local saved = {
+      CA.GetItemCommodityStatus,
+      CA.GetNumItemSearchResults,
+      CA.GetItemSearchResultInfo,
+      CA.PlaceBid,
+      CA.SendSearchQuery,
+      CA.StartCommoditiesPurchase,
+    }
+    T.ahOpen = true
+    L.order = nil
+    wipe(L.live)
+    wipe(L.sent)
+    Enum.ItemCommodityStatus = { Item = 1, Commodity = 2 }
+    CA.GetItemCommodityStatus = function(id)
+      return id == 13517 and 1 or 2
+    end
+    local started, bids, searched = nil, {}, nil
+    CA.StartCommoditiesPurchase = function(id, n)
+      started = { id, n }
+    end
+    CA.SendSearchQuery = function(key)
+      searched = key.itemID
+    end
+    local results = {
+      { auctionID = 11, buyoutAmount = 499, quantity = 1 },
+      { auctionID = 12, buyoutAmount = 499, quantity = 1 },
+      { auctionID = 13, buyoutAmount = 450, quantity = 1, containsOwnerItem = true },
+      { auctionID = 14, buyoutAmount = 840, quantity = 1 },
+    }
+    CA.GetNumItemSearchResults = function()
+      return #results
+    end
+    CA.GetItemSearchResultInfo = function(_, i)
+      return results[i]
+    end
+    CA.PlaceBid = function(id, amount)
+      bids[#bids + 1] = { id, amount }
+    end
+    eq(L.IsCommodity(13517), false, "a recipe is not a commodity")
+    eq(L:Buy(13517, nil, 2), true, "Buy 2 of a recipe starts")
+    eq(started, nil, "no commodity quote asked (it would always be unavailable)")
+    eq(searched, 13517, "the item is searched instead")
+    eq(L.order.state, "pricing", "waiting for the listings")
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L.order.state, "ready", "listings planned")
+    eq(#L.order.list, 2, "two listings, own one skipped")
+    eq(L.order.quote.total, 998, "quote: both cheapest listings")
+    eq(L:Live(13517) ~= nil and L:Live(13517).listed, 4, "item listings are live on the ladder")
+    eq(L:Confirm(), true, "first Buy click")
+    eq(#bids, 1, "one listing per click")
+    eq(bids[1][1] == 11 and bids[1][2], 499, "cheapest listing at its buyout")
+    eq(L:Confirm(), false, "no second bid while one is on its way")
+    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    eq(L.order and L.order.state, "ready", "the next listing waits for a click")
+    eq(L.order.quote.total, 499, "quote: what is left")
+    L:Confirm()
+    eq(bids[2][1], 12, "second listing")
+    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
+    eq(L.order, nil, "order done")
+    -- clicking a ladder level buys every listing up to that price
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L:Buy(13517, 2), true, "level click starts")
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(#L.order.list, 2, "only listings at or under the level's price")
+    -- a failed purchase lets the order go
+    L:Confirm()
+    fire("AUCTION_HOUSE_SHOW_ERROR")
+    eq(L.order, nil, "failed: order cleared")
+    -- all gone by the time the search answers
+    eq(L:Buy(13517, nil, 1), true, "starts")
+    results = {}
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L.order, nil, "nothing to buy: order cleared")
+    -- commodities still go through the game's quote
+    eq(L:Buy(8831, nil, 5), true, "commodity starts")
+    eq(started and started[2], 5, "commodity quote asked")
+    eq(L.order.item, nil, "commodity order")
+    L:Cancel()
+    CA.GetItemCommodityStatus, CA.GetNumItemSearchResults, CA.GetItemSearchResultInfo, CA.PlaceBid, CA.SendSearchQuery, CA.StartCommoditiesPurchase =
+      saved[1], saved[2], saved[3], saved[4], saved[5], saved[6]
+    Enum.ItemCommodityStatus = nil
+    wipe(L.live)
+    wipe(L.sent)
+    L.order = nil
+    T.ahOpen = wasOpen
+  end
   -- search suggestions: names holding the text, those starting with it first
   AX.db.items[990001] = { n = "Big Zqxite" }
   AX.db.items[990002] = { n = "Zqxite Ore" }

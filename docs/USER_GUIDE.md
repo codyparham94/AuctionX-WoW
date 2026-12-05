@@ -547,7 +547,7 @@ again after each auction house visit. It has a sidebar of pages:
   right-click to post under it. Or type a quantity in the box by the item's name: it shows the total at the
   cheapest listings, and **Buy** buys that many (two clicks again). Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
-  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
+  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices). A flip's resale price is never above the item's
