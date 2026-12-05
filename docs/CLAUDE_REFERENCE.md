@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.16.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.16.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -460,6 +460,12 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
   listed" only on live listings; on an older ladder that is short it asks for n anyway with `est = nil`. A
   left-click on a ladder row buys the same way; a right-click (post) still needs live listings and loads them.
+  Non-commodities (3.16.1; `L.IsCommodity`: `GetItemCommodityStatus`, else stack size > 1): the game never
+  quotes them (`COMMODITY_PRICE_UNAVAILABLE` every time, which looped "those listings are gone"), so `L:Buy`
+  calls `L:BuyItem`: one `SendSearchQuery` from the click, `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `L:ReadItems`
+  (also makes item listings live on the ladder) -> `planItem` picks others' auctions cheapest first (up to the
+  level's price or n) into `o.list`; each Confirm click `PlaceBid`s one auction (`unit * q`), the next waits
+  for another click (`AUCTION_HOUSE_PURCHASE_COMPLETED`); `AUCTION_HOUSE_SHOW_ERROR` clears and reloads.
   The quote/confirm box (`tab.orderBox`) is a solid dialog on UIParent (FULLSCREEN_DIALOG, centre of the
   screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
 - `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last
