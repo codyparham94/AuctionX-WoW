@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -22,7 +22,8 @@ UI.GROUPS = {
   { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "loot", "Loot" }, { "lab", "Lab" } } },
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
-  { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "upgrades", "Gear Upgrades" } } },
+  { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "disenchanting", "Disenchanting" },
+    { "upgrades", "Gear Upgrades" } } },
   { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
     { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
@@ -516,6 +517,7 @@ function UI:Build()
   page("post", FI.PostTab)
   page("worth", FI.PortfolioTab)
   page("upgrades", FI.UpgradesTab)
+  page("disenchanting", FI.DisenchantingTab)
   page("ledger", FI.LedgerTab)
 
   -- The game's open and close sounds. f.quiet skips them when the window opens and
@@ -919,7 +921,7 @@ local CHECKS = {
   { "craft", "Overview", function(v) FI.CraftTab.view = v end }, { "craft", "Recipes", function(v) FI.CraftTab.view = v end },
   { "pnl", "Summary", function(v) FI.PnLTab.view = v end }, { "pnl", "Positions", function(v) FI.PnLTab.view = v end },
   { "ledger", "Trades", function(v) FI.LedgerTab.view = v end }, { "ledger", "By item", function(v) FI.LedgerTab.view = v end },
-  { "auctions" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
+  { "auctions" }, { "disenchanting" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
 }
 
 function UI:CheckLayout()

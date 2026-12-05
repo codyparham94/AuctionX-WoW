@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-05 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: estimated disenchant value
 -- Expected value of disenchanting a piece of gear: each possible result's chance x
 -- average quantity x what that material sells for. The game doesn't tell addons what
@@ -134,6 +134,7 @@ end
 ---@field converted boolean?  priced as the other essence size (3 lesser = 1 greater)
 ---@field sellAs integer?     the essence it's sold as when converted
 ---@field t integer?          when that price was seen (scan or import)
+---@field tsm boolean?        priced from TSM (the Disenchanting page, when you have no price of your own)
 
 -- maxAge for D:Value that takes every material's last known price, however old
 D.LAST_KNOWN = math.huge
@@ -582,7 +583,33 @@ FI:On("CHAT_MSG_LOOT", function(_, msg)
   local id, n = FI.Ledger.LootFromChat(msg)
   if id and IS_MATERIAL[id] then current.got[id] = (current.got[id] or 0) + n end
 end)
+-- WoW Forever lets any Enchanting skill disenchant anything. Should the game still say
+-- your skill is too low, the item's level and your skill are noted (FI.db.deSkillBlock:
+-- item level -> skill then): the Disenchanting page flags gear from that level up.
+local function skillTooLow(msg)
+  local low = _G.SPELL_FAILED_LOW_CASTLEVEL or "Skill not high enough"
+  return msg == low or (type(msg) == "string" and msg:find("not high enough") ~= nil)
+end
+function D:LearnSkillBlock(itemID)
+  if not (itemID and FI.db) then return end
+  local ilvl = select(4, FI.GetItemInfo(itemID))
+  local skill = FI.DEShop and FI.DEShop.EnchantingSkill()
+  if not (ilvl and skill) then return end
+  FI.db.deSkillBlock = FI.db.deSkillBlock or {}
+  local was = FI.db.deSkillBlock[ilvl]
+  FI.db.deSkillBlock[ilvl] = math.max(was or 0, skill)
+  FI:Fire("FI_DISENCHANT_LEARNED", itemID, true)
+end
+
 FI:On("UI_ERROR_MESSAGE", function(_, _, msg)
+  if skillTooLow(msg) then
+    -- (only right after picking an item for a spell: other "not high enough"s are ignored)
+    if target and GetTime() - target.t < 5 then
+      D:LearnSkillBlock(target.id)
+      target = nil
+    end
+    return
+  end
   local cant = _G.SPELL_FAILED_CANT_BE_DISENCHANTED or "Item cannot be disenchanted"
   if msg ~= cant then return end
   -- (the mouse is still on the item you tried)

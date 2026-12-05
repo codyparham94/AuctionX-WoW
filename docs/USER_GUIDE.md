@@ -162,7 +162,7 @@ background at 10 per second.
 Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** button on any profession
 window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
-page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Raid Items, Vendor, Gear Upgrades) and You
+page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Raid Items, Vendor, Disenchanting, Gear Upgrades) and You
 (Gold, Inventory). **Timed Trades** sits in the Market group. Your auctions and the ledger are on the terminal's Auction House side.
 
 **Title bar**
@@ -389,6 +389,32 @@ price). Boxes: gold, items, on auction, **net worth**.
 ### 7.10 Cart
 
 See section 8.
+
+### 7.10b Disenchanting
+
+Sidebar: **Shopping > Disenchanting**. Cheap gear on the auction house that should disenchant for more than it
+costs, from your latest scan, with the most expected profit first.
+
+- **How the value is worked out**: each piece of gear has a chance at dust, essence or a shard depending on its
+  required level and whether it's armor or a weapon (the WoW Forever disenchanting table). Each result's chance x
+  average amount x what that material sells for (your own scans first, TSM's price only for a material you have
+  no recent price for) gives the **DE Value**, shown after the auction house's cut on the materials. Your own
+  disenchants refine the odds over time. Random-suffix gear ("... of the Bear") disenchants the same whatever
+  the suffix, so every suffix counts.
+- **Columns**: **Lvl** (the required level the table goes by), **Buy at** (cheapest listing), **DE Value**,
+  **Profit Each** (average), **Win** (how often ONE disenchant brings more than you paid: disenchanting is luck,
+  so a high profit with a low Win needs many items to even out), **Margin**, **Units** (listed under the value;
+  orange when that's more than the materials' market buys in two days), **Total Profit** and **Mats/Day** (how
+  many of these the materials' sales cover a day). Click a header to sort.
+- **Quality**: Greens (the default), Greens + Blues, or All. **Min margin**: Any, 10% (default), 25%, 50%.
+  Both are remembered. The search box filters by name.
+- **Enchanting skill**: the line at the top shows yours. On WoW Forever any Enchanting skill can disenchant any
+  item. If the game ever says your skill is too low for one, AuctionX remembers that item level and shows **Lvl** in
+  red on gear from that level up until your skill is higher.
+- **Click** a row to find it on the auction house, **right-click** for its price chart (buy from its price ladder),
+  **shift-click** to link it. Hover a row for every possible result with its chance, amount and price.
+- The **Deals** page's "Disenchant" type is stricter (10%+ margin, materials priced in the last day, capped by how
+  fast the materials sell); this page shows everything over your chosen margin.
 
 ### 7.11 Gear Upgrades
 

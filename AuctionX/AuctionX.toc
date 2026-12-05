@@ -35,6 +35,7 @@ Terminal\Scanner.lua
 Terminal\Alerts.lua
 Terminal\Disenchant\NoDE.lua
 Terminal\Disenchant.lua
+Terminal\DEShop.lua
 Terminal\Deals.lua
 Terminal\Lab.lua
 Terminal\Loot\Data.lua
@@ -75,6 +76,7 @@ Terminal\UI\Auctions.lua
 Terminal\UI\Portfolio.lua
 Terminal\UI\PostBags.lua
 Terminal\UI\Upgrades.lua
+Terminal\UI\Disenchanting.lua
 Terminal\UI\Ledger.lua
 Terminal\UI\AuctionPopups.lua
 Terminal\UI\QuickBuy.lua
