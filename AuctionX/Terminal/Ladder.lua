@@ -7,8 +7,9 @@
 -- Buying takes two clicks of your own. The first asks the game to price the purchase;
 -- the game answers with its own quote (the listings may have moved since), and only a
 -- second click, on that quote, buys. Nothing is bought without it.
--- Commodities only (stackable goods: cloth, herbs, flasks...). Gear is listed one
--- auction at a time and bought at the AH itself.
+-- Commodities (stackable goods: cloth, herbs, flasks...) are priced by the game's quote.
+-- Other items (recipes, gear...) are listed one auction each: the first click searches
+-- the item, and each Buy click on the result buys one listing, cheapest first.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 ---@class AXT.Ladder
@@ -20,6 +21,7 @@ L.QUOTE_TIMEOUT = 20  -- a quote not confirmed by then is let go
 L.AUTO_EVERY = 30     -- seconds between automatic loads of one item's listings
 L.MOVED = 1.02        -- a quote this much over what the ladder showed is flagged
 L.ANSWER = 3          -- seconds a request may go unanswered before the next load sends a new search
+L.SEARCH_WAIT = 10    -- seconds a non-commodity buy waits for its search results
 
 L.live = {}           -- itemID -> { t = GetTime(), levels = { { price, qty, own }, ... }, listed }
 L.order = nil         -- the purchase being priced or confirmed (see L:Buy)
@@ -28,6 +30,23 @@ L.sent = {}           -- itemID -> GetTime() of a request the AH hasn't answered
 L.current = nil       -- the item the AH's last commodity results were for (what a refresh refreshes)
 
 local function CA() return _G.C_AuctionHouse end
+
+-- Is the item a commodity (bought by quantity at the game's quote)? Recipes, gear and
+-- other things that don't stack are sold one auction at a time, and the game never
+-- quotes them (it answers COMMODITY_PRICE_UNAVAILABLE every time).
+function L.IsCommodity(id)
+  local ca, E = CA(), _G.Enum and _G.Enum.ItemCommodityStatus
+  if ca and ca.GetItemCommodityStatus and E then
+    local ok, st = pcall(ca.GetItemCommodityStatus, id)
+    if ok and st == E.Commodity then return true end
+    if ok and st == E.Item then return false end
+  end
+  -- not known yet: stackable items are commodities
+  local info = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
+  local stack = info and select(8, info(id))
+  if stack then return stack > 1 end
+  return true
+end
 
 -- Listings grouped into price levels, cheapest first. rows: the game's commodity
 -- results ({ unitPrice, quantity, numOwnerItems }). own = how many at that price are yours.
@@ -158,18 +177,17 @@ function L:Load(id, auto)
   return sent
 end
 
--- another search's results: the AH's current search is no longer a commodity's
-FI:On("ITEM_SEARCH_RESULTS_UPDATED", function() L.current = nil end)
 
 -- AuctionX: a full set of live listings is a scan of that one item: it goes into the item's
 -- history (price, listed, depth, est. sold), so the Chart's price, candles, stats and depth
 -- show what is listed now, not the last full scan (listings that sold since stay gone).
 -- Partial results (the AH sends more on request) and empty reads are left out.
-function L.Record(id, levels, listed, rows)
+function L.Record(id, levels, listed, rows, key)
   if not (levels and levels[1] and listed and listed > 0) then return false end
   local ca = CA()
-  if ca and ca.HasFullCommoditySearchResults then
-    local ok, full = pcall(ca.HasFullCommoditySearchResults, id)
+  local hasFull = ca and (key and ca.HasFullItemSearchResults or not key and ca.HasFullCommoditySearchResults)
+  if hasFull then
+    local ok, full = pcall(hasFull, key or id)
     if ok and full == false then return false end
   end
   local H = FI.History
@@ -201,6 +219,51 @@ FI:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
   FI:Fire("FI_LADDER", id)
 end)
 
+-- Non-commodity results (recipes, gear...): one row per auction. buyoutAmount is per
+-- unit on this client (see Scan.lua). Returns levels, listed, rows and the auctions that
+-- can be bought (not yours), cheapest first: { auctionID, unit, q }.
+function L:ReadItems(key)
+  local ca = CA()
+  if not (ca and ca.GetNumItemSearchResults and ca.GetItemSearchResultInfo) then return nil end
+  local ok, n = pcall(ca.GetNumItemSearchResults, key)
+  if not ok or not n or n == 0 then return nil end
+  local rows, auctions = {}, {}
+  for i = 1, n do
+    local ok2, r = pcall(ca.GetItemSearchResultInfo, key, i)
+    if ok2 and r and (r.buyoutAmount or 0) > 0 then
+      local q = math.max(1, r.quantity or 1)
+      rows[#rows + 1] = { unitPrice = r.buyoutAmount, quantity = q, numOwnerItems = r.containsOwnerItem and q or 0 }
+      if r.auctionID and not r.containsOwnerItem then
+        auctions[#auctions + 1] = { auctionID = r.auctionID, unit = r.buyoutAmount, q = q }
+      end
+    end
+  end
+  table.sort(auctions, function(a, b) return a.unit < b.unit end)
+  local levels, listed = L.Group(rows)
+  return levels, listed, #rows, auctions
+end
+
+local planItem
+local function onItemResults(_, key)
+  -- the AH's current search is no longer a commodity's
+  L.current = nil
+  local id = type(key) == "table" and key.itemID
+  if not id then return end
+  L.sent[id] = nil
+  local levels, listed, rows, auctions = L:ReadItems(key)
+  if levels then
+    L.live[id] = { t = GetTime(), levels = levels, listed = listed, auctions = auctions }
+    L.Record(id, levels, listed, rows, key)
+  else
+    L.live[id] = { t = GetTime(), levels = {}, listed = 0, auctions = {} }
+  end
+  local o = L.order
+  if o and o.item and o.id == id and o.state == "pricing" then planItem(o, auctions or {}, key) end
+  FI:Fire("FI_LADDER", id)
+end
+FI:On("ITEM_SEARCH_RESULTS_UPDATED", onItemResults)
+FI:On("ITEM_SEARCH_RESULTS_ADDED", onItemResults)
+
 -- ---------------------------------------------------------------------------
 -- Buying: click a level (L:Buy), the game quotes, click Buy (L:Confirm)
 -- ---------------------------------------------------------------------------
@@ -213,7 +276,7 @@ function L:Cancel()
   local o = self.order
   if not o then return end
   local ca = CA()
-  if o.state ~= "buying" and ca and ca.CancelCommoditiesPurchase then pcall(ca.CancelCommoditiesPurchase) end
+  if not o.item and o.state ~= "buying" and ca and ca.CancelCommoditiesPurchase then pcall(ca.CancelCommoditiesPurchase) end
   clear("cancelled")
 end
 
@@ -235,7 +298,9 @@ end
 function L:Buy(id, i, n)
   local ca = CA()
   if not FI.ahOpen then return false, "Open the Auction House to buy from the ladder." end
-  if not (ca and ca.StartCommoditiesPurchase and ca.ConfirmCommoditiesPurchase) then
+  local commodity = L.IsCommodity(id)
+  if commodity and not (ca and ca.StartCommoditiesPurchase and ca.ConfirmCommoditiesPurchase)
+    or not commodity and not (ca and ca.PlaceBid and ca.SendSearchQuery and ca.MakeItemKey) then
     return false, "This client can't buy from an addon's list. Buy at the Auction House itself."
   end
   local levels, live = self:BuyLevels(id)
@@ -258,6 +323,7 @@ function L:Buy(id, i, n)
     return false, ("That's %s for %s, more than you have (%s)."):format(FI.Money(cost), FI.Number(qty), FI.Money(GetMoney()))
   end
   if self.order then self:Cancel() end
+  if not commodity then return self:BuyItem(id, n, n == nil and upTo or nil, qty, cost) end
   local ok = pcall(ca.StartCommoditiesPurchase, id, qty)
   if not ok then return false, "The game wouldn't price that purchase. Try again." end
   local o = { id = id, qty = qty, upTo = upTo, est = cost, t = GetTime(), state = "pricing" }
@@ -270,11 +336,103 @@ function L:Buy(id, i, n)
   return true
 end
 
+-- A quote (or the next listing of an item) waiting on your click is let go after
+-- QUOTE_TIMEOUT, so a later click can't buy at it.
+local function expireReady(o)
+  local at = GetTime()
+  o.readyAt = at
+  C_Timer.After(L.QUOTE_TIMEOUT, function()
+    if L.order == o and o.state == "ready" and o.readyAt == at then L:Cancel() end
+  end)
+end
+
+-- Non-commodities: search the item (one request, from your click); its results are
+-- planned into listings to buy (planItem), and each Buy click buys one of them.
+-- n: how many to buy, or upTo: everything up to that price. qty, cost: the ladder's plan.
+function L:BuyItem(id, n, upTo, qty, cost)
+  local ca = CA()
+  if not searchReady() then return false, "The Auction House is busy: click again in a moment." end
+  local ok, key = pcall(ca.MakeItemKey, id)
+  local E = _G.Enum and _G.Enum.AuctionHouseSortOrder
+  local sorts = { { sortOrder = E and E.Price or 0, reverseSort = false } }
+  if not (ok and key and pcall(ca.SendSearchQuery, key, sorts, true)) then
+    return false, "The Auction House wouldn't search that item. Try again."
+  end
+  local now = GetTime()
+  self.asked[id], self.sent[id] = now, now
+  local o = { id = id, item = true, want = n, upTo = upTo, qty = qty, est = cost, t = now, state = "pricing" }
+  self.order = o
+  FI:Fire("FI_LADDER", "pricing")
+  C_Timer.After(self.SEARCH_WAIT, function()
+    if self.order == o and o.state == "pricing" then
+      FI:Print("No answer from the Auction House for %s. Try again.", FI:ItemLink(id) or FI:ItemName(id))
+      clear("gone")
+    end
+  end)
+  return true
+end
+
+-- what is left to buy of an item order: its quantity and quote
+local function itemQuote(o)
+  local qty, total = 0, 0
+  for _, a in ipairs(o.list) do
+    qty, total = qty + a.q, total + a.unit * a.q
+  end
+  o.qty = qty
+  o.quote = { unit = o.list[1].unit, total = total }
+end
+
+-- the listings an item order buys: cheapest first, others' only, up to its price or count
+function planItem(o, auctions, key)
+  local pick, qty = {}, 0
+  for _, a in ipairs(auctions) do
+    if o.want and qty >= o.want then break end
+    if o.upTo and a.unit > o.upTo then break end
+    if not o.want or qty + a.q <= o.want then
+      pick[#pick + 1] = a
+      qty = qty + a.q
+    end
+  end
+  if #pick == 0 then
+    -- more results may still come (ITEM_SEARCH_RESULTS_ADDED); else they're gone
+    local ca = CA()
+    if key and ca and ca.HasFullItemSearchResults then
+      local ok, full = pcall(ca.HasFullItemSearchResults, key)
+      if ok and full == false then return end
+    end
+    FI:Print("%s: those listings are gone.", FI:ItemLink(o.id) or FI:ItemName(o.id))
+    return clear("gone")
+  end
+  o.list = pick
+  itemQuote(o)
+  o.state = "ready"
+  expireReady(o)
+  FI:Fire("FI_LADDER", "quote")
+end
+
 -- Second click, on the game's quote: buy. Must come from your own click.
+-- An item order buys its cheapest listing; the next waits for another click.
 function L:Confirm()
   local o = self.order
   if not (o and o.state == "ready") then return false end
   local ca = CA()
+  if o.item then
+    local a = o.list[1]
+    local price = a.unit * a.q
+    if GetMoney and GetMoney() < price then
+      FI:Print("That's %s, more than you have (%s).", FI.Money(price), FI.Money(GetMoney()))
+      clear("failed")
+      return false
+    end
+    local ok = pcall(ca.PlaceBid, a.auctionID, price)
+    if not ok then
+      clear("failed")
+      return false
+    end
+    o.state, o.buying = "buying", a.auctionID
+    FI:Fire("FI_LADDER", "buying")
+    return true
+  end
   local ok = pcall(ca.ConfirmCommoditiesPurchase, o.id, o.qty)
   if not ok then
     clear("failed")
@@ -292,14 +450,14 @@ end
 
 FI:On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   local o = L.order
-  if not o or o.state == "buying" or type(unit) ~= "number" then return end
+  if not o or o.item or o.state == "buying" or type(unit) ~= "number" then return end
   o.quote = { unit = unit, total = type(total) == "number" and total or unit * o.qty }
   o.state = "ready"
   FI:Fire("FI_LADDER", "quote")
 end)
 FI:On("COMMODITY_PRICE_UNAVAILABLE", function()
   local o = L.order
-  if not o or o.state == "buying" then return end
+  if not o or o.item or o.state == "buying" then return end
   FI:Print("%s: those listings are gone. The ladder is refreshing.", FI:ItemLink(o.id) or FI:ItemName(o.id))
   clear("gone")
   L:Load(o.id)
@@ -307,7 +465,7 @@ end)
 
 local function done(event)
   local o = L.order
-  if not o or o.state ~= "buying" then return end
+  if not o or o.item or o.state ~= "buying" then return end
   if event == "COMMODITY_PURCHASE_SUCCEEDED" then
     FI:Print("Bought %s x%s for %s.", FI:ItemLink(o.id) or FI:ItemName(o.id), FI.Number(o.qty),
       FI.Money(o.quote and o.quote.total or o.est))
@@ -320,6 +478,32 @@ local function done(event)
 end
 FI:On("COMMODITY_PURCHASE_SUCCEEDED", done)
 FI:On("COMMODITY_PURCHASE_FAILED", done)
+
+-- an item order's listing bought: the next one waits for another click
+FI:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
+  local o = L.order
+  if not (o and o.item and o.state == "buying" and o.buying == auctionID) then return end
+  local a = table.remove(o.list, 1)
+  FI:Print("Bought %s x%s for %s.", FI:ItemLink(o.id) or FI:ItemName(o.id), FI.Number(a.q), FI.Money(a.unit * a.q))
+  o.buying = nil
+  if #o.list > 0 then
+    itemQuote(o)
+    o.est = nil -- the quote is the search's, nothing to compare it with
+    o.state = "ready"
+    expireReady(o)
+    FI:Fire("FI_LADDER", "quote")
+    return
+  end
+  clear("bought")
+  C_Timer.After(0.5, function() L:Load(o.id) end)
+end)
+FI:On("AUCTION_HOUSE_SHOW_ERROR", function()
+  local o = L.order
+  if not (o and o.item and o.state == "buying") then return end
+  FI:Print("Couldn't buy %s: the listings changed. The ladder is refreshing.", FI:ItemLink(o.id) or FI:ItemName(o.id))
+  clear("failed")
+  C_Timer.After(0.5, function() L:Load(o.id) end)
+end)
 
 FI:On("FI_AH_CLOSED", function()
   L.order = nil

@@ -578,11 +578,17 @@ function T:DrawOrder()
   local name = FI:ItemName(o.id) or ("item " .. o.id)
   if o.state == "pricing" then
     local upTo = o.upTo and (", up to %s each"):format(FI.Coins(o.upTo)) or ""
-    ob.text:SetText(("%s x%s%s.\n|cff9e998fGetting the game's price...|r"):format(name, FI.Number(o.qty), upTo))
+    local qty = o.qty and o.qty > 0 and (" x" .. FI.Number(o.qty)) or ""
+    local wait = o.item and "Looking up the listings..." or "Getting the game's price..."
+    ob.text:SetText(("%s%s%s.\n|cff9e998f%s|r"):format(name, qty, upTo, wait))
   elseif o.state == "ready" then
     local q = o.quote
     local moved = FI.Ladder.Moved(o) and ("\n|cffffb34dUp %s since the ladder: listings moved.|r"):format(FI.Money(q.total - o.est)) or ""
-    ob.text:SetText(("%s x%s\nfor |cffffffff%s|r (%s each).%s"):format(name, FI.Number(o.qty), FI.Money(q.total), FI.Coins(q.unit), moved))
+    -- an item (recipe, gear...) is sold one listing at a time: one Buy click each
+    local each = o.item and o.list and #o.list > 1
+        and ("\n|cff9e998f%d listings: each Buy click buys the cheapest one.|r"):format(#o.list)
+      or ""
+    ob.text:SetText(("%s x%s\nfor |cffffffff%s|r (%s each).%s%s"):format(name, FI.Number(o.qty), FI.Money(q.total), FI.Coins(q.unit), moved, each))
   else
     ob.text:SetText(("%s x%s\n|cff9e998fBuying...|r"):format(name, FI.Number(o.qty)))
   end
