@@ -1949,7 +1949,21 @@ do
     print("  build error: " .. e)
   end
   eq(#errs, 0, "no page fails to build")
-  for _, key in ipairs({ "overview", "chart", "deals", "lab", "loot", "pnl", "craft", "auctions", "ax", "post", "upgrades", "ledger" }) do
+  for _, key in ipairs({
+    "overview",
+    "chart",
+    "deals",
+    "lab",
+    "loot",
+    "pnl",
+    "craft",
+    "auctions",
+    "ax",
+    "post",
+    "upgrades",
+    "disenchanting",
+    "ledger",
+  }) do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
   end
   eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
@@ -2183,5 +2197,93 @@ do
   eq(type(T.ValuePrice), "function", "value price exists")
   eq(type(T.Ledger.Reconcile), "function", "P&L check exists")
   eq(T.UI.tabs.worth ~= nil, true, "Net Worth page built")
+end
+
+-- Disenchanting page (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua)
+do
+  local T = AX.Terminal
+  local S, DE = T.DEShop, T.Disenchant
+  eq(type(S), "table", "Disenchanting finder")
+  eq(type(T.DisenchantingTab), "table", "Disenchanting page module")
+  local realm = {
+    lastScan = 100000,
+    items = {
+      [101] = { min = 5000, seen = 100000, dt = 100000, d = { 5000, 2, 9000, 1, 20000, 3 } }, -- cheap green
+      [102] = { min = 100000, seen = 100000 }, -- dearer than its value
+      [103] = { min = 100, seen = 10 }, -- not in the latest scan
+      [104] = { min = 100, seen = 100000 }, -- not gear
+    },
+  }
+  local saved = {
+    Realm = T.Realm,
+    CutRate = T.CutRate,
+    Instant = T.GetItemInfoInstant,
+    Info = T.GetItemInfo,
+    Band = DE.Band,
+    Value = DE.Value,
+    Per = DE.ItemsPerDay,
+    Oldest = DE.OldestPrice,
+    TSM = T.TSM.Price,
+  }
+  T.Realm = function()
+    return realm
+  end
+  T.CutRate = function()
+    return 0.05
+  end
+  T.GetItemInfoInstant = function(id)
+    return id, nil, nil, "INVTYPE_CHEST", nil, id == 104 and 7 or 4
+  end
+  T.GetItemInfo = function(id)
+    return "Item " .. id, nil, 2, 25, 20
+  end
+  DE.Band = function()
+    return { key = "2-20-a", quality = 2, level = 20, weapon = false }, true
+  end
+  DE.Value = function()
+    -- dust priced by you, essence not (TSM fills it in), shard by you
+    local parts = {
+      { id = 10940, chance = 0.75, qty = 5, price = 1000 },
+      { id = 10998, chance = 0.20, qty = 1.5 },
+      { id = 10978, chance = 0.04, qty = 1, price = 50000 },
+    }
+    return 5750, false, parts
+  end
+  DE.ItemsPerDay = function()
+    return 3, 10940, {}
+  end
+  DE.OldestPrice = function()
+    return nil
+  end
+  T.TSM.Price = function(_, id)
+    return id == 10998 and 4000 or nil
+  end
+
+  local v, parts = S.Value(101)
+  eq(v, 0.75 * 5 * 1000 + 0.2 * 1.5 * 4000 + 0.04 * 50000, "value takes TSM for the unpriced essence")
+  eq(parts[2].tsm, true, "essence marked as TSM-priced")
+  -- one disenchant: 5 dust = 4750 after the cut (under 5000), essence 5700, shard 47500
+  eq(math.abs(S.WinChance(parts, 5000, 0.05) - 0.24) < 1e-9, true, "win chance counts essence and shard only")
+
+  local rows = S:Find(100000)
+  eq(#rows, 1, "only the cheap green in the latest scan")
+  local r = rows[1]
+  local worth = 6950 * 0.95
+  eq(r.id, 101, "row item")
+  eq(r.price, 5000, "buy at the cheapest")
+  eq(r.units, 2, "two listed under the value")
+  eq(math.abs(r.profit - (worth - 5000) * 2) < 1e-6, true, "expected profit on both")
+  eq(r.pace, 3, "mats pace carried")
+  eq(r.level, 20, "required level")
+
+  -- a disenchant that failed for low skill blocks gear from that item level up
+  T.db.deSkillBlock = { [30] = 58 }
+  eq(S.Blocked(25, 58), false, "lower level: fine")
+  eq(S.Blocked(32, 58), true, "that level up: blocked")
+  eq(S.Blocked(32, 75), false, "skill went up: fine again")
+  T.db.deSkillBlock = nil
+
+  T.Realm, T.CutRate, T.GetItemInfoInstant, T.GetItemInfo = saved.Realm, saved.CutRate, saved.Instant, saved.Info
+  DE.Band, DE.Value, DE.ItemsPerDay, DE.OldestPrice, T.TSM.Price = saved.Band, saved.Value, saved.Per, saved.Oldest, saved.TSM
 end
 print("all addon tests passed")

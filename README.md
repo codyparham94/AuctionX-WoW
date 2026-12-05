@@ -59,7 +59,7 @@ button on a profession window, which also selects that profession) opens it on t
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
 - Pages: **Timed Trades** (Market); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting); **Cart**, **Raid Items**,
-  **Vendor**, **Gear Upgrades** (Shopping); **Gold**, **Inventory** (Portfolio).
+  **Vendor**, **Disenchanting**, **Gear Upgrades** (Shopping); **Gold**, **Inventory** (Portfolio).
 - **Timed Trades**: items cheap at the quiet morning hours and dearer at the busy evening ones on most of the last
   7 days (hourly prices from the shared price database), with buy and sell prices, profit after the cut and
   deposit, days held and a suggested amount a day.
@@ -111,6 +111,8 @@ button on a profession window, which also selects that profession) opens it on t
   - **Inventory**: every item across characters (bags, bank, mail, on the AH), valued at the usual price,
     with gold, items, auctions and net worth.
   - **Vendor**: listings below what a vendor pays for them.
+  - **Disenchanting**: gear on the AH listed under its expected disenchant value (greens by default), ranked by
+    expected profit, with the chance one disenchant beats the price and how fast the materials sell.
   - **Gear Upgrades** (warriors: Arms, Fury, Protection): the best AH upgrade per equipment slot for your level
     and spec, from the last scan: stat weights, a max price, % upgrade, the total for every slot, other options
     per slot; right-click to buy (search, then Buy on the live price).

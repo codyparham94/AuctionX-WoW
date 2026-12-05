@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.15.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.16.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -399,7 +399,7 @@ heading and 4 between groups (2026-12-04, for the 24th page), so 24 entries fit 
 group + 18 per entry must stay under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -524,6 +524,8 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     (`depositRate`, cleared on `FI_AUCTIONS_CHANGED`); chat watched with `hooksecurefunc` (no AddMessage
     replacement), `FI.Readable(msg)` skips secret chat values in instances.
   - Disenchant.lua: target from the mouse on `GLOBAL_MOUSE_DOWN` and the locked item on cast start (no bag-use hooks).
+    A "not high enough" error (`SPELL_FAILED_LOW_CASTLEVEL`) right after picking a disenchant target calls
+    `D:LearnSkillBlock(id)`: `FI.db.deSkillBlock[itemLevel] = your Enchanting skill then` (fires `FI_DISENCHANT_LEARNED`).
   - Scanner.lua: `S.requestMarket`; a full scan's answer is read only at that AH; `lastScanRequest` set only when
     the request was accepted. Lab.lua: each day judged against the `FILTER_DAYS` before it (no look-ahead), skips
     `c.fill` candles. Import.lua: Auctionator imports noted per market (`realm.importSeen`).
@@ -586,6 +588,30 @@ is all rights reserved). Warrior only (Arms, Fury, Protection); other classes se
   its Buy click = `Confirm()` = `PlaceBid(auctionID, buyout)`. `AUCTION_HOUSE_PURCHASE_COMPLETED` -> `UP.bought[link]`
   (left out until the next `REPLICATE_ITEM_LIST_UPDATE`). 8 s search timeout. Doesn't use the Cart (the Cart buys by
   item id and could pick the wrong suffix).
+
+### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, 3.16.0)
+AuctionX's own code. Sidebar Shopping > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
+its expected disenchant value, best expected profit first.
+- `FI.DEShop:Find(now)` -> rows, pending: every `realm.items[id]` with `min > 0` and `seen >= realm.lastScan - SCAN_SLACK`
+  (3600), class 2/4, `FI.Disenchant:Band(id)` (not loaded = pending). `S.Value(id)` = `FI.Disenchant:Value(id, MAT_AGE`
+  7 days`)` parts, a part with no own price takes `FI.TSM:Price(id)` (`part.tsm`); value = sum chance x qty x price.
+  `worth = value x (1 - FI:CutRate())`; listings = `it.d` when `it.dt == it.seen` (else `{min, 1}`, `qtyKnown` false);
+  units/profit over levels with `worth - p >= MIN_PROFIT` (10c). Row fields: `quality, level` (required),
+  `ilvl, price, value, worth, perItem, margin` (%), `units, profit, win, parts, pace/mats` (`DE:ItemsPerDay`), `oldest`,
+  `blocked`. Suffix-agnostic (disenchanting doesn't depend on the suffix).
+- `S.WinChance(parts, price, cut)`: sum of chances of results whose `qty x price x (1 - cut) > price` (one disenchant).
+- `S.EnchantingSkill()`: rank from `GetProfessions`/`GetProfessionInfo`, else the skill lines (name of spell 7411 or
+  "Enchanting"); nil = no Enchanting. WoW Forever needs no Enchanting skill level to disenchant (wow-professions
+  Forever guide), so nothing is filtered by skill; `S.Blocked(ilvl, skill)` = some `deSkillBlock[level]` with
+  `ilvl >= level` and `skill <= ` the skill then (Lvl shown red, tooltip note).
+- Page (`FI.DisenchantingTab`): Quality dropdown (Greens default / Greens + Blues / All, `settings.deQuality`), Min
+  margin (Any / 10% default / 25% / 50%, `settings.deMargin`), your Enchanting line, search; columns Item, Lvl, Buy at,
+  DE Value (after cut), Profit Each, Win, Margin, Units (orange when > 2 days of the mats' sales), Total Profit,
+  Mats/Day. Click = `FI.DealsTab:FindOnAH`, right-click = Chart page (buy from its ladder), shift = link. Tooltip:
+  each result (chance x amount, price, TSM/converted), win chance, pace, required/item level, stale-price warning.
+  `T:Data()` caches Find per (lastScan, market, learned count) for 60 s; redraws on `FI_SCAN_DONE`, `FI_DATA_MERGED`,
+  `FI_MARKET_CHANGED`, `FI_DISENCHANT_LEARNED`, `SKILL_LINES_CHANGED`, `GET_ITEM_INFO_RECEIVED` (while pending).
+- Deals' "Disenchant" type stays as it was (stricter: 10% margin, mats priced in the last day, capped by mat sales).
 
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
 
@@ -729,10 +755,14 @@ and open a single PR to integration (faster with strict protection).
 | Cart max price / buy rules | Cart.lua `CartMax`, `CartPlanCommodity`, `CartPlanItem` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
+| Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant.lua `GREEN`, `SHARD_BY_LEVEL` |
 | Gear Upgrades weights / slots / BEST rule | Upgrades.lua `WEIGHTS`, `DPS_SHARE`, `SLOTS`, `WeaponLocs`, `USABLE`, `BaseCost` |
 | Window colors | Crafts.lua "palette" block (terminal colors) |
 
 ## 13. Known gaps / quirks
+
+- Disenchanting page: odds are the Forever table's averages (refined by your own disenchants); "no skill needed on
+  Forever" is from one guide, so a "not high enough" error is learned instead of assumed.
 
 - Gear Upgrades: warrior weights only; weights are our own estimates (not simulated); "Use:"/"Chance on hit" effects
   and set bonuses score 0; weapon skill (polearms, staves need training) and class-restricted items are not checked;
