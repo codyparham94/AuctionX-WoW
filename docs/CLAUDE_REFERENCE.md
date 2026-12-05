@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.15.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.16.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -589,7 +589,7 @@ is all rights reserved). Warrior only (Arms, Fury, Protection); other classes se
   (left out until the next `REPLICATE_ITEM_LIST_UPDATE`). 8 s search timeout. Doesn't use the Cart (the Cart buys by
   item id and could pick the wrong suffix).
 
-### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, unreleased)
+### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, 3.16.0)
 AuctionX's own code. Sidebar Shopping > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
 its expected disenchant value, best expected profit first.
 - `FI.DEShop:Find(now)` -> rows, pending: every `realm.items[id]` with `min > 0` and `seen >= realm.lastScan - SCAN_SLACK`
