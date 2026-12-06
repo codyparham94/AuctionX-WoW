@@ -77,6 +77,8 @@ memory, idle cost, 5 simulated minutes of questing, tooltip hovers and the costl
 the maintainer's data: questing CPU ~260 -> ~14 ms a minute, worst frame ~28 -> ~1 ms (Net Worth's log re-priced
 every owned item 5 s after each loot), garbage ~9.2 MB -> ~0.4 MB a minute, always-on OnUpdates 5 -> 0, item tooltip
 refresh 0.15 -> 0.02 ms (PR 167 also dropped the terminal tooltip block). Memory (~66 MB) is almost all saved price history and was not changed.
+Also 3.18.0: UI/Overview.lua row `OnEnter` returns when the row has no `itemID` yet (the game logged
+"bad argument #1 ... C_TooltipInfo.GetItemByID" from `SetItemByID(nil)` while the list filled).
 
 ## 3. Load order and module map
 

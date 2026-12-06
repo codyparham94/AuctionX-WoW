@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: market overview (index, movers, sortable and filterable item table)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -103,6 +103,8 @@ local function makeRow(parent, i)
   end
 
   r:SetScript("OnEnter", function(self)
+    -- (a row with no item yet, while the list fills: the game errors on SetItemByID(nil))
+    if not self.itemID then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
     GameTooltip:SetItemByID(self.itemID)
     GameTooltip:AddLine("|cff9e998fClick to open the chart. Shift-click to link.|r")
