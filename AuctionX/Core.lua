@@ -118,6 +118,93 @@ function AX.HistoryPoints(id)
   return pts
 end
 
+-- AuctionX_History.sold (axparse sold_lua): units bought per UTC hour, counted
+-- from auction ids between Blizzard API snapshots. s = first hour, c = one
+-- character per hour from s (0 no data, 1 counted, 2 estimated from tier drops,
+-- expiries included), i[id] = "hourGap,units;..." base 36. Cancelled auctions
+-- look like sales there too. Your own sales are in it like anyone's.
+local soldBy, soldCov, soldKey = {}, nil, nil
+local function SoldWindows(house, now)
+  local d = date("*t", now)
+  local mid = time({ year = d.year, month = d.month, day = d.day, hour = 0 })
+  local nowH = math.floor(now / 3600)
+  local w = {
+    y = { math.floor((mid - 86400) / 3600), math.floor(mid / 3600) }, -- yesterday, local time
+    d = { nowH - 23, nowH + 1 }, -- last 24 hours
+    w = { nowH - 24 * 7 + 1, nowH + 1 }, -- last 7 days
+  }
+  for _, win in pairs(w) do
+    local hours, est = 0, false
+    for hr = math.max(win[1], house.s), win[2] - 1 do
+      local c = house.c:sub(hr - house.s + 1, hr - house.s + 1)
+      if c == "1" or c == "2" then
+        hours = hours + 1
+        est = est or c == "2"
+      end
+    end
+    win.hours, win.est = hours, est
+  end
+  return w
+end
+
+-- Units of `id` bought on the auction house: { yesterday, yHours (hours of
+-- yesterday with data, of 24), yEst (some estimated), day (last 24 h), dHours,
+-- perDay (over the last 7 days' hours with data; nil under 12 h) }, or nil
+-- without sales data for this realm (no shared history, or an old one).
+function AX.Sold(id, now)
+  local h = _G.AuctionX_History
+  local house = h and h.sold and h.sold[AX.HouseKey()]
+  if not (house and house.s and house.c) then
+    return nil
+  end
+  now = now or time()
+  local key = h.t .. ":" .. math.floor(now / 3600)
+  if soldKey ~= key then
+    soldBy, soldCov, soldKey = {}, SoldWindows(house, now), key
+  end
+  local by = soldBy[id]
+  if not by then
+    by = {}
+    local hr = house.s
+    for dh, n in ((house.i and house.i[id]) or ""):gmatch("(%w+),(%w+)") do
+      hr = hr + tonumber(dh, 36)
+      by[#by + 1] = { hr, tonumber(n, 36) }
+    end
+    soldBy[id] = by
+  end
+  local w = soldCov
+  local sum = { y = 0, d = 0, w = 0 }
+  for _, e in ipairs(by) do
+    for k, win in pairs(w) do
+      if e[1] >= win[1] and e[1] < win[2] then
+        sum[k] = sum[k] + e[2]
+      end
+    end
+  end
+  return {
+    yesterday = sum.y,
+    yHours = w.y.hours,
+    yEst = w.y.est,
+    day = sum.d,
+    dHours = w.d.hours,
+    perDay = w.w.hours >= 12 and sum.w / w.w.hours * 24 or nil,
+  }
+end
+
+-- What the Crafts table shows as "Sold yday": (units, exact). Exact = all of
+-- yesterday counted from auction ids (20+ of 24 hours). Otherwise an estimate:
+-- yesterday scaled up from the hours we have (6+), else the per-day rate.
+function AX.SoldYesterday(id)
+  local st = AX.Sold(id)
+  if st and st.yHours >= 20 and not st.yEst then
+    return st.yesterday, true
+  end
+  if st and st.yHours >= 6 then
+    return st.yesterday * 24 / st.yHours, false
+  end
+  return AX.GonePerDay and AX.GonePerDay(id), false
+end
+
 -- min, total qty, unit-weighted median, tier count for a ladder or summary.
 function AX.Stats(s)
   if not s or s == "" then

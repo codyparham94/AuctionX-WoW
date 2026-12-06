@@ -584,6 +584,56 @@ do
   advance(61)
   eq(AX.Usual(7778), nil, "history gone: nothing")
 end
+-- units sold, counted from Blizzard API snapshots (AuctionX_History.sold): yesterday in local time,
+-- last 24 h, a 7-day rate; partial or estimated days are estimates; no data -> per-day fallback
+do
+  local nowH = math.floor(now / 3600)
+  local d = date("*t", now)
+  local midH = math.floor(time({ year = d.year, month = d.month, day = d.day, hour = 0 }) / 3600)
+  local s = nowH - 8 * 24
+  local cov = string.rep("1", nowH - s + 1)
+  local function b36(n)
+    local dg, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    repeat
+      local r = n % 36
+      out = dg:sub(r + 1, r + 1) .. out
+      n = math.floor(n / 36)
+    until n == 0
+    return out
+  end
+  -- 40 units yesterday (two hours), 50 in the last hour, 14 three days ago
+  local hrs = { { nowH - 72, 14 }, { midH - 20, 30 }, { midH - 2, 10 }, { nowH, 50 } }
+  table.sort(hrs, function(a, b)
+    return a[1] < b[1]
+  end)
+  local enc, prev = {}, s
+  for _, e in ipairs(hrs) do
+    enc[#enc + 1] = b36(e[1] - prev) .. "," .. b36(e[2])
+    prev = e[1]
+  end
+  AuctionX_History = { t = 77, sold = { [AX.HouseKey()] = { s = s, c = cov, i = { [7790] = table.concat(enc, ";") } } } }
+  local st = AX.Sold(7790)
+  eq(st.yesterday, 40, "sold yesterday")
+  eq(st.yHours, 24, "all of yesterday covered")
+  eq(st.day >= 50, true, "last 24 h has the last hour's 50")
+  eq(st.perDay, (14 + 40 + 50) / (24 * 7) * 24, "7-day rate over covered hours")
+  eq(AX.GonePerDay(7790), st.perDay, "sold per day prefers counted sales")
+  local y, exact = AX.SoldYesterday(7790)
+  eq(y, 40, "column value")
+  eq(exact, true, "counted from ids")
+  eq(AX.Sold(7791).yesterday, 0, "covered but none sold = 0")
+  -- 4 hours of yesterday missing, 12 estimated: scaled up, not exact
+  local c2 = {}
+  for h = s, nowH do
+    c2[#c2 + 1] = (h >= midH - 24 and h < midH - 20) and "0" or (h >= midH - 12 and h < midH) and "2" or "1"
+  end
+  AuctionX_History = { t = 78, sold = { [AX.HouseKey()] = { s = s, c = table.concat(c2), i = { [7790] = table.concat(enc, ";") } } } }
+  y, exact = AX.SoldYesterday(7790)
+  eq(exact, false, "estimated hours: not exact")
+  eq(y, 40 * 24 / 20, "scaled from the 20 hours we have")
+  AuctionX_History = nil
+  eq(AX.Sold(7790), nil, "no sales data")
+end
 -- deals: cheap fresh ladder, and a TSM-only price
 AX.latest[2771] = { t = now, s = "50:2,200:5" }
 local d = AX.Deals(999)

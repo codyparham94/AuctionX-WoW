@@ -158,6 +158,9 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 `timed` (3.13.0, Timed Trades): `s` = first UTC hour index (t // 3600) of the last 7 days, `a` = listings
 (auction count) per hour from `s` on, base 36, comma separated, empty = no count; `i[id]` = "hourGap,price,qty;..."
 (base 36, gap from `s` then from the previous point), price = the hour's average market price (cheapest 15%).
+`sold` (units bought): `[house] = {s, c, i}`: `s` = first UTC hour (last `SALES_DAYS` 8 days), `c` =
+one char per hour from `s`: `0` no data, `1` counted from auction ids, `2` estimated from tier drops (expiries
+count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua).
 
 ## 5. Pricing rules (Crafts.lua unless noted)
 
@@ -172,7 +175,16 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
   `BuildHistory` is now just `Sync`.
 - `AX.ScanUsual(id, days)` = median of `Mins(id)` in `days` (<= 7). `AX.Usual(id)` = `ScanUsual(id, 7)` ->
   TSM `dbmarket` -> TSM `dbregionmarketavg`.
-- `AX.GonePerDay(id)` = history qty drops between points <= 48 h apart (`GoneFromHistory`) -> units gone
+- `AX.Sold(id, now)` (Core.lua) -> `{yesterday, yHours, yEst, day, dHours, perDay}` from
+  `AuctionX_History.sold`, or nil without it. Yesterday = the previous local calendar day (`date`/`time`), day =
+  last 24 h, perDay = last 7 days' units / covered hours x 24 (nil under 12 covered hours). Uncovered hours
+  aren't zeros. Cached per `h.t` + hour. Cancels count as sales (the API can't tell them apart).
+- `AX.SoldYesterday(id)` -> units, exact: exact when >= 20 of yesterday's 24 h are covered and none estimated;
+  else yesterday scaled from >= 6 covered hours; else `GonePerDay`. Crafts table column "Sold yday"
+  (`r.soldY`, `r.soldYExact`; estimates grey with `~`); expanded craft's sales line adds `SoldLine` (yesterday,
+  last 24 h, 7-day rate).
+- `AX.GonePerDay(id)` = `AX.Sold(id).perDay` -> history qty drops between points <= 48 h apart
+  (`GoneFromHistory`; net drop, so reposts hide sales and expiries count) -> units gone
   between consecutive own full scans <= 48 h apart (`GoneFromScans`) -> TSM `dbregionsoldperday`.
 - Sale rate for lost deposits stays TSM `dbregionsalerate` -> 0.5 (we have no own estimate).
 - `AX.PriceSources()` -> `{tsm = "off"|"nodata"|"ok", history, historyT}`; "nodata" = `TSM_API` present but
@@ -734,7 +746,14 @@ start A-Z); `missing` rows always last; nil values last.
   `If-Modified-Since` -> 304 when unchanged): `api_snapshot` (OAuth client credentials ->
   `/data/wow/ruleset/{ruleset}/auctions/{house}` + `/commodities`, namespace `dynamic-forever-{region}`)
   -> `api_ladders` (per item id, all variants merged; unit_price or buyout/qty; bid-only rows dropped) ->
-  `store_api` = detailed scan `kind='api'`, `source='Blizzard API'`, updates `latest`. `prune_api` deletes
+  `store_api` = detailed scan `kind='api'`, `source='Blizzard API'`, updates `latest`.
+  **Sales:** `api_auctions(rows)` -> `{auction id: "item,qty,time_left"}`; `record_sales` compares it with
+  the house's previous snapshot (`api_last` table) when <= `SALES_GAP` (6 h) apart: `sold_between` = qty drop of
+  an auction still listed + the whole qty of one gone, unless the gap reaches its band's minimum time left
+  (`TIME_LEFT_MIN`: SHORT 0, MEDIUM 30 min, LONG 2 h, VERY_LONG 12 h -> may have expired, not counted) -> one
+  `sales` row (house, t, dt, exact=1, blob {item: units}). `backfill_sales` (each `run`) fills API scan pairs of
+  the last `SALES_DAYS` with no row from tier drops (`gone_units`, exact=0) and prunes rows past `API_KEEP`.
+  `sold_lua` -> `AuctionX_History.sold`. `prune_api` deletes
   `kind='api'` scans, ladders, stats and `latest` rows older than `API_KEEP` (30 d, Blizzard's terms) and
   rebuilds their `daily` days. `history_points` folds 'api' scans in the per-scan week into one point per
   `HIST_SLOT` (6 h), at the slot's middle but never after its newest snapshot. `prune_api` also runs
