@@ -75,8 +75,8 @@ cheap or debounced, and must not walk price history per item without a cache. Hi
 `python tools/perf_bench.py <SavedVariables/AuctionX.lua> [realm]` (offline: stub API + real saved data; reports
 memory, idle cost, 5 simulated minutes of questing, tooltip hovers and the costliest handlers). 3.17.1 -> 3.18.0 on
 the maintainer's data: questing CPU ~260 -> ~14 ms a minute, worst frame ~28 -> ~1 ms (Net Worth's log re-priced
-every owned item 5 s after each loot), garbage ~9.2 MB -> ~0.4 MB a minute, always-on OnUpdates 5 -> 0, tooltip
-refresh 0.15 -> 0.03 ms. Memory (~66 MB) is almost all saved price history and was not changed.
+every owned item 5 s after each loot), garbage ~9.2 MB -> ~0.4 MB a minute, always-on OnUpdates 5 -> 0, item tooltip
+refresh 0.15 -> 0.02 ms (PR 167 also dropped the terminal tooltip block). Memory (~66 MB) is almost all saved price history and was not changed.
 
 ## 3. Load order and module map
 
@@ -450,7 +450,11 @@ maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / Aucti
 **Refresh** left of the close X (`UI.refreshButton`: on the Chart page at the AH first `FI.Ladder:Load(ChartTab.itemID)`
 (3.15.0; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`. Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
 Portfolio (Post from bags, Auctions, P&L, Ledger).
-Header: scan status, market picker (home / neutral AH), scan button. Also tooltips, bag/bank value panels,
+Header: scan status, market picker (home / neutral AH), scan button. Item tooltips: the terminal adds NOTHING (its
+"AuctionX ... scanned N ago" block, Terminal/Tooltip.lua with `settings.tooltip`/`tooltipLines`, the Options
+"Item Tooltip" section and `/axt tooltip`, was removed 2026-12-06 at the user's request; don't bring it back). The
+only AuctionX tooltip line is UI.lua's "AuctionX: low X, N listed". Portfolio > Auctions row hover shows only the
+item's own tooltip (its Auction house / AH cut / Deposit lines went too). Also bag/bank value panels,
 price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 `/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
 (`Seed/Data.lua`, global `AuctionXSeed`), dungeon loot tables (`Loot/Data.lua`).
@@ -569,7 +573,7 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     cheapest price (nil without both books); `H.Record` uses it when `it.dt == prevT`. `it.goneAt` = the scan that
     found none listed. `H.RecentValue` also returns the day count.
   - Pack.lua: `FI:ValuePrice(id, realm)` = min(`FI:Price`, `RecentValue(3)` or `FairValue`): used by Net Worth,
-    Ledger bag/bank totals and the tooltip line `usual` ("Worth (usual price)", when < 0.67 x market). The usual
+    Ledger bag/bank totals (the item-tooltip `usual` line went with the tooltip block, 2026-12-06). The usual
     price is kept per item (weak `usualCache[it]`, 3.18.0) until `#it.h`, its newest point or the hour changes.
   - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
     line, unrealized gains from `L:Summary(0, who).open`). `P:Character(who, which, lean)` / `P:All(which, lean)`:

@@ -607,7 +607,9 @@ the terminal's Auctions page. `/axt help` lists the terminal's commands.
 ## 10. Everywhere else in the game
 
 - **Item tooltips**: "AuctionX: low X, N listed (age)" on every item AuctionX has seen; on items you own, a
-  "post at" price; and your plan line for plan items.
+  "post at" price; and your plan line for plan items. That's all: AuctionX no longer adds its bigger price block
+  (Vendor, Market, TSM, Disenchant...) at the bottom of item tooltips, and the Options panel no longer has
+  item-tooltip switches. Hovering a row on the Auctions page shows just the item's tooltip.
 - **Profession window**: an **AuctionX** button (top right) opens the window on that profession, and each
   reagent shows its auction house and vendor price, the cheaper in green.
 - **Merchants**: opening one records its prices for crafting materials sold in unlimited stock.
@@ -736,7 +738,7 @@ pages still work. Send the message (or a screenshot) so it can be fixed.
 
 **Does AuctionX slow my game down away from the auction house?** It shouldn't, since 3.18.0. Out in the world
 AuctionX runs no timers at all; after you loot or your gold changes it updates your net worth and bag counts a
-few seconds later in well under a millisecond, and item tooltips add their lines in a few hundredths of a
+few seconds later in well under a millisecond, and its one item tooltip line takes a few hundredths of a
 millisecond. (Before 3.18.0, valuing your net worth after each loot could take ~20-30 ms, a small hitch.) What it
 does use is memory: your saved price history, about 60 MB for 30 days of full scans, loaded with the game.
 
