@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.17.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.17.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -465,7 +465,9 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
-  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Cancel
+  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Sale
+  chat line (3.17.1, kept short on request): `A:OnSold` / `soldLine` give "Sold <link> <price>" (stack: price
+  each; confirmed: "xN <total>"); no "part or all"/"probably the cheapest" wording, no hint text. Cancel
   (3.17.0): each row of UI/Auctions.lua has a Cancel button (`r.cancel`, right end; columns shifted by `SHIFT`)
   -> `A:Cancel(e)` in Auctions.lua: one click = one cancel, only with `FI.ahOpen` and `e.m == FI.ahMarket`;
   `C_AuctionHouse.CancelAuction(e.aid)` (after `CanCancelAuction`), else the classic owner-list line with the

@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.17.0**.
+covers every feature of version **3.17.1**.
 
 Contents
 
@@ -577,6 +577,9 @@ again after each auction house visit. It has a sidebar of pages:
   Each auction on the Auctions page has a **Cancel** button at the right end of its row: one click cancels that
   one auction (the game needs a click for each). It works while you're at the Auction House the auction is on,
   the item comes back by mail, and the deposit isn't refunded. The button shows "..." until the game confirms.
+  When one of your auctions sells, AuctionX puts a short line in chat in place of the game's, such as
+  "Sold [Elixir of Greater Strength] 94s96c" (the price each for a stack; how many went shows once your
+  auction list is read). Turn it off with `/axt sales off`.
   Disenchants are logged as you cast them, and after you close your mailbox or bank the P&L checks what you
   really have (bags, gear, bank, mailbox, auctions): anything it still held beyond that is written off as a loss
   ("Gone"), so gear you bought and disenchanted no longer sits there as "held". `/axt pnl check` runs that check
