@@ -2377,4 +2377,35 @@ do
   T.Realm, T.CutRate, T.GetItemInfoInstant, T.GetItemInfo = saved.Realm, saved.CutRate, saved.Instant, saved.Info
   DE.Band, DE.Value, DE.ItemsPerDay, DE.OldestPrice, T.TSM.Price = saved.Band, saved.Value, saved.Per, saved.Oldest, saved.TSM
 end
+-- Cancel button on the Auctions page (Terminal/Auctions.lua A:Cancel)
+do
+  local T = AX.Terminal
+  local A = T.Auctions
+  local wasOpen, wasMarket = T.ahOpen, T.ahMarket
+  local sent = {}
+  local savedCancel, savedCan = C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction
+  C_AuctionHouse.CancelAuction = function(aid)
+    sent[#sent + 1] = aid
+  end
+  C_AuctionHouse.CanCancelAuction = function(aid)
+    return aid ~= 99
+  end
+  local e = { id = 2771, n = "Tin Ore", q = 20, buy = 2360, aid = 42, m = "home" }
+  T.ahOpen = false
+  local ok, why = A:Cancel(e)
+  eq(ok, false, "no cancel away from the AH")
+  eq(why:find("Open the Auction House") ~= nil, true, "says to open the AH")
+  eq(#sent, 0, "nothing sent away from the AH")
+  T.ahOpen, T.ahMarket = true, "neutral"
+  eq((A:Cancel(e)), false, "no cancel at the other AH")
+  T.ahMarket = "home"
+  eq((A:Cancel({ sold = true, aid = 1 })), false, "no cancel of a sold auction")
+  eq((A:Cancel({ aid = 99, m = "home" })), false, "game says it can't be cancelled")
+  eq((A:Cancel(e)), true, "cancel sent")
+  eq(sent[1], 42, "cancelled by its auction number")
+  eq(A.Cancelling(e), true, "row shows it's going through")
+  eq(#sent, 1, "one click, one cancel")
+  C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction = savedCancel, savedCan
+  T.ahOpen, T.ahMarket = wasOpen, wasMarket
+end
 print("all addon tests passed")

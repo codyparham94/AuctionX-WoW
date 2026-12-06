@@ -12,15 +12,18 @@ local C = FI.colors
 
 local ROW_H = 28
 local MAIL_H = 210
-local NAME_RIGHT = -680
+-- the Cancel button sits at the right end of each row; the columns start left of it
+local CANCEL_W = 64
+local SHIFT = CANCEL_W + 14
+local NAME_RIGHT = -680 - SHIFT
 local COLS = {
-  { key = "q", label = "Qty", r = -645, dir = -1 },
-  { key = "each", label = "Each", r = -550, dir = -1 },
-  { key = "buy", label = "Buyout", r = -455, dir = -1 },
-  { key = "fee", label = "Fee", r = -360, dir = -1 },
-  { key = "dep", label = "Deposit", r = -265, dir = -1 },
-  { key = "low", label = "Lowest", r = -170, dir = -1, icon = true },
-  { key = "ends", label = "Ends", r = -16, dir = 1 },
+  { key = "q", label = "Qty", r = -645 - SHIFT, dir = -1 },
+  { key = "each", label = "Each", r = -550 - SHIFT, dir = -1 },
+  { key = "buy", label = "Buyout", r = -455 - SHIFT, dir = -1 },
+  { key = "fee", label = "Fee", r = -360 - SHIFT, dir = -1 },
+  { key = "dep", label = "Deposit", r = -265 - SHIFT, dir = -1 },
+  { key = "low", label = "Lowest", r = -170 - SHIFT, dir = -1, icon = true },
+  { key = "ends", label = "Ends", r = -16 - SHIFT, dir = 1 },
 }
 local MAIL_COLS = {
   { key = "q", label = "Qty", r = -470, nosort = true },
@@ -105,7 +108,7 @@ local function makeRow(parent)
   -- a green check when the auction is the lowest price listed
   r.low = r:CreateTexture(nil, "ARTWORK")
   r.low:SetSize(16, 16)
-  r.low:SetPoint("RIGHT", r, "RIGHT", -184, 0)
+  r.low:SetPoint("RIGHT", r, "RIGHT", -184 - SHIFT, 0)
   r.low:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
   for _, c in ipairs(COLS) do
     if c.icon then
@@ -119,6 +122,27 @@ local function makeRow(parent)
       r.cells[c.key] = fs
     end
   end
+  -- Cancel: one click cancels this one auction (the game needs a click for each)
+  r.cancel = W.Button(r, "Cancel", CANCEL_W, 20)
+  r.cancel:SetPoint("RIGHT", r, "RIGHT", -10, 0)
+  r.cancel:SetScript("OnClick", function(b)
+    local e = b:GetParent().entry
+    local ok, why = FI.Auctions:Cancel(e)
+    if not ok and why then FI:Print(why) end
+  end)
+  r.cancel:HookScript("OnEnter", function(b)
+    local e = b:GetParent().entry
+    GameTooltip:SetOwner(b, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Cancel this auction")
+    GameTooltip:AddLine("The item comes back by mail. The deposit is not refunded.", 0.76, 0.79, 0.83, true)
+    if not FI.ahOpen then
+      GameTooltip:AddLine("Works at the Auction House.", 1, 0.35, 0.35, true)
+    elseif e and (e.m or "home") ~= (FI.ahMarket or "home") then
+      GameTooltip:AddLine("This auction is on the other auction house.", 1, 0.35, 0.35, true)
+    end
+    GameTooltip:Show()
+  end)
+  r.cancel:HookScript("OnLeave", GameTooltip_Hide)
   r:SetScript("OnEnter", function(self)
     local e = itemTooltip(self)
     if not e then return end
@@ -159,6 +183,11 @@ local function updateRow(r, i)
   r.cells.dep:SetMoney(row.dep)
   setColor(r.cells.dep, row.dep and C.text or C.muted)
   r.cells.ends:SetText(row.endsText)
+  local cancelling = FI.Auctions.Cancelling(row.e)
+  local here = FI.ahOpen and (row.e.m or "home") == (FI.ahMarket or "home")
+  r.cancel:SetEnabled(here and not cancelling)
+  r.cancel:SetLabel(cancelling and "..." or "Cancel")
+  r.cancel:Refresh()
 end
 
 -- ---------------------------------------------------------------------------
@@ -375,3 +404,5 @@ local function refreshIfShown()
 end
 FI:On("FI_AUCTIONS_CHANGED", refreshIfShown)
 FI:On("FI_ITEM_LOADED", refreshIfShown)
+FI:On("FI_AH_OPEN", refreshIfShown)
+FI:On("FI_AH_CLOSED", refreshIfShown)

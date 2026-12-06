@@ -534,7 +534,58 @@ FI:On("FI_AH_CLOSED", function()
   A:FlushAwaiting(true) -- the list can't be read any more: say the held lines now
 end)
 for _, e in ipairs({ "AUCTION_OWNED_LIST_UPDATE", "OWNED_AUCTIONS_UPDATED" }) do
-  FI:On(e, function() FI:Debounce("ownedAuctions", 0.3, function() A:Read() end) end)
+  FI:On(e, function() A.cancelBusy = nil; FI:Debounce("ownedAuctions", 0.3, function() A:Read() end) end)
+end
+
+-- Cancel one of your auctions: one click on its Cancel button = one cancel. Works only
+-- at the Auction House it's on. Returns true when the cancel was sent, else false and why.
+-- Modern list: by the auction's number. Classic list: the owner-list line with the same
+-- item, size and buyout (identical stacks are interchangeable); one at a time until the
+-- game sends the list again, as the lines renumber after a cancel.
+A.CANCEL_WAIT = 3
+function A:Cancel(e)
+  if not e or e.sold then return false, "That auction has already sold." end
+  if not FI.ahOpen then return false, "Open the Auction House to cancel an auction." end
+  if (e.m or "home") ~= (FI.ahMarket or "home") then
+    return false, "That auction is on the other auction house: cancel it there."
+  end
+  local CA = C_AuctionHouse
+  if e.aid and CA and CA.CancelAuction then
+    if CA.CanCancelAuction then
+      local okc, can = pcall(CA.CanCancelAuction, e.aid)
+      if okc and can == false then return false, "The game won't cancel that auction right now." end
+    end
+    local ok = pcall(CA.CancelAuction, e.aid)
+    if not ok then return false, "The game refused the cancel. Click Refresh and try again." end
+    e.cancelAt = GetTime()
+    FI:Fire("FI_AUCTIONS_CHANGED")
+    return true
+  end
+  if CancelAuction and GetNumAuctionItems and GetAuctionItemInfo then
+    if self.cancelBusy and GetTime() - self.cancelBusy < A.CANCEL_WAIT then
+      return false, "One moment: the last cancel is still going through."
+    end
+    local n = GetNumAuctionItems("owner") or 0
+    for i = 1, n do
+      local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, saleStatus, itemID = GetAuctionItemInfo("owner", i)
+      if itemID == e.id and (count or 1) == (e.q or 1) and (buyout or 0) == (e.buy or 0) and saleStatus ~= 1 then
+        local ok = pcall(CancelAuction, i)
+        if not ok then return false, "The game refused the cancel. Click Refresh and try again." end
+        self.cancelBusy = GetTime()
+        e.cancelAt = GetTime()
+        FI:Fire("FI_AUCTIONS_CHANGED")
+        return true
+      end
+    end
+    self:Query()
+    return false, "AuctionX is reading your auctions from the Auction House: click Cancel again in a moment."
+  end
+  return false, "This game client has no way to cancel auctions from an addon."
+end
+
+-- a cancel sent moments ago that the game hasn't answered yet
+function A.Cancelling(e)
+  return e.cancelAt ~= nil and GetTime() - e.cancelAt < 10
 end
 
 -- Cancelled: off the copy at once. Asking for the list again is only the fallback, as the
