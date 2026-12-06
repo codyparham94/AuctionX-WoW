@@ -116,7 +116,7 @@ price is more than 1.5 times the usual price, it is a **spike** (marked `!`) and
 Blizzard auction data about hourly), AuctionX counts real purchases: every auction has an id, so an auction
 whose quantity dropped, or that vanished while it still had time left, was bought. Your own sales count like
 anyone's. Cancelled auctions can't be told apart from sales, so a heavy canceller nudges the count up. The
-Crafts table shows **Sold yday**: units bought yesterday (your local calendar day). A grey `~` number is an
+Crafts table shows **Sold yday**: units bought yesterday (your local calendar day). A grey number is an
 estimate: part of yesterday had no data (scaled up from the hours there were), or it came from older
 price-tier drops, or there is no sales data at all and the per-day rate below is shown instead. Click `+`
 on a craft for yesterday, the last 24 hours and a 7-day daily rate. Sold per day elsewhere (and the
@@ -219,7 +219,7 @@ Columns:
 | Cost | materials for that many crafts; "no price" when not enough is listed |
 | Sells for | sale after the 5% cut; `!` = spiked price, the usual one is used |
 | Profit / Profit % | green when positive |
-| Sold yday | units of the product bought yesterday; grey `~` = estimate (see Sold yesterday above) |
+| Sold yday | units of the product bought yesterday; grey = estimate (see Sold yesterday above) |
 | Last sold | how long ago the latest inferred sale was |
 | Learn | skill needed to learn the recipe (`~` = estimate). Red while your skill is below it; otherwise the recipe's colour at your skill (orange, yellow, grey) |
 | Signal | **Buy**: profitable and materials at or under their usual cost. **Fair**: profitable, materials a bit high, or the product hardly sells (under 0.1 a day). **Wait**: no profit, a spiked sale price, materials 20%+ over usual, or not enough listed |

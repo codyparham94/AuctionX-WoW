@@ -1335,7 +1335,7 @@ local function DrawRow(row, e)
     end
     local y = r.soldY
     c[8]:SetText(
-      y and (r.soldYExact and ("%d"):format(y) or ("|cff999999~" .. (y >= 10 and ("%d"):format(y) or ("%.1f"):format(y)) .. "|r"))
+      y and (r.soldYExact and ("%d"):format(y) or ("|cff999999" .. (y >= 10 and ("%d"):format(y) or ("%.1f"):format(y)) .. "|r"))
         or "|cff777777?|r"
     )
     -- Learn: skill needed to learn it ("~" = not known, at most this). Red when

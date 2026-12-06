@@ -181,7 +181,7 @@ count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua
   aren't zeros. Cached per `h.t` + hour. Cancels count as sales (the API can't tell them apart).
 - `AX.SoldYesterday(id)` -> units, exact: exact when >= 20 of yesterday's 24 h are covered and none estimated;
   else yesterday scaled from >= 6 covered hours; else `GonePerDay`. Crafts table column "Sold yday"
-  (`r.soldY`, `r.soldYExact`; estimates grey with `~`); expanded craft's sales line adds `SoldLine` (yesterday,
+  (`r.soldY`, `r.soldYExact`; estimates grey, no `~` since the user asked, 2026-12-06); expanded craft's sales line adds `SoldLine` (yesterday,
   last 24 h, 7-day rate).
 - `AX.GonePerDay(id)` = `AX.Sold(id).perDay` -> history qty drops between points <= 48 h apart
   (`GoneFromHistory`; net drop, so reposts hide sales and expiries count) -> units gone
