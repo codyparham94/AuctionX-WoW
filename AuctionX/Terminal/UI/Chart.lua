@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: chart tab (watchlist, candlestick chart, market depth, alerts)
 -- AuctionX: AX is the addon's namespace (the Custom sell box calls AX.Post). It must be
 -- a local here: there is no global AX, and a missing one stopped the whole window building.
@@ -844,7 +844,7 @@ end
 
 local function bagEntry(id)
   local P = AX.Post
-  if #P.items == 0 then P.Rebuild() end
+  if #P.items == 0 or P.stale then P.Rebuild() end
   for _, o in ipairs(P.items) do
     if o.id == id then return o end
   end

@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: move the Auction House's buy confirmations (and any other
 -- popup that opens at the AH). Hold Alt and drag the popup by its background: it
 -- opens there from then on. /axt buypopup reset puts them all back.
@@ -184,8 +184,11 @@ local function ahShowing()
 end
 local watch = CreateFrame("Frame")
 local wasDown = false
+-- (runs while an AH window shows or a move is under way, then hides itself till the AH
+-- opens again: shown at load for a /reload at the AH)
+FI:On("FI_AH_OPEN", function() watch:Show() end)
 watch:SetScript("OnUpdate", function()
-  if not moving and not ahShowing() then wasDown, P.restored = false, false; return end
+  if not moving and not ahShowing() then wasDown, P.restored = false, false; watch:Hide(); return end
   if not P.restored then P.restored = true; P:Restore() end
   local down = IsMouseButtonDown("LeftButton")
   if down and not wasDown and IsAltKeyDown() and not moving then startMove()

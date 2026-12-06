@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: the quick-buy key's buttons and its status line at the AH.
 -- Macro (the same shape as a hand-made AH buy macro):
 --   /click AXTBuy
@@ -158,7 +158,7 @@ FI:On("FI_QUICKBUY", function() FI:Debounce("quickbuyStatus", 0.05, update) end)
 FI:On("FI_AH_OPEN", function() C_Timer.After(0.5, update) end)
 -- a fresh list goes stale after a few seconds: keep the line honest while the AH is open
 local tick = 0
-CreateFrame("Frame"):SetScript("OnUpdate", function(_, dt)
+FI:OnlyAtAH(CreateFrame("Frame")):SetScript("OnUpdate", function(_, dt)
   if not FI.ahOpen then return end
   tick = tick + dt
   if tick < 1 then return end

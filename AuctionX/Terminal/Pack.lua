@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: daily prices from Blizzard's auction house data.
 -- They come in their own addons, one per market (AuctionXData_US_PvP_Horde ...), built
 -- by tools/prices.py. Only yours are loaded: your faction's at login, the neutral one the
@@ -317,6 +317,10 @@ function FI:Price(itemID, realm)
   return own and own.mkt
 end
 
+-- item -> { n = #h, hour, last = newest point's time, v = usual price } (weak: items
+-- that go away take their entry with them)
+local usualCache = setmetatable({}, { __mode = "k" })
+
 ---What one is worth when you own it (Net Worth: bags, bank, mail, auctions up). The
 ---market price is the cheapest listings right now, and on a thin market that can be a
 ---single listing at ten times what it ever sells for: one such item made a bag "worth"
@@ -331,7 +335,20 @@ function FI:ValuePrice(itemID, realm)
   local it = self:Item(itemID, realm)
   if not it then return now end
   local t = time()
-  local usual = FI.History.RecentValue(it, t, 3) or FI.History.FairValue(it, t)
+  -- The usual price only moves when the item's history grows or the hour turns, so it's
+  -- kept per item till then: Net Worth asks for every item you own after each loot,
+  -- and a hovered bag tooltip asks five times a second (AuctionX 3.18.0).
+  local h = it.h
+  local n = h and #h or 0
+  local hour = math.floor(t / 3600)
+  local c = usualCache[it]
+  local usual
+  if c and c.n == n and c.hour == hour and c.last == (h and h[n - 3]) then
+    usual = c.v
+  else
+    usual = FI.History.RecentValue(it, t, 3) or FI.History.FairValue(it, t)
+    usualCache[it] = { n = n, hour = hour, last = h and h[n - 3], v = usual }
+  end
   if usual and usual > 0 and usual < now then return usual end
   return now
 end

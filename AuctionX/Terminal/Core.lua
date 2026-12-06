@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: core (saved data, helpers, events, slash commands)
 
 -- The ---@ comments are type annotations for the Lua language server (editor
@@ -710,6 +710,17 @@ local function ahHidden()
 end
 FI:On("AUCTION_HOUSE_SHOW", ahShown)
 FI:On("AUCTION_HOUSE_CLOSED", ahHidden)
+
+---Runs a frame's OnUpdate only while the AH is open: a frame that's shown runs its
+---OnUpdate every frame of the game, even when it returns at once (AuctionX 3.18.0).
+---@param frame table
+---@return table frame
+function FI:OnlyAtAH(frame)
+  frame:SetShown(FI.ahOpen == true)
+  FI:On("FI_AH_OPEN", function() frame:Show() end)
+  FI:On("FI_AH_CLOSED", function() frame:Hide() end)
+  return frame
+end
 
 -- ---------------------------------------------------------------------------
 -- Slash commands

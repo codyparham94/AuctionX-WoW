@@ -264,6 +264,7 @@ function P.ClickOnly()
 end
 
 function P.Rebuild()
+  P.stale = nil
   P.items = AX.BagItems()
   local have = {}
   for _, e in ipairs(P.items) do
@@ -576,8 +577,20 @@ AX.On("AUCTION_MULTISELL_FAILURE", function()
   Refused(nil, "the auction house stopped part way")
 end)
 
+-- Bags change all the time out in the world (loot, quests, vendors) and pricing every
+-- bag item each time was work for nothing: the list is only used at the AH or on the Post
+-- from bags page, and both rebuild it when they open. Away from them it's just marked
+-- stale (AuctionX 3.18.0).
+local function AtAH()
+  local T = AX.Terminal
+  return (T and T.ahOpen) or (AuctionHouseFrame and AuctionHouseFrame:IsShown()) or false
+end
 local function Settle()
-  P.Rebuild()
+  if AtAH() or P.watching then
+    P.Rebuild()
+  else
+    P.stale = true
+  end
 end
 AX.On("AUCTION_HOUSE_SHOW", function()
   wipe(inflight)

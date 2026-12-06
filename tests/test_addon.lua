@@ -2453,4 +2453,79 @@ do
   C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction = savedCancel, savedCan
   T.ahOpen, T.ahMarket = wasOpen, wasMarket
 end
+-- Light away from the AH (3.18.0): frame timers only at the AH, no bag post list out in
+-- the world, the usual price kept per item, Net Worth's log without per-item tables
+do
+  local T = AX.Terminal
+  -- a frame given to OnlyAtAH runs only while the AH is open
+  local shown
+  local f = {
+    SetShown = function(_, v)
+      shown = v
+    end,
+    Show = function()
+      shown = true
+    end,
+    Hide = function()
+      shown = false
+    end,
+  }
+  local wasOpen = T.ahOpen
+  T.ahOpen = false
+  T:OnlyAtAH(f)
+  eq(shown, false, "AH timer hidden away from the AH")
+  T:Fire("FI_AH_OPEN")
+  eq(shown, true, "AH timer runs at the AH")
+  T:Fire("FI_AH_CLOSED")
+  eq(shown, false, "AH timer stops when the AH closes")
+  -- bag changes away from the AH only mark the post list stale
+  local P = AX.Post
+  local savedAH, savedShown, savedChange = AuctionHouseFrame, MOCK_SHOWN, P.onChange
+  AuctionHouseFrame, MOCK_SHOWN, P.onChange = nil, false, nil
+  P.Rebuild()
+  local before = P.items
+  fire("BAG_UPDATE_DELAYED")
+  eq(P.stale, true, "post list stale after a bag change in the world")
+  eq(P.items, before, "post list not rebuilt in the world")
+  P.watching = true
+  fire("BAG_UPDATE_DELAYED")
+  eq(P.stale, nil, "rebuilt while the Post from bags page shows")
+  eq(P.items ~= before, true, "new post list")
+  P.watching = false
+  AuctionHouseFrame, MOCK_SHOWN, P.onChange = savedAH, savedShown, savedChange
+  T.ahOpen = wasOpen
+  -- the usual price is worked out once per item until its history grows or the hour turns
+  local H = T.History
+  local realm = T:Market("home")
+  local id = 990001
+  local t0 = time()
+  local h = {}
+  for k = 1, 12 do
+    local tp = t0 - (13 - k) * 3600
+    h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = tp, 10000, 5, 0
+  end
+  realm.items[id] = { h = h, mkt = 40000, seen = t0 - 60, qty = 5 }
+  local calls, real = 0, H.RecentValue
+  H.RecentValue = function(...)
+    calls = calls + 1
+    return real(...)
+  end
+  local v1 = T:ValuePrice(id, realm)
+  local v2 = T:ValuePrice(id, realm)
+  eq(v1, 10000, "worth is the usual price under a far higher market")
+  eq(v2, v1, "same worth from the kept value")
+  eq(calls, 1, "usual price worked out once")
+  h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = t0 - 30, 20000, 5, 0
+  T:ValuePrice(id, realm)
+  eq(calls, 2, "worked out again once the history grows")
+  H.RecentValue = real
+  realm.items[id] = nil
+  -- Net Worth's log totals the same without building the per-item table
+  local Pf = T.Portfolio
+  for _, who in ipairs(Pf:Characters()) do
+    local full, lean = Pf:Character(who, "home"), Pf:Character(who, "home", true)
+    eq(lean.total, full.total, "lean total matches for " .. who)
+    eq(next(lean.held), nil, "lean: no held table")
+  end
+end
 print("all addon tests passed")

@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.17.1**.
+covers every feature of version **3.18.0**.
 
 Contents
 
@@ -725,6 +725,12 @@ tells you whether AuctionX sees TSM's prices.
 
 **A page says "AuctionX page error", or chat says a page failed to build.** That page hit a bug; the other
 pages still work. Send the message (or a screenshot) so it can be fixed.
+
+**Does AuctionX slow my game down away from the auction house?** It shouldn't, since 3.18.0. Out in the world
+AuctionX runs no timers at all; after you loot or your gold changes it updates your net worth and bag counts a
+few seconds later in well under a millisecond, and item tooltips add their lines in a few hundredths of a
+millisecond. (Before 3.18.0, valuing your net worth after each loot could take ~20-30 ms, a small hitch.) What it
+does use is memory: your saved price history, about 60 MB for 30 days of full scans, loaded with the game.
 
 **My data didn't save.** The game writes addon data only on `/reload`, logout or a normal exit, not on a crash.
 

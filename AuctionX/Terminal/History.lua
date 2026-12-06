@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: price history, statistics and the AuctionX Index level
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -968,9 +968,14 @@ local function dailyValues(it, now, days)
   local h = it.h
   if not h then return {} end
   local byDay, order = {}, {}
-  for i = 1, #h, STRIDE do
+  -- newest first, stopping at the window's start (it.h is kept in time order, see
+  -- H.Repair): an item's whole history used to be walked for a 3-day value, which made
+  -- Net Worth and every tooltip hover cost ~0.15 ms an item (AuctionX 3.18.0)
+  local span = days * DAY
+  for i = #h - (#h - 1) % STRIDE, 1, -STRIDE do
     local t, m = h[i], h[i + 1]
-    if m > 0 and now - t <= days * DAY and t ~= it.seen and not H.Bad(h, i) then
+    if now - t > span then break end
+    if m > 0 and t ~= it.seen and not H.Bad(h, i) then
       local d = math.floor(t / DAY)
       local e = byDay[d]
       if not e then
@@ -982,6 +987,9 @@ local function dailyValues(it, now, days)
       if m < e.low then e.low = m end
     end
   end
+  -- (found newest first: put them back in time order)
+  local n = #order
+  for i = 1, math.floor(n / 2) do order[i], order[n + 1 - i] = order[n + 1 - i], order[i] end
   for _, e in ipairs(order) do e.value = e.sum / e.n end
   -- a day 4x above (or a quarter of) the item's median day is left out: a run of troll
   -- listings (a new item listed only at 400,000g for its first days) isn't its price
@@ -1028,10 +1036,11 @@ function H.FairValue(it, now)
   local h = it.h
   if not h then return nil end
   local first, last, points = nil, nil, 0
-  for i = 1, #h, STRIDE do
-    if h[i + 1] > 0 and now - h[i] <= 14 * DAY and h[i] ~= it.seen then
-      first = first or h[i]
-      last = h[i]
+  for i = #h - (#h - 1) % STRIDE, 1, -STRIDE do
+    if now - h[i] > 14 * DAY then break end
+    if h[i + 1] > 0 and h[i] ~= it.seen then
+      first = h[i]
+      last = last or h[i]
       points = points + 1
     end
   end

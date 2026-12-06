@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.17.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.18.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -62,6 +62,21 @@ docs/                this file, USER_GUIDE.md
    `Terminal/` starts with a "Modified for AuctionX on <date>" line (GPL 2a); keep it, and add to it when you
    change a file. The upstream files carry no copyright notices, so nothing else has to stay. Never name the
    upstream addon in code, docs, commits or PRs.
+
+### Performance away from the AH (3.18.0)
+Out in the world AuctionX should cost next to nothing. Rules: no always-shown frame with an `OnUpdate`
+(a shown frame's OnUpdate runs every game frame even if it returns at once): AH-only tickers go through
+`FI:OnlyAtAH(frame)` (Terminal/Core.lua: shown on `FI_AH_OPEN`, hidden on `FI_AH_CLOSED`; used by QuickBuy.lua's
+two tickers, UI/QuickBuy.lua's status tick, Scanner.lua's `auto`), slice workers `Show()` when they have a job and
+`Hide()` when done, and UI/AuctionPopups.lua's Alt-drag `watch` hides itself when no AH shows and no move is on.
+Event handlers that fire while questing (`BAG_UPDATE_DELAYED`, `PLAYER_MONEY`, loot, casts, tooltips) must be
+cheap or debounced, and must not walk price history per item without a cache. History walks in `dailyValues` /
+`FairValue` go newest first and stop at the window (relies on `it.h` time order). Measure with
+`python tools/perf_bench.py <SavedVariables/AuctionX.lua> [realm]` (offline: stub API + real saved data; reports
+memory, idle cost, 5 simulated minutes of questing, tooltip hovers and the costliest handlers). 3.17.1 -> 3.18.0 on
+the maintainer's data: questing CPU ~260 -> ~14 ms a minute, worst frame ~28 -> ~1 ms (Net Worth's log re-priced
+every owned item 5 s after each loot), garbage ~9.2 MB -> ~0.4 MB a minute, always-on OnUpdates 5 -> 0, tooltip
+refresh 0.15 -> 0.03 ms. Memory (~66 MB) is almost all saved price history and was not changed.
 
 ## 3. Load order and module map
 
@@ -308,7 +323,9 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 ### Post (Post.lua + Terminal/UI/PostBags.lua)
 No window of its own: `AX.Post.items` = unbound, `IsSellItemValid` bag items grouped by id, sorted by value,
 each priced `AX.BagPostPrice` (lowest current listing), rebuilt on AH open, `BAG_UPDATE_DELAYED` and
-`AUCTION_HOUSE_AUCTION_CREATED`; `AX.Post.ticked[id]`; `AX.Post.onChange` redraws the page. The terminal page
+`AUCTION_HOUSE_AUCTION_CREATED`. Since 3.18.0 `BAG_UPDATE_DELAYED` rebuilds only at the AH (`FI.ahOpen` or
+`AuctionHouseFrame` shown) or while the Post from bags page shows (`P.watching`, set in its OnShow/OnHide);
+elsewhere it sets `P.stale`, and readers rebuild when stale (`P.Rebuild` clears it; Chart.lua `bagEntry`); `AX.Post.ticked[id]`; `AX.Post.onChange` redraws the page. The terminal page
 (`FI.PostTab`, sidebar "Post from bags") is a sortable table (check, item, Qty, Lowest listing, vs usual =
 price / `AX.Usual` - 1, Total), All / None, duration pills, a gold **Post** button calling `AX.PostClick`
 (label "Post all (n)", "Stop" while it runs, "Confirm post", or "Post <item> (n left)" when click-only), and
@@ -540,9 +557,11 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     cheapest price (nil without both books); `H.Record` uses it when `it.dt == prevT`. `it.goneAt` = the scan that
     found none listed. `H.RecentValue` also returns the day count.
   - Pack.lua: `FI:ValuePrice(id, realm)` = min(`FI:Price`, `RecentValue(3)` or `FairValue`): used by Net Worth,
-    Ledger bag/bank totals and the tooltip line `usual` ("Worth (usual price)", when < 0.67 x market).
+    Ledger bag/bank totals and the tooltip line `usual` ("Worth (usual price)", when < 0.67 x market). The usual
+    price is kept per item (weak `usualCache[it]`, 3.18.0) until `#it.h`, its newest point or the hour changes.
   - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
-    line, unrealized gains from `L:Summary(0, who).open`). `L:Data(who)` and `L:Summary(since, who)` take a character.
+    line, unrealized gains from `L:Summary(0, who).open`). `P:Character(who, which, lean)` / `P:All(which, lean)`:
+    `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it. `L:Data(who)` and `L:Summary(since, who)` take a character.
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
@@ -749,6 +768,8 @@ start A-Z); `missing` rows always last; nil values last.
   tab draws. Add a section per feature; tests reach internals via exported tables (`AX.crateOpen`,
   `AX.skillOpen`, `AX.raidOpen`, `AX.rawOpen`, `AX.writOpen`, `AX.cartBuy`, `AX.chartPages`, `AX.candleWin`).
 - `python tests/test_parser.py`.
+- `python tools/perf_bench.py <path to SavedVariables/AuctionX.lua> [realm]`: cost away from the AH (see section 2,
+  "Performance away from the AH"). Never commit the SavedVariables file.
 - `stylua --check .` and `luacheck .` locally if available.
 
 ## 11. Release flow
