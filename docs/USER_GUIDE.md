@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.16.1**.
+covers every feature of version **3.17.0**.
 
 Contents
 
@@ -480,6 +480,13 @@ now"). It won't buy while a watch scan is running.
 
 ## 9. At the auction house
 
+**Crafting at the auction house.** The game's profession windows (Tailoring, Cooking, Enchanting and the
+rest) open and stay open while the auction house is open, and opening one no longer closes the auction house.
+Drag a profession window by its title or border to move it; AuctionX remembers the spot. The first time, with
+the auction house open, it opens at the right side of the screen so it doesn't sit under the AuctionX window.
+Click either window to bring it to the front. `/ax craftwin reset` puts the profession windows back where they
+started.
+
 **Post from bags** (a page of the terminal, first under Portfolio; `/ax post` or the **Sell** button at the
 top right, next to Refresh, opens it). Every item in your bags
 that can be auctioned, priced at the lowest listing someone else has up now (from your last scan, else TSM's
@@ -567,6 +574,9 @@ again after each auction house visit. It has a sidebar of pages:
   play). Log in on each alt once, and open your bank and mailbox once, so it can count them. Item tooltips get a
   **Worth (usual price)** line when the market right now is far above normal; the bag and bank totals use it.
 - **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
+  Each auction on the Auctions page has a **Cancel** button at the right end of its row: one click cancels that
+  one auction (the game needs a click for each). It works while you're at the Auction House the auction is on,
+  the item comes back by mail, and the deposit isn't refunded. The button shows "..." until the game confirms.
   Disenchants are logged as you cast them, and after you close your mailbox or bank the P&L checks what you
   really have (bags, gear, bank, mailbox, auctions): anything it still held beyond that is written off as a loss
   ("Gone"), so gear you bought and disenchanted no longer sits there as "held". `/axt pnl check` runs that check
@@ -625,6 +635,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | open the Post from bags page |
 | `/ax theme [name or number]` | list the color themes, or pick one (also in Options) |
+| `/ax craftwin reset` | profession windows back to their default spot (drag them to move them) |
 | `/ax prices` | where prices come from (your scans, shared history, TSM) and the TSM download tip |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |

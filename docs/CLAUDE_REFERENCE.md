@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.16.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.17.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -88,6 +88,7 @@ docs/                this file, USER_GUIDE.md
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Window.lua | keeps the game's AH window open but out of sight while the terminal shows (alpha 0, off screen) | `TuckAH`, `AHTucked` |
+| CraftWindow.lua | game profession windows (`TradeSkillFrame`, `CraftFrame`, `ProfessionsFrame`) out of the UI panel manager so they stay open with the AH; draggable, spot saved | `FreeCraftWindow`, `ResetCraftWindows`, `CRAFT_WINDOWS` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
 
 `AX.SortRows` is stable (ties keep input order) so rows don't swap between refreshes; PanelKit `Fill` redoes
@@ -381,6 +382,20 @@ the tuck is pending until `AUCTION_HOUSE_SHOW`. `AUCTION_HOUSE_CLOSED` puts it b
 window move/size, market cards and Auctions/Browse columns were removed in 3.0.0 (dead behind the terminal);
 `AX.HistoryPoints` now lives in Core.lua and `AX.LowestOther` in Post.lua.
 
+### Profession windows beside the AH (CraftWindow.lua, 3.17.0)
+The game's panel manager puts `TradeSkillFrame`/`CraftFrame` in the "left" slot and `AuctionHouseFrame` in
+"doublewide", so opening a profession closed the AH (and with it the docked terminal) and opening the AH closed
+the profession. `AX.FreeCraftWindow(name)` (on `ADDON_LOADED` of any `Blizzard_*` addon, which comes inside
+LoadAddOn before the first show, plus `PLAYER_LOGIN`, `TRADE_SKILL_SHOW`, `CRAFT_SHOW`) sets the frame's own
+`UIPanelLayout-defined`=true, `-enabled`=false, `-area`/`-pushable`/`-whileDead`=nil, so `GetUIPanelWindowInfo`
+returns nil and Show/HideUIPanel just Show/Hide it. `UIPanelWindows` itself is not touched. Also: added to
+`UISpecialFrames` (Escape), movable + clamped, strata HIGH + toplevel (same as the terminal, so a click raises
+either), drag with left button on any empty part (OnDragStart/Stop hooks; `SetUserPlaced(false)`). Spot saved in
+`settings.craftWin[frameName] = {point, relPoint, x, y}` and applied on every OnShow; with no saved spot it opens at
+the right edge of the screen (`TOPRIGHT`, -20, `TOP_OFFSET`) when `AuctionXTerminalFrame` is shown, else the game's
+left-panel spot. `/ax craftwin reset` (`AX.ResetCraftWindows`) clears the spots. Not confirmed in game yet: if the
+client's panel manager ignores frame attributes, the fallback is a nil entry in `UIPanelWindows` (taint risk).
+
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
 `UI/Main.lua`, 1200x654, min 1102x614: the body is then `W` = 942 wide). `UI:Build` builds each page
@@ -450,7 +465,13 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
-  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
+  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Cancel
+  (3.17.0): each row of UI/Auctions.lua has a Cancel button (`r.cancel`, right end; columns shifted by `SHIFT`)
+  -> `A:Cancel(e)` in Auctions.lua: one click = one cancel, only with `FI.ahOpen` and `e.m == FI.ahMarket`;
+  `C_AuctionHouse.CancelAuction(e.aid)` (after `CanCancelAuction`), else the classic owner-list line with the
+  same item/size/buyout via `CancelAuction(i)` (one at a time, `cancelBusy` cleared by the next owned-list
+  update; owner list not loaded -> `A:Query()` and ask for another click). `e.cancelAt` -> `A.Cancelling(e)`
+  shows "..." for 10 s; `AUCTION_CANCELED` -> `A:OnCanceled` drops the row. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
   Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
