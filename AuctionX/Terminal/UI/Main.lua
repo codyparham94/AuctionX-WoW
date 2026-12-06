@@ -105,9 +105,8 @@ local function window()
 end
 
 -- ---------------------------------------------------------------------------
--- Options: a button in the title bar and the panel that drops from it. It holds the
--- item tooltip's choices: whether AuctionX adds anything to tooltips at all, and
--- which lines (FI.TOOLTIP_LINES in Tooltip.lua).
+-- Options: a button in the title bar and the panel that drops from it (disenchanting,
+-- theme, price history). AuctionX adds no price block to item tooltips (removed 2026-12-06).
 -- ---------------------------------------------------------------------------
 local OPT_PAD, OPT_ROW, OPT_INDENT = 12, 26, 16
 
@@ -145,23 +144,6 @@ local function buildOptions(f, level)
     toggles[#toggles + 1] = t
   end
 
-  width = math.max(width, row(W.Heading(panel, "Item Tooltip")))
-  y = y - 22
-  toggle("Show AuctionX prices on item tooltips", "Off: AuctionX adds nothing to tooltips (the same as /axt tooltip off).",
-    function() return FI.settings.tooltip and true or false end,
-    function(on) FI.settings.tooltip = on end)
-  for _, line in ipairs(FI.TOOLTIP_LINES) do
-    toggle(line.label, line.hint,
-      function()
-        local lines = FI.settings.tooltipLines
-        return not lines or lines[line.key] ~= false
-      end,
-      function(on)
-        FI.settings.tooltipLines = FI.settings.tooltipLines or {}
-        FI.settings.tooltipLines[line.key] = on
-      end, OPT_INDENT)
-  end
-  y = y - 8
   width = math.max(width, row(W.Heading(panel, "Disenchanting")))
   y = y - 22
   toggle("I disenchant at an Arcane Salvager", function()

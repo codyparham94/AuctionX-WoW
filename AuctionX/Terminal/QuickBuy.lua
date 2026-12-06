@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: one-key refresh, then buy (modern Auction House, commodities).
 -- Set a price cap for an item (/axt buycap 1g50s with it open at the AH), then press
 -- one macro (/click AXTBuy LeftButton 1) as often as you like. Each press does the
@@ -357,7 +357,7 @@ function Q:SendQueued()
 end
 FI:On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() Q:SendQueued() end)
 local qtick = 0
-CreateFrame("Frame"):SetScript("OnUpdate", function(_, dt)
+FI:OnlyAtAH(CreateFrame("Frame")):SetScript("OnUpdate", function(_, dt)
   if not Q.queued then return end
   qtick = qtick + dt
   if qtick < 0.1 then return end
@@ -388,7 +388,8 @@ function Q:WatchStuck()
   FI:Fire("FI_QUICKBUY", "retry")
 end
 local stick = 0
-CreateFrame("Frame"):SetScript("OnUpdate", function(_, dt)
+FI:On("FI_AH_CLOSED", function() Q.loadingSince = nil end)
+FI:OnlyAtAH(CreateFrame("Frame")):SetScript("OnUpdate", function(_, dt)
   if not FI.ahOpen then
     Q.loadingSince = nil
     return

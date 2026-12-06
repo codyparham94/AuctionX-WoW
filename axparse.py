@@ -207,6 +207,9 @@ CREATE TABLE IF NOT EXISTS plan (id INTEGER PRIMARY KEY CHECK (id = 1), t INTEGE
 CREATE TABLE IF NOT EXISTS vendor (id INTEGER PRIMARY KEY, price REAL);
 CREATE TABLE IF NOT EXISTS hourly (house TEXT, hour INTEGER, auctions INTEGER, data BLOB,
     PRIMARY KEY (house, hour)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS api_last (house TEXT PRIMARY KEY, t INTEGER, data BLOB);
+CREATE TABLE IF NOT EXISTS sales (house TEXT, t INTEGER, dt INTEGER, exact INTEGER, data BLOB,
+    PRIMARY KEY (house, t)) WITHOUT ROWID;
 """
 
 
@@ -543,18 +546,130 @@ def api_snapshot(cfg, since=None):
     rows += com if isinstance(com, list) else _get_json(url + "/commodities" + q, h)[0].get("auctions") or []
     lm = headers.get("Last-Modified")
     t = int(email.utils.parsedate_to_datetime(lm).timestamp()) if lm else int(time.time())
-    return api_ladders(rows), len(rows), t, lm
+    return api_ladders(rows), len(rows), t, lm, api_auctions(rows)
 
 
-def store_api(db, house, t, lad, n=None, now=None):
-    """Stores one snapshot as a detailed 'api' scan (once per t) and prunes expired Blizzard data."""
+def store_api(db, house, t, lad, n=None, now=None, auctions=None):
+    """Stores one snapshot as a detailed 'api' scan (once per t), the units sold since the previous
+    snapshot (`auctions` = api_auctions of it) and prunes expired Blizzard data."""
     if lad and not db.execute("SELECT 1 FROM scans WHERE house=? AND t=? AND kind='api'", (house, t)).fetchone():
         sid = db.execute("INSERT INTO scans (house, t, kind, source, auctions, summary, pc) VALUES "
                          "(?,?,'api','Blizzard API',?,0,?)", (house, t, n, PC)).lastrowid
         _store_scan(db, sid, house, t, "api", lad)
         _rebuild_daily(db, {(house, t // 86400)})
+        if auctions:
+            record_sales(db, house, t, auctions)
     prune_api(db, now or int(time.time()))
     db.commit()
+
+
+# --------------------------------------------------------------------------
+# Units sold, from consecutive Blizzard API snapshots. Each auction has an id:
+# one whose quantity dropped was bought from; one that is gone was bought out
+# (or cancelled: the API can't tell those apart) unless it may have run out of
+# time, judged from its time-left band in the earlier snapshot. Sales land in
+# `sales` (one row per snapshot, {item: units}); the addon gets them hourly as
+# AuctionX_History.sold. Before a house has two snapshots with ids, the drop
+# in each price tier between two stored API scans stands in (exact = 0:
+# expiries count as sales there).
+# --------------------------------------------------------------------------
+SALES_GAP = 6 * 3600  # snapshots further apart than this: no sales counted for the gap
+SALES_DAYS = 8  # hours of sales sent to the addon (yesterday in any time zone + a 7-day rate)
+# an auction in this band may have expired if the snapshots are at least this many seconds apart
+TIME_LEFT_MIN = {"SHORT": 0, "MEDIUM": 1800, "LONG": 7200, "VERY_LONG": 43200}
+
+
+def api_auctions(rows):
+    """Blizzard auction rows -> {auction id: "item,qty,time_left"}, {} when the rows carry no ids."""
+    out = {}
+    for a in rows:
+        item = a.get("item")
+        item = item.get("id") if isinstance(item, dict) else item
+        if a.get("id") is not None and item:
+            out[int(a["id"])] = "%d,%d,%s" % (int(item), a.get("quantity") or 1, a.get("time_left") or "")
+    return out
+
+
+def sold_between(before, after, dt):
+    """{item: units} bought between two api_auctions maps taken `dt` seconds apart."""
+    sold = {}
+    for aid, v in before.items():
+        item, q, left = v.split(",")
+        q, now = int(q), after.get(aid)
+        if now is not None:
+            gone = q - int(now.split(",")[1])
+        else:
+            gone = q if dt < TIME_LEFT_MIN.get(left, 0) else 0
+        if gone > 0:
+            sold[int(item)] = sold.get(int(item), 0) + gone
+    return sold
+
+
+def record_sales(db, house, t, auctions):
+    """Sales since the house's previous snapshot into `sales`; keeps this snapshot for next time."""
+    prev = db.execute("SELECT t, data FROM api_last WHERE house=?", (house,)).fetchone()
+    if prev and 0 < t - prev[0] <= SALES_GAP:
+        sold = sold_between(unpack(prev[1]), auctions, t - prev[0])
+        db.execute("INSERT OR REPLACE INTO sales (house, t, dt, exact, data) VALUES (?,?,?,1,?)",
+                   (house, t, t - prev[0], pack(sold)))
+    if not prev or t > prev[0]:
+        db.execute("INSERT OR REPLACE INTO api_last (house, t, data) VALUES (?,?,?)", (house, t, pack(auctions)))
+
+
+def backfill_sales(db, now=None):
+    """Tier-drop estimates (exact = 0) for stored API scan pairs of the last SALES_DAYS that have no
+    sales row yet. Returns the rows added."""
+    now = now or int(time.time())
+    added = 0
+    for (house,) in db.execute("SELECT DISTINCT house FROM scans WHERE kind='api'").fetchall():
+        have = {t for (t,) in db.execute("SELECT t FROM sales WHERE house=?", (house,))}
+        scans = db.execute("SELECT id, t FROM scans WHERE house=? AND kind='api' AND t>=? ORDER BY t",
+                           (house, now - SALES_DAYS * 86400 - SALES_GAP)).fetchall()
+        prev, prev_lad = None, None
+        for sid, t in scans:
+            lad = None
+            if prev and t not in have and 0 < t - prev[1] <= SALES_GAP and t >= now - SALES_DAYS * 86400:
+                before, lad = prev_lad or scan_ladders(db, prev[0]), scan_ladders(db, sid)
+                sold = {k: n for k, s in before.items() if (n := gone_units(s, lad.get(k, "")))}
+                db.execute("INSERT INTO sales (house, t, dt, exact, data) VALUES (?,?,?,0,?)",
+                           (house, t, t - prev[1], pack(sold)))
+                added += 1
+            prev, prev_lad = (sid, t), lad
+    db.execute("DELETE FROM sales WHERE t<?", (now - API_KEEP,))
+    db.commit()
+    return added
+
+
+def sold_lua(db, now):
+    """The `sold` part of AuctionX_History: { [house] = { s = first UTC hour, c = "coverage per hour",
+    i = { [itemId] = "hourGap,units;..." } } }, base 36. Coverage, one character per hour from s:
+    0 = no data, 1 = counted from auction ids, 2 = estimated from tier drops (expiries included)."""
+    out = ["sold = {"]
+    start = (now - SALES_DAYS * 86400) // 3600
+    for (house,) in db.execute("SELECT DISTINCT house FROM sales ORDER BY house").fetchall():
+        cover, items = {}, {}
+        for t, dt, exact, blob in db.execute("SELECT t, dt, exact, data FROM sales WHERE house=? AND t>=? "
+                                             "ORDER BY t", (house, start * 3600)):
+            for h in range(max(start, (t - dt) // 3600), t // 3600 + 1):
+                if cover.get(h) != "1":
+                    cover[h] = "1" if exact else "2"
+            for item_id, n in unpack(blob).items():
+                by = items.setdefault(item_id, {})
+                by[t // 3600] = by.get(t // 3600, 0) + int(n)
+        if not cover:
+            continue
+        last = max(cover)
+        out.append('[%s] = { s = %d, c = "%s", i = {' % (json.dumps(house), start, "".join(
+            cover.get(h, "0") for h in range(start, last + 1))))
+        for item_id, by in sorted(items.items()):
+            prev, enc = start, []
+            for hour in sorted(by):
+                enc.append("%s,%s" % (b36(hour - prev), b36(by[hour])))
+                prev = hour
+            out.append('[%d]="%s",' % (item_id, ";".join(enc)))
+        out.append("} },")
+    out.append("},")
+    return out
 
 
 FUTURE_SLACK = 3600  # a scan later than this past "now" has a wrong time
@@ -591,10 +706,10 @@ def fetch_api(db_path, cfg, since=None):
     snap = api_snapshot(cfg, since)
     if not snap:
         return 0, since
-    lad, n, t, lm = snap
+    lad, n, t, lm, auctions = snap
     db = connect(db_path)
     try:
-        store_api(db, cfg["house"], t, lad, n)
+        store_api(db, cfg["house"], t, lad, n, auctions=auctions)
     finally:
         db.close()
     return len(lad), lm
@@ -1131,6 +1246,7 @@ def history_lua(db, now=None):
     out = ["-- Generated by axparse.py from the shared price database. Do not edit.",
            "AuctionX_History = { v = 1, t = %d," % now]
     out += timed_lua(db, now)
+    out += sold_lua(db, now)
     out.append("houses = {")
     for (house,) in db.execute("SELECT DISTINCT house FROM scans ORDER BY house").fetchall():
         out.append("[%s] = {" % json.dumps(house))
@@ -1222,6 +1338,8 @@ def run(sv_paths, db_path, json_path, inbox=None, history=()):
             log(f"ingested upload from {pc}")
         if snapshot_tsm(db):
             log("stored new TSM prices")
+        if backfill_sales(db):
+            log("estimated sales for API snapshots without auction ids")
         out = export(db, json_path)
         n = sum(len(h["items"]) for h in out["houses"].values())
         size = write_history(db, history) if history else 0
