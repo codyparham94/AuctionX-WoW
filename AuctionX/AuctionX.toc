@@ -41,7 +41,6 @@ Terminal\Deals.lua
 Terminal\Lab.lua
 Terminal\Loot\Data.lua
 Terminal\Loot.lua
-Terminal\Tooltip.lua
 Terminal\Ledger.lua
 Terminal\Crafting.lua
 Terminal\Import.lua

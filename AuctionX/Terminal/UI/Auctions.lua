@@ -143,29 +143,9 @@ local function makeRow(parent)
     GameTooltip:Show()
   end)
   r.cancel:HookScript("OnLeave", GameTooltip_Hide)
-  r:SetScript("OnEnter", function(self)
-    local e = itemTooltip(self)
-    if not e then return end
-    local soft = C.soft
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddDoubleLine("Auction house", e.m == "neutral" and "Neutral" or "Your faction", soft[1], soft[2], soft[3], 1, 1, 1)
-    if e.posted then GameTooltip:AddDoubleLine("Posted", FI.Ago(e.posted), soft[1], soft[2], soft[3], 1, 1, 1) end
-    local fee = FI.Auctions.Fee(e)
-    if fee then
-      GameTooltip:AddDoubleLine(("AH cut (%d%%) if it sells"):format(FI.Auctions.CutRate(e.m) * 100), FI.Coins(fee), soft[1], soft[2], soft[3], 1, 1, 1)
-    end
-    if e.dep then
-      GameTooltip:AddDoubleLine("Deposit", FI.Coins(e.dep) .. " (back if it sells, lost if not)", soft[1], soft[2], soft[3], 1, 1, 1)
-    else
-      GameTooltip:AddLine("Deposit unknown: AuctionX notes it when you post an auction.", 0.55, 0.58, 0.64, true)
-    end
-    if e.sold then
-      GameTooltip:AddDoubleLine("Sold", e.soldAt and FI.Ago(e.soldAt) or "while you were away", soft[1], soft[2], soft[3], C.up[1], C.up[2], C.up[3])
-    elseif e.expHi and e.expLo and e.expHi - e.expLo >= 300 then
-      GameTooltip:AddLine("The game only tells you a range for how long is left. Each visit to the Auction House narrows it.", 0.55, 0.58, 0.64, true)
-    end
-    GameTooltip:Show()
-  end)
+  -- just the item's own tooltip: the auction-house / AH cut / deposit lines were taken
+  -- off at the user's request (2026-12-06)
+  r:SetScript("OnEnter", function(self) itemTooltip(self) end)
   r:SetScript("OnLeave", GameTooltip_Hide)
   return r
 end

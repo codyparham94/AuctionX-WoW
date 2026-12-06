@@ -492,8 +492,6 @@ end
 ---@field sound boolean
 ---@field flash boolean
 ---@field chatAlerts boolean
----@field tooltip boolean
----@field tooltipLines table<string, boolean>   item tooltip lines by FI.TOOLTIP_LINES key; false hides one
 ---@field buyMinQty number   the smallest listing the quick-buy key takes (/axt quant); 1 takes any
 ---@field guildSync boolean?
 ---@field importAuctionator boolean?
@@ -549,9 +547,6 @@ local defaults = {
     sound = true,
     flash = true,
     chatAlerts = true,
-    tooltip = true,
-    -- which lines the item tooltip shows (Options in the window); see FI.TOOLTIP_LINES
-    tooltipLines = { vendor = true, vendorEach = true, market = true, marketEach = true, tsm = true, de = true, cap = true, qty = true },
     -- the smallest listing the quick-buy key takes (/axt quant 20); 1 takes any
     buyMinQty = 1,
   },
@@ -733,8 +728,8 @@ local help = {
   "/axt alert <item> clear",
   "/axt post <item> [guild|party|raid|say]  - share a price",
   "/axt loot  - dungeon drops worth selling: where they drop, chance and value",
-  "/axt autoscan|dock|sound|tooltip on|off",
-  "/axt options  - what AuctionX adds to item tooltips, line by line (also the Options button in the window)",
+  "/axt autoscan|dock|sound on|off",
+  "/axt options  - disenchanting, theme and price history choices (also the Options button in the window)",
   "/axt theme [name|number]  - the window's color theme (also in Options); no name lists them",
   "/axt minimap on|off|reset  - the button under the minimap",
   "/axt bank  - your bank at market  |  bank on|off|reset (the panel on the bank window; Alt + drag moves it)",
@@ -747,7 +742,7 @@ local help = {
   "/axt sell save [<item> <price each> [x5]]  - keep a price and stack size: click it on the Quick sell panel at the AH, or /axt sell <item>  |  sell list|remove <item>|panel on|off|reset",
   "/axt buypopup move  - drag a box to where the AH Buy popup should open (reset puts it back)",
   "/axt import  - pull price history from Auctionator (also automatic at login; /axt import off)",
-  "/axt tsm  - TradeSkillMaster prices on tooltips and in crafting | /axt tsm on|off|<price source>",
+  "/axt tsm  - TradeSkillMaster prices in crafting | /axt tsm on|off|<price source>",
   "/axt scale 0.9  |  /axt scale reset  - window size (or drag its corner)",
 }
 
@@ -1064,7 +1059,7 @@ SlashCmdList.AXTERMINAL = function(msg)
     FI.UI:CheckLayout()
   elseif cmd == "options" then
     FI.UI:ShowOptions()
-  elseif cmd == "autoscan" or cmd == "dock" or cmd == "sound" or cmd == "tooltip" then
+  elseif cmd == "autoscan" or cmd == "dock" or cmd == "sound" then
     local key = cmd == "autoscan" and "autoScan" or cmd
     FI.settings[key] = onOff(rest:lower(), FI.settings[key])
     FI:Print("%s is now %s.", cmd, FI.settings[key] and "on" or "off")

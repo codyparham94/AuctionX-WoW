@@ -596,7 +596,9 @@ the terminal's Auctions page. `/axt help` lists the terminal's commands.
 ## 10. Everywhere else in the game
 
 - **Item tooltips**: "AuctionX: low X, N listed (age)" on every item AuctionX has seen; on items you own, a
-  "post at" price; and your plan line for plan items.
+  "post at" price; and your plan line for plan items. That's all: AuctionX no longer adds its bigger price block
+  (Vendor, Market, TSM, Disenchant...) at the bottom of item tooltips, and the Options panel no longer has
+  item-tooltip switches. Hovering a row on the Auctions page shows just the item's tooltip.
 - **Profession window**: an **AuctionX** button (top right) opens the window on that profession, and each
   reagent shows its auction house and vendor price, the cheaper in green.
 - **Merchants**: opening one records its prices for crafting materials sold in unlimited stock.
