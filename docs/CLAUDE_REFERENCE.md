@@ -465,7 +465,13 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
-  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Live
+  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Cancel
+  (3.17.0): each row of UI/Auctions.lua has a Cancel button (`r.cancel`, right end; columns shifted by `SHIFT`)
+  -> `A:Cancel(e)` in Auctions.lua: one click = one cancel, only with `FI.ahOpen` and `e.m == FI.ahMarket`;
+  `C_AuctionHouse.CancelAuction(e.aid)` (after `CanCancelAuction`), else the classic owner-list line with the
+  same item/size/buyout via `CancelAuction(i)` (one at a time, `cancelBusy` cleared by the next owned-list
+  update; owner list not loaded -> `A:Query()` and ask for another click). `e.cancelAt` -> `A.Cancelling(e)`
+  shows "..." for 10 s; `AUCTION_CANCELED` -> `A:OnCanceled` drops the row. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
   Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
