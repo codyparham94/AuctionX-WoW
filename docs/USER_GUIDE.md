@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.16.1**.
+covers every feature of version **3.17.0**.
 
 Contents
 
@@ -480,6 +480,13 @@ now"). It won't buy while a watch scan is running.
 
 ## 9. At the auction house
 
+**Crafting at the auction house.** The game's profession windows (Tailoring, Cooking, Enchanting and the
+rest) open and stay open while the auction house is open, and opening one no longer closes the auction house.
+Drag a profession window by its title or border to move it; AuctionX remembers the spot. The first time, with
+the auction house open, it opens at the right side of the screen so it doesn't sit under the AuctionX window.
+Click either window to bring it to the front. `/ax craftwin reset` puts the profession windows back where they
+started.
+
 **Post from bags** (a page of the terminal, first under Portfolio; `/ax post` or the **Sell** button at the
 top right, next to Refresh, opens it). Every item in your bags
 that can be auctioned, priced at the lowest listing someone else has up now (from your last scan, else TSM's
@@ -625,6 +632,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax buy` | one Buy all step (put it in a macro) |
 | `/ax post` | open the Post from bags page |
 | `/ax theme [name or number]` | list the color themes, or pick one (also in Options) |
+| `/ax craftwin reset` | profession windows back to their default spot (drag them to move them) |
 | `/ax prices` | where prices come from (your scans, shared history, TSM) and the TSM download tip |
 | `/ax import` | paste a plan |
 | anything else | prints the list of commands |

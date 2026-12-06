@@ -1458,6 +1458,51 @@ do
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end
+-- profession windows: out of the panel manager (so they don't close the AH), draggable, spot saved
+assert(loadfile(ADDON_DIR .. "/CraftWindow.lua"))("AuctionX", AX)
+do
+  local realUIParent = UIParent
+  UIParent = UIParent or CreateFrame()
+  local ts = CreateFrame()
+  local attrs, hooks, pts = {}, {}, {}
+  ts.GetName = function()
+    return "TradeSkillFrame"
+  end
+  ts.SetAttribute = function(_, k, v)
+    attrs[k] = v
+  end
+  ts.HookScript = function(_, k, fn)
+    hooks[k] = fn
+  end
+  ts.SetPoint = function(_, ...)
+    pts = { ... }
+  end
+  ts.GetPoint = function()
+    return "TOPLEFT", nil, "BOTTOMLEFT", 300, 700
+  end
+  TradeSkillFrame = ts
+  local before = #UISpecialFrames
+  fire("ADDON_LOADED", "Blizzard_TradeSkillUI")
+  eq(attrs["UIPanelLayout-defined"], true, "craft window: layout defined by us")
+  eq(attrs["UIPanelLayout-enabled"], false, "craft window: out of the panel manager")
+  eq(attrs["UIPanelLayout-area"], nil, "craft window: no panel slot")
+  eq(#UISpecialFrames, before + 1, "craft window: Escape still closes it")
+  eq(AX.FreeCraftWindow("TradeSkillFrame"), true, "craft window: freed once")
+  eq(#UISpecialFrames, before + 1, "craft window: listed once")
+  hooks.OnShow(ts)
+  eq(pts[1], "TOPLEFT", "craft window: default left spot")
+  hooks.OnDragStart(ts)
+  hooks.OnDragStop(ts)
+  local saved = AX.db.settings.craftWin.TradeSkillFrame
+  eq(saved.point == "TOPLEFT" and saved.relPoint == "BOTTOMLEFT" and saved.x == 300 and saved.y == 700, true, "craft window: spot saved")
+  pts = {}
+  hooks.OnShow(ts)
+  eq(pts[1] == "TOPLEFT" and pts[3] == "BOTTOMLEFT" and pts[4] == 300 and pts[5] == 700, true, "craft window: opens where you left it")
+  AX.ResetCraftWindows()
+  eq(AX.db.settings.craftWin, nil, "craft window: reset clears the spot")
+  SlashCmdList.AUCTIONX("craftwin reset")
+  TradeSkillFrame, UIParent = nil, realUIParent
+end
 -- The terminal (AuctionX/Terminal): every file loads, and login runs without errors
 do
   local errors = {}

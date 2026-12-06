@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.16.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.17.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -88,6 +88,7 @@ docs/                this file, USER_GUIDE.md
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Window.lua | keeps the game's AH window open but out of sight while the terminal shows (alpha 0, off screen) | `TuckAH`, `AHTucked` |
+| CraftWindow.lua | game profession windows (`TradeSkillFrame`, `CraftFrame`, `ProfessionsFrame`) out of the UI panel manager so they stay open with the AH; draggable, spot saved | `FreeCraftWindow`, `ResetCraftWindows`, `CRAFT_WINDOWS` |
 | Bindings.xml | `AUCTIONX_BUYALL` -> `AuctionX_BuyAll()` | |
 
 `AX.SortRows` is stable (ties keep input order) so rows don't swap between refreshes; PanelKit `Fill` redoes
@@ -380,6 +381,20 @@ alpha 0 (re-applied on its OnShow and after `UpdateUIPanelPositions`); if `Aucti
 the tuck is pending until `AUCTION_HOUSE_SHOW`. `AUCTION_HOUSE_CLOSED` puts it back. The chart, candles, AH
 window move/size, market cards and Auctions/Browse columns were removed in 3.0.0 (dead behind the terminal);
 `AX.HistoryPoints` now lives in Core.lua and `AX.LowestOther` in Post.lua.
+
+### Profession windows beside the AH (CraftWindow.lua, 3.17.0)
+The game's panel manager puts `TradeSkillFrame`/`CraftFrame` in the "left" slot and `AuctionHouseFrame` in
+"doublewide", so opening a profession closed the AH (and with it the docked terminal) and opening the AH closed
+the profession. `AX.FreeCraftWindow(name)` (on `ADDON_LOADED` of any `Blizzard_*` addon, which comes inside
+LoadAddOn before the first show, plus `PLAYER_LOGIN`, `TRADE_SKILL_SHOW`, `CRAFT_SHOW`) sets the frame's own
+`UIPanelLayout-defined`=true, `-enabled`=false, `-area`/`-pushable`/`-whileDead`=nil, so `GetUIPanelWindowInfo`
+returns nil and Show/HideUIPanel just Show/Hide it. `UIPanelWindows` itself is not touched. Also: added to
+`UISpecialFrames` (Escape), movable + clamped, strata HIGH + toplevel (same as the terminal, so a click raises
+either), drag with left button on any empty part (OnDragStart/Stop hooks; `SetUserPlaced(false)`). Spot saved in
+`settings.craftWin[frameName] = {point, relPoint, x, y}` and applied on every OnShow; with no saved spot it opens at
+the right edge of the screen (`TOPRIGHT`, -20, `TOP_OFFSET`) when `AuctionXTerminalFrame` is shown, else the game's
+left-panel spot. `/ax craftwin reset` (`AX.ResetCraftWindows`) clears the spots. Not confirmed in game yet: if the
+client's panel manager ignores frame attributes, the fallback is a nil entry in `UIPanelWindows` (taint risk).
 
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
