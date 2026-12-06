@@ -584,6 +584,56 @@ do
   advance(61)
   eq(AX.Usual(7778), nil, "history gone: nothing")
 end
+-- units sold, counted from Blizzard API snapshots (AuctionX_History.sold): yesterday in local time,
+-- last 24 h, a 7-day rate; partial or estimated days are estimates; no data -> per-day fallback
+do
+  local nowH = math.floor(now / 3600)
+  local d = date("*t", now)
+  local midH = math.floor(time({ year = d.year, month = d.month, day = d.day, hour = 0 }) / 3600)
+  local s = nowH - 8 * 24
+  local cov = string.rep("1", nowH - s + 1)
+  local function b36(n)
+    local dg, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    repeat
+      local r = n % 36
+      out = dg:sub(r + 1, r + 1) .. out
+      n = math.floor(n / 36)
+    until n == 0
+    return out
+  end
+  -- 40 units yesterday (two hours), 50 in the last hour, 14 three days ago
+  local hrs = { { nowH - 72, 14 }, { midH - 20, 30 }, { midH - 2, 10 }, { nowH, 50 } }
+  table.sort(hrs, function(a, b)
+    return a[1] < b[1]
+  end)
+  local enc, prev = {}, s
+  for _, e in ipairs(hrs) do
+    enc[#enc + 1] = b36(e[1] - prev) .. "," .. b36(e[2])
+    prev = e[1]
+  end
+  AuctionX_History = { t = 77, sold = { [AX.HouseKey()] = { s = s, c = cov, i = { [7790] = table.concat(enc, ";") } } } }
+  local st = AX.Sold(7790)
+  eq(st.yesterday, 40, "sold yesterday")
+  eq(st.yHours, 24, "all of yesterday covered")
+  eq(st.day >= 50, true, "last 24 h has the last hour's 50")
+  eq(st.perDay, (14 + 40 + 50) / (24 * 7) * 24, "7-day rate over covered hours")
+  eq(AX.GonePerDay(7790), st.perDay, "sold per day prefers counted sales")
+  local y, exact = AX.SoldYesterday(7790)
+  eq(y, 40, "column value")
+  eq(exact, true, "counted from ids")
+  eq(AX.Sold(7791).yesterday, 0, "covered but none sold = 0")
+  -- 4 hours of yesterday missing, 12 estimated: scaled up, not exact
+  local c2 = {}
+  for h = s, nowH do
+    c2[#c2 + 1] = (h >= midH - 24 and h < midH - 20) and "0" or (h >= midH - 12 and h < midH) and "2" or "1"
+  end
+  AuctionX_History = { t = 78, sold = { [AX.HouseKey()] = { s = s, c = table.concat(c2), i = { [7790] = table.concat(enc, ";") } } } }
+  y, exact = AX.SoldYesterday(7790)
+  eq(exact, false, "estimated hours: not exact")
+  eq(y, 40 * 24 / 20, "scaled from the 20 hours we have")
+  AuctionX_History = nil
+  eq(AX.Sold(7790), nil, "no sales data")
+end
 -- deals: cheap fresh ladder, and a TSM-only price
 AX.latest[2771] = { t = now, s = "50:2,200:5" }
 local d = AX.Deals(999)
@@ -2452,5 +2502,80 @@ do
   eq(#sent, 1, "one click, one cancel")
   C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction = savedCancel, savedCan
   T.ahOpen, T.ahMarket = wasOpen, wasMarket
+end
+-- Light away from the AH (3.18.0): frame timers only at the AH, no bag post list out in
+-- the world, the usual price kept per item, Net Worth's log without per-item tables
+do
+  local T = AX.Terminal
+  -- a frame given to OnlyAtAH runs only while the AH is open
+  local shown
+  local f = {
+    SetShown = function(_, v)
+      shown = v
+    end,
+    Show = function()
+      shown = true
+    end,
+    Hide = function()
+      shown = false
+    end,
+  }
+  local wasOpen = T.ahOpen
+  T.ahOpen = false
+  T:OnlyAtAH(f)
+  eq(shown, false, "AH timer hidden away from the AH")
+  T:Fire("FI_AH_OPEN")
+  eq(shown, true, "AH timer runs at the AH")
+  T:Fire("FI_AH_CLOSED")
+  eq(shown, false, "AH timer stops when the AH closes")
+  -- bag changes away from the AH only mark the post list stale
+  local P = AX.Post
+  local savedAH, savedShown, savedChange = AuctionHouseFrame, MOCK_SHOWN, P.onChange
+  AuctionHouseFrame, MOCK_SHOWN, P.onChange = nil, false, nil
+  P.Rebuild()
+  local before = P.items
+  fire("BAG_UPDATE_DELAYED")
+  eq(P.stale, true, "post list stale after a bag change in the world")
+  eq(P.items, before, "post list not rebuilt in the world")
+  P.watching = true
+  fire("BAG_UPDATE_DELAYED")
+  eq(P.stale, nil, "rebuilt while the Post from bags page shows")
+  eq(P.items ~= before, true, "new post list")
+  P.watching = false
+  AuctionHouseFrame, MOCK_SHOWN, P.onChange = savedAH, savedShown, savedChange
+  T.ahOpen = wasOpen
+  -- the usual price is worked out once per item until its history grows or the hour turns
+  local H = T.History
+  local realm = T:Market("home")
+  local id = 990001
+  local t0 = time()
+  local h = {}
+  for k = 1, 12 do
+    local tp = t0 - (13 - k) * 3600
+    h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = tp, 10000, 5, 0
+  end
+  realm.items[id] = { h = h, mkt = 40000, seen = t0 - 60, qty = 5 }
+  local calls, real = 0, H.RecentValue
+  H.RecentValue = function(...)
+    calls = calls + 1
+    return real(...)
+  end
+  local v1 = T:ValuePrice(id, realm)
+  local v2 = T:ValuePrice(id, realm)
+  eq(v1, 10000, "worth is the usual price under a far higher market")
+  eq(v2, v1, "same worth from the kept value")
+  eq(calls, 1, "usual price worked out once")
+  h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = t0 - 30, 20000, 5, 0
+  T:ValuePrice(id, realm)
+  eq(calls, 2, "worked out again once the history grows")
+  H.RecentValue = real
+  realm.items[id] = nil
+  -- Net Worth's log totals the same without building the per-item table
+  local Pf = T.Portfolio
+  for _, who in ipairs(Pf:Characters()) do
+    local full, lean = Pf:Character(who, "home"), Pf:Character(who, "home", true)
+    eq(lean.total, full.total, "lean total matches for " .. who)
+    eq(next(lean.held), nil, "lean: no held table")
+  end
 end
 print("all addon tests passed")

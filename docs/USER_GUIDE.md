@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.17.0**.
+covers every feature of version **3.18.0**.
 
 Contents
 
@@ -112,9 +112,17 @@ your own 7-day median, else TSM's market value.
 listing (3 units or fewer) more than 20% below the next one is ignored as a mistake or bait. If that post
 price is more than 1.5 times the usual price, it is a **spike** (marked `!`) and the usual price is used.
 
-**Sold per day.** Estimated from units that disappeared between points of the shared price history, else
-between your full scans (this also counts cancels and expiries, so it reads a little high). TSM's region
-sold per day is used for items you have neither for.
+**Sold yesterday / sold per day.** With the shared price history from a sync server (it pulls the
+Blizzard auction data about hourly), AuctionX counts real purchases: every auction has an id, so an auction
+whose quantity dropped, or that vanished while it still had time left, was bought. Your own sales count like
+anyone's. Cancelled auctions can't be told apart from sales, so a heavy canceller nudges the count up. The
+Crafts table shows **Sold yday**: units bought yesterday (your local calendar day). A grey number is an
+estimate: part of yesterday had no data (scaled up from the hours there were), or it came from older
+price-tier drops, or there is no sales data at all and the per-day rate below is shown instead. Click `+`
+on a craft for yesterday, the last 24 hours and a 7-day daily rate. Sold per day elsewhere (and the
+Signal's "hardly sells") uses that 7-day rate; without it, units that disappeared between points of the
+price history or your full scans (this also counts expiries and misses sales hidden by reposts), else TSM's
+region sold per day.
 
 **Last sold / recent sales.** The game doesn't report other players' purchases, so AuctionX infers them:
 units missing from the cheapest tiers between two scans of an item count as bought. A cancelled cheap
@@ -211,7 +219,7 @@ Columns:
 | Cost | materials for that many crafts; "no price" when not enough is listed |
 | Sells for | sale after the 5% cut; `!` = spiked price, the usual one is used |
 | Profit / Profit % | green when positive |
-| Sold/d | units of the product sold per day |
+| Sold yday | units of the product bought yesterday; grey = estimate (see Sold yesterday above) |
 | Last sold | how long ago the latest inferred sale was |
 | Learn | skill needed to learn the recipe (`~` = estimate). Red while your skill is below it; otherwise the recipe's colour at your skill (orange, yellow, grey) |
 | Signal | **Buy**: profitable and materials at or under their usual cost. **Fair**: profitable, materials a bit high, or the product hardly sells (under 0.1 a day). **Wait**: no profit, a spiked sale price, materials 20%+ over usual, or not enough listed |
@@ -577,6 +585,9 @@ again after each auction house visit. It has a sidebar of pages:
   Each auction on the Auctions page has a **Cancel** button at the right end of its row: one click cancels that
   one auction (the game needs a click for each). It works while you're at the Auction House the auction is on,
   the item comes back by mail, and the deposit isn't refunded. The button shows "..." until the game confirms.
+  When one of your auctions sells, AuctionX puts a short line in chat in place of the game's, such as
+  "Sold [Elixir of Greater Strength] 94s96c" (the price each for a stack; how many went shows once your
+  auction list is read). Turn it off with `/axt sales off`.
   Disenchants are logged as you cast them, and after you close your mailbox or bank the P&L checks what you
   really have (bags, gear, bank, mailbox, auctions): anything it still held beyond that is written off as a loss
   ("Gone"), so gear you bought and disenchanted no longer sits there as "held". `/axt pnl check` runs that check
@@ -596,7 +607,9 @@ the terminal's Auctions page. `/axt help` lists the terminal's commands.
 ## 10. Everywhere else in the game
 
 - **Item tooltips**: "AuctionX: low X, N listed (age)" on every item AuctionX has seen; on items you own, a
-  "post at" price; and your plan line for plan items.
+  "post at" price; and your plan line for plan items. That's all: AuctionX no longer adds its bigger price block
+  (Vendor, Market, TSM, Disenchant...) at the bottom of item tooltips, and the Options panel no longer has
+  item-tooltip switches. Hovering a row on the Auctions page shows just the item's tooltip.
 - **Profession window**: an **AuctionX** button (top right) opens the window on that profession, and each
   reagent shows its auction house and vendor price, the cheaper in green.
 - **Merchants**: opening one records its prices for crafting materials sold in unlimited stock.
@@ -722,6 +735,12 @@ tells you whether AuctionX sees TSM's prices.
 
 **A page says "AuctionX page error", or chat says a page failed to build.** That page hit a bug; the other
 pages still work. Send the message (or a screenshot) so it can be fixed.
+
+**Does AuctionX slow my game down away from the auction house?** It shouldn't, since 3.18.0. Out in the world
+AuctionX runs no timers at all; after you loot or your gold changes it updates your net worth and bag counts a
+few seconds later in well under a millisecond, and its one item tooltip line takes a few hundredths of a
+millisecond. (Before 3.18.0, valuing your net worth after each loot could take ~20-30 ms, a small hitch.) What it
+does use is memory: your saved price history, about 60 MB for 30 days of full scans, loaded with the game.
 
 **My data didn't save.** The game writes addon data only on `/reload`, logout or a normal exit, not on a crash.
 

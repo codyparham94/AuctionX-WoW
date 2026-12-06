@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: full Auction House scans
 -- Uses C_AuctionHouse.ReplicateItems (modern AH: one full dump, Blizzard allows one
 -- every 15 minutes per account). Falls back to the classic "getAll" query if the
@@ -352,7 +352,7 @@ FI:On("FI_AH_OPEN", function()
   end
 end)
 
-local auto = CreateFrame("Frame")
+local auto = FI:OnlyAtAH(CreateFrame("Frame"))
 auto.acc = 0
 auto:SetScript("OnUpdate", function(self, e)
   self.acc = self.acc + e

@@ -212,7 +212,47 @@ def main():
     real = os.path.join(ax.WOW, "WTF", "Account")
     for path in __import__("glob").glob(os.path.join(real, "*", "SavedVariables", "AuctionMaster.lua"))[:1]:
         assert "AuctionMasterDB" in ax.load_sv(path)
+    sales()
     print("all parser tests passed")
+
+
+def sales():
+    """Units sold from auction ids between Blizzard API snapshots; tier-drop estimates before ids."""
+    rows = [{"id": 1, "item": {"id": 2771}, "quantity": 20, "unit_price": 100, "time_left": "VERY_LONG"},
+            {"id": 2, "item": {"id": 2771}, "quantity": 5, "unit_price": 120, "time_left": "SHORT"},
+            {"id": 3, "item": {"id": 3576, "bonus_lists": [1]}, "quantity": 1, "buyout": 900, "time_left": "LONG"},
+            {"id": 4, "item": {"id": 3576}, "quantity": 1, "buyout": 950, "time_left": "MEDIUM"}]
+    a1 = ax.api_auctions(rows)
+    assert a1[1] == "2771,20,VERY_LONG" and a1[3] == "3576,1,LONG", a1
+    assert ax.api_auctions([{"item": {"id": 5}, "quantity": 1}]) == {}  # no ids: nothing to compare
+    # an hour later: 8 of auction 1 bought, 2 (SHORT) gone = expired, 3 (LONG) gone = sold, 4 (MEDIUM) gone =
+    # may have expired after an hour; a new auction 5 doesn't count
+    later = {1: "2771,12,VERY_LONG", 5: "2771,10,VERY_LONG"}
+    assert ax.sold_between(a1, later, 3600) == {2771: 8, 3576: 1}
+    assert ax.sold_between(a1, later, 900) == {2771: 8, 3576: 2}  # 15 min: MEDIUM (30 min+) can't have expired
+    with tempfile.TemporaryDirectory() as d:
+        db = ax.connect(os.path.join(d, "s.db"))
+        lad = ax.api_ladders(rows)
+        now = T0 + 10 * 3600
+        # two snapshots without ids, then two with: estimate for the first pair, exact for the last
+        ax.store_api(db, "H-1", T0 + 3600, {2771: "100:20,120:5"}, 2, now=now)
+        ax.store_api(db, "H-1", T0 + 7200, {2771: "100:20"}, 1, now=now)
+        ax.store_api(db, "H-1", T0 + 3 * 3600, lad, 4, now=now, auctions=a1)
+        ax.store_api(db, "H-1", T0 + 4 * 3600, {2771: "100:22"}, 2, now=now, auctions=later)
+        exact = db.execute("SELECT t, dt, exact, data FROM sales").fetchall()
+        assert [(t, dt, e) for t, dt, e, _ in exact] == [(T0 + 4 * 3600, 3600, 1)], exact
+        assert ax.unpack(exact[0][3]) == {2771: "8", 3576: "1"}
+        assert ax.backfill_sales(db, now) == 2 and ax.backfill_sales(db, now) == 0  # 1h->2h and 2h->3h pairs
+        est = db.execute("SELECT data FROM sales WHERE t=?", (T0 + 7200,)).fetchone()[0]
+        assert ax.unpack(est) == {2771: "5"}  # the expired SHORT 5 count: an estimate
+        lua = "\n".join(ax.sold_lua(db, now))
+        start = (now - ax.SALES_DAYS * 86400) // 3600
+        h1 = (T0 + 3600) // 3600
+        cover = "0" * (h1 - start) + "2211"  # a row covers the hours from the earlier snapshot's to its own
+        assert '["H-1"] = { s = %d, c = "%s", i = {' % (start, cover) in lua, lua[:300]
+        assert '[2771]="%s,5;%s,8",' % (ax.b36(h1 + 1 - start), ax.b36(2)) in lua, lua
+        assert "sold = {" in ax.history_lua(db, now)
+        db.close()
 
 
 if __name__ == "__main__":

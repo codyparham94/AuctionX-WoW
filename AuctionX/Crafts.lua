@@ -316,6 +316,10 @@ function AX.Usual(id)
   return u or AX.TSM("dbmarket", id) or AX.TSM("dbregionmarketavg", id)
 end
 function AX.GonePerDay(id)
+  local st = AX.Sold(id) -- units bought, counted from the Blizzard API snapshots
+  if st and st.perDay then
+    return st.perDay
+  end
   Sync()
   local g = hist.gone[id]
   if g == nil then
@@ -471,6 +475,7 @@ function AX.PriceRecipe(rec, crafts)
   r.profit = r.sale - r.cost - r.depositCost
   r.pct = r.cost > 0 and r.profit / r.cost or nil
   r.sold = AX.GonePerDay(out)
+  r.soldY, r.soldYExact = AX.SoldYesterday(out)
   return r
 end
 
@@ -719,6 +724,22 @@ local state = {
   sort = {},
 }
 local ranked, flat = {}, {}
+-- Units bought on the AH (AX.Sold) for the expanded craft's sales line.
+local function SoldLine(id)
+  local st = AX.Sold(id)
+  if not st then
+    return ""
+  end
+  local function n(v, hours)
+    return hours > 0 and ("%d"):format(v) or "?"
+  end
+  return ("  |cffccccccSold yesterday %s%s, last 24 h %s, %s a day over 7 days|r"):format(
+    n(st.yesterday, st.yHours),
+    (st.yHours > 0 and (st.yHours < 20 or st.yEst)) and (" (%d of 24 h%s)"):format(st.yHours, st.yEst and ", est." or "") or "",
+    n(st.day, st.dHours),
+    st.perDay and ("%.1f"):format(st.perDay) or "?"
+  )
+end
 -- title, width, justify, sort key
 local COLS = {
   { "", 58 },
@@ -728,7 +749,7 @@ local COLS = {
   { "Sells for", 82, nil, "sale" },
   { "Profit", 94, nil, "profit" },
   { "Profit %", 58, nil, "pct" },
-  { "Sold/d", 52, nil, "sold" },
+  { "Sold yday", 52, nil, "soldY" },
   { "Last sold", 64, nil, "lastSold" },
   { "Learn", 40, nil, "learn" },
   { "Signal", 52, "CENTER", "signal" },
@@ -1281,14 +1302,16 @@ local function DrawRow(row, e)
     local st = AX.MarketSales(r.out, 10)
     c[2]:SetText(
       "          "
-        .. (
-          st
-            and (
-              "|cffcccccc"
-              .. "Last %d sales seen: avg %s each, low %s, high %s, %d units, latest %s|r  |cff777777hover for times, click to search the AH|r"
-            ):format(st.n, Money(st.avg), Money(st.low), Money(st.high), st.units, AX.Ago(st.last))
-          or "|cff777777No sales seen yet: needs two scans of this item with some bought in between.|r"
-        )
+        .. (st and ("|cffcccccc" .. "Last %d sales seen: avg %s each, low %s, high %s, %d units, latest %s|r"):format(
+          st.n,
+          Money(st.avg),
+          Money(st.low),
+          Money(st.high),
+          st.units,
+          AX.Ago(st.last)
+        ) or "|cff777777No sales seen yet: needs two scans of this item with some bought in between.|r")
+        .. SoldLine(r.out)
+        .. (st and "  |cff777777hover for times, click to search the AH|r" or "")
     )
     for i = 3, 11 do
       c[i]:SetText("")
@@ -1310,7 +1333,11 @@ local function DrawRow(row, e)
       c[6]:SetText(Color(r.profit, (r.profit < 0 and "-" or "+") .. Money(math.abs(r.profit))))
       c[7]:SetText(r.pct and Color(r.pct, ("%+d%%"):format(r.pct * 100)) or "")
     end
-    c[8]:SetText(r.sold and (r.sold >= 10 and ("%d"):format(r.sold) or ("%.1f"):format(r.sold)) or "|cff777777?|r")
+    local y = r.soldY
+    c[8]:SetText(
+      y and (r.soldYExact and ("%d"):format(y) or ("|cff999999" .. (y >= 10 and ("%d"):format(y) or ("%.1f"):format(y)) .. "|r"))
+        or "|cff777777?|r"
+    )
     -- Learn: skill needed to learn it ("~" = not known, at most this). Red when
     -- your skill is below it, else the recipe's colour at your skill.
     local rank = (AX.Char().skills or {})[AX.RECIPES[r.skill or state.skill].name]

@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: net worth across your characters
 -- Gold, bags, bank, auctions you have up and mail on the way, for every character
 -- you play on this faction, valued at today's market prices. Gold and bag contents
@@ -100,14 +100,16 @@ end
 -- auction house's price, since that's where they'll sell.
 -- Returns { who, gold, goldT, bags, bagsT, bank, bankT, ah, ahCount, ahAtBuyout,
 --   mailGold, mailItems, mail, total, unpriced, held = { [itemID] = {bags, bank, ah, mail} } }
-function P:Character(who, which)
+-- `lean`: just the sums, no `held` table (the net worth log only needs the total, and
+-- builds it after every loot: AuctionX 3.18.0)
+function P:Character(who, which, lean)
   which = which or FI.market
   local home = FI:Market("home")
   local w = (home.wealth or {})[who] or {}
   local c = { who = who, gold = w.gold, goldT = w.goldT, bags = 0, bagsT = w.bagsT, bank = 0, ah = 0,
     ahCount = 0, ahAtBuyout = 0, mailGold = 0, mailItems = 0, unpriced = 0, held = {} }
   local function hold(id, where, n)
-    if not id then return end
+    if lean or not id then return end
     local h = c.held[id]
     if not h then h = { bags = 0, bank = 0, ah = 0, mail = 0 }; c.held[id] = h end
     h[where] = h[where] + n
@@ -167,12 +169,12 @@ end
 
 -- Every character added up. Returns the total (same fields, summed) and the list of
 -- characters, richest first.
-function P:All(which)
+function P:All(which, lean)
   local list = {}
   local t = { who = "All characters", gold = 0, bags = 0, bank = 0, ah = 0, ahCount = 0, ahAtBuyout = 0,
     mailGold = 0, mailItems = 0, mail = 0, total = 0, unpriced = 0, held = {}, noGold = 0 }
   for _, who in ipairs(self:Characters()) do
-    local c = self:Character(who, which)
+    local c = self:Character(who, which, lean)
     list[#list + 1] = c
     if c.gold then t.gold = t.gold + c.gold else t.noGold = t.noGold + 1 end
     for _, k in ipairs({ "bags", "bank", "ah", "ahCount", "ahAtBuyout", "mailGold", "mailItems", "mail", "total", "unpriced" }) do
@@ -276,7 +278,7 @@ function P:Record()
   if not FI.db then return end
   local w = store()[me()]
   if not (w and w.gold) then return end -- not saved yet this session
-  local total = self:All("home").total
+  local total = self:All("home", true).total
   if total <= 0 then return end
   local h, now = log(), time()
   local n = #h

@@ -653,11 +653,10 @@ end
 local function soldLine(m)
   local link = (m.id and FI:ItemLink(m.id)) or m.n
   local q = m.q or 1
-  if not m.gross then return ("Sold %s x%d."):format(link, q) end
-  if q > 1 then
-    return ("Sold %s x%d at %s each, %s total."):format(link, q, FI.Coins(math.floor(m.gross / q + 0.5)), FI.Coins(m.gross))
-  end
-  return ("Sold %s x%d for %s."):format(link, q, FI.Coins(m.gross))
+  -- kept short (3.17.1): "Sold [item] 94s96c"; how many only when more than one
+  if not m.gross then return q > 1 and ("Sold %s x%d"):format(link, q) or ("Sold %s"):format(link) end
+  if q > 1 then return ("Sold %s x%d %s"):format(link, q, FI.Coins(m.gross)) end
+  return ("Sold %s %s"):format(link, FI.Coins(m.gross))
 end
 
 -- A sold auction in a fresh read of your list. If a sale notice guessed at it, the
@@ -734,26 +733,17 @@ function A:OnSold(name, now)
     local m = self:AddIncoming(e, now)
     e.due = m.due
     m.guess = true
-    -- several different stacks of it up: we can't tell which one went
-    local unsure = false
-    for i = 2, #list do
-      if list[i].q ~= e.q or list[i].buy ~= e.buy then unsure = true end
-    end
     local link = (e.id and FI:ItemLink(e.id)) or name
-    -- a stack can sell in part, and the game's line doesn't say how many went
+    -- a stack can sell in part, and the game's line doesn't say how many went, so a
+    -- stack shows the price each. Kept short (3.17.1): "Sold [item] 94s96c"; with
+    -- several stacks of it up the guess may name the wrong one, the Auctions page has it.
     local stack = (e.q or 1) > 1
     if m.gross and stack then
-      text = ("Sold %s: part or all of your x%d at %s each%s."):format(link, e.q,
-        FI.Coins(math.floor(m.gross / e.q + 0.5)), unsure and ", probably the cheapest of your stacks of it" or "")
+      text = ("Sold %s %s each"):format(link, FI.Coins(math.floor(m.gross / e.q + 0.5)))
     elseif m.gross then
-      -- kept short: what you get after the cut and when the mail lands are on the
-      -- Auctions tab (Mail on the way)
-      text = ("Sold %s x%d for %s%s."):format(link, e.q, FI.Coins(m.gross),
-        unsure and ", probably the cheapest of your stacks of it" or "")
-    elseif stack then
-      text = ("Sold %s: part or all of your x%d."):format(link, e.q)
+      text = ("Sold %s %s"):format(link, FI.Coins(m.gross))
     else
-      text = ("Sold %s x%d."):format(link, e.q)
+      text = ("Sold %s"):format(link)
     end
     -- at the AH your list is about to be read again and says exactly how many went:
     -- hold the line for that, and fall back to this one if it doesn't come
@@ -767,7 +757,7 @@ function A:OnSold(name, now)
     -- a guess too: when the list is next read, the auction it names fills it in
     -- (how many, the price) instead of counting the sale a second time
     self:AddIncoming({ n = name }, now).guess = true
-    text = ("Sold %s. Open your auctions at the Auction House once and AuctionX will know their prices."):format(name)
+    text = ("Sold %s"):format(name)
   end
   FI:Fire("FI_AUCTIONS_CHANGED")
   return text

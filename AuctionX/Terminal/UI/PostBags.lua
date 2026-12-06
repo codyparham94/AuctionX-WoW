@@ -178,7 +178,11 @@ function T:Build(parent)
   AX.Post.onChange = function()
     if f:IsVisible() then T:Refresh() end
   end
-  f:SetScript("OnShow", function() AX.Post.Rebuild() end)
+  f:SetScript("OnShow", function()
+    AX.Post.watching = true
+    AX.Post.Rebuild()
+  end)
+  f:HookScript("OnHide", function() AX.Post.watching = false end)
   self.rows = {}
   return f
 end
