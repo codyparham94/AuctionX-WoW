@@ -144,6 +144,13 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.ShowImport()
   elseif cmd == "theme" or cmd == "themes" then
     AX.Terminal.ThemeCommand(rest)
+  elseif cmd == "craftwin" then
+    if rest:lower() == "reset" then
+      AX.ResetCraftWindows()
+      AX.Print("profession windows back to their default spot.")
+    else
+      AX.Print("drag a profession window by its title or border to move it; /ax craftwin reset puts it back.")
+    end
   elseif cmd == "prices" or cmd == "tsm" then
     local src = AX.PriceSources()
     local scans = AX.House().scans
@@ -184,7 +191,7 @@ SlashCmdList.AUCTIONX = function(msg)
     AX.Refresh()
   else
     AX.Print(
-      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax prices (where prices come from), /ax watch [add|del <link or id>|clear|recipes], /ax theme [name or number]"
+      "/ax (AuctionX pages in the terminal), /ax scan (full scan), /ax watchscan, /ax import (paste a plan), /ax cart, /ax buy (Buy all, one step), /ax post (Post from bags page), /ax prices (where prices come from), /ax watch [add|del <link or id>|clear|recipes], /ax theme [name or number], /ax craftwin reset (profession window back to its default spot)"
     )
   end
 end

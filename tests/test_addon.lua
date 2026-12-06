@@ -1458,6 +1458,51 @@ do
   AuctionHouseFrame = nil
   MOCK_SHOWN = false
 end
+-- profession windows: out of the panel manager (so they don't close the AH), draggable, spot saved
+assert(loadfile(ADDON_DIR .. "/CraftWindow.lua"))("AuctionX", AX)
+do
+  local realUIParent = UIParent
+  UIParent = UIParent or CreateFrame()
+  local ts = CreateFrame()
+  local attrs, hooks, pts = {}, {}, {}
+  ts.GetName = function()
+    return "TradeSkillFrame"
+  end
+  ts.SetAttribute = function(_, k, v)
+    attrs[k] = v
+  end
+  ts.HookScript = function(_, k, fn)
+    hooks[k] = fn
+  end
+  ts.SetPoint = function(_, ...)
+    pts = { ... }
+  end
+  ts.GetPoint = function()
+    return "TOPLEFT", nil, "BOTTOMLEFT", 300, 700
+  end
+  TradeSkillFrame = ts
+  local before = #UISpecialFrames
+  fire("ADDON_LOADED", "Blizzard_TradeSkillUI")
+  eq(attrs["UIPanelLayout-defined"], true, "craft window: layout defined by us")
+  eq(attrs["UIPanelLayout-enabled"], false, "craft window: out of the panel manager")
+  eq(attrs["UIPanelLayout-area"], nil, "craft window: no panel slot")
+  eq(#UISpecialFrames, before + 1, "craft window: Escape still closes it")
+  eq(AX.FreeCraftWindow("TradeSkillFrame"), true, "craft window: freed once")
+  eq(#UISpecialFrames, before + 1, "craft window: listed once")
+  hooks.OnShow(ts)
+  eq(pts[1], "TOPLEFT", "craft window: default left spot")
+  hooks.OnDragStart(ts)
+  hooks.OnDragStop(ts)
+  local saved = AX.db.settings.craftWin.TradeSkillFrame
+  eq(saved.point == "TOPLEFT" and saved.relPoint == "BOTTOMLEFT" and saved.x == 300 and saved.y == 700, true, "craft window: spot saved")
+  pts = {}
+  hooks.OnShow(ts)
+  eq(pts[1] == "TOPLEFT" and pts[3] == "BOTTOMLEFT" and pts[4] == 300 and pts[5] == 700, true, "craft window: opens where you left it")
+  AX.ResetCraftWindows()
+  eq(AX.db.settings.craftWin, nil, "craft window: reset clears the spot")
+  SlashCmdList.AUCTIONX("craftwin reset")
+  TradeSkillFrame, UIParent = nil, realUIParent
+end
 -- The terminal (AuctionX/Terminal): every file loads, and login runs without errors
 do
   local errors = {}
@@ -2376,5 +2421,36 @@ do
 
   T.Realm, T.CutRate, T.GetItemInfoInstant, T.GetItemInfo = saved.Realm, saved.CutRate, saved.Instant, saved.Info
   DE.Band, DE.Value, DE.ItemsPerDay, DE.OldestPrice, T.TSM.Price = saved.Band, saved.Value, saved.Per, saved.Oldest, saved.TSM
+end
+-- Cancel button on the Auctions page (Terminal/Auctions.lua A:Cancel)
+do
+  local T = AX.Terminal
+  local A = T.Auctions
+  local wasOpen, wasMarket = T.ahOpen, T.ahMarket
+  local sent = {}
+  local savedCancel, savedCan = C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction
+  C_AuctionHouse.CancelAuction = function(aid)
+    sent[#sent + 1] = aid
+  end
+  C_AuctionHouse.CanCancelAuction = function(aid)
+    return aid ~= 99
+  end
+  local e = { id = 2771, n = "Tin Ore", q = 20, buy = 2360, aid = 42, m = "home" }
+  T.ahOpen = false
+  local ok, why = A:Cancel(e)
+  eq(ok, false, "no cancel away from the AH")
+  eq(why:find("Open the Auction House") ~= nil, true, "says to open the AH")
+  eq(#sent, 0, "nothing sent away from the AH")
+  T.ahOpen, T.ahMarket = true, "neutral"
+  eq((A:Cancel(e)), false, "no cancel at the other AH")
+  T.ahMarket = "home"
+  eq((A:Cancel({ sold = true, aid = 1 })), false, "no cancel of a sold auction")
+  eq((A:Cancel({ aid = 99, m = "home" })), false, "game says it can't be cancelled")
+  eq((A:Cancel(e)), true, "cancel sent")
+  eq(sent[1], 42, "cancelled by its auction number")
+  eq(A.Cancelling(e), true, "row shows it's going through")
+  eq(#sent, 1, "one click, one cancel")
+  C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction = savedCancel, savedCan
+  T.ahOpen, T.ahMarket = wasOpen, wasMarket
 end
 print("all addon tests passed")
