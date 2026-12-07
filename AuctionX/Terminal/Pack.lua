@@ -453,7 +453,7 @@ end
 -- ---------------------------------------------------------------------------
 -- 0.46.0 saved Blizzard's prices into your history, where they'd have stayed for good.
 -- They sit at midday UTC like every imported day, so all of those go from a market it
--- touched; Auctionator's come back with its next import, the shipped history at login.
+-- touched; the shipped history comes back at login.
 -- ---------------------------------------------------------------------------
 function P.Clean(realm)
   if not realm.marketBuilt then return end

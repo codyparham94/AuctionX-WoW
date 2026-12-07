@@ -211,30 +211,6 @@ local function buildOptions(f, level)
   local themeChoice = W.Dropdown(panel, themes, function(key) FI.ApplyTheme(key, true) end, 180)
   width = math.max(width, row(themeChoice))
   y = y - 34
-  width = math.max(width, row(W.Heading(panel, "Price History")))
-  y = y - 22
-  toggle("Import Auctionator's history at login", function()
-      if not FI.Import:Available() then return "Auctionator isn't loaded. With it installed, AuctionX adds every day of prices it remembers to your charts." end
-      local last = FI.db.lastImport
-      return "Adds every day of prices Auctionator remembers to your charts, never over a day you scanned yourself."
-        .. (last and ("\n\nLast import: %s."):format(FI.Ago(last)) or "")
-    end,
-    function() return FI.settings.importAuctionator ~= false end,
-    function(on) FI.settings.importAuctionator = on end)
-  local function action(label, hint, onClick)
-    local b = W.Button(panel, label, nil, 20)
-    width = math.max(width, row(b))
-    y = y - 26
-    b:SetScript("OnClick", onClick)
-    b:HookScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:AddLine(hint, 1, 1, 1, true)
-      GameTooltip:Show()
-    end)
-    b:HookScript("OnLeave", GameTooltip_Hide)
-  end
-  action("Import from Auctionator now", "Reads Auctionator's price history again, every item (/axt import).",
-    function() FI.Import:Run(true) end)
   panel:SetSize(math.ceil(width) + OPT_PAD * 2, -y + OPT_PAD - 2)
 
   -- shows what's saved each time it opens (a slash command may have changed it)

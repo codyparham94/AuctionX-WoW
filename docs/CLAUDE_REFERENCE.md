@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.18**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.19**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -511,7 +511,7 @@ Header: scan status, market picker (home / neutral AH), scan button. Item toolti
 only AuctionX tooltip line is UI.lua's "AuctionX: low X, N listed". Buy & Sell > Auctions row hover shows only the
 item's own tooltip (its Auction house / AH cut / Deposit lines went too). Also bag/bank value panels, the
 Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
-`/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
+`/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), shipped price history
 (`Seed/Data.lua`, global `AuctionXSeed`), dungeon loot tables (`Loot/Data.lua`).
 - Namespace: `Terminal/Core.lua` makes `AX.Terminal`; every other file starts
   `local FI = select(2, ...).Terminal`. Own event dispatcher (`FI:On`, own events `FI_*`), own saved data
@@ -681,14 +681,14 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
     `D:LearnSkillBlock(id)`: `FI.db.deSkillBlock[itemLevel] = your Enchanting skill then` (fires `FI_DISENCHANT_LEARNED`).
   - Scanner.lua: `S.requestMarket`; a full scan's answer is read only at that AH; `lastScanRequest` set only when
     the request was accepted. Lab.lua: each day judged against the `FILTER_DAYS` before it (no look-ahead), skips
-    `c.fill` candles. Import.lua: Auctionator imports noted per market (`realm.importSeen`).
+    `c.fill` candles.
   - Sell.lua: `S.Bait(id, price)` (under `BAIT_RATIO` 0.7 of `FairValue` with the market down there too):
     `/axt sell` asks for a second press; Post from bags (UI/PostBags.lua) flags the row "(bait?)", tooltip, and
     **All** skips it.
   - ChartView: `slotForData` widens candles to the usual gap between prices; price zoom `yZoom`/`yCenter`
     (`V:ZoomPrice`, `V:ResetPrice`, Ctrl-wheel on the plot, wheel/drag/double-click on `view.axis`).
-  - CraftOverview movers show only rows that fit (`rowsThatFit`). Options: Price History (Auctionator import toggle,
-    Import now). Main.lua keeps AuctionX's own docking (the upstream's saved AH spot isn't used).
+  - CraftOverview movers show only rows that fit (`rowsThatFit`). Options: no Price History section (the
+    Auctionator import was removed in 3.20.19). Main.lua keeps AuctionX's own docking (the upstream's saved AH spot isn't used).
 - Money math (3.3.1): craft deposit = vendor sell price x `AX.DepositRate()` (60% for the longest duration,
   shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
   = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart
@@ -754,6 +754,12 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
   Looking for Group filters (not AH); Waylaid Crates tab and crate auto turn-in (AuctionX has its own Crates
   page); the Quick search panel (it lives beside, and searches through, the game's AH window, which AuctionX
   keeps out of sight); the item tooltip block (removed 2026-12-06 at the user's request).
+- **Never port: the Auctionator import** (upstream `Import.lua`, the Options "Price History" section with
+  "Import Auctionator's history at login" and "Import from Auctionator now", `/axt import`,
+  `settings.importAuctionator`, `db.lastImport`, `realm.importSeen`, the 8 s login hook). Removed 2026-12-07
+  (3.20.19) at the user's request: they don't use Auctionator. On every upstream sync, drop the file and these
+  hooks again. Price points it already added stay (source "Auctionator"; labels in Chart/Craft still read them).
+  Not the same thing: Terminal/AXHistory.lua ("Added N price points ... from AuctionX's history"), which stays.
 
 ### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
 AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence

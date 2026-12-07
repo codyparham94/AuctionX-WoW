@@ -517,7 +517,6 @@ end
 ---@field deYields table<string, {n: integer, out: table<integer, {h: integer, q: integer}>}>?  your disenchants by table row (AXT.DEBand.key): n done, and per material how often it came (h) and how many in all (q)
 ---@field loot table?                        Loot.lua
 ---@field gold table<string, AXT.GoldChar>?   Gold.lua: each character's gold, by "Name - Realm"
----@field lastImport integer?
 ---@field lastScanRequest integer?
 ---@field indexVersion integer?
 ---@field histRepair integer?    History.lua H.RepairAll: histories put back in time order (version)
@@ -530,7 +529,6 @@ end
 ---@field flash boolean
 ---@field buyMinQty number   the smallest listing the quick-buy key takes (/axt quant); 1 takes any
 ---@field guildSync boolean?
----@field importAuctionator boolean?
 ---@field deSalvager boolean?  Disenchant.lua: values count the Arcane Salvager's measured boost
 ---@field tsm boolean?   TSM.lua: false turns TradeSkillMaster prices off
 ---@field tsmSource string?   TSM.lua: the TSM price used (default DBMarket)
@@ -755,7 +753,11 @@ FI:On("ADDON_LOADED", function(_, name)
   FI.settings.pnlHideOld = nil -- the "leave out trades from before 0.25" toggle is gone: they always count
   -- AuctionX 3.20.0: price alerts are gone; drop their setting and the levels saved on watched items
   FI.settings.chatAlerts = nil
+  -- AuctionX 3.20.19: the Auctionator import is gone; drop its setting and notes (the
+  -- price points it already added stay in your history)
+  FI.settings.importAuctionator, db.lastImport, db.importSeen = nil, nil, nil
   for _, realm in pairs(db.realms) do
+    if type(realm) == "table" then realm.importSeen = nil end
     for _, w in pairs(type(realm) == "table" and realm.watch or {}) do
       if type(w) == "table" then w.below, w.above, w.belowFired, w.aboveFired = nil, nil, nil, nil end
     end
@@ -838,7 +840,6 @@ local help = {
   "/axt sell <item> <price each> [x20] [short|medium|long]  - post it at the AH in one press (put it in a macro)",
   "/axt sell save [<item> <price each> [x5]]  - keep a price and stack size: click it on the Quick sell panel at the AH, or /axt sell <item>  |  sell list|remove <item>|panel on|off|reset",
   "/axt buypopup move  - drag a box to where the AH Buy popup should open (reset puts it back)",
-  "/axt import  - pull price history from Auctionator (also automatic at login; /axt import off)",
   "/axt tsm  - TradeSkillMaster prices in crafting | /axt tsm on|off|<price source>",
   "/axt scale 0.9  |  /axt scale reset  - window size (or drag its corner)",
 }
@@ -1170,12 +1171,6 @@ SlashCmdList.AXTERMINAL = function(msg)
     end
   elseif cmd == "tsm" then
     FI.TSM:Command(rest)
-  elseif cmd == "import" then
-    if rest:lower() == "off" or rest:lower() == "on" then
-      FI.settings.importAuctionator = rest:lower() == "on"
-      return FI:Print("Auctionator import at login is now %s.", rest:lower())
-    end
-    FI.Import:Run(true)
   elseif cmd == "data" or cmd == "market" then
     FI.Pack:Command(rest)
   elseif cmd == "minimap" then
