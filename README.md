@@ -92,12 +92,12 @@ button on a profession window, which also selects that profession) opens it on t
   - **Gold**: every character's gold, change over 1 and 7 days, and the game's gold statistics.
   - **Cart** (was Shopping): items to buy with how many, bought so far, the max price (the usual price: our
     own 7-day median, else TSM market value), lowest now and the estimated cost. **Buy next** buys at or below the max until every quantity
-    is filled; the client only allows a purchase inside a click, so it takes two clicks per item (look it up and
-    get the server's price, then buy; a price rise cancels). Over-market items are bought too (up to 1.5x the
-    lowest), with an orange "% over market" note on the step. **Buy all** (bottom right) buys the whole cart while the auction house is
-    open: one purchase per press (the game's rule), and between presses it looks ahead (one lookup a second; stackable goods priced without a search)
-    and asks the server's price, so each press buys or confirms. Bind a key under Key Bindings > AddOns >
-    AuctionX, or macro `/ax buy`. It stops when the cart is done, the auction house closes, or 3 buys fail. **Add tracked** adds what the tracked crafts are short of (the old Shopping
+    is filled; the client only allows a purchase inside a click, so it takes two or three clicks per item (look it
+    up, get the server's price, then buy; a price rise cancels). Over-market items are bought too (up to 1.5x the
+    lowest), with an orange "% over market" note on the step. **Buy all** (bottom right) checks every price first, asks once
+    for the cart's total, and after Yes each press (or mouse wheel notch over the button) does the next purchase step at once
+    (one per press is the game's rule). Bind a key under Key Bindings > AddOns >
+    AuctionX, or macro `/ax buy`. It ends when everything is bought, the auction house closes, or you say No. **Add tracked** adds what the tracked crafts are short of (the old Shopping
     list); Stock up and Shop open also add their AH materials. Shift-click +1, Ctrl-Shift-click +10,
     Shift-right-click -1, right-click (or the row's **x**) removes. Kept per auction house.
 - **Post from bags** (terminal page, or `/ax post`): every auctionable item in your bags at the lowest

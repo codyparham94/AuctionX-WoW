@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.5**.
+covers every feature of version **3.20.6**.
 
 Contents
 
@@ -80,7 +80,8 @@ kept (it lives in `WTF\Account\<account>\SavedVariables\AuctionX.lua`, not in th
 4. Read the list: the most profitable crafts are at the top. **Buy** in the Signal column means it is
    profitable and the materials are cheap right now.
 5. Tick the crafts you want (the box on the left of each row), click **Add to cart** (bottom right), open
-   the **Cart** tab and press **Buy all** once per purchase.
+   the **Cart** tab and press **Buy all**: it checks every price, asks once for the total, and after **Yes**
+   each press (or mouse wheel notch over the button) buys the next purchase.
 6. Craft, then post from the terminal's **Post from bags** page at the auction house (or click **Sell**
    at the top right): tick, pick a duration, click **Post** (or roll the mouse wheel over it).
 7. Type `/reload` (or log out) now and then. The game only writes addon data to disk then.
@@ -472,14 +473,24 @@ is kept per auction house.
 Row controls: click to search; **Shift-click** +1, **Ctrl-Shift-click** +10, **Shift-right-click** -1,
 **right-click** (or the row's **x**) removes. Buttons: **Add tracked**, **Remove filled**, **Clear cart**.
 
-**Buying.** The game only allows a purchase inside a click or key press, so AuctionX does one step per press.
+**Buying.** The game only lets an addon buy inside a click or key press, one purchase step per press, and
+on this client asking a stackable good's price counts as a step too. No addon can buy a whole cart from one
+click. So AuctionX checks everything first, asks you once, and then makes every press count.
 
-- **Buy all** (big button, bottom right; also the key binding and `/ax buy`): press it once per purchase.
-  Between presses it looks up the next item (stackable goods are priced straight away, no search; at most one
-  lookup a second) and lines up the next buy; the
-  button tells you what the next press does ("Buy 20 x Tin Ore", "Confirm 1g 20s"). It stops when the cart
-  is filled, the auction house closes, or three buys in a row fail.
-- **Buy next**: the same, by hand: one click looks the item up (and asks its price), the next buys it.
+- **Buy all** (big button, bottom right; also the key binding and `/ax buy`):
+  1. Press it once. It checks the price of every item in the cart (one lookup every half second, slower if the
+     server is busy); the button shows "Checking prices (2 of 5)".
+  2. A prompt shows the total: "Buy the cart for 23g 45s?" with how many purchases that is. **Yes** (or
+     pressing Buy all again) buys the first one; **No** cancels.
+  3. Then each press of Buy all, its key, or one notch of the mouse wheel over the button does the next step
+     straight away: buy a listing, ask a stackable good's price, or confirm it. Presses don't wait for the last
+     purchase to land; one that comes while the server is still answering does nothing, so you can just roll
+     the wheel until it says "Buy all done". A stackable good takes two presses (price, then buy); a listing of
+     anything else takes one.
+  It never pays more than the price it checked: if a price went up since, that purchase is skipped and shown in
+  Status. Press Buy all again later to check what is left.
+- **Buy next**: by hand, one item at a time: a click looks the item up (a stackable good the game knows is
+  priced straight away), the next asks its price if needed, the next buys it.
 
 Rules it follows: never your own listings; stackable goods buy the cheapest
 units first up to what is left and what your gold covers; other items buy the cheapest single stack that
@@ -574,7 +585,7 @@ again after each auction house visit. It has a sidebar of pages:
   to sell just under it), duration, then **Post**, the same as **Custom sell** in Post from bags. When the window
   is short, Market Depth shows fewer price levels so the pane always fits. Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
-  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Both are whole numbers: white when they come from real sales, grey when estimated (from your scans, when there is no sales data). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
+  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Est. Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Each is a plain number when it comes from real sales and a grey **~** number when it is estimated (from your scans, when there is no sales data). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices). A flip's resale price is never above the item's
@@ -745,7 +756,8 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/axt log` | a copyable log of quick buy and auction reads |
 | anything else | prints the list of commands |
 
-**Key binding**: in the game's Key Bindings, under AddOns > AuctionX: "Cart: Buy all (one step per press)".
+**Key binding**: in the game's Key Bindings, under AddOns > AuctionX: "Cart: Buy all (check, Yes, then one
+purchase per press)".
 
 ## 13. Safety: what AuctionX will and won't do
 
