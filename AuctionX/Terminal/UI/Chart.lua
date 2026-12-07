@@ -16,7 +16,7 @@ local LEFT_W, RIGHT_W = 214, 256
 local PAD = 18
 -- AuctionX: the Buy/Sell pane's height (bottom of the right column); Market Depth shows
 -- as many levels as fit above it
-local PANE_H = 236
+local PANE_H, PANE_W = 290, 228 -- PANE_W: RIGHT_W less the side's 14 px margins
 -- Shift-clicking an item while one of our edit boxes has focus puts the link there
 local focused
 local function trackFocus(e)
@@ -729,13 +729,45 @@ local function label(box, text, y)
   fs:SetPoint("TOPLEFT", 12, y - 6)
 end
 
-local function info(box, y)
-  local fs = W.Text(box, 11, C.text)
-  fs:SetPoint("TOPLEFT", 12, y)
-  fs:SetPoint("RIGHT", -12, 0)
-  fs:SetJustifyH("LEFT")
-  fs:SetWordWrap(true)
-  return fs
+-- The pane's summary (3.20.21): a rule, then label | value rows in two columns, then
+-- notes (warnings, hints) full width under them. sum:Set(rows, notes): rows are
+-- { label, value } pairs, notes plain lines.
+local function summary(box, y)
+  local rule = W.Tex(box, C.border, 1, "ARTWORK")
+  rule:SetHeight(1)
+  rule:SetPoint("TOPLEFT", 12, y)
+  rule:SetPoint("RIGHT", -12, 0)
+  local sum = { rule = rule }
+  sum.l = W.Text(box, 11, C.soft)
+  sum.l:SetPoint("TOPLEFT", 12, y - 8)
+  sum.l:SetJustifyH("LEFT")
+  sum.r = W.Text(box, 11, C.text)
+  sum.r:SetPoint("TOPRIGHT", -12, y - 8)
+  sum.r:SetPoint("LEFT", sum.l, "RIGHT", 8, 0)
+  sum.r:SetJustifyH("RIGHT")
+  sum.r:SetWordWrap(false)
+  sum.notes = W.Text(box, 11, C.text)
+  sum.notes:SetPoint("TOPLEFT", sum.l, "BOTTOMLEFT", 0, -4)
+  sum.notes:SetPoint("RIGHT", box, "RIGHT", -12, 0)
+  sum.notes:SetJustifyH("LEFT")
+  sum.notes:SetWordWrap(true)
+  function sum:Set(rows, notes)
+    local ls, rs = {}, {}
+    for i, row in ipairs(rows or {}) do
+      ls[i], rs[i] = row[1], row[2]
+    end
+    self.l:SetText(table.concat(ls, "\n"))
+    self.r:SetText(table.concat(rs, "\n"))
+    self.notes:ClearAllPoints()
+    if #ls > 0 then
+      self.notes:SetPoint("TOPLEFT", self.l, "BOTTOMLEFT", 0, -4)
+    else
+      self.notes:SetPoint("TOPLEFT", self.rule, "BOTTOMLEFT", 0, -8)
+    end
+    self.notes:SetPoint("RIGHT", box, "RIGHT", -12, 0)
+    self.notes:SetText(table.concat(notes or {}, "\n"))
+  end
+  return sum
 end
 
 function T:BuildPane(side)
@@ -747,8 +779,17 @@ function T:BuildPane(side)
   -- (state in a plain table: mode "Buy"/"Sell", id, e = bag entry, left = still to post, dur)
   pane.st = { mode = "Buy" }
   self.sell = pane
-  -- every control fits the pane's inner width: label column, input column, button on the right
-  local X = 72
+  -- (3.20.21 layout) one label column, controls from X to the right edge, a row every
+  -- ROW px; the summary under a rule; Buy / Post full width at the bottom
+  local X, ROW, R1 = 72, 30, -40
+  local IN = PANE_W - X - 12 -- the control column's width
+  local function row(i) return R1 - (i - 1) * ROW end
+  local function wideButton(parent, text, style)
+    local b = W.Button(parent, text, PANE_W - 24, 26, style)
+    b:SetPoint("BOTTOMLEFT", 12, 12)
+    b:SetPoint("BOTTOMRIGHT", -12, 12)
+    return b
+  end
 
   pane.modes = W.Choice(pane, { "Buy", "Sell" }, "seg", function(v) T:SetMode(v) end, 22)
   pane.modes:SetPoint("TOPLEFT", 10, -8)
@@ -756,18 +797,17 @@ function T:BuildPane(side)
   pane.have:SetPoint("TOPRIGHT", -12, -14)
   pane.have:SetJustifyH("RIGHT")
 
-  -- Buy
+  -- Buy: Quantity, summary, Buy
   local buy = CreateFrame("Frame", nil, pane)
   buy:SetAllPoints()
   pane.buyF = buy
-  label(buy, "Quantity", -38)
+  label(buy, "Quantity", row(1))
   buy.qty = W.EditBox(buy, 64, "Qty", true)
   buy.qty:SetNumeric(true)
-  buy.qty:SetPoint("TOPLEFT", X, -38)
+  buy.qty:SetPoint("TOPLEFT", X, row(1))
   -- (at market: the cheapest listings; the "Most each" cap went in 3.20.2)
-  buy.info = info(buy, -70)
-  buy.go = W.Button(buy, "Buy", 110, 28, "gold")
-  buy.go:SetPoint("BOTTOMLEFT", 12, 12)
+  buy.sum = summary(buy, row(2) + 2)
+  buy.go = wideButton(buy, "Buy", "gold")
   buy.go:SetScript("OnClick", function() T:BuyQty() end)
   buy.qty:HookScript("OnTextChanged", function() T:BuyUpdate() end)
   buy.qty:SetScript("OnEnterPressed", function(self)
@@ -775,42 +815,35 @@ function T:BuildPane(side)
     T:BuyQty()
   end)
 
-  -- Sell
+  -- Sell: Quantity + Max, Each, Lowest + Undercut, Duration, summary, Post
   local box = CreateFrame("Frame", nil, pane)
   box:SetAllPoints()
   box:Hide()
   pane.sellF = box
-  label(box, "Quantity", -38)
+  label(box, "Quantity", row(1))
   pane.qty = W.EditBox(box, 64, "Qty", true)
-  pane.qty:SetPoint("TOPLEFT", X, -38)
-  local maxB = W.Button(box, "Max", 44, 20)
-  maxB:SetPoint("TOPRIGHT", -12, -41)
+  pane.qty:SetPoint("TOPLEFT", X, row(1))
+  local maxB = W.Button(box, "Max", 50, 22)
+  maxB:SetPoint("TOPRIGHT", -12, row(1) + 1)
   maxB:SetScript("OnClick", function()
     if pane.st.e then pane.qty:SetText(tostring(pane.st.e.count)); T:SellUpdate() end
   end)
 
-  label(box, "Each", -68)
-  pane.price = W.EditBox(box, 80, "1g20s", true)
-  pane.price:SetPoint("TOPLEFT", X, -68)
-  local lowS = W.Button(box, "Lowest", 54, 20)
-  lowS:SetPoint("TOPRIGHT", -12, -71)
+  -- Each spans the column, so 9999g 99s 99c fits
+  label(box, "Each", row(2))
+  pane.price = W.EditBox(box, IN, "1g20s", true)
+  pane.price:SetPoint("TOPLEFT", X, row(2))
+  pane.price:SetPoint("RIGHT", box, "RIGHT", -12, 0)
+
+  local half = (IN - 6) / 2
+  local lowS = W.Button(box, "Lowest", half, 22)
+  lowS:SetPoint("TOPLEFT", X, row(3) + 1)
   lowS:SetScript("OnClick", function()
     if pane.st.e and pane.st.e.unit then pane.price:SetText(money(pane.st.e.unit)); T:SellUpdate() end
   end)
-
-  pane.durs = {}
-  local prev
-  for i = 1, 3 do
-    local b = W.Button(box, AX.Post.DurationLabel(i), 42, 22, "pill")
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", X, -98) end
-    b:SetScript("OnClick", function() pane.st.dur = i; T:SellUpdate() end)
-    pane.durs[i], prev = b, b
-  end
-  label(box, "Duration", -98)
-
   -- AuctionX 3.20.4: Undercut = 1c under the cheapest listing that isn't yours
-  local cutB = W.Button(box, "Undercut", 64, 20)
-  cutB:SetPoint("TOPRIGHT", -12, -128)
+  local cutB = W.Button(box, "Undercut", half, 22)
+  cutB:SetPoint("LEFT", lowS, "RIGHT", 6, 0)
   cutB:SetScript("OnClick", function()
     local price = T.UndercutPrice(T.ladder, pane.st.e and pane.st.e.unit)
     if price then
@@ -820,10 +853,19 @@ function T:BuildPane(side)
       FI:Print("Nothing listed by others to undercut.")
     end
   end)
-  pane.info = info(box, -128)
-  pane.info:SetPoint("RIGHT", cutB, "LEFT", -6, 0)
-  pane.post = W.Button(box, "Post", 110, 28, "gold")
-  pane.post:SetPoint("BOTTOMLEFT", 12, 12)
+
+  label(box, "Duration", row(4))
+  pane.durs = {}
+  local third, prev = (IN - 12) / 3, nil
+  for i = 1, 3 do
+    local b = W.Button(box, AX.Post.DurationLabel(i), third, 22, "pill")
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("TOPLEFT", X, row(4) + 1) end
+    b:SetScript("OnClick", function() pane.st.dur = i; T:SellUpdate() end)
+    pane.durs[i], prev = b, b
+  end
+
+  pane.sum = summary(box, row(5) + 2)
+  pane.post = wideButton(box, "Post", "gold")
   pane.post:SetScript("OnClick", function() T:SellPost() end)
 
   for _, e in ipairs({ pane.qty, pane.price }) do
@@ -860,7 +902,7 @@ function T:BuyUpdate()
   local have = id and FI.GetItemCount and FI.GetItemCount(id)
   pane.have:SetText(have and ("%s in bags"):format(FI.Number(have)) or "")
   local n = tonumber(textOf(buy.qty))
-  local lines, ok = {}, false
+  local rows, lines, ok = {}, {}, false
   if not id then
     lines[1] = "Pick an item."
   elseif not (n and n > 0) then
@@ -873,8 +915,9 @@ function T:BuyUpdate()
     else
       ok = true
       local tilde = live and "" or "~"
-      lines[1] = ("Total %s%s for %s"):format(tilde, FI.Coins(cost), FI.Number(qty))
-      lines[2] = ("%s%s each on average, up to %s"):format(tilde, FI.Coins(math.floor(cost / qty + 0.5)), FI.Coins(top))
+      rows[1] = { "Total for " .. FI.Number(qty), tilde .. FI.Coins(cost) }
+      rows[2] = { "Each (average)", tilde .. FI.Coins(math.floor(cost / qty + 0.5)) }
+      rows[3] = { "Up to", tilde .. FI.Coins(top) }
       if qty < n then
         lines[#lines + 1] = ("|cffffb34dOnly %s listed by others.|r"):format(FI.Number(qty))
         -- more than is listed is refused while the listings are live
@@ -882,13 +925,13 @@ function T:BuyUpdate()
       end
       local usual = AX.Usual and AX.Usual(id)
       if usual and usual > 0 then
-        lines[#lines + 1] = ("%s vs usual (%s)"):format(FI.ColoredPercent(cost / qty / usual - 1), FI.Coins(usual))
+        rows[#rows + 1] = { "vs usual " .. FI.Coins(usual), FI.ColoredPercent(cost / qty / usual - 1) }
       end
     end
     if not live and FI.ahOpen then lines[#lines + 1] = "|cff9e998fThe game quotes the real price before anything is bought.|r" end
   end
   if not FI.ahOpen then lines[#lines + 1] = "Open the Auction House to buy." end
-  buy.info:SetText(table.concat(lines, "\n"))
+  buy.sum:Set(rows, lines)
   buy.go:SetEnabled(ok and FI.ahOpen and true or false)
 end
 
@@ -965,7 +1008,7 @@ function T:SellUpdate()
   for i, b in pairs(box.durs) do b:SetSelected(i == box.st.dur) end
   if not e then
     box.have:SetText("none in bags")
-    box.info:SetText(FI.ahOpen and "You have none of this in your bags." or "Open the Auction House to sell.")
+    box.sum:Set(nil, { FI.ahOpen and "You have none of this in your bags." or "Open the Auction House to sell." })
     box.post:SetEnabled(false)
     return
   end
@@ -973,7 +1016,7 @@ function T:SellUpdate()
   if box.st.left then box.st.left = math.min(box.st.left, e.count) end
   local q, unit = sellValues(box)
   if box.st.left then q = box.st.left end
-  local lines = {}
+  local rows, lines = {}, {}
   local ok = q and q >= 1 and q <= e.count and unit and unit >= 1
   if not q or q < 1 or q > e.count then
     lines[1] = ("|cffff6666Quantity: 1 to %d.|r"):format(e.count)
@@ -986,18 +1029,18 @@ function T:SellUpdate()
     end
     local whole = e.commodity or singles
     local dep = AX.PostDeposit(e, box.st.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
-    lines[1] = ("Total %s for %s"):format(FI.Coins(unit * q), FI.Number(q))
-    if dep then lines[2] = ("Deposit %s%s"):format(FI.Coins(dep), whole and "" or " per stack") end
+    rows[1] = { "Total for " .. FI.Number(q), FI.Coins(unit * q) }
+    if dep then rows[2] = { whole and "Deposit" or "Deposit per stack", FI.Coins(dep) } end
     local usual = AX.Usual and AX.Usual(e.id)
     if usual and usual > 0 then
-      lines[#lines + 1] = ("%s vs usual (%s)"):format(FI.ColoredPercent(unit / usual - 1), FI.Coins(usual))
+      rows[#rows + 1] = { "vs usual " .. FI.Coins(usual), FI.ColoredPercent(unit / usual - 1) }
     end
     local low = e.unit
-    if low then lines[#lines + 1] = ("Lowest listing %s"):format(FI.Coins(low)) end
+    if low then rows[#rows + 1] = { "Lowest listing", FI.Coins(low) } end
     if not whole and #e.locs > 1 then lines[#lines + 1] = "In several stacks: one stack per click." end
   end
   if box.st.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.st.left) end
-  box.info:SetText(table.concat(lines, "\n"))
+  box.sum:Set(rows, lines)
   box.post:SetEnabled(ok and FI.ahOpen and true or false)
   box.post:SetLabel(AX.Post.Confirming() and "Confirm post" or box.st.left and ("Post (%d left)"):format(box.st.left) or "Post")
 end
