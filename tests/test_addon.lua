@@ -2619,4 +2619,51 @@ do
     eq(next(lean.held), nil, "lean: no held table")
   end
 end
+-- Gains page (Terminal/UI/Gains.lua): open positions in full, mats and product kept apart
+do
+  local T = AX.Terminal
+  eq(type(T.GainsTab), "table", "Gains page module")
+  eq(T.UI.tabs.gains ~= nil, true, "Gains page built")
+  local L = T.Ledger
+  local markets = T:Market("home")
+  local realRealm = T.Realm -- (an earlier test leaves it stubbed out)
+  T.Realm = function()
+    return markets
+  end
+  markets.ledger = markets.ledger or {}
+  local saved = markets.ledger.Tester
+  local t0 = time() - 600
+  markets.ledger.Tester = {
+    seen = {},
+    entries = {
+      { t = t0, k = "buy", i = "Thorium Bar", q = 3, g = 30000, f = 0, v = 2 },
+      { t = t0 + 1, k = "buy", i = "Arcane Crystal", q = 1, g = 50000, f = 0, v = 2 },
+      { t = t0 + 2, k = "buy", i = "Mithril Bar", q = 2, g = 10000, f = 0, v = 2 },
+      { t = t0 + 3, k = "craft", i = "Arcanite Bar", q = 1, r = { { "Thorium Bar", 1, 10000 }, { "Arcane Crystal", 1, 50000 } }, v = 2 },
+    },
+  }
+  local positions = L:Positions(0, "Tester")
+  local craft
+  for _, g in ipairs(positions) do
+    if g.crafted then
+      craft = g
+    end
+  end
+  eq(craft ~= nil, true, "the craft is a position")
+  eq(table.concat(craft.inList, ","), "Arcane Crystal,Thorium Bar", "full list of what went in")
+  eq(table.concat(craft.outList, ","), "Arcanite Bar", "what it made (leftover mats are not a product)")
+  eq(craft.name, "Arcane Crystal + Thorium Bar > Arcanite Bar", "short name unchanged")
+  local g = T.Portfolio:Gains({ "Tester" })
+  local p
+  for _, x in ipairs(g.positions) do
+    if x.crafted then
+      p = x
+    end
+  end
+  eq(p ~= nil and #p.mats, 2, "Gains passes the materials on")
+  eq(p.product[1], "Arcanite Bar", "and the product")
+  markets.ledger.Tester = saved
+  T.Realm = realRealm
+end
+
 print("all addon tests passed")
