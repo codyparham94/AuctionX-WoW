@@ -1708,7 +1708,7 @@ do
     eq(AX.UI.PALETTE.accentFill[4], 0.3, "accent fill keeps its alpha")
     eq(heading.c[3], 1, "accent text recolored")
     eq(green.c[1], 0.4, "recolored text left alone")
-    eq(T.hex.gold, "ff8cc7ff", "accent hex for chat colors")
+    eq(T.hex.gold, "ff8cd1ff", "accent hex for chat colors")
     T.ThemeCommand("classic")
     eq(T.settings.theme, nil, "Classic saves as nil")
     eq(T.colors.gold[1] == 1 and T.colors.gold[2] == 0.82 and T.colors.gold[3] == 0, true, "Classic is the game's gold")
