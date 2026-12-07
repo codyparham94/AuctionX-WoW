@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.5**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.6**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -38,7 +38,7 @@ docs/                this file, USER_GUIDE.md
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
    `AX.PostStep`, and for gear `AX.Upgrades.Confirm` (the Gear Upgrades confirm box's Buy click: one `PlaceBid`;
-   its search is `AX.Upgrades.StartBuy`, one `SendSearchQuery` per click). Buy all (3.20.4) calls each of them only
+   its search is `AX.Upgrades.StartBuy`, one `SendSearchQuery` per click). Buy all (3.20.6) calls each of them only
    from a press (`Fire`, via `AX.CartBuyAll`, `AX.CartWheel` or the prompt's Yes), one call per press. On this client
    `StartCommoditiesPurchase` outside a press gets no price (seen in a player's recording: the old search-ahead's
    automatic price ask always timed out), so Cart never calls it from a timer or event any more.
@@ -329,7 +329,7 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 - **Buy next** (`AX.CartStep`) phases: idle -> commodity the client knows (`GetItemCommodityStatus`): `AskPrice`
   = `price` straight away (StartCommoditiesPurchase for everything left, `plan.direct`, no search); else
   `search` (SendSearchQuery, 8 s no-answer skip) -> plan from results (`PlanFrom`) -> `ready` -> press ->
-  commodity: `price` (StartCommoditiesPurchase; since 3.20.4 never without a press) -> `COMMODITY_PRICE_UPDATED` -> `confirm` -> press -> `buying` (ConfirmCommoditiesPurchase) ->
+  commodity: `price` (StartCommoditiesPurchase; since 3.20.6 never without a press) -> `COMMODITY_PRICE_UPDATED` -> `confirm` -> press -> `buying` (ConfirmCommoditiesPurchase) ->
   `COMMODITY_PURCHASE_SUCCEEDED`; items: `ready` -> press -> `buying` (PlaceBid(auctionID, buyout*qty)) ->
   `AUCTION_HOUSE_PURCHASE_COMPLETED`. Price check: direct asks fall back to a search (once per item,
   `buy.directFor`) when the total is over your gold or the unit > `OVER_DIRECT` (3) x market, or no price
@@ -340,7 +340,7 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 - **Over market** (no popup since 3.2.2): when the cheapest listing is over the max, the plan is made again
   with cap = lowest x `OVER_CAP` (1.5) and `plan.over` = how far over; `Over(p)` adds "(N% over market)" to
   the step's message; the press that buys it is the go-ahead.
-- **Buy all** (3.20.4, state `AX.cartRun`, `run.mode`): press 1 (`AX.CartBuyAll`, idle) -> `check`
+- **Buy all** (3.20.6, state `AX.cartRun`, `run.mode`): press 1 (`AX.CartBuyAll`, idle) -> `check`
   (`StartCheck`: every cart item with something left, sorted by id, one `SendSearchQuery` each via `CheckNext`,
   `CHECK_GAP` / throttle / drops as in section 2; 8 s no-answer = skipped). Each item's results are planned
   with `PlanFrom(..., run.money, true)` against the gold not yet planned: commodity = one entry
@@ -418,12 +418,12 @@ info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest li
 for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
 (right-click still posts from the ladder); in Buy mode a left-click buys up to the level.
 Chart stats row (Chart.lua `buildCenter`, `tab.stats`): High, Low (both over the chart's visible window, set in
-`T:OnChartDrawn`), Listed Now, **Sold Today** (3.20.3, named "Est. Sold Today" until 3.20.5; was "Est. Sold" = the visible window's candle volume,
+`T:OnChartDrawn`), Listed Now, **Est. Sold Today** (3.20.3; was "Est. Sold" = the visible window's candle volume,
 which the user read as today) = `T.SoldToday(id, it, now)`: `AX.SoldToday(id, now)` (Core.lua; `AX.Sold` window
 `t` = local midnight to now: `today`, `tHours`, `tElapsed`, `tEst`; exact when every hour so far but one is
 counted from auction ids, unscaled; else scaled to `tElapsed`), falling back to `H.SoldSince(it, midnight, now)`
 (the item's scans, same count as `H.SoldListed`) as an estimate; and (3.20.2) **Sold Yesterday** =
-`AX.SoldYesterday(id)`. Both via `soldText` (`T.SoldText`; always a rounded whole number, grey when estimated (no `~` since 3.20.5), `-` unknown), set
+`AX.SoldYesterday(id)`. Both via `soldText` (whole number when exact, grey `~` when estimated, `-` unknown), set
 in `T:Refresh`, independent of the chart's range; cards share the width (`#stats`). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
 multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
 next stack not in flight, `min(stack, qty)`, one per click (`st.left` counts down). Custom posts never untick.
