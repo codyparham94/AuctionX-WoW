@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-04, 2026-12-06, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: net worth across your characters
 -- Gold, bags, bank, auctions you have up and mail on the way, for every character
 -- you play on this faction, valued at today's market prices. Gold and bag contents
@@ -198,7 +198,8 @@ end
 -- and mailed to another isn't tracked across). Also what you hold that the ledger
 -- has no cost for (looted, farmed, or from before AuctionX): its "farmed" value.
 -- held: itemID -> {bags, bank, ah, mail} for the same characters (from P:Character).
--- Returns { gain, cost, value, positions = { {name, units, cost, value, gain} },
+-- Returns { gain, cost, value, positions = { {name, who, units, cost, value, gain, unpriced,
+--   mats, product, held, crafted, opened} },
 --   farmed, farmedUnits, unpriced }
 function P:Gains(whos, held, which)
   which = which or FI.market
@@ -218,7 +219,9 @@ function P:Gains(whos, held, which)
           out.gain = out.gain + (g.unrealized or 0)
           out.unpriced = out.unpriced + (g.unpriced or 0)
           out.positions[#out.positions + 1] = { name = g.name, who = who, units = g.openUnits,
-            cost = g.openCost, value = g.openValue, gain = g.unrealized or 0, unpriced = g.unpriced or 0 }
+            cost = g.openCost, value = g.openValue, gain = g.unrealized or 0, unpriced = g.unpriced or 0,
+            -- AuctionX: for the Gains page (UI/Gains.lua)
+            mats = g.inList, product = g.outList, held = g.held, crafted = g.crafted, opened = g.opened }
         end
       end
       for name, n in pairs(s and s.open or {}) do openByName[name] = (openByName[name] or 0) + n end
@@ -340,7 +343,8 @@ for _, e in ipairs({ "FI_BANK_CHANGED", "FI_AUCTIONS_CHANGED" }) do
   FI:On(e, recordSoon)
 end
 FI:On("PLAYER_LOGOUT", function()
-  P:SaveGold()
+  -- (not the gold: GetMoney reads 0 while logging out, which showed every alt as
+  -- broke. PLAYER_MONEY has kept it current. AuctionX 3.18.1)
   P:SaveBags()
   P:Record()
 end)

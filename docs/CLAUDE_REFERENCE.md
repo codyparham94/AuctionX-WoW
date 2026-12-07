@@ -31,6 +31,9 @@ docs/                this file, USER_GUIDE.md
    the user clicked (watch scan), and Buy all's search-ahead between presses (paced 1.5 s, throttle-checked,
    stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
    AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`).
+   Second exception by the user's choice (2026-12-07): the Portfolio > Auctions page asks for your own
+   auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
+   at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
@@ -444,11 +447,12 @@ shows at the AH: closing the docked terminal while tucked closes the AH (`C_Auct
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
 while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
-heading and 4 between groups (2026-12-04, for the 24th page), so 24 entries fit the smallest window: 10 + 21 per
-group + 18 per entry must stay under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+heading and 4 between groups (2026-12-04, for the 24th page); 16 px high, 17 a step, 15 per heading since 2026-12-07
+(`NAV_H`, `NAV_HEAD` in Widgets.lua) so 26 entries fit the smallest window: 10 + 19 per group + 17 per entry must stay
+under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (terminal page `gains`, `FI.GainsTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -503,7 +507,13 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
-  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Sale
+  (Auctions.lua): the list is read when the game sends it, on the Auctions page's Refresh click, or by the
+  page's auto refresh (2026-12-07, UI/Auctions.lua): `T:AutoRefresh(now)` runs from the page frame's OnShow and
+  OnUpdate (OnUpdate only fires while the page is shown, so hiding the page, picking another page or closing
+  the window stops it) and calls `A:Query()` only when `T:AutoOn()` (setting `FI.settings.autoRefreshAuctions ~=
+  false` (default true, `/axt autorefresh on|off`), `FI.ahOpen`, page `IsVisible`), no `A.cancelBusy`, and
+  `A.queryT` (set by every `A:Query`, manual Refresh included) is at least `T.AUTO_EVERY` (15) s old. The
+  footer adds "Refreshes every 15 s while this page is open." while it is on. Sale
   chat line (3.17.1, kept short on request): `A:OnSold` / `soldLine` give "Sold <link> <price>" (stack: price
   each; confirmed: "xN <total>"); no "part or all"/"probably the cheapest" wording, no hint text. Cancel
   (3.17.0): each row of UI/Auctions.lua has a Cancel button (`r.cancel`, right end; columns shifted by `SHIFT`)
@@ -582,12 +592,29 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     price is kept per item (weak `usualCache[it]`, 3.18.0) until `#it.h`, its newest point or the hour changes.
   - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
     line, unrealized gains from `L:Summary(0, who).open`). `P:Character(who, which, lean)` / `P:All(which, lean)`:
-    `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it. `L:Data(who)` and `L:Summary(since, who)` take a character.
+    `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it.
+    `P:Gains(whos, held)` positions carry `mats` / `product` (full sorted name lists = `L:Positions`' `g.inList` /
+    `g.outList`; `g.name` is the short "A + B > C" form built from them), `held`, `crafted`, `opened`.
+    Gold is saved on login + `PLAYER_MONEY` only, never at `PLAYER_LOGOUT` (GetMoney reads 0 then; 3.18.1).
+    Mail = `a.incoming` (sale `net` = gross - cut + deposit; expired items at `ValuePrice`), cleared by `MAIL_SHOW`
+    once `due`, and by `A:MailTaken` when that mail is taken (below).
+    Bank copy (`L:SnapshotBank`, `realm.bank[who]`): changes while open set `L.bankDirty` and debounce 0.5 s;
+    `BANKFRAME_CLOSED` copies a pending change at once (3.18.1: items taken out right before closing stayed in
+    the copy and Net Worth counted them in bank and bags).
+  - UI/Gains.lua (`FI.GainsTab`, sidebar Portfolio > Gains, 2026-12-07): every open position from `P:Gains` over
+    all `P:Characters()` (the Net Worth "Unrealized gains" box shows the top few of the same list; never compute
+    gains separately). Columns Makes / holds, From (materials, or "bought"), Character, Units, Cost, Worth now,
+    Gain, Gain %; sortable, search, Show = All / Crafts / Bought (`settings.gainsKind`). Product icon/chart via
+    `L:PriceByName(product[1])`. Redraws on `FI_LEDGER_CHANGED`, scans, market change. `L:Data(who)` and `L:Summary(since, who)` take a character.
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
     BANKFRAME_CLOSED / login; `L:RepairDisenchants()` turns old enchanter "use" of gear into "gone" once.
     `/axt pnl check`. P&L kind "Gone".
+  - Auctions.lua: `A:MailTaken(mail)` (3.18.1): hooks on `TakeInboxMoney`/`TakeInboxItem`/`AutoLootMailItem`
+    read the mail as last seen on `MAIL_INBOX_UPDATE` (`inboxSeen`); a seller invoice drops the `incoming` sale of
+    that item (same gross first), an "Auction expired: X" mail (`A.ExpiredMailName`) drops the expired entry; each
+    mail settles one entry (`mail.done`). Before, gold taken before `due` stayed counted twice on Net Worth.
   - Auctions.lua: modern list matched by auction id + line first (stacks sold in parts), `A.DropDoubledMail`,
     `e.due`; a read that isn't complete is never saved (`A:Read` retries 3x); deposit rate cached per market
     (`depositRate`, cleared on `FI_AUCTIONS_CHANGED`); chat watched with `hooksecurefunc` (no AddMessage

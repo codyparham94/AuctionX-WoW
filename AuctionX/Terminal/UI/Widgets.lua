@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: small UI building blocks. Where the game has its own piece (red
 -- buttons, tabs, search boxes) we use it, so the addon looks like part of the game.
 -- The flat look is the fallback for a client without those templates.
@@ -312,7 +312,8 @@ end
 -- ---------------------------------------------------------------------------
 -- AuctionX (3.13.0): 18 high so 23 entries fit the smallest window
 -- (AuctionX: 17 high, 17 per heading and 4 between groups, so 24 pages fit the smallest window)
-local NAV_W, NAV_H, NAV_PAD = 132, 17, 7
+-- (AuctionX 2026-12-07: 16 high, 15 per heading, so 26 pages fit above the version text)
+local NAV_W, NAV_H, NAV_PAD, NAV_HEAD = 132, 16, 7, 15
 local NAV_ATLAS = "auctionhouse-nav-button"
 W.NAV_WIDTH = NAV_W + NAV_PAD * 2
 
@@ -376,7 +377,7 @@ function W.Sidebar(parent, groups, onPick)
   for _, group in ipairs(groups) do
     local head = W.Heading(g, group[1])
     head:SetPoint("TOPLEFT", NAV_PAD + 2, y)
-    y = y - 17
+    y = y - NAV_HEAD
     for _, entry in ipairs(group[2]) do
       local key = entry[1]
       local b = navButton(g, entry[2])
