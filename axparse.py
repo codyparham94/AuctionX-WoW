@@ -653,9 +653,12 @@ def sold_lua(db, now):
             for h in range(max(start, (t - dt) // 3600), t // 3600 + 1):
                 if cover.get(h) != "1":
                     cover[h] = "1" if exact else "2"
+            # the sales of a gap go to the hour of its middle, not to the hour it ended in: a
+            # snapshot at 8:04 PM holds what sold from 7:04, which is mostly 7 PM's
+            hour = (t - dt // 2) // 3600
             for item_id, n in unpack(blob).items():
                 by = items.setdefault(item_id, {})
-                by[t // 3600] = by.get(t // 3600, 0) + int(n)
+                by[hour] = by.get(hour, 0) + int(n)
         if not cover:
             continue
         last = max(cover)

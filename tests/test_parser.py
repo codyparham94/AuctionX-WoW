@@ -250,7 +250,8 @@ def sales():
         h1 = (T0 + 3600) // 3600
         cover = "0" * (h1 - start) + "2211"  # a row covers the hours from the earlier snapshot's to its own
         assert '["H-1"] = { s = %d, c = "%s", i = {' % (start, cover) in lua, lua[:300]
-        assert '[2771]="%s,5;%s,8",' % (ax.b36(h1 + 1 - start), ax.b36(2)) in lua, lua
+        # each gap's sales sit in the hour of its middle (1h30 -> h1, 3h30 -> h1 + 2)
+        assert '[2771]="%s,5;%s,8",' % (ax.b36(h1 - start), ax.b36(2)) in lua, lua
         assert "sold = {" in ax.history_lua(db, now)
         db.close()
 
