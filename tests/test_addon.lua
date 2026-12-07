@@ -1178,8 +1178,10 @@ do
   AX.CartStep()
   eq(AX.cartBuy.phase, "search", "a click while waiting sends nothing")
   fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
-  eq(AX.cartBuy.phase, "price", "planned, price asked right away")
-  eq(started[2], 8, "the price ask needs no click")
+  eq(AX.cartBuy.phase, "ready", "planned; the price ask waits for a click")
+  eq(started, nil, "no price ask outside a click")
+  AX.CartStep()
+  eq(started[2], 8, "the click asks the price")
   fire("COMMODITY_PRICE_UPDATED", 120, 920)
   eq(AX.cartBuy.phase, "confirm", "price within plan")
   eq(confirmed, nil, "not confirmed without a click")
@@ -1195,37 +1197,110 @@ do
   advance(5)
   AX.CartStep()
   fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+  AX.CartStep()
   fire("COMMODITY_PRICE_UPDATED", 200, 400)
   eq(AX.cartBuy.phase, nil, "price rise cancelled")
-  -- Buy all: one press searches ahead, starts the price; the next press confirms; it moves on by itself
+  -- Buy all: one press checks every price (searches only), one Yes for the total,
+  -- then each press does the next purchase step at once
   wipe(AX.CartItems())
   AX.CartAdd(2771, 4)
   AX.CartAdd(2320, 2)
+  AX.CartAdd(9, 6) -- not a commodity: bought listing by listing
   commodity[2320] = { { unitPrice = 50, quantity = 10 } } -- over market (10): bought anyway, with a warning
+  local realTSM2 = AX.TSM
+  AX.TSM = function(key, id)
+    if key == "dbmarket" then
+      return ({ [2771] = 120, [2320] = 10, [9] = 600 })[id]
+    end
+  end
+  local bids = {}
+  C_AuctionHouse.PlaceBid = function(auctionID, price)
+    bids[#bids + 1] = { auctionID, price }
+  end
+  local popup
+  StaticPopupDialogs = {}
+  StaticPopup_Show = function(which, text)
+    popup = { which = which, text = text }
+  end
+  StaticPopup_Hide = function()
+    popup = nil
+  end
   started, confirmed = nil, nil
   advance(5)
   AX.CartBuyAll()
-  eq(calls.search, 2320, "buy all searches the first item")
+  eq(AX.cartRun.mode, "check", "first press checks prices")
+  eq(calls.search, 9, "first item searched")
+  eq(started, nil, "the check asks no price")
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 9 })
+  runTimers()
+  eq(calls.search, 2320, "next item searched once results are in")
   fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2320)
-  eq(started[1] == 2320 and started[2], 2, "over market: price asked anyway")
-  fire("COMMODITY_PRICE_UPDATED", 50, 100)
-  eq(AX.cartBuy.phase, "confirm", "lined up for the next press")
-  eq(AX.cartBuy.msg:find("over market", 1, true) ~= nil, true, "the step warns it is over market")
-  eq(confirmed, nil, "never confirmed without a press")
-  AX.CartBuyAll()
-  eq(confirmed[1] == 2320 and confirmed[2], 2, "the press buys it")
-  fire("COMMODITY_PURCHASE_SUCCEEDED")
   runTimers()
-  eq(calls.search, 2771, "next item searched after the gap")
+  eq(calls.search, 2771, "and the next")
+  AX.CartBuyAll()
+  eq(AX.cartRun.mode, "check", "a press while checking changes nothing")
   fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
-  eq(started[2], 4, "price asked without a press")
-  fire("COMMODITY_PRICE_UPDATED", 100, 2 * 100 + 2 * 120)
+  eq(AX.cartRun.mode, "ask", "every price checked: the prompt")
+  eq(#AX.cartRun.list, 4, "two listings of item 9 (the stack of 20 doesn't fit), two commodities")
+  eq(AX.cartRun.total, 5 * 110 + 500 + 2 * 50 + 2 * 100 + 2 * 120, "the prompt's total")
+  eq(popup and popup.which, "AUCTIONX_CART_BUY", "prompt shown")
+  assert(popup.text:find(AX.Money(AX.cartRun.total), 1, true), popup.text)
+  eq(bids[1], nil, "nothing bought before Yes")
   AX.CartBuyAll()
-  eq(confirmed[2], 4, "the press confirms")
+  eq(AX.cartRun.mode, "ask", "a press right after the prompt is not a yes")
+  advance(1)
+  StaticPopupDialogs.AUCTIONX_CART_BUY.OnAccept()
+  eq(AX.cartRun.mode, "buy", "Yes")
+  eq(bids[1] and bids[1][1], 2, "Yes buys the first listing at once")
+  AX.CartWheel()
+  eq(bids[2] and bids[2][1], 3, "a wheel notch buys the next listing without waiting for the first")
+  AX.CartWheel()
+  eq(started and started[1], 2320, "next press asks a commodity's price")
+  AX.CartWheel()
+  eq(confirmed, nil, "a press while the price is on its way buys nothing")
+  fire("COMMODITY_PRICE_UPDATED", 50, 100)
+  assert(AX.cartBuy.msg:find("over market", 1, true), AX.cartBuy.msg)
+  AX.CartBuyAll()
+  eq(confirmed and confirmed[1] == 2320 and confirmed[2], 2, "the press confirms")
+  fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 2)
+  fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 3)
+  eq(AX.CartItems()[9].got, 6, "both listings counted")
   fire("COMMODITY_PURCHASE_SUCCEEDED")
+  eq(AX.CartItems()[2320].got, 2, "commodity counted")
+  AX.CartBuyAll()
+  eq(started[1] == 2771 and started[2], 4, "next commodity's price")
+  fire("COMMODITY_PRICE_UPDATED", 130, 2 * 100 + 2 * 120 + 1)
+  eq(AX.cartRun.mode, nil, "a price over the checked total is not bought; nothing left: done")
+  assert(AX.cartBuy.msg:find("didn't go through", 1, true), AX.cartBuy.msg)
+  eq(AX.CartItems()[2771].got, 0, "not bought")
+  -- No on the prompt ends it
+  advance(5)
+  AX.CartBuyAll()
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+  eq(AX.cartRun.mode, "ask", "asked again")
+  StaticPopupDialogs.AUCTIONX_CART_BUY.OnCancel()
+  eq(AX.cartRun.mode, nil, "No cancels")
+  -- the wheel is never a yes
+  advance(5)
+  AX.CartBuyAll()
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+  advance(1)
+  AX.CartWheel()
+  eq(AX.cartRun.mode, "ask", "wheel during the prompt does nothing")
+  fire("AUCTION_HOUSE_CLOSED")
+  eq(AX.cartRun.mode, nil, "closing the AH ends it")
+  -- a dropped search: wait longer, ask again
+  advance(5)
+  AX.CartBuyAll()
+  calls.search = nil
+  fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
   runTimers()
-  eq(AX.CartItems()[2771].got, 4, "bought")
-  eq(AX.cartBuy.auto, false, "buy all ends when nothing is left")
+  eq(calls.search, 2771, "searched again after a drop")
+  eq(AX.cartRun.gap, 1, "gap doubled")
+  fire("AUCTION_HOUSE_CLOSED")
+  StaticPopupDialogs, StaticPopup_Show, StaticPopup_Hide = nil, nil, nil
+  AX.TSM = realTSM2
+  wipe(AX.CartItems())
   -- a commodity the client knows: priced straight away, no search
   Enum.ItemCommodityStatus = { Item = 1, Commodity = 2 }
   C_AuctionHouse.GetItemCommodityStatus = function()
@@ -1234,7 +1309,7 @@ do
   AX.CartAdd(2771, 3)
   calls.search, started = nil, nil
   advance(5)
-  AX.CartBuyAll()
+  AX.CartStep()
   eq(calls.search, nil, "no search")
   eq(started[1] == 2771 and started[2], 3, "price asked for what is left")
   fire("COMMODITY_PRICE_UPDATED", 100, 300)
