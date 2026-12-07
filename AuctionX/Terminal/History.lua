@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: price history, statistics and the AuctionX Index level
 ---@type string, AuctionXTerminal
 local ADDON = ...
@@ -193,9 +193,14 @@ end
 -- the AH can't tell that from a buy-out. Sales seen while others stayed listed can't be
 -- faked that way, so this says whether anyone really buys (Deals' "has buyers").
 function H.SoldListed(it, now, days)
+  return H.SoldSince(it, now - (days or 7) * DAY, now)
+end
+
+-- AuctionX: estimated units sold between from and now (the same count as SoldListed)
+function H.SoldSince(it, from, now)
   local h = it and it.h
   if not h then return 0 end
-  local from, total = now - (days or 7) * DAY, 0
+  local total = 0
   for i = #h - STRIDE + 1, 1, -STRIDE do
     if h[i] < from then break end
     if h[i] <= now and h[i + 2] > 0 then total = total + H.SoldAt(h, i) end

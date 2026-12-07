@@ -622,6 +622,10 @@ do
   eq(y, 40, "column value")
   eq(exact, true, "counted from ids")
   eq(AX.Sold(7791).yesterday, 0, "covered but none sold = 0")
+  -- Est. Sold Today (Chart): since local midnight, counted hours unscaled
+  local td, tExact = AX.SoldToday(7790, now)
+  eq(td, 50, "sold today: the last hour's 50, not yesterday's")
+  eq(tExact, true, "every hour today counted")
   -- 4 hours of yesterday missing, 12 estimated: scaled up, not exact
   local c2 = {}
   for h = s, nowH do
@@ -631,6 +635,8 @@ do
   y, exact = AX.SoldYesterday(7790)
   eq(exact, false, "estimated hours: not exact")
   eq(y, 40 * 24 / 20, "scaled from the 20 hours we have")
+  AuctionX_History = nil
+  eq(AX.SoldToday(7790), nil, "no sales data: no count today")
   AuctionX_History = nil
   eq(AX.Sold(7790), nil, "no sales data")
 end
@@ -2203,6 +2209,16 @@ do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
   end
   eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
+  -- the Chart's fallback: the item's own scans since midnight, as an estimate
+  do
+    local T = AX.Terminal
+    local d0 = date("*t", now)
+    local mid = time({ year = d0.year, month = d0.month, day = d0.day, hour = 0 })
+    local it = { h = { mid - 3600, 100, 50, 5, mid + 60, 100, 40, 10 } }
+    local est, ex = T.ChartTab.SoldToday(7790, it, mid + 120)
+    eq(est, 10, "only today's scan counts")
+    eq(ex, false, "an estimate")
+  end
   -- the Chart's Buy/Sell pane is always there: Buy by default, Sell from Custom sell
   do
     local CT = AX.Terminal.ChartTab
@@ -2845,6 +2861,39 @@ do
   local one = B:Data("Alt", "home")
   eq(#one.groups, 1, "one character")
   eq(one.units, 1, "only that bank")
+  -- 3.20.2: the 7-day change compares usual prices (daily medians), not one point a week
+  -- ago; Days to sell waits its turn behind what's listed
+  local it = home.items[990101]
+  local h2 = {}
+  for k = 3, 1, -1 do
+    local tp = now - 8 * 86400 - k * 3600
+    h2[#h2 + 1], h2[#h2 + 2], h2[#h2 + 3], h2[#h2 + 4] = tp, 5000, 5, 0
+  end
+  for _, v in ipairs(h) do
+    h2[#h2 + 1] = v
+  end
+  it.h = h2
+  eq(B.UsualAt(it, now), 10000, "usual price now")
+  eq(B.UsualAt(it, now - 7 * 86400, B.WEEK_SPAN), 5000, "usual price a week ago")
+  eq(B.UsualAt(it, now - 30 * 86400), nil, "no history: no price")
+  local realSold = B.SoldPerDay
+  B.SoldPerDay = function()
+    return 3
+  end
+  local d2 = B:Data("Tester", "home")
+  B.SoldPerDay = realSold
+  local lab
+  for _, r in ipairs(d2.groups[1].rows) do
+    if r.id == 990101 then
+      lab = r
+    end
+  end
+  eq(math.floor(lab.c7 + 0.5), 100, "doubled since a week ago")
+  eq(lab.days, (5 + 4) / 3, "listed + yours over sold a day")
+  local w = T.Portfolio.Worth(990101, 4, "home")
+  -- a week of sales (21) less the 5 listed ahead leaves 16 >= 4: all of it
+  eq(math.abs(d2.week - w) < 1e-6, true, "sells within a week")
+  eq(math.abs(d2.change - (w - w / 2)) < 1e-6, true, "change in 7 days from the usual prices")
   local rows = B:Rows(d, true)
   eq(rows[1].group ~= nil, true, "a heading row per character")
   home.bank, T.market = savedBank, savedMarket

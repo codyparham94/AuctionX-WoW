@@ -133,6 +133,7 @@ local function SoldWindows(house, now)
   local nowH = math.floor(now / 3600)
   local w = {
     y = { math.floor((mid - 86400) / 3600), math.floor(mid / 3600) }, -- yesterday, local time
+    t = { math.floor(mid / 3600), nowH + 1 }, -- today so far, local time
     d = { nowH - 23, nowH + 1 }, -- last 24 hours
     w = { nowH - 24 * 7 + 1, nowH + 1 }, -- last 7 days
   }
@@ -151,7 +152,8 @@ local function SoldWindows(house, now)
 end
 
 -- Units of `id` bought on the auction house: { yesterday, yHours (hours of
--- yesterday with data, of 24), yEst (some estimated), day (last 24 h), dHours,
+-- yesterday with data, of 24), yEst (some estimated), today (since local midnight),
+-- tHours (hours of today with data), tElapsed (hours of today so far), tEst, day (last 24 h), dHours,
 -- perDay (over the last 7 days' hours with data; nil under 12 h) }, or nil
 -- without sales data for this realm (no shared history, or an old one).
 function AX.Sold(id, now)
@@ -176,7 +178,7 @@ function AX.Sold(id, now)
     soldBy[id] = by
   end
   local w = soldCov
-  local sum = { y = 0, d = 0, w = 0 }
+  local sum = { y = 0, t = 0, d = 0, w = 0 }
   for _, e in ipairs(by) do
     for k, win in pairs(w) do
       if e[1] >= win[1] and e[1] < win[2] then
@@ -188,6 +190,10 @@ function AX.Sold(id, now)
     yesterday = sum.y,
     yHours = w.y.hours,
     yEst = w.y.est,
+    today = sum.t,
+    tHours = w.t.hours,
+    tElapsed = w.t[2] - w.t[1],
+    tEst = w.t.est,
     day = sum.d,
     dHours = w.d.hours,
     perDay = w.w.hours >= 12 and sum.w / w.w.hours * 24 or nil,
@@ -207,6 +213,20 @@ function AX.SoldYesterday(id)
     return st.yesterday * 24 / st.yHours, false
   end
   return AX.GonePerDay and AX.GonePerDay(id), false
+end
+
+-- The Chart page's "Est. Sold Today": units bought since local midnight, (units, exact).
+-- Exact = every hour so far counted from auction ids (one missing hour allowed, not
+-- scaled). Otherwise the hours we have scaled to the hours so far, or nil without any.
+function AX.SoldToday(id, now)
+  local st = AX.Sold(id, now)
+  if not (st and st.tHours and st.tHours > 0) then
+    return nil
+  end
+  if not st.tEst and st.tHours >= st.tElapsed - 1 then
+    return st.today, true
+  end
+  return st.today * st.tElapsed / st.tHours, false
 end
 
 -- min, total qty, unit-weighted median, tier count for a ladder or summary.

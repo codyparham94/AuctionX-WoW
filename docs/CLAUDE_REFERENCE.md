@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -396,9 +396,14 @@ Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowes
 info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. `T:Selling()` = Sell mode
 for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
 (right-click still posts from the ladder); in Buy mode a left-click buys up to the level.
-Chart stats row (Chart.lua `buildCenter`, `tab.stats`): High, Low, Listed Now, Est. Sold, and (3.20.2) **Sold
-Yesterday** = `soldYesterday(id)` over `AX.SoldYesterday(id)` (whole number when exact API sales, grey `~` when
-estimated, `-` when unknown), set in `T:Refresh`; cards share the width (`#stats`). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
+Chart stats row (Chart.lua `buildCenter`, `tab.stats`): High, Low (both over the chart's visible window, set in
+`T:OnChartDrawn`), Listed Now, **Est. Sold Today** (3.20.3; was "Est. Sold" = the visible window's candle volume,
+which the user read as today) = `T.SoldToday(id, it, now)`: `AX.SoldToday(id, now)` (Core.lua; `AX.Sold` window
+`t` = local midnight to now: `today`, `tHours`, `tElapsed`, `tEst`; exact when every hour so far but one is
+counted from auction ids, unscaled; else scaled to `tElapsed`), falling back to `H.SoldSince(it, midnight, now)`
+(the item's scans, same count as `H.SoldListed`) as an estimate; and (3.20.2) **Sold Yesterday** =
+`AX.SoldYesterday(id)`. Both via `soldText` (whole number when exact, grey `~` when estimated, `-` unknown), set
+in `T:Refresh`, independent of the chart's range; cards share the width (`#stats`). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
 multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
 next stack not in flight, `min(stack, qty)`, one per click (`st.left` counts down). Custom posts never untick.
 The panel redraws on `AX.Post.onSellChange`; it hides when the Chart shows another item.
@@ -761,10 +766,15 @@ AuctionX's own code. Sidebar Portfolio > Bank, after Gains. Every character's ba
 - `T:Data(who, which)` (`who` "*" = all, `which` = market key, default `FI.market`) -> `{ groups = { {who, t, bound,
   units, worth, rows} }, worth, units, stacks, unpriced, change, week, slow, slowUnits, seen, total }`. Row: `id, name,
   who, qty, each` (`FI:ValuePrice`, before the cut), `market` (`FI:Price`), `min, listed, c7, c24, sold`
-  (`History.Stats`: `min`, `qty`, `c7`, `c24`, `soldPerDay`), `days` = qty / sold, `worth` = `FI.Portfolio.Worth(id, qty,
-  which)`: the same valuation as Net Worth (never value bank items another way). Groups: richest first, unseen last.
+  (`History.Stats`: `min`, `qty`, `c24`; `sold` = `T.SoldPerDay(id, st)` = `soldPerDay`, else `AX.GonePerDay`),
+  `c7` = `T.UsualAt(it, now)` vs `T.UsualAt(it, now - 7d, T.WEEK_SPAN` 4`)` (median of daily average market prices over
+  the span up to that time, `History.Bad` points left out; 3.20.1 used `Stats.c7`, one point vs one point, which swung
+  100%+ on thin history), `days` = (listed + qty) / sold (yours sells behind what's listed now; 3.20.1 had qty / sold,
+  "<1" on everything), `worth` = `FI.Portfolio.Worth(id, qty, which)`: the same valuation as Net Worth (never value bank
+  items another way). Groups: richest first, unseen last.
 - Cards: Bank value (sum of worth), Change in 7 days (sum of worth - worth / (1 + c7/100)), Sells within a week (worth x
-  min(1, `WEEK` 7 x sold / qty)), Slow or not selling (worth where days > `SLOW_DAYS` 30 or no sales known).
+  clamp((`WEEK` 7 x sold - listed) / qty, 0, 1)), Slow or not selling (worth where days > `SLOW_DAYS` 30 or no sales
+  known). Heading rows' "bank seen ..." note sits right after the name, inside the name column (it ran over Qty in 3.20.1).
 - `T:Rows(data, all)`: with all characters, a heading row per character (`row.group`; click = that character only),
   its items under it sorted by the picked column (`T.state`, default Total high first). Columns Qty, Value each,
   Market, 7 days, Sold/day, Days to sell (green <= 7, red > 30), Total. Item click = Chart, shift = link; tooltip has
