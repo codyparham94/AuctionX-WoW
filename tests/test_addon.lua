@@ -2296,6 +2296,7 @@ do
   end
   -- the page's data, from the terminal's market
   eq(type(T.UpgradesTab), "table", "Gear Upgrades page module")
+  local pageRealm = T.Realm
   T.Realm = function()
     return realm
   end
@@ -2364,7 +2365,7 @@ do
   AuctionHouseFrame.IsShown = realAHShown
   C_Item.GetItemInfoInstant, C_Item.GetItemInfo = realInstant, realInfo
   GetItemStats, GetInventoryItemLink = nil, nil
-  T.Realm = nil
+  T.Realm = pageRealm
 end
 
 -- Terminal updates (2026-12-04): order-book sales, bait warning, deal categories, value price
@@ -2625,4 +2626,43 @@ do
   T.Realm = realRealm
 end
 
+-- Bank page (Terminal/UI/Bank.lua): every character's bank, valued like Net Worth
+do
+  local T = AX.Terminal
+  local B = T.BankTab
+  eq(type(B), "table", "Bank page module")
+  eq(T.UI.tabs.bank ~= nil and T.UI.tabs.bank == B.frame, true, "Bank page built without errors")
+  local side = T.UI.sidebar
+  eq(side.buttons.bank ~= nil, true, "Bank in the sidebar")
+  eq(side.used <= T.Widgets.SIDEBAR_FIT, true, "sidebar fits the smallest window")
+  local home = T:Market("home")
+  local savedBank, savedMarket = home.bank, T.market
+  T.market = "home"
+  local now = time()
+  local h = {}
+  for k = 1, 12 do
+    local tp = now - (13 - k) * 3600
+    h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = tp, 10000, 5, 0
+  end
+  home.items[990101] = { h = h, mkt = 10000, min = 9000, seen = now - 60, qty = 5 }
+  home.bank = {
+    Tester = { t = now - 100, items = { [990101] = 4, [990102] = 2 }, bound = 1 },
+    Alt = { t = now - 200, items = { [990101] = 1 } },
+  }
+  local d = B:Data("*", "home")
+  eq(d.seen, 2, "both banks seen")
+  eq(d.units, 7, "units across banks")
+  eq(d.unpriced, 1, "item with no price counted as unpriced")
+  local worth = T.Portfolio.Worth(990101, 4, "home")
+  eq(math.abs(d.groups[1].worth - worth) < 1e-6, true, "valued with Net Worth's function")
+  eq(d.groups[1].who, "Tester", "richest bank first")
+  eq(math.abs(d.worth - T.Portfolio.Worth(990101, 5, "home")) < 1e-6, true, "total of both banks")
+  local one = B:Data("Alt", "home")
+  eq(#one.groups, 1, "one character")
+  eq(one.units, 1, "only that bank")
+  local rows = B:Rows(d, true)
+  eq(rows[1].group ~= nil, true, "a heading row per character")
+  home.bank, T.market = savedBank, savedMarket
+  home.items[990101] = nil
+end
 print("all addon tests passed")

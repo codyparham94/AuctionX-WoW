@@ -24,7 +24,7 @@ UI.GROUPS = {
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "disenchanting", "Disenchanting" },
     { "upgrades", "Gear Upgrades" } } },
-  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "gains", "Gains" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
+  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "gains", "Gains" }, { "bank", "Bank" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
     { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
 UI.lastAX = "ax:crafts" -- the AuctionX page /ax opens
@@ -499,6 +499,7 @@ function UI:Build()
   page("post", FI.PostTab)
   page("worth", FI.PortfolioTab)
   page("gains", FI.GainsTab)
+  page("bank", FI.BankTab)
   page("upgrades", FI.UpgradesTab)
   page("disenchanting", FI.DisenchantingTab)
   page("ledger", FI.LedgerTab)
@@ -905,7 +906,7 @@ local CHECKS = {
   { "pnl", "Summary", function(v) FI.PnLTab.view = v end }, { "pnl", "Positions", function(v) FI.PnLTab.view = v end },
   { "ledger", "Trades", function(v) FI.LedgerTab.view = v end }, { "ledger", "By item", function(v) FI.LedgerTab.view = v end },
   { "auctions" }, { "disenchanting" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
-  { "gains" },
+  { "gains" }, { "bank" },
 }
 
 function UI:CheckLayout()

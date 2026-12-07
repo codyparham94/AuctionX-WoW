@@ -587,6 +587,14 @@ again after each auction house visit. It has a sidebar of pages:
   column heading to sort (biggest gain first by default), pick **Show: Crafts** to see only your crafts, or
   search by item or character. Hover a row for the full materials list and what's still held; click it for
   the item's chart. Once a position sells it leaves this page and shows under P&L > Positions.
+- **Bank** (under Portfolio, below Gains): what every character keeps in the bank, grouped by character (pick
+  one in the dropdown, or click a character's heading row). Each item shows how many you have, its value each and
+  in all (after the AH cut, the same value Net Worth counts), today's market price, how its price moved over 7
+  days, how many sell a day on the whole Auction House, and **Days to sell**: how many days of those sales your
+  stack is (green within a week, red past a month). The cards on top add it up: the bank's value, how much it
+  changed this week, how much of it a week of sales would take, and how much is slow or not selling. Hover an
+  item for its lowest listing, how many are listed and which other characters bank it; click it for its chart.
+  A bank shows once you've opened it on that character; it's as of that visit.
 - **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
   Each auction on the Auctions page has a **Cancel** button at the right end of its row: one click cancels that
   one auction (the game needs a click for each). It works while you're at the Auction House the auction is on,

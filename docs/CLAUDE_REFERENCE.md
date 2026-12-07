@@ -443,10 +443,12 @@ and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved
 while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
 heading and 4 between groups (2026-12-04, for the 24th page); 16 px high, 17 a step, 15 per heading since 2026-12-07
 (`NAV_H`, `NAV_HEAD` in Widgets.lua) so 26 entries fit the smallest window: 10 + 19 per group + 17 per entry must stay
-under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+under ~530 px, above the version text; past that `W.Sidebar` fits itself to `W.SIDEBAR_FIT` (530): group gaps 4 -> 2,
+then a smaller step, button height = step - 1, never under 15 high; `g.used` = the height it took, tested <= 530.
+27 entries since the Bank page: 17 per group, 16 a step) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (terminal page `gains`, `FI.GainsTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (terminal page `gains`, `FI.GainsTab`), Bank (terminal page `bank`, `FI.BankTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -662,6 +664,23 @@ is all rights reserved). Warrior only (Arms, Fury, Protection); other classes se
   its Buy click = `Confirm()` = `PlaceBid(auctionID, buyout)`. `AUCTION_HOUSE_PURCHASE_COMPLETED` -> `UP.bought[link]`
   (left out until the next `REPLICATE_ITEM_LIST_UPDATE`). 8 s search timeout. Doesn't use the Cart (the Cart buys by
   item id and could pick the wrong suffix).
+
+### Bank (Terminal/UI/Bank.lua, page `bank`, 2026-12-07)
+AuctionX's own code. Sidebar Portfolio > Bank, after Gains. Every character's bank, grouped by character.
+- Data: the bank copies Ledger.lua saves on each bank open (`FI:Market("home").bank[who] = { t, items = {[id]=n},
+  bound }`); characters from `FI.Portfolio:Characters()` (ones never seen at a bank get an empty group).
+- `T:Data(who, which)` (`who` "*" = all, `which` = market key, default `FI.market`) -> `{ groups = { {who, t, bound,
+  units, worth, rows} }, worth, units, stacks, unpriced, change, week, slow, slowUnits, seen, total }`. Row: `id, name,
+  who, qty, each` (`FI:ValuePrice`, before the cut), `market` (`FI:Price`), `min, listed, c7, c24, sold`
+  (`History.Stats`: `min`, `qty`, `c7`, `c24`, `soldPerDay`), `days` = qty / sold, `worth` = `FI.Portfolio.Worth(id, qty,
+  which)`: the same valuation as Net Worth (never value bank items another way). Groups: richest first, unseen last.
+- Cards: Bank value (sum of worth), Change in 7 days (sum of worth - worth / (1 + c7/100)), Sells within a week (worth x
+  min(1, `WEEK` 7 x sold / qty)), Slow or not selling (worth where days > `SLOW_DAYS` 30 or no sales known).
+- `T:Rows(data, all)`: with all characters, a heading row per character (`row.group`; click = that character only),
+  its items under it sorted by the picked column (`T.state`, default Total high first). Columns Qty, Value each,
+  Market, 7 days, Sold/day, Days to sell (green <= 7, red > 30), Total. Item click = Chart, shift = link; tooltip has
+  lowest listing, listed, 24 h / 7 d change and who else banks it. Redraws on `FI_BANK_CHANGED`, `FI_ITEM_LOADED`,
+  `FI_SCAN_DONE`, `FI_DATA_MERGED`, `FI_MARKET_CHANGED` while shown. Nothing is computed while the page is hidden.
 
 ### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, 3.16.0)
 AuctionX's own code. Sidebar Shopping > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
