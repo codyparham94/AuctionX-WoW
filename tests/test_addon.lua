@@ -2226,6 +2226,12 @@ do
     CT.DrawDepth = function() end -- (the mock frames have no sizes)
     eq(CT.sell ~= nil, true, "Buy/Sell pane built")
     eq(CT.sell.st.mode, "Buy", "pane starts on Buy")
+    -- Undercut: 1c under the cheapest listing that isn't yours
+    local lvls = { { price = 12897, qty = 3, own = 3 }, { price = 12900, qty = 5, own = 1 } }
+    eq(CT.UndercutPrice(lvls, 12897), 12899, "own listings skipped")
+    eq(CT.UndercutPrice({ { price = 500, qty = 2, own = 2 } }, 500), nil, "all yours: nothing to undercut")
+    eq(CT.UndercutPrice({}, 12800), 12799, "no depth: the lowest listing less 1c")
+    eq(CT.UndercutPrice(nil, nil), nil, "nothing known")
     CT.itemID = 2771
     CT:PaneItem(2771)
     eq(CT.sell.st.id, 2771, "pane follows the item")

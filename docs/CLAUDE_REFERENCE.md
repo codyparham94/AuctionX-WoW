@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -392,7 +392,9 @@ Sell switch at the top (`T:SetMode`, redraws depth so its hint matches). Market 
 Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity only, at market (the "Most each" cap was removed in 3.20.2
 at the user's request); `T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n)`
 total / average / top, "only N", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter) -> `FI.Ladder:Buy(id, nil, n)`.
-Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`st.dur`);
+Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowest, + **Undercut** (3.20.4, under
+Lowest) = `T.UndercutPrice(T.ladder, e.unit)`: 1c under the cheapest depth level with others' listings (`qty >
+own`), nil when every level is yours, `e.unit - 1` without depth), duration pills (`st.dur`);
 info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. `T:Selling()` = Sell mode
 for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
 (right-click still posts from the ladder); in Buy mode a left-click buys up to the level.
