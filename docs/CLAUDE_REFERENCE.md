@@ -580,11 +580,18 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
     line, unrealized gains from `L:Summary(0, who).open`). `P:Character(who, which, lean)` / `P:All(which, lean)`:
     `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it. `L:Data(who)` and `L:Summary(since, who)` take a character.
+    Gold is saved on login + `PLAYER_MONEY` only, never at `PLAYER_LOGOUT` (GetMoney reads 0 then; 3.18.1).
+    Mail = `a.incoming` (sale `net` = gross - cut + deposit; expired items at `ValuePrice`), cleared by `MAIL_SHOW`
+    once `due`, and by `A:MailTaken` when that mail is taken (below).
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
     BANKFRAME_CLOSED / login; `L:RepairDisenchants()` turns old enchanter "use" of gear into "gone" once.
     `/axt pnl check`. P&L kind "Gone".
+  - Auctions.lua: `A:MailTaken(mail)` (3.18.1): hooks on `TakeInboxMoney`/`TakeInboxItem`/`AutoLootMailItem`
+    read the mail as last seen on `MAIL_INBOX_UPDATE` (`inboxSeen`); a seller invoice drops the `incoming` sale of
+    that item (same gross first), an "Auction expired: X" mail (`A.ExpiredMailName`) drops the expired entry; each
+    mail settles one entry (`mail.done`). Before, gold taken before `due` stayed counted twice on Net Worth.
   - Auctions.lua: modern list matched by auction id + line first (stacks sold in parts), `A.DropDoubledMail`,
     `e.due`; a read that isn't complete is never saved (`A:Read` retries 3x); deposit rate cached per market
     (`depositRate`, cleared on `FI_AUCTIONS_CHANGED`); chat watched with `hooksecurefunc` (no AddMessage
