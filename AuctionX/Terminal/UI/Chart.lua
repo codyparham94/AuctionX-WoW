@@ -209,17 +209,18 @@ local function buildCenter(tab)
 
   -- Stats row
   local stats = {}
-  local labels = { "High", "Low", "Listed Now", "Est. Sold" }
-  for i = 1, 4 do
+  -- AuctionX 3.20.2: Sold Yesterday (AX.SoldYesterday: real sales, grey when estimated)
+  local labels = { "High", "Low", "Listed Now", "Est. Sold", "Sold Yesterday" }
+  for i = 1, #labels do
     local s = statBox(center)
     s.label:SetText(FI.Tr(labels[i]))
     stats[i] = s
   end
   stats[1]:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -12)
-  for i = 2, 4 do stats[i]:SetPoint("TOPLEFT", stats[i - 1], "TOPRIGHT", 10, 0) end
+  for i = 2, #stats do stats[i]:SetPoint("TOPLEFT", stats[i - 1], "TOPRIGHT", 10, 0) end
   center:SetScript("OnSizeChanged", function(self, w)
-    local each = (w - PAD * 2 - 30) / 4
-    for i = 1, 4 do stats[i]:SetWidth(each) end
+    local each = (w - PAD * 2 - 10 * (#stats - 1)) / #stats
+    for i = 1, #stats do stats[i]:SetWidth(each) end
   end)
   tab.stats = stats
 end
@@ -393,6 +394,14 @@ local function defaultItem()
   return best
 end
 
+-- Sold Yesterday card: AX.SoldYesterday, whole when from real sales, grey ~ when estimated
+local function soldYesterday(id)
+  local y, exact = AX.SoldYesterday and AX.SoldYesterday(id)
+  if not y then return "-" end
+  if exact then return FI.Number(math.floor(y + 0.5)) end
+  return "|cff9e998f~" .. (y >= 10 and FI.Number(math.floor(y + 0.5)) or ("%.1f"):format(y)) .. "|r"
+end
+
 local function setChange(tab, v)
   local c = FI.ChangeColor(v)
   tab.pill.text:SetTextColor(c[1], c[2], c[3])
@@ -508,9 +517,13 @@ function T:DrawOrder()
   elseif o.state == "ready" then
     local q = o.quote
     local moved = FI.Ladder.Moved(o) and ("\n|cffffb34dUp %s since the ladder: listings moved.|r"):format(FI.Money(q.total - o.est)) or ""
-    -- an item (recipe, gear...) is sold one listing at a time: one Buy click each
-    local each = o.item and o.list and #o.list > 1
-        and ("\n|cff9e998f%d listings: each Buy click buys the cheapest one.|r"):format(#o.list)
+    -- an item (recipe, gear...) is sold one listing at a time: one Buy click each; an item
+    -- that stacks, offered only as a bigger stack, is bought whole
+    local first = o.item and o.list and o.list[1]
+    local each = first and first.whole
+        and ("\n|cffffb34dOnly sold as a stack of %d: Buy buys all of it.|r"):format(first.q)
+      or o.item and o.qty and o.qty > 1
+        and ("\n|cff9e998f%d to buy: each Buy click buys the cheapest listing.|r"):format(o.qty)
       or ""
     ob.text:SetText(("%s x%s\nfor |cffffffff%s|r (%s each).%s%s"):format(name, FI.Number(o.qty), FI.Money(q.total), FI.Coins((o.qty or 0) > 0 and math.floor(q.total / o.qty + 0.5) or q.unit), moved, each)) -- (each: the average, not the dearest tier)
   else
@@ -620,6 +633,7 @@ function T:Refresh()
     tab.pill:Hide()
     tab.tfLabel:SetText(FI.Tr("Not seen on the AH yet"))
     for _, s in ipairs(tab.stats) do s.value:SetText("-") end
+    tab.stats[5].value:SetText(FI.Tr(soldYesterday(id)))
     tab.view:SetItem(id)
     self:DrawDepth(nil)
     tab.watchList:Refresh()
@@ -630,6 +644,7 @@ function T:Refresh()
   tab.price:SetText(FI.Tr(FI.Coins(it.mkt)))
   tab.pill:Show()
   tab.stats[3].value:SetText(FI.Tr(FI.Number(s.qty)))
+  tab.stats[5].value:SetText(FI.Tr(soldYesterday(id)))
   tab.view:SetItem(id) -- draws, then OnChartDrawn fills the header and stats
   self:DrawDepth(it)
   tab.watchList:Refresh()
@@ -729,26 +744,16 @@ function T:BuildPane(side)
   buy.qty = W.EditBox(buy, 64, "Qty", true)
   buy.qty:SetNumeric(true)
   buy.qty:SetPoint("TOPLEFT", X, -38)
-  label(buy, "Most each", -68)
-  buy.price = W.EditBox(buy, 80, "any", true)
-  buy.price:SetPoint("TOPLEFT", X, -68)
-  local lowB = W.Button(buy, "Lowest", 54, 20)
-  lowB:SetPoint("TOPRIGHT", -12, -71)
-  lowB:SetScript("OnClick", function()
-    local lv = T.ladder and T.ladder[1]
-    if lv then buy.price:SetText(money(lv.price)) end
-  end)
-  buy.info = info(buy, -100)
+  -- (at market: the cheapest listings; the "Most each" cap went in 3.20.2)
+  buy.info = info(buy, -70)
   buy.go = W.Button(buy, "Buy", 110, 28, "gold")
   buy.go:SetPoint("BOTTOMLEFT", 12, 12)
   buy.go:SetScript("OnClick", function() T:BuyQty() end)
-  for _, e in ipairs({ buy.qty, buy.price }) do
-    e:HookScript("OnTextChanged", function() T:BuyUpdate() end)
-    e:SetScript("OnEnterPressed", function(self)
-      self:ClearFocus()
-      T:BuyQty()
-    end)
-  end
+  buy.qty:HookScript("OnTextChanged", function() T:BuyUpdate() end)
+  buy.qty:SetScript("OnEnterPressed", function(self)
+    self:ClearFocus()
+    T:BuyQty()
+  end)
 
   -- Sell
   local box = CreateFrame("Frame", nil, pane)
@@ -822,29 +827,25 @@ function T:BuyUpdate()
   local have = id and FI.GetItemCount and FI.GetItemCount(id)
   pane.have:SetText(have and ("%s in bags"):format(FI.Number(have)) or "")
   local n = tonumber(textOf(buy.qty))
-  local maxText = textOf(buy.price)
-  local maxUnit = maxText ~= "" and FI.ParseMoney(maxText) or nil
   local lines, ok = {}, false
   if not id then
     lines[1] = "Pick an item."
-  elseif maxText ~= "" and not (maxUnit and maxUnit >= 1) then
-    lines[1] = "|cffff6666Most each: like 1g 20s 5c, 35s or 1.5 (gold), or leave it empty for any price.|r"
   elseif not (n and n > 0) then
-    lines[1] = "Type how many to buy" .. (maxUnit and "." or ", and the most to pay each if you like.")
+    lines[1] = "Type how many to buy at market (the cheapest listings)."
   else
     local levels, _, live = FI.Ladder:Levels(id, FI:Item(id))
-    local qty, cost, top = FI.Ladder.ForQty(levels, n, maxUnit)
+    local qty, cost, top = FI.Ladder.ForQty(levels, n)
     if qty == 0 then
-      lines[1] = maxUnit and ("|cffffb34dNothing listed at %s or less.|r"):format(FI.Coins(maxUnit)) or "|cff9e998fNone listed.|r"
+      lines[1] = "|cff9e998fNone listed.|r"
     else
       ok = true
       local tilde = live and "" or "~"
       lines[1] = ("Total %s%s for %s"):format(tilde, FI.Coins(cost), FI.Number(qty))
       lines[2] = ("%s%s each on average, up to %s"):format(tilde, FI.Coins(math.floor(cost / qty + 0.5)), FI.Coins(top))
       if qty < n then
-        lines[#lines + 1] = ("|cffffb34dOnly %s listed%s: buys those.|r"):format(FI.Number(qty), maxUnit and (" at %s or less"):format(FI.Coins(maxUnit)) or "")
-        -- with no price cap, buying more than is listed is refused while the listings are live
-        if not maxUnit and live then ok = false end
+        lines[#lines + 1] = ("|cffffb34dOnly %s listed by others.|r"):format(FI.Number(qty))
+        -- more than is listed is refused while the listings are live
+        if live then ok = false end
       end
       local usual = AX.Usual and AX.Usual(id)
       if usual and usual > 0 then
@@ -865,12 +866,9 @@ function T:BuyQty()
   if not (id and buy) then return end
   local n = tonumber(textOf(buy.qty))
   if not (n and n > 0) then return FI:Print("Type how many to buy first.") end
-  local maxText = textOf(buy.price)
-  local maxUnit = maxText ~= "" and FI.ParseMoney(maxText) or nil
-  if maxText ~= "" and not maxUnit then return FI:Print("Couldn't read \"%s\". Try 3g50s or 3.5.", maxText) end
   if not FI.ahOpen then return FI:Print("Open the Auction House to buy.") end
   -- no reload first: the game quotes the real price before anything is bought
-  local ok, why = FI.Ladder:Buy(id, nil, n, maxUnit)
+  local ok, why = FI.Ladder:Buy(id, nil, n)
   if not ok and why then FI:Print(why) end
 end
 
@@ -883,7 +881,6 @@ function T:PaneItem(id)
   pane.qty:SetText(e and tostring(e.count) or "")
   pane.price:SetText(e and e.unit and money(e.unit) or "")
   pane.buyF.qty:SetText("")
-  pane.buyF.price:SetText("")
   if pane.st.mode == "Sell" then self:SellUpdate() else self:BuyUpdate() end
 end
 

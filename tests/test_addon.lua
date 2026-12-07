@@ -1863,7 +1863,6 @@ do
   eq(cost, 3 * 10 + 3 * 12, "cheapest first, own skipped")
   eq(top, 12, "highest price paid")
   q = T.Ladder.ForQty(lv, 100)
-  eq((T.Ladder.ForQty(lv, 100, 12)), 7, "up to 12 each: 3 own skipped, 4 at 12")
   eq(q, 57, "only what is listed")
   -- Chart Buy / ladder loads: a refresh only refreshes the AH's current search
   do
@@ -1925,23 +1924,6 @@ do
     local ok2, why = L:Buy(8831, nil, 500)
     eq(ok2, false, "live and short: not started")
     eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
-    -- Buy pane: a quantity up to a price buys what is listed at or under it
-    started = nil
-    eq(L:Buy(8831, nil, 500, 3156), true, "up to a price: started")
-    eq(started and started[2], 56, "only the 56 at or under 3156")
-    eq(L.order.upTo, 3156, "the cap is shown on the quote")
-    fire("COMMODITY_PRICE_UPDATED", 3300, 3300 * 56)
-    eq(L.order, nil, "a quote over the cap is let go")
-    started = nil
-    local ok3, why3 = L:Buy(8831, nil, 5, 3000)
-    eq(ok3, false, "nothing at or under the cap: not started")
-    eq(why3 ~= nil and why3:find("Nothing listed") ~= nil, true, "says so")
-    eq(started, nil, "nothing asked of the game")
-    eq(L:Buy(8831, nil, 10, 3200), true, "cap above the cheapest level")
-    eq(started and started[2], 10, "all 10 fit under it")
-    fire("COMMODITY_PRICE_UPDATED", 3156, 31560)
-    eq(L.order and L.order.state, "ready", "a quote under the cap waits on your click")
-    L:Cancel()
     -- live listings go into the item's history: the cheap ones that sold are gone from
     -- the price and the depth (Refresh / Market Depth click on the Chart page)
     do
@@ -2055,6 +2037,47 @@ do
     results = {}
     fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
     eq(L.order, nil, "nothing to buy: order cleared")
+    -- a card (doesn't stack): the game groups its 7 same-priced listings into one row
+    local realStack = L.StackSize
+    L.StackSize = function()
+      return 1
+    end
+    results = { { auctionID = 21, buyoutAmount = 69899, quantity = 7 } }
+    bids = {}
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L:Buy(13517, nil, 2), true, "Buy 2 of a grouped row starts")
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L.order and L.order.state, "ready", "a grouped row is planned, not 'gone'")
+    eq(L.order.qty, 2, "two of its seven")
+    eq(L.order.quote.total, 2 * 69899, "at the unit price")
+    L:Confirm()
+    eq(bids[1][1] == 21 and bids[1][2], 69899, "one listing per click, at its unit price")
+    searched = nil
+    results = { { auctionID = 22, buyoutAmount = 69899, quantity = 6 } }
+    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 21)
+    eq(searched, 13517, "the row is looked up again for the next listing's id")
+    eq(L.order and L.order.state, "pricing", "waiting for it")
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L.order and L.order.qty, 1, "one left to buy")
+    L:Confirm()
+    eq(bids[2][1] == 22 and bids[2][2], 69899, "the second from the fresh row")
+    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 22)
+    eq(L.order, nil, "both bought: done")
+    -- an item that stacks: a stack bigger than wanted is offered whole, never split
+    L.StackSize = function()
+      return 20
+    end
+    results = { { auctionID = 31, buyoutAmount = 100, quantity = 5 } }
+    bids = {}
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L:Buy(13517, nil, 2), true, "Buy 2 from a stack starts")
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 13517 })
+    eq(L.order and L.order.qty, 5, "the whole stack of 5")
+    eq(L.order.list[1].whole, true, "and the quote says so")
+    L:Confirm()
+    eq(bids[1][2], 500, "bought whole")
+    L.order = nil
+    L.StackSize = realStack
     -- commodities still go through the game's quote
     eq(L:Buy(8831, nil, 5), true, "commodity starts")
     eq(started and started[2], 5, "commodity quote asked")
