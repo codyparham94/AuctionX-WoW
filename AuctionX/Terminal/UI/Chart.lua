@@ -210,7 +210,7 @@ local function buildCenter(tab)
   -- Stats row
   local stats = {}
   -- AuctionX 3.20.2: Sold Yesterday (AX.SoldYesterday: real sales, grey when estimated)
-  local labels = { "High", "Low", "Listed Now", "Est. Sold Today", "Sold Yesterday" }
+  local labels = { "High", "Low", "Listed Now", "Sold Today", "Sold Yesterday" }
   for i = 1, #labels do
     local s = statBox(center)
     s.label:SetText(FI.Tr(labels[i]))

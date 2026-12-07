@@ -399,7 +399,7 @@ info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest li
 for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
 (right-click still posts from the ladder); in Buy mode a left-click buys up to the level.
 Chart stats row (Chart.lua `buildCenter`, `tab.stats`): High, Low (both over the chart's visible window, set in
-`T:OnChartDrawn`), Listed Now, **Est. Sold Today** (3.20.3; was "Est. Sold" = the visible window's candle volume,
+`T:OnChartDrawn`), Listed Now, **Sold Today** (3.20.3, named "Est. Sold Today" until 3.20.5; was "Est. Sold" = the visible window's candle volume,
 which the user read as today) = `T.SoldToday(id, it, now)`: `AX.SoldToday(id, now)` (Core.lua; `AX.Sold` window
 `t` = local midnight to now: `today`, `tHours`, `tElapsed`, `tEst`; exact when every hour so far but one is
 counted from auction ids, unscaled; else scaled to `tElapsed`), falling back to `H.SoldSince(it, midnight, now)`
