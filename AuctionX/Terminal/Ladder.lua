@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: the price ladder. The Chart tab's Market Depth, made tradable
 -- while the Auction House is open:
 --   live listings: every price level of the item, with yours marked, refreshed as you go
@@ -83,11 +83,12 @@ function L.UpTo(levels, i)
 end
 
 -- What buying n takes, cheapest first (others' listings only): how many there are
--- (at most n), what they cost, and the highest price paid.
-function L.ForQty(levels, n)
+-- (at most n), what they cost, and the highest price paid. maxUnit (optional): only
+-- listings at or under that price each.
+function L.ForQty(levels, n, maxUnit)
   local qty, cost, top = 0, 0, nil
   for _, lv in ipairs(levels) do
-    if qty >= n then break end
+    if qty >= n or (maxUnit and lv.price > maxUnit) then break end
     local k = math.min(lv.qty - lv.own, n - qty)
     if k > 0 then qty, cost, top = qty + k, cost + k * lv.price, lv.price end
   end
@@ -291,11 +292,12 @@ function L:BuyLevels(id)
 end
 
 -- First click: ask the game to price n at the cheapest listings, or (no n) everything
--- up to ladder level i. Returns false and a reason it can't.
+-- up to ladder level i. maxUnit (with n): no more than that each, so n shrinks to what
+-- is listed at or under it. Returns false and a reason it can't.
 -- The ladder only plans the purchase: the game's quote is the price, and nothing is
 -- bought until you click Buy on it. So an older ladder (live listings are current for
 -- LIVE seconds) is still fine to start from, and a Buy needs no reload first.
-function L:Buy(id, i, n)
+function L:Buy(id, i, n, maxUnit)
   local ca = CA()
   if not FI.ahOpen then return false, "Open the Auction House to buy from the ladder." end
   local commodity = L.IsCommodity(id)
@@ -305,7 +307,14 @@ function L:Buy(id, i, n)
   end
   local levels, live = self:BuyLevels(id)
   local qty, cost, upTo
-  if n then
+  if n and maxUnit then
+    -- up to a price: the ladder says how many are at or under it; the quote is checked too
+    qty, cost = L.ForQty(levels, n, maxUnit)
+    upTo = maxUnit
+    if qty <= 0 then
+      return false, ("Nothing listed by others at %s or less%s."):format(FI.Money(maxUnit), live and "" or " in the last listings seen")
+    end
+  elseif n then
     qty, cost, upTo = L.ForQty(levels, n)
     if qty < n then
       if live then return false, ("Only %s listed by others right now."):format(FI.Number(qty)) end
@@ -323,10 +332,10 @@ function L:Buy(id, i, n)
     return false, ("That's %s for %s, more than you have (%s)."):format(FI.Money(cost), FI.Number(qty), FI.Money(GetMoney()))
   end
   if self.order then self:Cancel() end
-  if not commodity then return self:BuyItem(id, n, n == nil and upTo or nil, qty, cost) end
+  if not commodity then return self:BuyItem(id, n, (n == nil or maxUnit) and upTo or nil, qty, cost) end
   local ok = pcall(ca.StartCommoditiesPurchase, id, qty)
   if not ok then return false, "The game wouldn't price that purchase. Try again." end
-  local o = { id = id, qty = qty, upTo = upTo, est = cost, t = GetTime(), state = "pricing" }
+  local o = { id = id, qty = qty, upTo = upTo, maxUnit = maxUnit, est = cost, t = GetTime(), state = "pricing" }
   self.order = o
   FI:Fire("FI_LADDER", "pricing")
   -- a quote that sits unconfirmed is let go, so a later click can't buy at it
@@ -451,6 +460,12 @@ end
 FI:On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   local o = L.order
   if not o or o.item or o.state == "buying" or type(unit) ~= "number" then return end
+  -- bought up to a price, the game's average is over it: the cheap listings went
+  if o.maxUnit and unit > o.maxUnit then
+    FI:Print("%s now costs %s each on average, over your %s. Nothing bought.", FI:ItemLink(o.id) or FI:ItemName(o.id),
+      FI.Money(unit), FI.Money(o.maxUnit))
+    return L:Cancel()
+  end
   o.quote = { unit = unit, total = type(total) == "number" and total or unit * o.qty }
   o.state = "ready"
   FI:Fire("FI_LADDER", "quote")

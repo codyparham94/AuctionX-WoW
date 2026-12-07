@@ -1,10 +1,9 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: interactive price chart (TradingView-style)
 --   Crosshair with live legend (O/H/L/C, est. sold, change) and axis tags
 --   Mouse wheel zooms the time range around the cursor; drag pans back in time
 --   Candles, line or area; 7 and 25 moving averages; usual price / typical low lines
 --   Outlier prices are left out (History.Bad); Show raw draws every scan's price
---   Right-click sets a price alert there; drag an alert line to move it
 --   Draw: trend lines, kept per item in time and price (realm.draw), for your TA
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -22,7 +21,7 @@ local CANDLE_PX = 8 -- target width of one candle (body + gap)
 local MA_COLORS = { { 0.40, 0.68, 1.00 }, { 0.75, 0.55, 0.98 } } -- MA 7, MA 25
 local REF_USUAL, REF_LOW = { 0.55, 0.62, 0.72 }, { 0.25, 0.85, 0.25 }
 local DRAW_COL = { 0.30, 0.85, 0.90 }
-local HINT = "Scroll: zoom  ·  drag: move  ·  Ctrl-scroll: prices  ·  double-click: reset  ·  right-click: alert"
+local HINT = "Scroll: zoom  ·  drag: move  ·  Ctrl-scroll: prices  ·  double-click: reset"
 local DRAW_HINT = "Drag: draw a line (Shift: extend it right)  ·  right-click: delete one  ·  Shift-right-click: delete all"
 
 V.PRESETS = {
@@ -325,7 +324,7 @@ function V:Draw()
   local function xOf(t) return (t - startT) / span * PW end
   self.xOf, self.startT = xOf, startT
 
-  -- Price range: candles, plus MAs, reference and alert lines that are close by
+  -- Price range: candles, plus MAs and reference lines that are close by
   local hi, lo, vmax = -math.huge, math.huge, 0
   for _, c in ipairs(candles) do
     if c.t + slot > startT and c.t < endT then
@@ -339,9 +338,6 @@ function V:Draw()
   -- everything else into a line); what's past the edge is clipped by the plot.
   hi, lo = V.FitRange(candles, startT, endT, slot, hi, lo)
   local extras = {}
-  local w = FI:Realm().watch[self.itemID]
-  if w and w.below then extras[#extras + 1] = { w.below, "alert", "below" } end
-  if w and w.above then extras[#extras + 1] = { w.above, "alert", "above" } end
   local lt = self.showRef and it and FI.History.LongTerm(it, now)
   if lt and lt.historical then extras[#extras + 1] = { lt.historical, "usual" } end
   if lt and lt.typicalLow then extras[#extras + 1] = { lt.typicalLow, "low" } end
@@ -473,7 +469,7 @@ function V:Draw()
   end
   self.maNow = maNow
 
-  -- Horizontal lines: reference prices, alerts, last price
+  -- Horizontal lines: reference prices, last price
   local function hline(price, col, label, left, alpha)
     if price < lo or price > hi then return end
     local g = self.grid:Get()
@@ -497,12 +493,8 @@ function V:Draw()
     end
     tag:SetBackdropBorderColor(col[1], col[2], col[3], 1)
   end
-  self.alertYs = {}
   for _, e in ipairs(extras) do
-    if e[2] == "alert" then
-      hline(e[1], C.gold, "Alert " .. FI.Coins(e[1]), true)
-      self.alertYs[#self.alertYs + 1] = { dir = e[3], price = e[1] }
-    elseif e[2] == "usual" then
+    if e[2] == "usual" then
       hline(e[1], REF_USUAL, "Usual " .. FI.Coins(e[1]), true, 0.5)
     else
       hline(e[1], REF_LOW, "Typical Low " .. FI.Coins(e[1]), true, 0.5)
@@ -603,7 +595,7 @@ function V:Legend(c)
 end
 
 -- ---------------------------------------------------------------------------
--- Mouse: crosshair, zoom, pan, alerts
+-- Mouse: crosshair, zoom, pan
 -- ---------------------------------------------------------------------------
 function V:Cursor()
   local plot = self.plot
@@ -796,15 +788,7 @@ function V:Hook()
       end
       return
     end
-    if button == "RightButton" then
-      -- set an alert at this price: below the current price = "below", else "above"
-      local price = math.floor(view:PriceAtY(py) + 0.5)
-      local it = view:Item()
-      local dir = (it and it.mkt and price < it.mkt) and "below" or "above"
-      FI.Alerts:SetAlert(view.itemID, dir, price)
-      view:Draw()
-      return
-    end
+    if button == "RightButton" then return end
     local t = GetTime()
     if view.lastClick and t - view.lastClick < 0.35 then
       view.lastClick = nil
@@ -812,13 +796,6 @@ function V:Hook()
       return view:Reset()
     end
     view.lastClick = t
-    -- grab an alert line if the cursor is on it, otherwise move the chart
-    for _, a in ipairs(view.alertYs or {}) do
-      if math.abs(view.y(a.price) - py) <= 5 then
-        view.dragAlert = a.dir
-        return
-      end
-    end
     view.panX, view.panOffset, view.panSpan = x, view.offset, view.span
   end)
   plot:SetScript("OnMouseUp", function()
@@ -835,13 +812,6 @@ function V:Hook()
         math.floor(view:TimeAtX(x)), math.floor(view:PriceAtY(py) + 0.5), IsShiftKeyDown() or nil }
       view:Draw()
       return
-    end
-    if view.dragAlert then
-      local _, py = view:Cursor()
-      local price = math.floor(view:PriceAtY(math.max(0, math.min(view.PH or 0, py))) + 0.5)
-      FI.Alerts:SetAlert(view.itemID, view.dragAlert, price)
-      view.dragAlert = nil
-      view:Draw()
     end
     view.panX = nil
   end)
