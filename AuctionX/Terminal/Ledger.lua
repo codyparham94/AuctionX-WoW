@@ -1963,7 +1963,7 @@ FI:On("BANKFRAME_OPENED", function()
 end)
 -- A change waiting for its (debounced) copy is copied as the bank closes: the bank can
 -- still be read then, but not half a second later, so taking things out and walking off
--- left them in the saved bank and Net Worth counted them twice (bank and bags). 3.19.0.
+-- left them in the saved bank and Net Worth counted them twice (bank and bags). 3.20.0.
 -- The copy is also marked changed (as upstream does), so the P&L check writes nothing
 -- off by it until the next visit: a copy read as the bank closes can come back empty.
 FI:On("BANKFRAME_CLOSED", function()
