@@ -1,4 +1,4 @@
--- AuctionX: the Disenchanting page's finder (sidebar: Shopping > Disenchanting).
+-- AuctionX: the Disenchanting page's finder (sidebar: Buy & Sell > Disenchanting).
 -- Gear on the auction house that is listed under what disenchanting it should bring:
 -- every possible result's chance x average amount x what that material sells for
 -- (FI.Disenchant:Value: your own scans first, TSM only as a fallback), less the AH's

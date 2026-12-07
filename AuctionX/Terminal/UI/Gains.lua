@@ -1,4 +1,4 @@
--- AuctionX: the Gains page (sidebar: Portfolio > Gains). Every open position from the
+-- AuctionX: the Gains page (sidebar: Money > Gains). Every open position from the
 -- P&L in full: what went in (the materials you bought, or your own for a craft), what
 -- it made, what it cost, what it's worth now after the AH cut, and the gain. The Net
 -- Worth page's "Unrealized gains" box shows the top few of the same list; both come
