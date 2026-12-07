@@ -63,7 +63,13 @@ local function goblinPortrait(f)
   -- portrait itself, which the game already draws as a circle filling the frame's ring.
   local face = (f.GetPortrait and f:GetPortrait()) or (f.PortraitContainer and f.PortraitContainer.portrait)
   if face then
-    local coin = f:CreateTexture(nil, "OVERLAY", nil, 7)
+    -- on its own frame above the portrait's container: a child frame draws over its parent's
+    -- textures whatever their layer, so the logo made on f hid behind the shown background
+    local holder = CreateFrame("Frame", nil, f)
+    holder:SetAllPoints(face)
+    local base = face.GetParent and face:GetParent()
+    holder:SetFrameLevel(math.max(f:GetFrameLevel(), base and base.GetFrameLevel and base:GetFrameLevel() or 0) + 5)
+    local coin = holder:CreateTexture(nil, "OVERLAY", nil, 7)
     coin:SetTexture(FI.PortraitTexture())
     coin:SetPoint("CENTER", face, "CENTER", 0, 0)
     coin:SetSize(56, 56)
@@ -83,7 +89,7 @@ local function goblinPortrait(f)
       -- click the logo: the next background (saved)
       local hit = CreateFrame("Button", nil, f)
       hit:SetAllPoints(coin)
-      hit:SetFrameLevel(f:GetFrameLevel() + 20)
+      hit:SetFrameLevel(holder:GetFrameLevel() + 1)
       hit:RegisterForClicks("LeftButtonUp")
       hit:SetScript("OnClick", function()
         if not FI.settings then return end
