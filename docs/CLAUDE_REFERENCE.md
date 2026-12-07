@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.5**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -404,7 +404,7 @@ which the user read as today) = `T.SoldToday(id, it, now)`: `AX.SoldToday(id, no
 `t` = local midnight to now: `today`, `tHours`, `tElapsed`, `tEst`; exact when every hour so far but one is
 counted from auction ids, unscaled; else scaled to `tElapsed`), falling back to `H.SoldSince(it, midnight, now)`
 (the item's scans, same count as `H.SoldListed`) as an estimate; and (3.20.2) **Sold Yesterday** =
-`AX.SoldYesterday(id)`. Both via `soldText` (whole number when exact, grey `~` when estimated, `-` unknown), set
+`AX.SoldYesterday(id)`. Both via `soldText` (`T.SoldText`; always a rounded whole number, grey when estimated (no `~` since 3.20.5), `-` unknown), set
 in `T:Refresh`, independent of the chart's range; cards share the width (`#stats`). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
 multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
 next stack not in flight, `min(stack, qty)`, one per click (`st.left` counts down). Custom posts never untick.

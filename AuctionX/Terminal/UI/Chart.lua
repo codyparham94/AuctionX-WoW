@@ -394,12 +394,15 @@ local function defaultItem()
   return best
 end
 
--- a sold count: whole when from real sales, grey ~ when estimated, "-" when unknown
+-- a sold count: always a whole number (3.20.5: no "~" or decimals); grey when estimated,
+-- "-" when unknown
 local function soldText(y, exact)
   if not y then return "-" end
-  if exact then return FI.Number(math.floor(y + 0.5)) end
-  return "|cff9e998f~" .. (y >= 10 and FI.Number(math.floor(y + 0.5)) or ("%.1f"):format(y)) .. "|r"
+  local n = FI.Number(math.floor(y + 0.5))
+  if exact then return n end
+  return "|cff9e998f" .. n .. "|r"
 end
+T.SoldText = soldText
 
 -- Sold Yesterday card: AX.SoldYesterday
 local function soldYesterday(id)
