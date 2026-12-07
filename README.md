@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="AuctionX logo" width="160"></p>
+
 # AuctionX
 
 WoW: Forever (interface 16001) crafting profit finder: it scans the auction house, prices every
