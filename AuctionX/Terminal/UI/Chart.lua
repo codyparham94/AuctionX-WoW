@@ -210,7 +210,7 @@ local function buildCenter(tab)
   -- Stats row
   local stats = {}
   -- AuctionX 3.20.2: Sold Yesterday (AX.SoldYesterday: real sales, grey when estimated)
-  local labels = { "High", "Low", "Listed Now", "Est. Sold", "Sold Yesterday" }
+  local labels = { "High", "Low", "Listed Now", "Est. Sold Today", "Sold Yesterday" }
   for i = 1, #labels do
     local s = statBox(center)
     s.label:SetText(FI.Tr(labels[i]))
@@ -394,12 +394,28 @@ local function defaultItem()
   return best
 end
 
--- Sold Yesterday card: AX.SoldYesterday, whole when from real sales, grey ~ when estimated
-local function soldYesterday(id)
-  local y, exact = AX.SoldYesterday and AX.SoldYesterday(id)
+-- a sold count: whole when from real sales, grey ~ when estimated, "-" when unknown
+local function soldText(y, exact)
   if not y then return "-" end
   if exact then return FI.Number(math.floor(y + 0.5)) end
   return "|cff9e998f~" .. (y >= 10 and FI.Number(math.floor(y + 0.5)) or ("%.1f"):format(y)) .. "|r"
+end
+
+-- Sold Yesterday card: AX.SoldYesterday
+local function soldYesterday(id)
+  return soldText(AX.SoldYesterday and AX.SoldYesterday(id))
+end
+
+-- AuctionX 3.20.3: Est. Sold Today card, since local midnight, whatever range the chart
+-- shows: AX.SoldToday (real sales), else this item's scans (H.SoldSince, an estimate)
+function T.SoldToday(id, it, now)
+  now = now or time()
+  local y, exact = AX.SoldToday and AX.SoldToday(id, now)
+  if y then return y, exact end
+  if not (it and it.h) then return nil end
+  local d = date("*t", now)
+  local mid = time({ year = d.year, month = d.month, day = d.day, hour = 0 })
+  return FI.History.SoldSince(it, mid, now), false
 end
 
 local function setChange(tab, v)
@@ -436,7 +452,6 @@ function T:OnChartDrawn(info)
   setChange(tab, info.change)
   tab.stats[1].value:SetText(FI.Tr(info.hi and info.hi > -math.huge and FI.Coins(info.hi) or "-"))
   tab.stats[2].value:SetText(FI.Tr(info.lo and info.lo < math.huge and FI.Coins(info.lo) or "-"))
-  tab.stats[4].value:SetText(FI.Tr(info.sold and FI.Number(info.sold) or "-"))
 end
 
 -- Market Depth, as a price ladder: live listings while the AH is open (see Ladder.lua),
@@ -633,6 +648,7 @@ function T:Refresh()
     tab.pill:Hide()
     tab.tfLabel:SetText(FI.Tr("Not seen on the AH yet"))
     for _, s in ipairs(tab.stats) do s.value:SetText("-") end
+    tab.stats[4].value:SetText(FI.Tr(soldText(T.SoldToday(id, it))))
     tab.stats[5].value:SetText(FI.Tr(soldYesterday(id)))
     tab.view:SetItem(id)
     self:DrawDepth(nil)
@@ -644,6 +660,7 @@ function T:Refresh()
   tab.price:SetText(FI.Tr(FI.Coins(it.mkt)))
   tab.pill:Show()
   tab.stats[3].value:SetText(FI.Tr(FI.Number(s.qty)))
+  tab.stats[4].value:SetText(FI.Tr(soldText(T.SoldToday(id, it, now))))
   tab.stats[5].value:SetText(FI.Tr(soldYesterday(id)))
   tab.view:SetItem(id) -- draws, then OnChartDrawn fills the header and stats
   self:DrawDepth(it)
