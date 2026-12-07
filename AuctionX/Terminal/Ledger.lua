@@ -1135,7 +1135,7 @@ FI:On("BANKFRAME_OPENED", function()
 end)
 -- A change waiting for its (debounced) copy is copied as the bank closes: the bank can
 -- still be read then, but not half a second later, so taking things out and walking off
--- left them in the saved bank and Net Worth counted them twice (bank and bags). 3.18.1.
+-- left them in the saved bank and Net Worth counted them twice (bank and bags). 3.19.0.
 FI:On("BANKFRAME_CLOSED", function()
   if L.bankOpen and L.bankDirty then
     L.bankDirty = nil
