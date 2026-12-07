@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.18**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.19**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -688,7 +688,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   - ChartView: `slotForData` widens candles to the usual gap between prices; price zoom `yZoom`/`yCenter`
     (`V:ZoomPrice`, `V:ResetPrice`, Ctrl-wheel on the plot, wheel/drag/double-click on `view.axis`).
   - CraftOverview movers show only rows that fit (`rowsThatFit`). Options: no Price History section (the
-    Auctionator import was removed in 3.20.13). Main.lua keeps AuctionX's own docking (the upstream's saved AH spot isn't used).
+    Auctionator import was removed in 3.20.19). Main.lua keeps AuctionX's own docking (the upstream's saved AH spot isn't used).
 - Money math (3.3.1): craft deposit = vendor sell price x `AX.DepositRate()` (60% for the longest duration,
   shorter ones their share, from Post from bags' duration) x units; lost deposits = `AX.LostDeposits(dep, rate)`
   = dep x (1 - p) / p, p = TSM region sale rate (default 0.5, floored 0.1). `AX.UnitCost`, `AX.BuyUpTo` and Cart
@@ -757,7 +757,7 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
 - **Never port: the Auctionator import** (upstream `Import.lua`, the Options "Price History" section with
   "Import Auctionator's history at login" and "Import from Auctionator now", `/axt import`,
   `settings.importAuctionator`, `db.lastImport`, `realm.importSeen`, the 8 s login hook). Removed 2026-12-07
-  (3.20.13) at the user's request: they don't use Auctionator. On every upstream sync, drop the file and these
+  (3.20.19) at the user's request: they don't use Auctionator. On every upstream sync, drop the file and these
   hooks again. Price points it already added stay (source "Auctionator"; labels in Chart/Craft still read them).
   Not the same thing: Terminal/AXHistory.lua ("Added N price points ... from AuctionX's history"), which stays.
 

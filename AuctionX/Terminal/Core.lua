@@ -753,7 +753,7 @@ FI:On("ADDON_LOADED", function(_, name)
   FI.settings.pnlHideOld = nil -- the "leave out trades from before 0.25" toggle is gone: they always count
   -- AuctionX 3.20.0: price alerts are gone; drop their setting and the levels saved on watched items
   FI.settings.chatAlerts = nil
-  -- AuctionX 3.20.13: the Auctionator import is gone; drop its setting and notes (the
+  -- AuctionX 3.20.19: the Auctionator import is gone; drop its setting and notes (the
   -- price points it already added stay in your history)
   FI.settings.importAuctionator, db.lastImport, db.importSeen = nil, nil, nil
   for _, realm in pairs(db.realms) do
