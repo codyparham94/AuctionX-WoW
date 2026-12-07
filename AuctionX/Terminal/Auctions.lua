@@ -932,7 +932,7 @@ end)
 -- Taking an AH mail: its gold (or the item that came back) is yours now, no longer on
 -- the way. Opening the mailbox only clears mail that was due by then, so a sale's gold
 -- taken sooner was counted twice on Net Worth (in your gold and as mail) until the
--- mailbox was next opened after its expected time. AuctionX 3.18.1.
+-- mailbox was next opened after its expected time. AuctionX 3.19.0.
 -- The inbox is read as it was before the take (the take may already have emptied it).
 local inboxSeen = {}
 local EXPIRED_SUBJECT = patterns(_G.AUCTION_EXPIRED_MAIL_SUBJECT, "Auction expired: %s")
