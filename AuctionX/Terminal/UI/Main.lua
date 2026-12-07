@@ -71,7 +71,9 @@ local function goblinPortrait(f)
     holder:SetFrameLevel(math.max(f:GetFrameLevel(), base and base.GetFrameLevel and base:GetFrameLevel() or 0) + 5)
     local coin = holder:CreateTexture(nil, "OVERLAY", nil, 7)
     coin:SetTexture(FI.PortraitTexture())
-    coin:SetPoint("CENTER", face, "CENTER", 0, 0)
+    -- the portrait texture sits a little right of and below the frame's ring (measured in game,
+    -- 3.20.20): shift the letters so they center on the ring itself
+    coin:SetPoint("CENTER", face, "CENTER", -2, 1.5)
     coin:SetSize(56, 56)
     if FI.PortraitTexture() == FI.LOGO then
       local function paint()
