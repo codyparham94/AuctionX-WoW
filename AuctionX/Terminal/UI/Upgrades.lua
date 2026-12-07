@@ -1,4 +1,4 @@
--- AuctionX: the Gear Upgrades page (sidebar: Shopping > Gear Upgrades). The best
+-- AuctionX: the Gear Upgrades page (sidebar: Buy & Sell > Gear Upgrades). The best
 -- auction house upgrade for every equipment slot, for your level and spec, from the last
 -- full scan (the maths is in Upgrades.lua, AX.Upgrades). Left-click a slot to see its
 -- other options; right-click an item to buy it (the game's price comes back, then click

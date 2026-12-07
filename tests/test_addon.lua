@@ -3023,3 +3023,21 @@ do
   eq(T.QuickBuy:Mode(), "popup", "direct mode is refused")
 end
 print("all addon tests passed")
+
+-- Sidebar grouped by task (2026-12-07): Market, Buy & Sell, Crafting, Money; no page lost
+do
+  local UI = AX.Terminal.UI
+  local heads, n = {}, 0
+  for i, group in ipairs(UI.GROUPS) do
+    heads[i] = group[1]
+    n = n + #group[2]
+    for _, entry in ipairs(group[2]) do
+      eq(UI.sidebar.buttons[entry[1]] ~= nil, true, entry[2] .. " has a sidebar button")
+    end
+  end
+  eq(table.concat(heads, ","), "Market,Buy & Sell,Crafting,Money", "sidebar groups")
+  eq(n, 30, "all 30 pages still listed")
+  eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
+  eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")
+  eq(UI.sidebar.used <= AX.Terminal.Widgets.SIDEBAR_FIT, true, "regrouped sidebar fits the smallest window")
+end
