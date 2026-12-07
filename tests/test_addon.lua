@@ -1735,6 +1735,12 @@ do
   T.AXHistory:Run()
   eq(T.AXHistory.running, false, "nothing new: no second pass")
   AuctionX_History = nil
+  -- Money: a loss reads as one, not as wrapped-around silver
+  eq(AX.Money(-150), "-1s 50c", "negative silver")
+  eq(AX.Money(-25), "-25c", "negative copper")
+  eq(AX.Money(-1234567), "-123g 45s 67c", "negative gold")
+  eq(AX.Money(10203), "1g 02s 03c", "positive unchanged")
+
   -- Timed Trades: windows from listings by hour, an item cheap at 7-11 AM and dear at
   -- 7-11 PM on 5 days in a row is listed; flat, thin and one-off items are not
   do
@@ -1791,6 +1797,9 @@ do
     eq(r.sell, 1500, "evening price")
     eq(r.heldN, 5, "held all 5 days")
     eq(math.floor(r.profit + 0.5), math.floor(1500 * 0.95 - 1000 - r.dep + 0.5), "profit after cut and deposit")
+    -- the deposit comes back with a sale: only the relists' lost deposits cost anything
+    local sp = AX.SellPrice(2589) or 0
+    eq(r.dep, AX.LostDeposits(sp * AX.DepositRate(), AX.TSM("dbregionsalerate", 2589)), "deposit cost = lost deposits only")
     eq(r.perDay, 12, "a quarter of the morning listing (no sales known)")
     eq(TT.WindowText(7), "7-11 AM", "window label")
     eq(TT.WindowText(22), "10 PM-2 AM", "window over midnight")

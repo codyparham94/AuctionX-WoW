@@ -165,7 +165,8 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 (base 36, gap from `s` then from the previous point), price = the hour's average market price (cheapest 15%).
 `sold` (units bought): `[house] = {s, c, i}`: `s` = first UTC hour (last `SALES_DAYS` 8 days), `c` =
 one char per hour from `s`: `0` no data, `1` counted from auction ids, `2` estimated from tier drops (expiries
-count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua).
+count there); `i[id]` = "hourGap,units;..." base 36; a gap's units go to the UTC hour of its midpoint
+(`(t - dt // 2) // 3600`, not the snapshot's own hour, which shifted every count an hour late). Read by `AX.Sold` (Core.lua).
 
 ## 5. Pricing rules (Crafts.lua unless noted)
 
@@ -184,7 +185,7 @@ count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua
   `AuctionX_History.sold`, or nil without it. Yesterday = the previous local calendar day (`date`/`time`), day =
   last 24 h, perDay = last 7 days' units / covered hours x 24 (nil under 12 covered hours). Uncovered hours
   aren't zeros. Cached per `h.t` + hour. Cancels count as sales (the API can't tell them apart).
-- `AX.SoldYesterday(id)` -> units, exact: exact when >= 20 of yesterday's 24 h are covered and none estimated;
+- `AX.SoldYesterday(id)` -> units, exact: exact when >= 20 of yesterday's 24 h are counted and none estimated (missing hours scaled in);
   else yesterday scaled from >= 6 covered hours; else `GonePerDay`. Crafts table column "Sold yday"
   (`r.soldY`, `r.soldYExact`; estimates grey, no `~` since the user asked, 2026-12-06); expanded craft's sales line adds `SoldLine` (yesterday,
   last 24 h, 7-day rate).
@@ -210,7 +211,9 @@ count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua
   `depositCost = deposit x (1 - TSM dbregionsalerate or 0.5)`. `profit = sale - cost - depositCost`.
   `missing` = not enough listed/vendor to cover materials (sorted last, shows "no price").
 - `AX.Signal`: Wait if missing, profit <= 0, spike, or cost > 1.2 x usualCost; Fair if `r.sold` (GonePerDay)
-  < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`.
+  < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`
+  (app.js `UnitCost`/`BuyUpTo`/`Deals` also skip own units, and its lost deposits use the addon's (1 - p) / p
+  with `MIN_SALE_RATE`).
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
 - Craft Deals page (Panels.lua `CreateDeals`/`RefreshDeals`, panel key "deals", sidebar `ax:deals`): `DealList`
@@ -756,7 +759,8 @@ Pages without the profession selector are listed in Crafts.lua `NO_PROF` (timed 
   trading day starts at the buy window (`floor((t + off - buy*3600) / DAY)`); per day the median price in the
   buy and in the sell window and the average units listed in the buy window. A day counts when it has both.
 - `T.Analyze`: day holds when sell >= buy x (1 + `MIN_RISE` 10%) and sell x 0.95 - buy - dep > 0; dep =
-  vendor sell x `AX.DepositRate()` + `AX.LostDeposits` (TSM region sale rate). Row kept when days >=
+  `AX.LostDeposits(vendor sell x AX.DepositRate(), TSM region sale rate)` only (the deposit is refunded on a
+  sale, as in `PriceRecipe`; before the math audit it was counted twice). Row kept when days >=
   `need` and held >= `need` and >= `MIN_HELD` (60%) of days, where `need` = `MIN_DAYS` (2), or the number of
   days with both windows when fewer exist (early picks while the hourly data is young; `info.need`, footer
   says so), median profit > 0, median morning listing >=
@@ -892,6 +896,12 @@ and open a single PR to integration (faster with strict protection).
 - Cart/post API names come from the retail `C_AuctionHouse` API; behaviour on this client was assumed.
 - Gear search results share one ladder per item id (item levels/suffixes mixed).
 - Inferred sales count cancels of the cheapest listing as sales; summaries (> 3 days) are skipped.
+- Math audit (2026-12-07): `AX.Money` prints a loss with a leading `-` (floor/% on negatives printed -1s 50c as
+  "98s 50c": the Raid tab's Craft profit for losing crafts). Real deposits seen by the terminal (`e.dep`) match
+  0.6 x vendor sell for 24 h and 0.05 (1/12) for 2 h. Sales "counted from auction ids" still include cancels:
+  over 10 counted hours they were ~52% of all units leaving the board (tier drops), so read Sold as an upper bound.
+- `Scan.lua` reads an owned non-commodity auction's `buyoutAmount` as per auction, the terminal's `readModern`
+  as per unit; they only differ for a non-commodity stack (q > 1), which this client doesn't seem to post.
 - Crates turn-in text and Writs rep names assume Alliance in places; Artisan crate Favor unconfirmed;
   writ list incomplete (~56 missing), Silver Skeleton Key writ unsure.
 - Backfill house hard-coded `Alliance-18`.

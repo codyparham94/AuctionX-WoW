@@ -116,7 +116,9 @@ price is more than 1.5 times the usual price, it is a **spike** (marked `!`) and
 Blizzard auction data about hourly), AuctionX counts real purchases: every auction has an id, so an auction
 whose quantity dropped, or that vanished while it still had time left, was bought. Your own sales count like
 anyone's. Cancelled auctions can't be told apart from sales, so a heavy canceller nudges the count up. The
-Crafts table shows **Sold yday**: units bought yesterday (your local calendar day). A grey number is an
+Crafts table shows **Sold yday**: units bought yesterday (your local calendar day). Each hour's purchases
+are placed in the hour they happened in (the middle of the gap between two snapshots), and an hour or two
+missing from an otherwise counted day is scaled in. A grey number is an
 estimate: part of yesterday had no data (scaled up from the hours there were), or it came from older
 price-tier drops, or there is no sales data at all and the per-day rate below is shown instead. Click `+`
 on a craft for yesterday, the last 24 hours and a 7-day daily rate. Sold per day elsewhere (and the
@@ -299,8 +301,8 @@ morning and post the same evening.
   the one with the most (sell), worked out from listings counted every hour. Until there are enough counts
   it uses 7-11 AM and 7-11 PM, and says so.
 - **Columns**: **Now** (lowest ask, green when it's at or under the usual morning price), **Buy at** and
-  **Sell at** (the typical price in each window), **Rise**, **Profit/u** (after the 5% auction cut, the
-  deposit and the deposits you lose on relists), **Held** (on how many days, of those that saw both windows,
+  **Sell at** (the typical price in each window), **Rise**, **Profit/u** (after the 5% auction cut and the
+  deposits you lose on relists; the deposit itself comes back when it sells), **Held** (on how many days, of those that saw both windows,
   the evening price was 10%+ over the morning one and paid), **Listed AM** (units listed in the morning),
   **Sold/d**, **Buy/d** (a suggested amount a day: half the morning listing or 30% of daily sales, whichever is
   less, so the evening market can take them; when sales aren't known, a quarter of the morning listing, 20 at most) and **Est./day** (Profit/u x Buy/d, the default order).

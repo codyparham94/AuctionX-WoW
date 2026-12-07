@@ -29,20 +29,23 @@ function AX.Print(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffAuctionX|r: " .. msg)
 end
 
--- Plain-text money, e.g. 1g 02s 05c / 1s 19c / 40c.
+-- Plain-text money, e.g. 1g 02s 05c / 1s 19c / 40c; a loss gets a leading "-".
+-- (floor/% on a negative amount gave nonsense: -1s 50c read "98s 50c".)
 function AX.Money(c)
   if not c then
     return "?"
   end
   c = math.floor(c + 0.5)
+  local sign = c < 0 and "-" or ""
+  c = math.abs(c)
   local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
   if g > 0 then
-    return ("%dg %02ds %02dc"):format(g, s, cc)
+    return ("%s%dg %02ds %02dc"):format(sign, g, s, cc)
   end
   if s > 0 then
-    return ("%ds %02dc"):format(s, cc)
+    return ("%s%ds %02dc"):format(sign, s, cc)
   end
-  return cc .. "c"
+  return sign .. cc .. "c"
 end
 
 function AX.Ago(t)
@@ -197,7 +200,8 @@ end
 function AX.SoldYesterday(id)
   local st = AX.Sold(id)
   if st and st.yHours >= 20 and not st.yEst then
-    return st.yesterday, true
+    -- a missing hour or two (a skipped snapshot) is scaled in, not counted as no sales
+    return st.yesterday * 24 / math.min(24, st.yHours), true
   end
   if st and st.yHours >= 6 then
     return st.yesterday * 24 / st.yHours, false

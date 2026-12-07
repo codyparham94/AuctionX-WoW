@@ -1,7 +1,7 @@
 // AuctionX Desktop. Reads the addon's saved data (via /data.json) and prices it with the
 // same rules as the addon's Crafts.lua / Panels.lua. Read-only: nothing here writes to WoW.
 'use strict';
-const DAY = 86400, FRESH = 2 * 3600, AH_CUT = 0.95, SPIKE = 1.5, DEPOSIT = 0.6, SALE_RATE = 0.5, DEAL = 0.8;
+const DAY = 86400, FRESH = 2 * 3600, AH_CUT = 0.95, SPIKE = 1.5, DEPOSIT = 0.6, SALE_RATE = 0.5, MIN_SALE_RATE = 0.1, DEAL = 0.8;
 const VENDOR_SEED = { 2320: 10, 2321: 100, 4291: 500, 8343: 2000, 14341: 5000, 2678: 10, 159: 25 };
 const $ = s => document.querySelector(s);
 const ents = o => !o ? [] : Array.isArray(o) ? o.map((v, i) => [String(i + 1), v]) : Object.entries(o);
@@ -80,7 +80,7 @@ function PostPrice(s) {
 }
 function BuyUpTo(s, max) {
   let qty = 0, cost = 0;
-  for (const t of Decode(s)) { if (t[0] > max) return [qty, cost, t[0]]; qty += t[1]; cost += t[0] * t[1]; }
+  for (const t of Decode(s)) { if (t[0] > max) return [qty, cost, t[0]]; const n = t[1] - (t[2] || 0); qty += n; cost += t[0] * n; } // your own listings can't be bought
   return [qty, cost, null];
 }
 function tiersOf(l) {
@@ -184,8 +184,8 @@ function UnitCost(id, need) {
   let total = 0, top = null, left = need;
   for (const t of Current(id).tiers) {
     if (left <= 0 || (vendor && t[0] >= vendor)) break;
-    const take = Math.min(left, t[1]);
-    total += take * t[0]; left -= take; top = t[0];
+    const take = Math.min(left, t[1] - (t[2] || 0)); // your own listings can't be bought
+    if (take > 0) { total += take * t[0]; left -= take; top = t[0]; }
   }
   const ah = need - left;
   if (left > 0 && vendor) { total += left * vendor; left = 0; }
@@ -222,7 +222,9 @@ function PriceRecipe(rec, crafts = 1) {
   r.sale = unit * r.units * AH_CUT;
   const sell = SellPrice(out);
   r.deposit = sell ? sell * DEPOSIT * r.units : 0;
-  r.depositCost = r.deposit * (1 - (TSM('region_sale_rate', out) ?? SALE_RATE));
+  // a sale gets its deposit back; each unsold listing loses one: (1 - p) / p per sale (as the addon's AX.LostDeposits)
+  const p = Math.max(MIN_SALE_RATE, TSM('region_sale_rate', out) ?? SALE_RATE);
+  r.depositCost = r.deposit * (1 - p) / p;
   r.profit = r.sale - r.cost - r.depositCost;
   r.pct = r.cost > 0 ? r.profit / r.cost : null;
   r.sold = GonePerDay(out);
@@ -272,10 +274,10 @@ function Deals(skill, days) {
   const out = [];
   for (const id of ProfessionItems(skill)) {
     const cur = Current(id), usual = ScanUsual(id, days) || TSM('market', id);
-    const mn = cur.tiers[0] && cur.tiers[0][0];
+    const first = cur.tiers.find(t => t[1] - (t[2] || 0) > 0), mn = first && first[0]; // your own units are not a deal
     if (!(mn && usual && IsReagent(id) && mn <= usual * DEAL && !VendorPrice(id))) continue;
     let n = 0, cost = 0, qty = 0;
-    for (const t of cur.tiers) { qty += t[1]; if (t[0] <= usual * DEAL) { n += t[1]; cost += t[0] * t[1]; } }
+    for (const t of cur.tiers) { const o = t[1] - (t[2] || 0); qty += o; if (t[0] <= usual * DEAL) { n += o; cost += t[0] * o; } }
     if (!isFinite(qty)) n = cost = qty = null;
     const re = new RegExp('(^|,)' + id + ':');
     const used = vals(RECIPES()[skill].recipes).filter(r => re.test(r[3])).length;
