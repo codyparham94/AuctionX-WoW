@@ -4,8 +4,8 @@
 
 Default font: Palatino Linotype Bold (C:/Windows/Fonts/palab.ttf); any bold serif works.
 Writes AuctionX/Media/Logo.tga (the letters: terminal portrait and minimap icon, 128x128 RGBA),
-AuctionX/Media/LogoBG.tga (the portrait's background: charcoal with gold dust, 128x128; the terminal puts
-it on the frame's own round portrait so it fills the ring exactly) and docs/logo.png (1024x1024, letters on
+AuctionX/Media/LogoBG*.tga (the portrait's backgrounds, 128x128, see BACKGROUNDS; the terminal puts one
+on the frame's own round portrait so it fills the ring exactly, and clicking the logo cycles them) and docs/logo.png (1024x1024, letters on
 that background as a disc, for the README and the release page).
 
 The letters are shaded like polished gold: a bevel from a blurred height map, a reflection ramp with a
@@ -21,7 +21,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT_TGA = os.path.join(ROOT, "AuctionX", "Media", "Logo.tga")
-OUT_BG = os.path.join(ROOT, "AuctionX", "Media", "LogoBG.tga")
+MEDIA = os.path.join(ROOT, "AuctionX", "Media")
+# The portrait backgrounds, in click order (Terminal/Core.lua FI.LOGO_BGS): name, inner color, outer color,
+# gold dust, top-down instead of radial. The first is the default and also the README logo's background.
+BACKGROUNDS = [
+    ("LogoBG", (46, 40, 34), (8, 7, 6), True, False),
+    ("LogoBG_Gold", (120, 80, 24), (6, 5, 4), False, True),
+    ("LogoBG_Blue", (30, 46, 92), (4, 6, 14), False, False),
+    ("LogoBG_Red", (96, 20, 14), (10, 3, 2), False, False),
+    ("LogoBG_Purple", (66, 30, 90), (8, 4, 12), False, False),
+]
 OUT_PNG = os.path.join(ROOT, "docs", "logo.png")
 FONT = "C:/Windows/Fonts/palab.ttf"
 S = 2048  # render size; downsampled for anti-aliasing
@@ -141,30 +150,36 @@ def render(mask):
     return Image.fromarray(rgba.round().astype(np.uint8), "RGBA")
 
 
-def background():
-    """Charcoal, lighter in the middle, with faint gold dust (opaque, fills the square)."""
+def background(inner, outer, dust=False, linear=False):
+    """Opaque, fills the square: inner color in the middle (or at the top) fading to outer."""
     yy, xx = np.mgrid[0:S, 0:S].astype(float)
     c = S / 2 - 0.5
-    r = np.clip(np.hypot(xx - c, yy - c) / (S / 2), 0, 1)[..., None]
-    col = np.array([46.0, 40.0, 34.0]) * (1 - r) + np.array([8.0, 7.0, 6.0]) * r
-    rng = np.random.default_rng(3)
-    dust = np.zeros((S, S))
-    for _ in range(70):
-        x, y = rng.uniform(0, S, 2)
-        sz, b = rng.uniform(2, 7), rng.uniform(0.2, 0.9)
-        x0, x1 = int(max(0, x - 4 * sz)), int(min(S, x + 4 * sz))
-        y0, y1 = int(max(0, y - 4 * sz)), int(min(S, y + 4 * sz))
-        dust[y0:y1, x0:x1] += b * np.exp(-((xx[y0:y1, x0:x1] - x) ** 2 + (yy[y0:y1, x0:x1] - y) ** 2) / (2 * sz * sz))
-    col = col + np.clip(dust, 0, 1)[..., None] * np.array([255.0, 205.0, 110.0])
-    return np.clip(col, 0, 255), r[..., 0]
+    r = np.clip(np.hypot(xx - c, yy - c) / (S / 2), 0, 1)
+    t = np.clip((yy / S - 0.08) / 0.84, 0, 1) if linear else r
+    col = np.array(inner, float) * (1 - t[..., None]) + np.array(outer, float) * t[..., None]
+    if dust:
+        rng = np.random.default_rng(3)
+        d = np.zeros((S, S))
+        for _ in range(70):
+            x, y = rng.uniform(0, S, 2)
+            sz, b = rng.uniform(2, 7), rng.uniform(0.2, 0.9)
+            x0, x1 = int(max(0, x - 4 * sz)), int(min(S, x + 4 * sz))
+            y0, y1 = int(max(0, y - 4 * sz)), int(min(S, y + 4 * sz))
+            d[y0:y1, x0:x1] += b * np.exp(-((xx[y0:y1, x0:x1] - x) ** 2 + (yy[y0:y1, x0:x1] - y) ** 2) / (2 * sz * sz))
+        col = col + np.clip(d, 0, 1)[..., None] * np.array([255.0, 205.0, 110.0])
+    return np.clip(col, 0, 255), r
 
 
 def build(font_path=FONT):
     img = render(letters(font_path))
-    bg, r = background()
+    for name, inner, outer, dust, linear in BACKGROUNDS:
+        tex, _ = background(inner, outer, dust, linear)
+        Image.fromarray(tex.round().astype(np.uint8), "RGB").convert("RGBA").resize((128, 128), Image.LANCZOS).save(
+            os.path.join(MEDIA, name + ".tga")
+        )
+    bg, r = background(*BACKGROUNDS[0][1:])
     os.makedirs(os.path.dirname(OUT_PNG), exist_ok=True)
     img.resize((128, 128), Image.LANCZOS).save(OUT_TGA)
-    Image.fromarray(bg.round().astype(np.uint8), "RGB").convert("RGBA").resize((128, 128), Image.LANCZOS).save(OUT_BG)
     la = np.array(img).astype(float) / 255
     a = la[..., 3:4]
     rgb = la[..., :3] * 255 * a + bg * (1 - a)
