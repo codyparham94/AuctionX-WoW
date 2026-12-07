@@ -441,11 +441,12 @@ shows at the AH: closing the docked terminal while tucked closes the AH (`C_Auct
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
 while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
-heading and 4 between groups (2026-12-04, for the 24th page), so 24 entries fit the smallest window: 10 + 21 per
-group + 18 per entry must stay under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+heading and 4 between groups (2026-12-04, for the 24th page); 16 px high, 17 a step, 15 per heading since 2026-12-07
+(`NAV_H`, `NAV_HEAD` in Widgets.lua) so 26 entries fit the smallest window: 10 + 19 per group + 17 per entry must stay
+under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (terminal page `gains`, `FI.GainsTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -579,7 +580,14 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     price is kept per item (weak `usualCache[it]`, 3.18.0) until `#it.h`, its newest point or the hour changes.
   - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
     line, unrealized gains from `L:Summary(0, who).open`). `P:Character(who, which, lean)` / `P:All(which, lean)`:
-    `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it. `L:Data(who)` and `L:Summary(since, who)` take a character.
+    `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it.
+    `P:Gains(whos, held)` positions carry `mats` / `product` (full sorted name lists = `L:Positions`' `g.inList` /
+    `g.outList`; `g.name` is the short "A + B > C" form built from them), `held`, `crafted`, `opened`.
+  - UI/Gains.lua (`FI.GainsTab`, sidebar Portfolio > Gains, 2026-12-07): every open position from `P:Gains` over
+    all `P:Characters()` (the Net Worth "Unrealized gains" box shows the top few of the same list; never compute
+    gains separately). Columns Makes / holds, From (materials, or "bought"), Character, Units, Cost, Worth now,
+    Gain, Gain %; sortable, search, Show = All / Crafts / Bought (`settings.gainsKind`). Product icon/chart via
+    `L:PriceByName(product[1])`. Redraws on `FI_LEDGER_CHANGED`, scans, market change. `L:Data(who)` and `L:Summary(since, who)` take a character.
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /

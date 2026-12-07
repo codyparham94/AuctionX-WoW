@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -24,7 +24,7 @@ UI.GROUPS = {
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "disenchanting", "Disenchanting" },
     { "upgrades", "Gear Upgrades" } } },
-  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
+  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "gains", "Gains" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
     { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
 UI.lastAX = "ax:crafts" -- the AuctionX page /ax opens
@@ -498,6 +498,7 @@ function UI:Build()
   self.tabs.ax = hostTab("CraftsDock", "AuctionX's recipe data is missing.")
   page("post", FI.PostTab)
   page("worth", FI.PortfolioTab)
+  page("gains", FI.GainsTab)
   page("upgrades", FI.UpgradesTab)
   page("disenchanting", FI.DisenchantingTab)
   page("ledger", FI.LedgerTab)
@@ -904,6 +905,7 @@ local CHECKS = {
   { "pnl", "Summary", function(v) FI.PnLTab.view = v end }, { "pnl", "Positions", function(v) FI.PnLTab.view = v end },
   { "ledger", "Trades", function(v) FI.LedgerTab.view = v end }, { "ledger", "By item", function(v) FI.LedgerTab.view = v end },
   { "auctions" }, { "disenchanting" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
+  { "gains" },
 }
 
 function UI:CheckLayout()

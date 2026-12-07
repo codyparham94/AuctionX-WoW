@@ -74,6 +74,7 @@ Terminal\UI\Craft.lua
 Terminal\UI\CraftOverview.lua
 Terminal\UI\Auctions.lua
 Terminal\UI\Portfolio.lua
+Terminal\UI\Gains.lua
 Terminal\UI\PostBags.lua
 Terminal\UI\Upgrades.lua
 Terminal\UI\Disenchanting.lua

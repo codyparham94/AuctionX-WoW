@@ -581,6 +581,12 @@ again after each auction house visit. It has a sidebar of pages:
   haven't sold at today's price against its cost, and a line tracks your total over time (one point an hour you
   play). Log in on each alt once, and open your bank and mailbox once, so it can count them. Item tooltips get a
   **Worth (usual price)** line when the market right now is far above normal; the bag and bank totals use it.
+- **Gains** (under Portfolio, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
+  craft or purchase you haven't sold yet, on all your characters: what it makes (or holds), the materials it
+  came from, what it cost you, what it's worth now after the AH cut, and the gain in gold and percent. Click a
+  column heading to sort (biggest gain first by default), pick **Show: Crafts** to see only your crafts, or
+  search by item or character. Hover a row for the full materials list and what's still held; click it for
+  the item's chart. Once a position sells it leaves this page and shows under P&L > Positions.
 - **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
   Each auction on the Auctions page has a **Cancel** button at the right end of its row: one click cancels that
   one auction (the game needs a click for each). It works while you're at the Auction House the auction is on,
