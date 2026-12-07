@@ -1,4 +1,4 @@
-"""Builds the AuctionX logo: a polished gold coin with a bronze rim and an engraved "AX".
+"""Builds the AuctionX logo: a gold coin with a polished rim and raised polished "AX" on a dark bronze field.
 
     python tools/gen_logo.py <flat AX coin PNG, 1024x1024>
 
@@ -8,7 +8,7 @@ docs/logo.png (1024x1024, for the README and the release page).
 The "AX" lettering comes from the flat coin PNG (dark ink inside the rim), re-centered on the coin: its
 bounding box sits on the coin's center, nudged up by half the gap between its ink centroid and its box
 center (the A's heavy foot makes a box-centered "AX" look low). The metal is rendered from a height map
-(domed bronze rim with a reeded edge, a groove, a gently domed gold face, the letters cut into it), lit
+(domed gold rim with a reeded edge, a groove, a dark brushed bronze field, the letters raised from it), lit
 from the top left like WoW's own gold: diffuse + a sky/ground reflection + a tight specular highlight.
 """
 import os
@@ -74,17 +74,17 @@ def render(mask):
     theta = np.arctan2(yy - c, xx - c)
 
     rim_in, groove = 0.80, 0.765
-    # Height in pixels.
-    h = np.zeros((S, S))
+    # Height in pixels: domed reeded rim, a cut groove, a slightly domed face, raised letters.
     t = np.clip((r - rim_in) / (1 - rim_in), 0, 1)
     rim = np.sqrt(np.clip(1 - (2 * t - 1) ** 2, 0, 1)) * R * 0.07 + R * 0.03
     reed = (r > 0.955) * np.cos(theta * 180) * R * 0.004 * np.clip((r - 0.955) / 0.03, 0, 1)
-    h = np.where(r >= rim_in, rim + reed, h)
-    face = R * 0.035 * (1 - (r / rim_in) ** 2) + R * 0.01
-    g = np.exp(-(((r - groove) / 0.012) ** 2)) * R * 0.018  # a fine cut ring inside the rim
-    h = np.where(r < rim_in, face - g, h)
-    soft = blur(mask, S * 0.0035)
-    h -= soft * R * 0.045 * (r < rim_in)
+    face = R * 0.02 * (1 - (r / rim_in) ** 2)
+    g = np.exp(-(((r - groove) / 0.012) ** 2)) * R * 0.018
+    h = np.where(r >= rim_in, rim + reed, face - g)
+    soft = blur(mask, S * 0.004)
+    raised = np.clip(soft * 1.6 - 0.3, 0, 1)  # rounded bevel, flat top
+    inside = r < rim_in
+    h = h + raised * R * 0.06 * inside
     h = blur(h / R, 1.2) * R
 
     gy, gx = np.gradient(h)
@@ -99,28 +99,34 @@ def render(mask):
     refl = 2 * n[..., 2:3] * n - V  # reflection of the view ray
     sky = np.clip(0.5 - 0.5 * refl[..., 1] - 0.25 * refl[..., 0], 0, 1)  # brighter up-left
 
-    gold = np.array([255.0, 196.0, 56.0])
-    bronze = np.array([156.0, 100.0, 32.0])
-    deep = np.array([70.0, 36.0, 8.0])
+    gold = np.array([255.0, 206.0, 72.0])  # letters and rim: polished gold
+    face_c = np.array([112.0, 66.0, 20.0])  # the field: dark antique bronze
+    letter = np.clip(soft * 2 - 0.5, 0, 1)[..., None]
     is_rim = np.clip((r - rim_in + 0.004) / 0.008, 0, 1)[..., None]
-    base = gold * (1 - is_rim) + bronze * is_rim
-    base = base * (1 - soft[..., None]) + deep * soft[..., None]
+    metal = np.maximum(is_rim, letter * inside[..., None])
+    base = face_c * (1 - metal) + gold * metal
 
-    # Fine concentric brushing on the face.
+    # Fine concentric brushing on the field.
     rng = np.random.default_rng(7)
     rings = rng.normal(0, 1, 4096)
     brush = np.interp(r * 2000, np.arange(4096), rings)
-    brush = (1 + 0.035 * brush * np.clip(r / 0.35, 0, 1) * (r < rim_in) * (1 - soft))[..., None]
+    brush = (1 + 0.06 * brush * np.clip(r / 0.35, 0, 1) * inside * (1 - metal[..., 0]))[..., None]
 
-    light = 0.18 + 0.55 * diff[..., None] + 0.55 * sky[..., None] ** 1.5
+    light = 0.22 + 0.5 * diff[..., None] + 0.6 * sky[..., None] ** 1.5
     col = base * light * brush
-    col += (spec ** 60)[..., None] * np.array([255.0, 244.0, 210.0]) * 0.75
-    col += (spec ** 12)[..., None] * np.array([255.0, 214.0, 120.0]) * 0.18
-    # A soft glint across the upper-left face.
-    glint = np.exp(-(((xx - c * 0.68) ** 2 + (yy - c * 0.58) ** 2) / (2 * (R * 0.32) ** 2)))
-    col += glint[..., None] * np.array([255.0, 236.0, 170.0]) * 0.22 * (1 - soft[..., None]) * (r < rim_in)[..., None]
-    # Engraved letters: a dark floor with a lit lower-right wall.
-    col *= (1 - 0.35 * soft)[..., None]
+    shine = (0.35 + 0.65 * metal)
+    col += (spec**60)[..., None] * np.array([255.0, 248.0, 225.0]) * 0.9 * shine
+    col += (spec**10)[..., None] * np.array([255.0, 220.0, 130.0]) * 0.22 * shine
+    # A soft glint across the upper-left letters.
+    glint = np.exp(-(((xx - c * 0.7) ** 2 + (yy - c * 0.62) ** 2) / (2 * (R * 0.4) ** 2)))
+    col += glint[..., None] * np.array([255.0, 240.0, 190.0]) * 0.3 * letter * inside[..., None]
+    # Polished-metal banding down the letters: bright top, a light streak, warmer foot.
+    v = np.clip((yy - S * 0.33) / (S * 0.34), 0, 1)
+    band = 1.18 - 0.38 * v + 0.22 * np.exp(-(((v - 0.42) / 0.06) ** 2))
+    col *= (1 + (band - 1) * letter[..., 0] * inside)[..., None]
+    # Drop shadow of the letters on the field (down-right), so they lift off it.
+    sh = np.roll(np.roll(blur(mask, S * 0.008), int(S * 0.008), 0), int(S * 0.006), 1)
+    col *= (1 - 0.6 * sh * (1 - letter[..., 0]) * inside)[..., None]
     # A dark hairline at the coin's outer edge keeps it crisp on any background.
     edge = np.clip((r - 0.985) / 0.015, 0, 1)[..., None]
     col = col * (1 - 0.6 * edge)
