@@ -44,8 +44,8 @@ local ITEM_MONEY = { value = W.MoneyColumn() }
 
 local function setColor(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 local function signColor(v) return (v or 0) >= 0 and C.up or C.down end
-local function tipLine(text) GameTooltip:AddLine(text, 0.82, 0.82, 0.82, true) end
-local function hint(text) GameTooltip:AddLine(text, 0.55, 0.58, 0.64, true) end
+local function tipLine(text) GameTooltip:AddLine(FI.Tr(text), 0.82, 0.82, 0.82, true) end
+local function hint(text) GameTooltip:AddLine(FI.Tr(text), 0.55, 0.58, 0.64, true) end
 
 -- "+12g 40s" / "-3g": a change in gold
 local function signed(v)
@@ -136,15 +136,15 @@ local function makeCharRow(parent)
     local c = self.c
     if not c then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
-    GameTooltip:AddLine(c.who)
+    GameTooltip:AddLine(FI.Tr(c.who))
     local soft = C.soft
     local function seen(label, t, missing)
-      GameTooltip:AddDoubleLine(label, t and FI.Ago(t) or missing, soft[1], soft[2], soft[3], 1, 1, 1)
+      GameTooltip:AddDoubleLine(FI.Tr(label), FI.Tr(t and FI.Ago(t) or missing), soft[1], soft[2], soft[3], 1, 1, 1)
     end
     seen("Gold last seen", c.goldT, "not yet: log in on them once")
     seen("Bags last seen", c.bagsT, "not yet: log in on them once")
     seen("Bank last seen", c.bankT, "not yet: open their bank once")
-    if c.ahCount > 0 then GameTooltip:AddDoubleLine("Auctions up", FI.Number(c.ahCount), soft[1], soft[2], soft[3], 1, 1, 1) end
+    if c.ahCount > 0 then GameTooltip:AddDoubleLine(FI.Tr("Auctions up"), FI.Tr(FI.Number(c.ahCount)), soft[1], soft[2], soft[3], 1, 1, 1) end
     hint("Click to see only this character.")
     GameTooltip:Show()
   end)
@@ -155,7 +155,7 @@ local function updateCharRow(r, i)
   local c = T.chars.rows[i]
   r.c = c
   if r.bg.SetStripe then r.bg:SetStripe(i) end
-  r.name:SetText(c.who .. (c.who == UnitName("player") and "  |cff9e998f(you)|r" or ""))
+  r.name:SetText(FI.Tr(c.who .. (c.who == FI:Me() and "  |cff9e998f(you)|r" or "")))
   setColor(r.name, C.text)
   if c.gold then r.cells.gold:SetMoney(c.gold) else r.cells.gold:SetText("?") end
   setColor(r.cells.gold, c.gold and C.text or C.muted)
@@ -180,16 +180,23 @@ local function makeItemRow(parent)
     local each = FI:ValuePrice(row.id, FI:Market(FI.market))
     local n = (row.bags or 0) + (row.bank or 0) + (row.ah or 0) + (row.mail or 0)
     GameTooltip:AddLine(" ")
-    if each then
+    if row.value then
+      -- (the Worth column's own amount: auctions are valued at their own AH, or at their
+      -- buyout when that AH has no price, so the sum here can differ from it)
       local cut = FI:CutRate()
-      GameTooltip:AddDoubleLine("Counted in Net Worth", FI.Coins(math.floor(each * n * (1 - cut) + 0.5)), 1, 0.82, 0, 1, 1, 1)
-      GameTooltip:AddDoubleLine(("%d x %s, less the %s cut"):format(n, FI.Coins(math.floor(each + 0.5)), FI:CutText()), "", 0.62, 0.6, 0.56)
+      GameTooltip:AddDoubleLine(FI.Tr("Counted in Net Worth"), FI.Tr(FI.Coins(math.floor(row.value + 0.5))), 1, 0.82, 0, 1, 1, 1)
+      local here = each and math.floor(each * n * (1 - cut) + 0.5)
+      if here and math.abs(here - row.value) < 1 then
+        GameTooltip:AddDoubleLine(FI.Tr(("%d x %s, less the %s cut"):format(n, FI.Coins(math.floor(each + 0.5)), FI:CutText())), "", 0.62, 0.6, 0.56)
+      elseif (row.ah or 0) > 0 then
+        GameTooltip:AddLine(FI.Tr("|cff9e998fWhat's on the AH counts at its own auction house's price (or its buyout, where that has none).|r"), 1, 1, 1, true)
+      end
       local mkt = FI:Price(row.id)
-      if mkt and mkt > each * 1.05 then
-        GameTooltip:AddLine(("|cff9e998fIts usual price, not today's %s: an odd listing doesn't count.|r"):format(FI.Coins(mkt)), 1, 1, 1, true)
+      if each and mkt and mkt > each * 1.05 then
+        GameTooltip:AddLine(FI.Tr(("|cff9e998fIts usual price, not today's %s: an odd listing doesn't count.|r"):format(FI.Coins(mkt))), 1, 1, 1, true)
       end
     else
-      GameTooltip:AddLine("|cff9e998fNo AH price yet: not counted in Net Worth.|r")
+      GameTooltip:AddLine(FI.Tr("|cff9e998fNo AH price yet: not counted in Net Worth.|r"))
     end
     GameTooltip:Show()
   end)
@@ -209,13 +216,13 @@ local function updateItemRow(r, i)
   r.row = row
   if r.bg.SetStripe then r.bg:SetStripe(i) end
   r.icon:SetTexture(FI:ItemIcon(row.id))
-  r.name:SetText(row.name)
+  r.name:SetText(FI.Tr(row.name))
   r.name:SetTextColor(FI:ItemQualityColor(row.id))
   for _, k in ipairs({ "bags", "bank", "ah", "mail" }) do
-    r.cells[k]:SetText(row[k] > 0 and FI.Number(row[k]) or "-")
+    r.cells[k]:SetText(FI.Tr(row[k] > 0 and FI.Number(row[k]) or "-"))
     setColor(r.cells[k], row[k] > 0 and C.text or C.muted)
   end
-  if row.value then r.cells.value:SetMoney(row.value) else r.cells.value:SetText("no price") end
+  if row.value then r.cells.value:SetMoney(row.value) else r.cells.value:SetText(FI.Tr("no price")) end
   setColor(r.cells.value, row.value and C.text or C.muted)
 end
 
@@ -264,12 +271,15 @@ function T:DrawChart()
   local PW, PH = canvas:GetWidth() or 0, canvas:GetHeight() or 0
   local now = time()
   local span = SPAN_SECONDS[self.span]
-  local pts = FI.Portfolio:History(span and (now - span) or 0)
+  -- (one character picked: their own line, not the account's)
+  local who = self.who ~= "*" and self.who or nil
+  local pts = FI.Portfolio:History(span and (now - span) or 0, who)
   -- your net worth right now ends the line, so it's never behind what the cards say
   local current = self.homeTotal
   if current and current > 0 then pts[#pts + 1] = { now, current } end
   if #pts < 2 or PW < 20 or PH < 20 then
-    box.empty:SetText("Your net worth line starts now. AuctionX saves a point each hour you play, so it fills in as you go.")
+    box.empty:SetText(FI.Tr(who and ("%s's own line starts now. AuctionX saves a point each hour you play, so it fills in as you go."):format(who)
+      or "Your net worth line starts now. AuctionX saves a point each hour you play, so it fills in as you go."))
     box.empty:Show()
     return
   end
@@ -297,17 +307,17 @@ function T:DrawChart()
     local l = box.ylabels:Get()
     l:ClearAllPoints()
     l:SetPoint("RIGHT", canvas, "BOTTOMLEFT", -6, frac * PH)
-    l:SetText(FI.Coins(math.floor((lo + (hi - lo) * frac) / unit + 0.5) * unit))
+    l:SetText(FI.Tr(FI.Coins(math.floor((lo + (hi - lo) * frac) / unit + 0.5) * unit)))
   end
   -- dates under the line: start and now
   local first = box.xlabels:Get()
   first:ClearAllPoints()
   first:SetPoint("TOPLEFT", canvas, "BOTTOMLEFT", 0, -4)
-  first:SetText(date("%b %d", t0))
+  first:SetText(FI.Tr(date("%b %d", t0)))
   local last = box.xlabels:Get()
   last:ClearAllPoints()
   last:SetPoint("TOPRIGHT", canvas, "BOTTOMRIGHT", 0, -4)
-  last:SetText("now")
+  last:SetText(FI.Tr("now"))
   -- the line (green if it ends above where it started, red if below)
   local col = pts[#pts][2] >= pts[1][2] and C.up or C.down
   for i = 2, #pts do
@@ -354,18 +364,21 @@ local function buildGains(parent)
     local g = T.gains
     if not g then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:AddLine("Unrealized gains")
+    GameTooltip:AddLine(FI.Tr("Unrealized gains"))
     tipLine("What you've bought or crafted and not sold yet, at today's market price less the AH cut, against what it cost you. From your P&L (open positions).")
     local soft = C.soft
     GameTooltip:AddLine(" ")
-    GameTooltip:AddDoubleLine("Cost", FI.Coins(g.cost), soft[1], soft[2], soft[3], 1, 1, 1)
-    GameTooltip:AddDoubleLine("Worth now", FI.Coins(g.value), soft[1], soft[2], soft[3], 1, 1, 1)
-    GameTooltip:AddDoubleLine("Gain", signed(g.gain), soft[1], soft[2], soft[3], signColor(g.gain)[1], signColor(g.gain)[2], signColor(g.gain)[3])
-    if g.unpriced > 0 then hint(("%s units have no price yet and count as nothing."):format(FI.Number(g.unpriced))) end
+    GameTooltip:AddDoubleLine(FI.Tr("Cost"), FI.Tr(FI.Coins(g.cost)), soft[1], soft[2], soft[3], 1, 1, 1)
+    GameTooltip:AddDoubleLine(FI.Tr("Worth now"), FI.Tr(FI.Coins(g.value)), soft[1], soft[2], soft[3], 1, 1, 1)
+    GameTooltip:AddDoubleLine(FI.Tr("Gain"), FI.Tr(signed(g.gain)), soft[1], soft[2], soft[3], signColor(g.gain)[1], signColor(g.gain)[2], signColor(g.gain)[3])
+    if g.unpriced > 0 then
+      hint(("%s units have no price yet: they're left out, and what they cost (%s) with them, until a scan prices them."):format(
+        FI.Number(g.unpriced), FI.Coins(g.unpricedCost or 0)))
+    end
     GameTooltip:AddLine(" ")
-    GameTooltip:AddDoubleLine("Farmed / no cost known", FI.Coins(g.farmed), soft[1], soft[2], soft[3], 1, 1, 1)
+    GameTooltip:AddDoubleLine(FI.Tr("Farmed / no cost known"), FI.Tr(FI.Coins(g.farmed)), soft[1], soft[2], soft[3], 1, 1, 1)
     hint("What you hold that the P&L has no purchase for: looted, gathered, or from before AuctionX. It's all value, but there's no cost to measure a gain against.")
-    hint("Each character's P&L is its own: something bought on one and mailed to another counts as farmed on the second.")
+    hint("Each character's P&L is its own: something bought on one and mailed to another moves there with what it cost (one mailed before AuctionX watched the mail counts as farmed on the second).")
     GameTooltip:Show()
   end)
   box:SetScript("OnLeave", GameTooltip_Hide)
@@ -381,9 +394,15 @@ function T:FillGains()
   for i, r in ipairs(gb.rows) do
     local p = i <= fit and g.positions[i]
     if p then
-      r.name:SetText(p.name .. (self.gainsNames and ("  |cff9e998f" .. p.who .. "|r") or ""))
-      r.gain:SetText(signed(p.gain))
-      setColor(r.gain, signColor(p.gain))
+      r.name:SetText(FI.Tr(p.name .. (self.gainsNames and ("  |cff9e998f" .. p.who .. "|r") or "")))
+      if (p.unpriced or 0) >= p.units then
+        -- (nothing of it has a price: no gain or loss to show)
+        r.gain:SetText(FI.Tr("no price"))
+        setColor(r.gain, C.muted)
+      else
+        r.gain:SetText(FI.Tr(signed(p.gain)))
+        setColor(r.gain, signColor(p.gain))
+      end
     else
       r.name:SetText(""); r.gain:SetText("")
     end
@@ -410,7 +429,7 @@ function T:Build(parent)
   hit:EnableMouse(true)
   hit:SetScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_BOTTOMRIGHT")
-    GameTooltip:AddLine("Net worth")
+    GameTooltip:AddLine(FI.Tr("Net worth"))
     tipLine(("Gold, plus what your bags, bank, auctions up and mail on the way would bring at %s prices, less the AH cut (%s)."):format(FI:MarketName(), FI:CutText()))
     tipLine("Auctions count at the market price of the auction house they're on, not your asking price.")
     hint("Soulbound items and gear you're wearing don't count. An alt's gold and bags are as of when you last played them; their bank, when you last opened it.")
@@ -498,7 +517,7 @@ function T:CardTip(b)
   local s = self.shown
   if not s then return end
   GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
-  GameTooltip:AddLine(b.label:GetText())
+  GameTooltip:AddLine(FI.Tr(b.label:GetText()))
   if b.key == "gold" then
     tipLine("The gold each character carries, saved whenever it changes.")
     if (s.noGold or 0) > 0 then hint(("%d of your characters haven't been seen with this version yet. Log in on them once."):format(s.noGold)) end
@@ -512,8 +531,8 @@ function T:CardTip(b)
     hint("Read each time you open the Auction House.")
   elseif b.key == "mail" then
     local soft = C.soft
-    GameTooltip:AddDoubleLine("Gold from sales", FI.Coins(s.mailGold), soft[1], soft[2], soft[3], 1, 1, 1)
-    GameTooltip:AddDoubleLine("Items coming back", FI.Coins(s.mailItems), soft[1], soft[2], soft[3], 1, 1, 1)
+    GameTooltip:AddDoubleLine(FI.Tr("Gold from sales"), FI.Tr(FI.Coins(s.mailGold)), soft[1], soft[2], soft[3], 1, 1, 1)
+    GameTooltip:AddDoubleLine(FI.Tr("Items coming back"), FI.Tr(FI.Coins(s.mailItems)), soft[1], soft[2], soft[3], 1, 1, 1)
     hint("Sales pay out an hour later by mail; auctions that ran out send the item back.")
   end
   if (s.unpriced or 0) > 0 and b.key ~= "gold" and b.key ~= "mail" then
@@ -557,65 +576,75 @@ function T:Refresh()
 
   -- the headline, and its change against a week ago (the saved line is at your
   -- faction's prices, so the change is too)
-  self.total:SetText(FI.Coins(s.total))
-  self.homeTotal = FI.market == "home" and all.total or Pf:All("home").total
-  if self.who == "*" then
+  self.total:SetText(FI.Tr(FI.Coins(s.total)))
+  -- (the line is at your faction's prices: so is its last point)
+  local homeAll, homeList = all, list
+  if FI.market ~= "home" then homeAll, homeList = Pf:All("home") end
+  self.homeTotal = homeAll.total
+  if self.who ~= "*" then
+    self.homeTotal = nil
+    for _, c in ipairs(homeList) do if c.who == self.who then self.homeTotal = c.total end end
+  end
+  do
+    local who = self.who ~= "*" and self.who or nil
     local now = time()
-    local before = Pf:WorthAt(now - 7 * DAY)
+    local before = Pf:WorthAt(now - 7 * DAY, who)
     local label = "this week"
     if not before then
-      local h = Pf:History(0)
+      local h = Pf:History(0, who)
       if h[1] then before, label = h[1][2], "since " .. date("%b %d", h[1][1]) end
     end
-    if before and before > 0 then
+    if before and before > 0 and self.homeTotal then
       local d = self.homeTotal - before
-      self.change:SetText(("%s (%s%.1f%%) %s"):format(signed(d), d >= 0 and "+" or "", d / before * 100, label))
+      self.change:SetText(FI.Tr(("%s (%s%.1f%%) %s"):format(signed(d), d >= 0 and "+" or "", d / before * 100, label)))
       setColor(self.change, signColor(d))
     else
       self.change:SetText("")
     end
-  else
-    self.change:SetText("")
   end
 
   -- the cards
   local cards = self.cards
-  if s.gold then cards.gold.value:SetText(FI.Coins(s.gold)) else cards.gold.value:SetText("?") end
-  cards.bags.value:SetText(FI.Coins(s.bags))
-  cards.bank.value:SetText(FI.Coins(s.bank))
-  cards.ah.value:SetText(FI.Coins(s.ah))
-  cards.mail.value:SetText(FI.Coins(s.mail))
+  if s.gold then cards.gold.value:SetText(FI.Tr(FI.Coins(s.gold))) else cards.gold.value:SetText("?") end
+  cards.bags.value:SetText(FI.Tr(FI.Coins(s.bags)))
+  cards.bank.value:SetText(FI.Tr(FI.Coins(s.bank)))
+  cards.ah.value:SetText(FI.Tr(FI.Coins(s.ah)))
+  cards.mail.value:SetText(FI.Tr(FI.Coins(s.mail)))
   if self.who == "*" then
-    cards.gold.sub:SetText(s.noGold > 0 and ("%d character%s not seen yet"):format(s.noGold, s.noGold == 1 and "" or "s")
-      or ("%d character%s"):format(#list, #list == 1 and "" or "s"))
+    cards.gold.sub:SetText(FI.Tr(s.noGold > 0 and ("%d character%s not seen yet"):format(s.noGold, s.noGold == 1 and "" or "s")
+      or ("%d character%s"):format(#list, #list == 1 and "" or "s")))
     local banks = 0
     for _, c in ipairs(list) do if c.bankT then banks = banks + 1 end end
     cards.bags.sub:SetText("")
-    cards.bank.sub:SetText(("%d of %d banks seen"):format(banks, #list))
+    cards.bank.sub:SetText(FI.Tr(("%d of %d banks seen"):format(banks, #list)))
   else
-    cards.gold.sub:SetText(s.goldT and ("seen " .. FI.Ago(s.goldT)) or "log in on them once")
-    cards.bags.sub:SetText(s.bagsT and ("seen " .. FI.Ago(s.bagsT)) or "log in on them once")
-    cards.bank.sub:SetText(s.bankT and ("seen " .. FI.Ago(s.bankT)) or "open their bank once")
+    cards.gold.sub:SetText(FI.Tr(s.goldT and ("seen " .. FI.Ago(s.goldT)) or "log in on them once"))
+    cards.bags.sub:SetText(FI.Tr(s.bagsT and ("seen " .. FI.Ago(s.bagsT)) or "log in on them once"))
+    cards.bank.sub:SetText(FI.Tr(s.bankT and ("seen " .. FI.Ago(s.bankT)) or "open their bank once"))
   end
-  cards.ah.sub:SetText(("%d auction%s up"):format(s.ahCount, s.ahCount == 1 and "" or "s"))
-  cards.mail.sub:SetText(s.mail > 0 and (s.mailItems > 0 and "gold and returned items" or "gold from sales") or "nothing on the way")
+  cards.ah.sub:SetText(FI.Tr(("%d auction%s up"):format(s.ahCount, s.ahCount == 1 and "" or "s")))
+  cards.mail.sub:SetText(FI.Tr(s.mail > 0 and (s.mailItems > 0 and "gold and returned items" or "gold from sales") or "nothing on the way"))
 
   -- unrealized gains
   local g = Pf:Gains(whos, s.held)
   self.gains = g
   local gb = self.gainsBox
   if g.cost > 0 then
-    gb.value:SetText(signed(g.gain))
+    gb.value:SetText(FI.Tr(signed(g.gain)))
     setColor(gb.value, signColor(g.gain))
-    gb.sub:SetText(("%s%.1f%% on %s of open positions"):format(g.gain >= 0 and "+" or "", g.gain / g.cost * 100, FI.Coins(g.cost)))
+    gb.sub:SetText(FI.Tr(("%s%.1f%% on %s of open positions"):format(g.gain >= 0 and "+" or "", g.gain / g.cost * 100, FI.Coins(g.cost))))
+  elseif (g.unpricedCost or 0) > 0 then
+    gb.value:SetText("?")
+    setColor(gb.value, C.muted)
+    gb.sub:SetText(FI.Tr(("%s units have no price yet (cost %s): scan the AH."):format(FI.Number(g.unpriced), FI.Coins(g.unpricedCost))))
   else
     gb.value:SetText("-")
     setColor(gb.value, C.muted)
-    gb.sub:SetText("No open positions: buy or craft something to sell and it shows here.")
+    gb.sub:SetText(FI.Tr("No open positions: buy or craft something to sell and it shows here."))
   end
   self.gainsNames = self.who == "*" and #whos > 1 -- (say whose each position is)
   self:FillGains()
-  gb.farmed:SetText(g.farmed > 0 and ("Farmed / no cost known: " .. FI.Coins(g.farmed)) or "")
+  gb.farmed:SetText(FI.Tr(g.farmed > 0 and ("Farmed / no cost known: " .. FI.Coins(g.farmed)) or ""))
 
   self:DrawChart()
 
@@ -635,14 +664,15 @@ function T:Refresh()
     self.chars.headers:Update()
     self.chars.list:SetCount(#rows)
     self.chars.empty:SetShown(#rows == 0)
-    self.chars.empty:SetText("Nothing yet.")
+    self.chars.empty:SetText(FI.Tr("Nothing yet."))
   else
     local rows = {}
     for id, h in pairs(s.held) do
       local units = h.bags + h.bank + h.ah + h.mail
       if units > 0 then
+        -- (valued as the Characters view values them: auctions at their own AH)
         rows[#rows + 1] = { id = id, name = FI:ItemName(id), bags = h.bags, bank = h.bank, ah = h.ah, mail = h.mail,
-          value = Pf.Worth(id, units, FI.market) }
+          value = h.value }
       end
     end
     W.SortRows(rows, self.itemSort.sort, self.itemSort.dir) -- (no price: last)
@@ -651,7 +681,7 @@ function T:Refresh()
     self.items.headers:Update()
     self.items.list:SetCount(#rows)
     self.items.empty:SetShown(#rows == 0)
-    self.items.empty:SetText("Nothing to show yet: your bags are read as you play, and your bank when you open it.")
+    self.items.empty:SetText(FI.Tr("Nothing to show yet: your bags are read as you play, and your bank when you open it."))
   end
 end
 

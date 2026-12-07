@@ -28,8 +28,9 @@ function I:Run(manual)
   local A = _G.Auctionator
   local keys = {}
   for key in pairs(A.Database.db) do
-    -- plain item IDs only (gear with suffixes and battle pets use other keys)
-    if type(key) == "string" and key:match("^%d+$") then keys[#keys + 1] = key end
+    -- plain item IDs only (gear with suffixes and battle pets use other keys): digits
+    -- and nothing else (a search for anything else makes no string per key)
+    if type(key) == "string" and key ~= "" and not key:find("%D") then keys[#keys + 1] = key end
   end
   self.keys, self.i, self.items, self.points = keys, 0, 0, 0
   -- what's been imported is noted per market: Auctionator's prices are the AH you were
@@ -38,6 +39,7 @@ function I:Run(manual)
   self.realm = FI:Market("home")
   self.realm.importSeen = self.realm.importSeen or {}
   FI.db.importSeen = nil
+  self.newScanDay = false
   self.day0 = A.Constants.SCAN_DAY_0
   self.running = true
   if manual then FI:Print("Importing Auctionator's price history for %s items...", FI.Number(#keys)) end
@@ -55,12 +57,29 @@ worker:SetScript("OnUpdate", function(self)
   local stopAt = FI:WorkUntil(BUDGET_MS)
   local last = math.min(#I.keys, I.i + PER_FRAME)
   for n = I.i + 1, last do
-    if n > I.i + 10 and clock() > stopAt then last = n - 1; break end
+    -- (the clock before each item but the first: one item a frame at least, and none
+    -- past the frame's share, which other jobs may have used up already)
+    if n > I.i + 1 and clock() >= stopAt then last = n - 1; break end
     local key = I.keys[n]
-    local ok, hist = pcall(A.Database.GetPriceHistory, A.Database, key)
+    local seen = realm.importSeen
+    local skip = false
+    if not I.manual and seen[key] ~= nil then
+      local e = A.Database.db[key]
+      if type(e) == "table" and type(e.h) == "table" then
+        local maxDay
+        for day in pairs(e.h) do
+          local d = tonumber(day)
+          if d and (not maxDay or d > maxDay) then maxDay = d end
+        end
+        if maxDay and tonumber(seen[key]) == maxDay then skip = true end
+      end
+    end
+    local ok, hist
+    if not skip then
+      ok, hist = pcall(A.Database.GetPriceHistory, A.Database, key)
+    end
     -- skip items whose newest Auctionator day was already imported last login
     local newest = ok and type(hist) == "table" and hist[1] and hist[1].rawDay
-    local seen = realm.importSeen
     if newest and seen[key] == newest and not I.manual then ok = false end
     if ok and type(hist) == "table" and #hist > 0 then
       local points = {}
@@ -78,7 +97,10 @@ worker:SetScript("OnUpdate", function(self)
       if newest and #points > 0 then seen[key] = newest end
       -- Auctionator scanned on these days too (used to judge how rare items are)
       realm.scanDays = realm.scanDays or {}
-      for _, pt in ipairs(points) do realm.scanDays[math.floor(pt[1] / 86400)] = true end
+      for _, pt in ipairs(points) do
+        local day = math.floor(pt[1] / 86400)
+        if not realm.scanDays[day] then realm.scanDays[day], I.newScanDay = true, true end
+      end
       if added > 0 then
         I.items = I.items + 1
         I.points = I.points + added
@@ -88,13 +110,16 @@ worker:SetScript("OnUpdate", function(self)
   I.i = last
   if I.i >= #I.keys then
     self:Hide()
-    I.running, I.realm = false, nil
+    -- (the list of Auctionator's keys, tens of thousands of them, isn't needed any more)
+    I.running, I.realm, I.keys = false, nil, nil
     FI.db.lastImport = time()
-    FI.History.cache = nil
     if I.points > 0 or I.manual then
       FI:Print("Imported %s days of price history for %s items from Auctionator.", FI.Number(I.points), FI.Number(I.items))
     end
-    FI:Fire("FI_DATA_MERGED", "Auctionator")
+    if I.points > 0 or I.newScanDay then
+      FI.History.cache = nil
+      FI:Fire("FI_DATA_MERGED", "Auctionator")
+    end
   end
 end)
 

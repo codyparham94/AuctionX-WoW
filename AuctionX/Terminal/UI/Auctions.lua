@@ -72,8 +72,10 @@ end
 
 local function showItem(r, id, name, tag)
   r.icon:SetTexture(id and FI:ItemIcon(id) or 134400)
-  local n = (id and FI:ItemName(id)) or name or "?"
-  r.name:SetText(n .. (tag or ""))
+  -- (the auction's own name first: gear with a random suffix, "... of the Owl", has one
+  -- the plain item doesn't)
+  local n = name or (id and FI:ItemName(id)) or "?"
+  r.name:SetText(FI.Tr(n .. (tag or "")))
   if id then r.name:SetTextColor(FI:ItemQualityColor(id)) else setColor(r.name, C.text) end
 end
 
@@ -81,7 +83,7 @@ local function itemTooltip(self)
   local e = self.entry
   if not e then return end
   GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
-  if e.id then GameTooltip:SetItemByID(e.id) else GameTooltip:AddLine(e.n or "?") end
+  if e.id then GameTooltip:SetItemByID(e.id) else GameTooltip:AddLine(FI.Tr(e.n or "?")) end
   return e
 end
 
@@ -155,14 +157,14 @@ local function updateRow(r, i)
   r.entry = row.e
   if r.bg.SetStripe then r.bg:SetStripe(i) end
   showItem(r, row.e.id, row.e.n, row.e.m == "neutral" and "  |cff8b95a3neutral AH|r" or nil)
-  r.cells.q:SetText(FI.Number(row.e.q or 1))
+  r.cells.q:SetText(FI.Tr(FI.Number(row.e.q or 1)))
   r.cells.each:SetMoney(row.each)
   r.cells.buy:SetMoney(row.buy)
   r.low:SetShown(row.low == 1)
   r.cells.fee:SetMoney(row.fee)
   r.cells.dep:SetMoney(row.dep)
   setColor(r.cells.dep, row.dep and C.text or C.muted)
-  r.cells.ends:SetText(row.endsText)
+  r.cells.ends:SetText(FI.Tr(row.endsText))
   local cancelling = FI.Auctions.Cancelling(row.e)
   local here = FI.ahOpen and (row.e.m or "home") == (FI.ahMarket or "home")
   r.cancel:SetEnabled(here and not cancelling)
@@ -197,16 +199,21 @@ local function makeMailRow(parent)
     if not m then return end
     local soft = C.soft
     GameTooltip:AddLine(" ")
-    if m.expired then
-      GameTooltip:AddLine("Ran out without selling: the item comes back by mail.", soft[1], soft[2], soft[3], true)
+    if m.canceled then
+      GameTooltip:AddLine(FI.Tr("You cancelled this auction. The stack comes back by mail."), soft[1], soft[2], soft[3], true)
+    elseif m.away then
+      -- (we didn't see how it ended: it may have sold)
+      GameTooltip:AddLine(FI.Tr("Ended while you were away: the stack, or its money if it sold, is in your mailbox."), soft[1], soft[2], soft[3], true)
+    elseif m.expired then
+      GameTooltip:AddLine(FI.Tr("Ran out without selling: the item comes back by mail."), soft[1], soft[2], soft[3], true)
     else
-      if m.soldAt then GameTooltip:AddDoubleLine("Sold", date("%H:%M", m.soldAt) .. " (" .. FI.Ago(m.soldAt) .. ")", soft[1], soft[2], soft[3], 1, 1, 1) end
-      GameTooltip:AddDoubleLine("Arrives", date("%H:%M", m.due), soft[1], soft[2], soft[3], 1, 1, 1)
+      if m.soldAt then GameTooltip:AddDoubleLine(FI.Tr("Sold"), FI.Tr(date("%H:%M", m.soldAt) .. " (" .. FI.Ago(m.soldAt) .. ")"), soft[1], soft[2], soft[3], 1, 1, 1) end
+      GameTooltip:AddDoubleLine(FI.Tr("Arrives"), FI.Tr(date("%H:%M", m.due)), soft[1], soft[2], soft[3], 1, 1, 1)
       if m.approx then
-        GameTooltip:AddLine("Sold while you were away: it arrives by this time at the latest.", 0.55, 0.58, 0.64, true)
+        GameTooltip:AddLine(FI.Tr("Sold while you were away: it arrives by this time at the latest."), 0.55, 0.58, 0.64, true)
       end
       if not m.gross then
-        GameTooltip:AddLine("AuctionX hadn't seen this auction's price. Open your auctions at the Auction House once so it knows them.", 0.55, 0.58, 0.64, true)
+        GameTooltip:AddLine(FI.Tr("AuctionX hadn't seen this auction's price. Open your auctions at the Auction House once so it knows them."), 0.55, 0.58, 0.64, true)
       end
     end
     GameTooltip:Show()
@@ -220,7 +227,7 @@ local function updateMailRow(r, i)
   r.entry = m
   if r.bg.SetStripe then r.bg:SetStripe(i) end
   showItem(r, m.id, m.n, m.expired and "  |cff8b95a3returned|r" or nil)
-  r.cells.q:SetText(m.q and FI.Number(m.q) or "-")
+  r.cells.q:SetText(FI.Tr(m.q and FI.Number(m.q) or "-"))
   if m.expired then
     r.cells.gross:SetText("-"); r.cells.net:SetText("-")
     setColor(r.cells.net, C.muted)
@@ -230,10 +237,12 @@ local function updateMailRow(r, i)
     setColor(r.cells.net, m.net and C.up or C.muted)
   end
   local left = m.due - time()
-  if left <= 0 then
-    r.cells.due:SetText("|cff66c761in your mailbox|r")
+  if m.canceled then
+    r.cells.due:SetText(FI.Tr("awaiting return"))
+  elseif left <= 0 then
+    r.cells.due:SetText(FI.Tr("|cff66c761in your mailbox|r"))
   else
-    r.cells.due:SetText((m.approx and "by " or "") .. date("%H:%M", m.due) .. "  |cff8b95a3in " .. FI.Duration(left) .. "|r")
+    r.cells.due:SetText(FI.Tr((m.approx and "by " or "") .. date("%H:%M", m.due) .. "  |cff8b95a3in " .. FI.Duration(left) .. "|r"))
   end
 end
 
@@ -256,7 +265,7 @@ function T:Build(parent)
   self.refresh:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine("Read your auctions again")
-    GameTooltip:AddLine("Works at the Auction House. AuctionX also reads them each time you open it.", 0.76, 0.79, 0.83, true)
+    GameTooltip:AddLine("Works at the Auction House. While this page is open there, AuctionX also reads them every 15 seconds.", 0.76, 0.79, 0.83, true)
     GameTooltip:Show()
   end)
   self.refresh:HookScript("OnLeave", GameTooltip_Hide)
@@ -305,14 +314,17 @@ function T:Build(parent)
   self.mailEmpty:SetPoint("RIGHT", -24, 0)
   self.mailEmpty:SetJustifyH("LEFT")
   self.mailEmpty:SetWordWrap(true)
-  self.mailEmpty:SetText("Nothing on the way. When an auction sells, its money shows here with the time it reaches your mailbox.")
+  self.mailEmpty:SetText(FI.Tr("Nothing on the way. When an auction sells, its money shows here with the time it reaches your mailbox."))
 
-  -- countdowns tick while the tab is open
+  -- countdowns tick while the tab is open; OnUpdate runs only while the page is
+  -- shown, so the auto refresh stops by itself when the page or window is hidden
   local tick = 0
   f:SetScript("OnUpdate", function(_, dt)
     tick = tick + dt
     if tick >= 5 then tick = 0; T:Refresh() end
+    T:AutoRefresh()
   end)
+  f:SetScript("OnShow", function() T:AutoRefresh() end)
   self.rows, self.mail = {}, {}
   return f
 end
@@ -331,7 +343,7 @@ function T:Refresh()
       local buy = (e.buy and e.buy > 0) and e.buy or nil
       local bid = (e.bid and e.bid > 0) and e.bid or nil
       rows[#rows + 1] = {
-        e = e, name = (e.id and FI:ItemName(e.id)) or e.n or "", q = e.q or 1,
+        e = e, name = e.n or (e.id and FI:ItemName(e.id)) or "", q = e.q or 1,
         each = (buy or bid) and A.UnitPrice(e) or nil, buy = buy, bid = bid,
         fee = A.Fee(e), dep = e.dep,
         ends = sortEnds, endsText = text,
@@ -365,18 +377,35 @@ function T:Refresh()
   for _, m in ipairs(mail) do if not m.expired then sold = sold + 1 end end
   if sold > 0 then parts[#parts + 1] = ("|cff66c761%d sold|r"):format(sold) end
   if coming > 0 then parts[#parts + 1] = FI.Coins(coming) .. " on the way" end
-  self.summary:SetText(table.concat(parts, "  ·  "))
+  self.summary:SetText(FI.Tr(table.concat(parts, "  ·  ")))
 
   local seen = 0
   for _, t in pairs(d.seen) do seen = math.max(seen, t) end
   self.empty:SetShown(#rows == 0)
   if seen == 0 then
-    self.empty:SetText("Open the Auction House once and AuctionX reads your auctions. After that they show here anywhere, and you get a chat message when one sells.")
+    self.empty:SetText(FI.Tr("Open the Auction House once and AuctionX reads your auctions. After that they show here anywhere, and you get a chat message when one sells."))
   else
-    self.empty:SetText("No auctions up right now.")
+    self.empty:SetText(FI.Tr("No auctions up right now."))
   end
-  self.footer:SetText(seen > 0 and ("Read at the Auction House %s. An auction moves to Mail on the way the moment it sells."):format(FI.Ago(seen))
-    or "Not read yet: open the Auction House.")
+  local auto = self:AutoOn() and "  Refreshes every 15 s while this page is open." or ""
+  self.footer:SetText((seen > 0 and ("Read at the Auction House %s. An auction moves to Mail on the way the moment it sells."):format(FI.Ago(seen))
+    or "Not read yet: open the Auction House.") .. auto)
+end
+
+-- Auto refresh (the user's choice, 2026-12-07): while this page is visible at the
+-- Auction House, ask for your auctions again every AUTO_EVERY s (one light owned-list
+-- query, never more often, a manual Refresh counts too). Off with /axt autorefresh off.
+T.AUTO_EVERY = 15
+function T:AutoOn()
+  return FI.settings.autoRefreshAuctions ~= false and FI.ahOpen and self.frame and self.frame:IsVisible() and true or false
+end
+function T:AutoRefresh(now)
+  if not self:AutoOn() then return false end
+  local A = FI.Auctions
+  if A.cancelBusy then return false end -- the classic list renumbers after a cancel: wait for it
+  now = now or GetTime()
+  if A.queryT and now - A.queryT < self.AUTO_EVERY then return false end
+  return A:Query()
 end
 
 local function refreshIfShown()

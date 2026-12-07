@@ -1,10 +1,9 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: interactive price chart (TradingView-style)
 --   Crosshair with live legend (O/H/L/C, est. sold, change) and axis tags
 --   Mouse wheel zooms the time range around the cursor; drag pans back in time
 --   Candles, line or area; 7 and 25 moving averages; usual price / typical low lines
 --   Outlier prices are left out (History.Bad); Show raw draws every scan's price
---   Right-click sets a price alert there; drag an alert line to move it
 --   Draw: trend lines, kept per item in time and price (realm.draw), for your TA
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -22,7 +21,7 @@ local CANDLE_PX = 8 -- target width of one candle (body + gap)
 local MA_COLORS = { { 0.40, 0.68, 1.00 }, { 0.75, 0.55, 0.98 } } -- MA 7, MA 25
 local REF_USUAL, REF_LOW = { 0.55, 0.62, 0.72 }, { 0.25, 0.85, 0.25 }
 local DRAW_COL = { 0.30, 0.85, 0.90 }
-local HINT = "Scroll: zoom  ·  drag: move  ·  Ctrl-scroll: prices  ·  double-click: reset  ·  right-click: alert"
+local HINT = "Scroll: zoom  ·  drag: move  ·  Ctrl-scroll: prices  ·  double-click: reset"
 local DRAW_HINT = "Drag: draw a line (Shift: extend it right)  ·  right-click: delete one  ·  Shift-right-click: delete all"
 
 V.PRESETS = {
@@ -118,7 +117,7 @@ function V:Create(parent, opts)
   view.drawBtn = W.Toggle(box, "Draw", function(on)
     view.drawing = on
     view.drawFrom = nil
-    view.hint:SetText(on and DRAW_HINT or HINT)
+    view.hint:SetText(FI.Tr(on and DRAW_HINT or HINT))
     view:Draw()
   end)
   view.drawBtn:SetPoint("LEFT", view.rawBtn, "RIGHT", 6, 0)
@@ -207,7 +206,7 @@ function V:Create(parent, opts)
   view.hint:SetPoint("RIGHT", view.slotText, "LEFT", -12, 0)
   view.hint:SetJustifyH("LEFT")
   view.hint:SetWordWrap(false)
-  view.hint:SetText(HINT)
+  view.hint:SetText(FI.Tr(HINT))
   view.tags = W.Pool(function()
     local f = W.Box(box, C.up, C.up, nil, true)
     f:SetHeight(18)
@@ -311,11 +310,11 @@ function V:Draw()
   if self.showRaw then maSeries = (it and it.h) and FI.History.CandleSeries(it, slot, self.tz) or {} end
   local maCandles, maFirst = FI.History.CandleRange(maSeries, startT - slot, endT + slot, slot)
   self.series, self.seriesFirst, self.maCount = maSeries, maFirst, #maCandles
-  self.slotText:SetText(slotName(slot) .. " candles")
+  self.slotText:SetText(FI.Tr(slotName(slot) .. " candles"))
 
   local info = { span = span, offset = self.offset, candles = #candles }
   if #candles == 0 then
-    self.empty:SetText(it and "No price history in this window.\nScroll to zoom out, or drag to look further back." or "Pick an item to chart.")
+    self.empty:SetText(FI.Tr(it and "No price history in this window.\nScroll to zoom out, or drag to look further back." or "Pick an item to chart."))
     self.empty:Show()
     self.legend:SetText("")
     if self.opts.onDraw then self.opts.onDraw(info) end
@@ -325,7 +324,7 @@ function V:Draw()
   local function xOf(t) return (t - startT) / span * PW end
   self.xOf, self.startT = xOf, startT
 
-  -- Price range: candles, plus MAs, reference and alert lines that are close by
+  -- Price range: candles, plus MAs and reference lines that are close by
   local hi, lo, vmax = -math.huge, math.huge, 0
   for _, c in ipairs(candles) do
     if c.t + slot > startT and c.t < endT then
@@ -339,9 +338,6 @@ function V:Draw()
   -- everything else into a line); what's past the edge is clipped by the plot.
   hi, lo = V.FitRange(candles, startT, endT, slot, hi, lo)
   local extras = {}
-  local w = FI:Realm().watch[self.itemID]
-  if w and w.below then extras[#extras + 1] = { w.below, "alert", "below" } end
-  if w and w.above then extras[#extras + 1] = { w.above, "alert", "above" } end
   local lt = self.showRef and it and FI.History.LongTerm(it, now)
   if lt and lt.historical then extras[#extras + 1] = { lt.historical, "usual" } end
   if lt and lt.typicalLow then extras[#extras + 1] = { lt.typicalLow, "low" } end
@@ -377,7 +373,7 @@ function V:Draw()
     local l = self.labels:Get()
     l:ClearAllPoints()
     l:SetPoint("LEFT", plot, "BOTTOMRIGHT", 8, y(p))
-    l:SetText(FI.Coins(p))
+    l:SetText(FI.Tr(FI.Coins(p)))
   end
   -- Time axis: labels on round times (midnight, 6:00...), sliding with the chart
   local tick = TICKS[#TICKS]
@@ -390,7 +386,7 @@ function V:Draw()
       local l = self.xlabels:Get()
       l:ClearAllPoints()
       l:SetPoint("TOP", self.vol, "BOTTOMLEFT", x, -4)
-      l:SetText(timeLabel(t, span, tick))
+      l:SetText(FI.Tr(timeLabel(t, span, tick)))
       local g = self.grid:Get()
       setTex(g, C.border, 0.35)
       g:ClearAllPoints()
@@ -473,7 +469,7 @@ function V:Draw()
   end
   self.maNow = maNow
 
-  -- Horizontal lines: reference prices, alerts, last price
+  -- Horizontal lines: reference prices, last price
   local function hline(price, col, label, left, alpha)
     if price < lo or price > hi then return end
     local g = self.grid:Get()
@@ -484,7 +480,7 @@ function V:Draw()
     g:SetHeight(1)
     local tag = self.tags:Get()
     tag:ClearAllPoints()
-    tag.text:SetText(label)
+    tag.text:SetText(FI.Tr(label))
     tag:SetWidth(tag.text:GetStringWidth() + 12)
     if left then
       tag:SetPoint("LEFT", plot, "BOTTOMLEFT", 4, y(price))
@@ -497,12 +493,8 @@ function V:Draw()
     end
     tag:SetBackdropBorderColor(col[1], col[2], col[3], 1)
   end
-  self.alertYs = {}
   for _, e in ipairs(extras) do
-    if e[2] == "alert" then
-      hline(e[1], C.gold, "Alert " .. FI.Coins(e[1]), true)
-      self.alertYs[#self.alertYs + 1] = { dir = e[3], price = e[1] }
-    elseif e[2] == "usual" then
+    if e[2] == "usual" then
       hline(e[1], REF_USUAL, "Usual " .. FI.Coins(e[1]), true, 0.5)
     else
       hline(e[1], REF_LOW, "Typical Low " .. FI.Coins(e[1]), true, 0.5)
@@ -525,7 +517,7 @@ function V:Draw()
         l:ClearAllPoints()
         l:SetPoint(x2 > PW - 60 and "BOTTOMRIGHT" or "BOTTOMLEFT", self.plot, "BOTTOMLEFT", x2 + (x2 > PW - 60 and -4 or 4), y2 + 2)
         local pct = (m[4] - m[2]) / m[2] * 100
-        l:SetText(FI.Percent(pct) .. (pct >= 50 and "  to the moon" or pct <= -50 and "  it's so over" or ""))
+        l:SetText(FI.Tr(FI.Percent(pct) .. (pct >= 50 and "  to the moon" or pct <= -50 and "  it's so over" or "")))
       end
     end
   end
@@ -599,11 +591,11 @@ function V:Legend(c)
     if self.maNow[1] then parts[#parts + 1] = ("|cff66adffMA7 %s|r"):format(FI.Coins(self.maNow[1])) end
     if self.maNow[2] then parts[#parts + 1] = ("|cffbf8cfaMA25 %s|r"):format(FI.Coins(self.maNow[2])) end
   end
-  self.legend:SetText(table.concat(parts, "   "))
+  self.legend:SetText(FI.Tr(table.concat(parts, "   ")))
 end
 
 -- ---------------------------------------------------------------------------
--- Mouse: crosshair, zoom, pan, alerts
+-- Mouse: crosshair, zoom, pan
 -- ---------------------------------------------------------------------------
 function V:Cursor()
   local plot = self.plot
@@ -671,12 +663,12 @@ function V:UpdateCrosshair(force)
   self.hline:ClearAllPoints()
   self.hline:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", 0, py)
   self.hline:SetPoint("BOTTOMRIGHT", plot, "BOTTOMRIGHT", 0, py)
-  self.priceTag.text:SetText(FI.Coins(self:PriceAtY(py)))
+  self.priceTag.text:SetText(FI.Tr(FI.Coins(self:PriceAtY(py))))
   self.priceTag:SetWidth(self.priceTag.text:GetStringWidth() + 12)
   self.priceTag:ClearAllPoints()
   self.priceTag:SetPoint("LEFT", plot, "BOTTOMRIGHT", 4, py)
   if self.hover ~= best then
-    self.timeTag.text:SetText(date(self.slot < 86400 and "%b %d %H:%M" or "%a %b %d", best.t))
+    self.timeTag.text:SetText(FI.Tr(date(self.slot < 86400 and "%b %d %H:%M" or "%a %b %d", best.t)))
     self.timeTag:SetWidth(self.timeTag.text:GetStringWidth() + 12)
   end
   self.timeTag:ClearAllPoints()
@@ -773,8 +765,8 @@ function V:Hook()
   end)
   axis:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:AddLine("Price axis", 1, 0.82, 0)
-    GameTooltip:AddLine("Scroll: zoom prices in or out\nDrag up or down: move prices\nDouble-click: fit the candles again\n(Ctrl-scroll on the chart does the same zoom.)", 1, 1, 1, true)
+    GameTooltip:AddLine(FI.Tr("Price axis"), 1, 0.82, 0)
+    GameTooltip:AddLine(FI.Tr("Scroll: zoom prices in or out\nDrag up or down: move prices\nDouble-click: fit the candles again\n(Ctrl-scroll on the chart does the same zoom.)"), 1, 1, 1, true)
     GameTooltip:Show()
   end)
   axis:SetScript("OnLeave", GameTooltip_Hide)
@@ -796,15 +788,7 @@ function V:Hook()
       end
       return
     end
-    if button == "RightButton" then
-      -- set an alert at this price: below the current price = "below", else "above"
-      local price = math.floor(view:PriceAtY(py) + 0.5)
-      local it = view:Item()
-      local dir = (it and it.mkt and price < it.mkt) and "below" or "above"
-      FI.Alerts:SetAlert(view.itemID, dir, price)
-      view:Draw()
-      return
-    end
+    if button == "RightButton" then return end
     local t = GetTime()
     if view.lastClick and t - view.lastClick < 0.35 then
       view.lastClick = nil
@@ -812,13 +796,6 @@ function V:Hook()
       return view:Reset()
     end
     view.lastClick = t
-    -- grab an alert line if the cursor is on it, otherwise move the chart
-    for _, a in ipairs(view.alertYs or {}) do
-      if math.abs(view.y(a.price) - py) <= 5 then
-        view.dragAlert = a.dir
-        return
-      end
-    end
     view.panX, view.panOffset, view.panSpan = x, view.offset, view.span
   end)
   plot:SetScript("OnMouseUp", function()
@@ -835,13 +812,6 @@ function V:Hook()
         math.floor(view:TimeAtX(x)), math.floor(view:PriceAtY(py) + 0.5), IsShiftKeyDown() or nil }
       view:Draw()
       return
-    end
-    if view.dragAlert then
-      local _, py = view:Cursor()
-      local price = math.floor(view:PriceAtY(math.max(0, math.min(view.PH or 0, py))) + 0.5)
-      FI.Alerts:SetAlert(view.itemID, view.dragAlert, price)
-      view.dragAlert = nil
-      view:Draw()
     end
     view.panX = nil
   end)

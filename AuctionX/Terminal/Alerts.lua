@@ -1,5 +1,6 @@
 -- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
--- AuctionX: watchlist, price alerts (toast, sound, chat) and sharing prices
+-- AuctionX: watchlist, the pop-up toast (deal and rare-find pop-ups use it) and sharing prices.
+-- AuctionX: price alerts were removed (3.20.0); Core.lua clears the levels old versions saved.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 ---@class AXT.Alerts
@@ -34,25 +35,6 @@ function A:List()
   for itemID in pairs(FI:Realm().watch) do list[#list + 1] = itemID end
   table.sort(list, function(a, b) return FI:ItemName(a) < FI:ItemName(b) end)
   return list
-end
-
--- dir: "below" or "above"; copper nil clears it
-function A:SetAlert(itemID, dir, copper)
-  local realm = FI:Realm()
-  local w = realm.watch[itemID]
-  if not w then
-    if not copper then return end
-    w = { added = time() }
-    realm.watch[itemID] = w
-  end
-  w[dir] = copper
-  w[dir .. "Fired"] = nil
-  if copper then
-    FI:Print("Alert set: %s %s %s.", FI:ItemName(itemID), dir, FI.Money(copper))
-    -- check right away against the data we already have
-    self:Check(itemID, w, realm.items[itemID], true)
-  end
-  FI:Fire("FI_WATCH_CHANGED")
 end
 
 -- ---------------------------------------------------------------------------
@@ -104,8 +86,8 @@ function A:Toast(itemID, title, body, onClick)
   toast.itemID = itemID
   toast.onClick = onClick
   toast.icon:SetTexture(FI:ItemIcon(itemID))
-  toast.title:SetText(title)
-  toast.body:SetText(body)
+  toast.title:SetText(FI.Tr(title))
+  toast.body:SetText(FI.Tr(body))
   toast.shown = GetTime()
   toast:SetAlpha(1)
   toast:Show()
@@ -147,48 +129,6 @@ function A:Flash()
 end
 
 -- ---------------------------------------------------------------------------
--- Checking alerts. Each alert fires once when the price crosses, and re-arms
--- when the price moves back.
--- ---------------------------------------------------------------------------
-function A:Check(itemID, w, it, quiet)
-  if not it or not it.min then return end
-  local price = it.min
-  local name = FI:ItemName(itemID)
-  local fired = false
-  for _, dir in ipairs({ "below", "above" }) do
-    local target = w[dir]
-    if target then
-      local hit = (dir == "below" and price <= target) or (dir == "above" and price >= target)
-      if hit and not w[dir .. "Fired"] then
-        w[dir .. "Fired"] = true
-        fired = true
-        if not quiet then
-          local s = FI.History.Stats(it, time())
-          local title = ("%s is %s your alert"):format(name, dir == "below" and "below" or "above")
-          local body = ("|c%s%s|r  -  alert at %s  -  24h %s"):format(FI.hex.gold, FI.Coins(price), FI.Coins(target), FI.ColoredPercent(s.c24))
-          self:Toast(itemID, title, body)
-          if FI.settings.chatAlerts then
-            FI:Print("%s %s %s (lowest now %s).", FI:ItemLink(itemID) or name, dir == "below" and "dropped below" or "rose above", FI.Money(target), FI.Money(price))
-          end
-        end
-      elseif not hit then
-        w[dir .. "Fired"] = nil
-      end
-    end
-  end
-  return fired
-end
-
--- (your alerts are about your faction's auction house: neutral scans don't fire them)
-FI:On("FI_SCAN_DONE", function(_, _, _, market)
-  if market == "neutral" then return end
-  local realm = FI:Market("home")
-  for itemID, w in pairs(realm.watch) do
-    A:Check(itemID, w, realm.items[itemID], false)
-  end
-end)
-
--- ---------------------------------------------------------------------------
 -- /axt post: one line to chat. Every share puts the addon's name in front of
 -- other players.
 -- ---------------------------------------------------------------------------
@@ -199,7 +139,8 @@ function A:Post(itemID, channel)
   local s = FI.History.Stats(it, time())
   local parts = { ("[AuctionX] %s %s"):format(FI:ItemLink(itemID) or FI:ItemName(itemID), FI.Money(it.mkt)) }
   if s.c7 then parts[#parts + 1] = ("%s this week"):format(FI.Percent(s.c7)) end
-  if it.d and it.d[1] then
+  -- (only the listings of the scan the price is from: a guildmate's newer scan has none)
+  if it.d and it.d[1] and it.dt == it.seen then
     local wallP, wallQ = it.d[1], it.d[2]
     for i = 1, #it.d, 2 do if it.d[i + 1] > wallQ then wallP, wallQ = it.d[i], it.d[i + 1] end end
     parts[#parts + 1] = ("wall of %d at %s"):format(wallQ, FI.Money(wallP))

@@ -18,20 +18,23 @@ end
 
 local function showTooltip(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-  GameTooltip:AddLine("|cffffd100AuctionX|r")
+  GameTooltip:AddLine(FI.Tr("|cffffd100AuctionX|r"))
   local realm = FI:Realm()
   local level = FI.History.IndexLevel(realm)
   if level then
     local ch = FI.History.IndexChange(realm, time(), 86400)
-    GameTooltip:AddDoubleLine("AuctionX Index", ("%.1f  %s"):format(level, FI.ColoredPercent(ch)), 0.82, 0.82, 0.82, 1, 1, 1)
+    GameTooltip:AddDoubleLine(FI.Tr("AuctionX Index"), FI.Tr(("%.1f  %s"):format(level, FI.ColoredPercent(ch))), 0.82, 0.82, 0.82, 1, 1, 1)
   end
-  GameTooltip:AddDoubleLine("Last scan", FI.Ago(realm.lastScan), 0.82, 0.82, 0.82, 1, 1, 1)
+  GameTooltip:AddDoubleLine(FI.Tr("Last scan"), FI.Tr(FI.Ago(realm.lastScan)), 0.82, 0.82, 0.82, 1, 1, 1)
   local packT = FI.Pack:Time(realm)
-  if packT then GameTooltip:AddDoubleLine("Blizzard prices", FI.Ago(packT), 0.82, 0.82, 0.82, 1, 1, 1) end
+  if packT then GameTooltip:AddDoubleLine(FI.Tr("Blizzard prices"), FI.Tr(FI.Ago(packT)), 0.82, 0.82, 0.82, 1, 1, 1) end
   GameTooltip:AddLine(" ")
-  GameTooltip:AddLine("|cff9e998fClick|r open or close the terminal", 1, 1, 1)
-  GameTooltip:AddLine("|cff9e998fRight-click|r your P&L", 1, 1, 1)
-  GameTooltip:AddLine("|cff9e998fDrag|r move this button", 1, 1, 1)
+  GameTooltip:AddLine(FI.Tr("Gold on your characters"))
+  FI.Gold:AddToTooltip(GameTooltip, 8)
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine(FI.Tr("|cff9e998fClick|r open or close the terminal"), 1, 1, 1)
+  GameTooltip:AddLine(FI.Tr("|cff9e998fRight-click|r your P&L"), 1, 1, 1)
+  GameTooltip:AddLine(FI.Tr("|cff9e998fDrag|r move this button"), 1, 1, 1)
   GameTooltip:Show()
 end
 

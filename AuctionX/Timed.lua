@@ -176,10 +176,12 @@ function T.Item(pts, buy, sell, off, now)
   return r
 end
 
+-- What posting costs per unit sold: the deposits lost on relists. The deposit itself comes
+-- back with the sale (as in AX.PriceRecipe); counting it as a cost too hid cheap items
+-- with a high vendor price.
 local function deposit(id)
   local v = AX.SellPrice(id) or 0
-  local dep = v * AX.DepositRate()
-  return dep + AX.LostDeposits(dep, AX.TSM("dbregionsalerate", id))
+  return AX.LostDeposits(v * AX.DepositRate(), AX.TSM("dbregionsalerate", id))
 end
 
 -- Rows for the page from data = { auctions = {[hour] = n} or nil, items = {[id] = pts} }.
@@ -359,15 +361,9 @@ local function Tip(e)
       d.ok and 0.4 or 0.6
     )
   end
-  GameTooltip:AddLine(("Deposit and lost relists: %s a unit."):format(M(e.dep)), 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine(("Deposits lost on relists: %s a unit (the deposit comes back on a sale)."):format(M(e.dep)), 0.6, 0.6, 0.6, true)
   if FI and FI.Alerts then
-    GameTooltip:AddLine(
-      watched(e.id) and "Right click: stop watching." or "Right click: watch it (price alerts, Chart watchlist).",
-      0.6,
-      0.6,
-      0.6,
-      true
-    )
+    GameTooltip:AddLine(watched(e.id) and "Right click: stop watching." or "Right click: watch it (Chart watchlist).", 0.6, 0.6, 0.6, true)
   end
 end
 
@@ -423,7 +419,7 @@ local function Refresh(p)
   end
   p.foot:SetText(
     status
-      .. " Buy at / Sell at: typical prices in each window; Profit/u after the 5% cut, deposit and lost relists; "
+      .. " Buy at / Sell at: typical prices in each window; Profit/u after the 5% cut and deposits lost on relists; "
       .. "Held: days the evening price beat the morning one by 10%+ and paid. Tick rows, then Add to cart."
   )
   K.Fill(p.tbl, rows, function(e)

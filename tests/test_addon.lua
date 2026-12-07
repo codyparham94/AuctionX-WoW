@@ -1735,6 +1735,12 @@ do
   T.AXHistory:Run()
   eq(T.AXHistory.running, false, "nothing new: no second pass")
   AuctionX_History = nil
+  -- Money: a loss reads as one, not as wrapped-around silver
+  eq(AX.Money(-150), "-1s 50c", "negative silver")
+  eq(AX.Money(-25), "-25c", "negative copper")
+  eq(AX.Money(-1234567), "-123g 45s 67c", "negative gold")
+  eq(AX.Money(10203), "1g 02s 03c", "positive unchanged")
+
   -- Timed Trades: windows from listings by hour, an item cheap at 7-11 AM and dear at
   -- 7-11 PM on 5 days in a row is listed; flat, thin and one-off items are not
   do
@@ -1791,6 +1797,9 @@ do
     eq(r.sell, 1500, "evening price")
     eq(r.heldN, 5, "held all 5 days")
     eq(math.floor(r.profit + 0.5), math.floor(1500 * 0.95 - 1000 - r.dep + 0.5), "profit after cut and deposit")
+    -- the deposit comes back with a sale: only the relists' lost deposits cost anything
+    local sp = AX.SellPrice(2589) or 0
+    eq(r.dep, AX.LostDeposits(sp * AX.DepositRate(), AX.TSM("dbregionsalerate", 2589)), "deposit cost = lost deposits only")
     eq(r.perDay, 12, "a quarter of the morning listing (no sales known)")
     eq(TT.WindowText(7), "7-11 AM", "window label")
     eq(TT.WindowText(22), "10 PM-2 AM", "window over midnight")
@@ -1854,6 +1863,7 @@ do
   eq(cost, 3 * 10 + 3 * 12, "cheapest first, own skipped")
   eq(top, 12, "highest price paid")
   q = T.Ladder.ForQty(lv, 100)
+  eq((T.Ladder.ForQty(lv, 100, 12)), 7, "up to 12 each: 3 own skipped, 4 at 12")
   eq(q, 57, "only what is listed")
   -- Chart Buy / ladder loads: a refresh only refreshes the AH's current search
   do
@@ -1915,6 +1925,23 @@ do
     local ok2, why = L:Buy(8831, nil, 500)
     eq(ok2, false, "live and short: not started")
     eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
+    -- Buy pane: a quantity up to a price buys what is listed at or under it
+    started = nil
+    eq(L:Buy(8831, nil, 500, 3156), true, "up to a price: started")
+    eq(started and started[2], 56, "only the 56 at or under 3156")
+    eq(L.order.upTo, 3156, "the cap is shown on the quote")
+    fire("COMMODITY_PRICE_UPDATED", 3300, 3300 * 56)
+    eq(L.order, nil, "a quote over the cap is let go")
+    started = nil
+    local ok3, why3 = L:Buy(8831, nil, 5, 3000)
+    eq(ok3, false, "nothing at or under the cap: not started")
+    eq(why3 ~= nil and why3:find("Nothing listed") ~= nil, true, "says so")
+    eq(started, nil, "nothing asked of the game")
+    eq(L:Buy(8831, nil, 10, 3200), true, "cap above the cheapest level")
+    eq(started and started[2], 10, "all 10 fit under it")
+    fire("COMMODITY_PRICE_UPDATED", 3156, 31560)
+    eq(L.order and L.order.state, "ready", "a quote under the cap waits on your click")
+    L:Cancel()
     -- live listings go into the item's history: the cheap ones that sold are gone from
     -- the price and the depth (Refresh / Market Depth click on the Chart page)
     do
@@ -2153,6 +2180,23 @@ do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
   end
   eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
+  -- the Chart's Buy/Sell pane is always there: Buy by default, Sell from Custom sell
+  do
+    local CT = AX.Terminal.ChartTab
+    local realDraw = CT.DrawDepth
+    CT.DrawDepth = function() end -- (the mock frames have no sizes)
+    eq(CT.sell ~= nil, true, "Buy/Sell pane built")
+    eq(CT.sell.st.mode, "Buy", "pane starts on Buy")
+    CT.itemID = 2771
+    CT:PaneItem(2771)
+    eq(CT.sell.st.id, 2771, "pane follows the item")
+    CT:SetMode("Sell")
+    eq(CT:Selling(), true, "Sell mode: depth clicks price the post")
+    CT:SetMode("Buy")
+    eq(CT:Selling(), false, "Buy mode: depth clicks buy")
+    CT.itemID = nil
+    CT.DrawDepth = realDraw
+  end
   -- no terminal file may lean on a global AX: there isn't one in the game
   local toc = assert(io.open(ADDON_DIR .. "/AuctionX.toc")):read("*a")
   for line in toc:gmatch("[^\r\n]+") do
@@ -2296,6 +2340,7 @@ do
   end
   -- the page's data, from the terminal's market
   eq(type(T.UpgradesTab), "table", "Gear Upgrades page module")
+  local pageRealm = T.Realm
   T.Realm = function()
     return realm
   end
@@ -2364,7 +2409,7 @@ do
   AuctionHouseFrame.IsShown = realAHShown
   C_Item.GetItemInfoInstant, C_Item.GetItemInfo = realInstant, realInfo
   GetItemStats, GetInventoryItemLink = nil, nil
-  T.Realm = nil
+  T.Realm = pageRealm
 end
 
 -- Terminal updates (2026-12-04): order-book sales, bait warning, deal categories, value price
@@ -2503,6 +2548,47 @@ do
   C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction = savedCancel, savedCan
   T.ahOpen, T.ahMarket = wasOpen, wasMarket
 end
+-- Auctions page auto refresh (UI/Auctions.lua T:AutoRefresh): one owned-list query every
+-- 15 s, only while the page is visible at the AH and the setting is on
+do
+  local T = AX.Terminal
+  local P, A = T.AuctionsTab, T.Auctions
+  local wasOpen, wasFrame, wasQ, wasBusy = T.ahOpen, P.frame, A.queryT, A.cancelBusy
+  local savedQuery = C_AuctionHouse.QueryOwnedAuctions
+  local savedOwner = GetOwnerAuctionItems
+  GetOwnerAuctionItems = nil
+  local queries = 0
+  C_AuctionHouse.QueryOwnedAuctions = function()
+    queries = queries + 1
+  end
+  local visible = true
+  P.frame = {
+    IsVisible = function()
+      return visible
+    end,
+  }
+  A.queryT, A.cancelBusy = nil, nil
+  T.ahOpen = false
+  eq(P:AutoRefresh(100), false, "no query away from the AH")
+  T.ahOpen = true
+  eq(P:AutoRefresh(100), true, "first query when the page shows at the AH")
+  A.queryT = 100
+  eq(P:AutoRefresh(110), false, "not again inside 15 s")
+  eq(P:AutoRefresh(115), true, "again after 15 s")
+  A.queryT = 115
+  visible = false
+  eq(P:AutoRefresh(200), false, "page hidden: stops")
+  visible = true
+  A.cancelBusy = true
+  eq(P:AutoRefresh(200), false, "waits while a cancel is going through")
+  A.cancelBusy = nil
+  T.settings.autoRefreshAuctions = false
+  eq(P:AutoRefresh(200), false, "off with /axt autorefresh off")
+  T.settings.autoRefreshAuctions = nil
+  eq(queries, 2, "two queries sent")
+  C_AuctionHouse.QueryOwnedAuctions, GetOwnerAuctionItems = savedQuery, savedOwner
+  T.ahOpen, P.frame, A.queryT, A.cancelBusy = wasOpen, wasFrame, wasQ, wasBusy
+end
 -- Light away from the AH (3.18.0): frame timers only at the AH, no bag post list out in
 -- the world, the usual price kept per item, Net Worth's log without per-item tables
 do
@@ -2577,5 +2663,190 @@ do
     eq(lean.total, full.total, "lean total matches for " .. who)
     eq(next(lean.held), nil, "lean: no held table")
   end
+end
+-- Net Worth fixes (3.18.1): taking an AH mail settles it (no gold counted twice), gold
+-- isn't saved as 0 at logout
+do
+  local T = AX.Terminal
+  local A, Pf = T.Auctions, T.Portfolio
+  local d = A:Data()
+  local saved = d.incoming
+  d.incoming = {}
+  local sale = A:AddIncoming({ id = 2771, n = "Tin Ore", q = 20, buy = 2000, m = "home" }, time())
+  A:AddIncoming({ id = 2771, n = "Tin Ore", q = 5, buy = 600, m = "home" }, time())
+  A:AddIncoming({ id = 3576, n = "Tin Bar", q = 1, buy = 100, m = "home" }, nil, true)
+  local who = UnitName("player")
+  local before = Pf:Character(who, "home").mailGold
+  eq(sale.net, 1900, "sale mail: price less the cut")
+  -- the gold of the 6s sale taken from the mailbox before it was "due"
+  local mail = { inv = "seller", name = "Tin Ore", bid = 600 }
+  eq(A:MailTaken(mail), true, "sale mail taken")
+  eq(#d.incoming, 2, "that sale is no longer on the way")
+  eq(d.incoming[1], sale, "the sale with the same amount went, not the first of the item")
+  eq(A:MailTaken(mail), false, "the same mail clicked twice settles one entry")
+  eq(Pf:Character(who, "home").mailGold, before - 570, "Net Worth's mail drops by that sale")
+  eq(A:MailTaken({ subject = "Auction expired: Tin Bar", item = "Tin Bar" }), true, "returned item taken")
+  eq(A:MailTaken({ subject = "Hello", item = "Tin Ore" }), false, "a player's mail settles nothing")
+  eq(A:MailTaken({ inv = "buyer", name = "Tin Ore", bid = 2000 }), false, "a purchase settles no sale")
+  eq(#d.incoming, 1, "one sale left on the way")
+  d.incoming = saved
+  -- logout: GetMoney reads 0 then; the gold saved while playing stays
+  local home = T:Market("home")
+  home.wealth = home.wealth or {}
+  home.wealth[who] = home.wealth[who] or {}
+  local w = home.wealth[who]
+  w.gold = 320000
+  local realMoney = GetMoney
+  GetMoney = function()
+    return 0
+  end
+  fire("PLAYER_LOGOUT")
+  eq(w.gold, 320000, "gold kept at logout")
+  GetMoney = realMoney
+  -- the bank: something taken out just before walking off is gone from the saved copy
+  local L = T.Ledger
+  local bank = { [1] = { itemID = 13512, stackCount = 4 }, [2] = { itemID = 3575, stackCount = 60 } }
+  local realSlots, realInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
+  C_Container.GetContainerNumSlots = function(bag)
+    return bag == -1 and 2 or 0
+  end
+  C_Container.GetContainerItemInfo = function(bag, slot)
+    return bag == -1 and bank[slot] or nil
+  end
+  L.bankOpen = true
+  L:SnapshotBank()
+  eq(home.bank[who].items[13512], 4, "bank copied while open")
+  bank[1] = nil -- taken out...
+  fire("PLAYERBANKSLOTS_CHANGED")
+  fire("BANKFRAME_CLOSED") -- ...and the bank closed before the copy's half second
+  eq(home.bank[who].items[13512], nil, "what was taken out isn't left in the bank")
+  eq(home.bank[who].items[3575], 60, "the rest stays")
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = realSlots, realInfo
+end
+
+-- Gains page (Terminal/UI/Gains.lua): open positions in full, mats and product kept apart
+do
+  local T = AX.Terminal
+  eq(type(T.GainsTab), "table", "Gains page module")
+  eq(T.UI.tabs.gains ~= nil, true, "Gains page built")
+  local L = T.Ledger
+  local markets = T:Market("home")
+  local realRealm = T.Realm -- (an earlier test leaves it stubbed out)
+  T.Realm = function()
+    return markets
+  end
+  markets.ledger = markets.ledger or {}
+  local saved = markets.ledger.Tester
+  local t0 = time() - 600
+  markets.ledger.Tester = {
+    seen = {},
+    entries = {
+      { t = t0, k = "buy", i = "Thorium Bar", q = 3, g = 30000, f = 0, v = 2 },
+      { t = t0 + 1, k = "buy", i = "Arcane Crystal", q = 1, g = 50000, f = 0, v = 2 },
+      { t = t0 + 2, k = "buy", i = "Mithril Bar", q = 2, g = 10000, f = 0, v = 2 },
+      { t = t0 + 3, k = "craft", i = "Arcanite Bar", q = 1, r = { { "Thorium Bar", 1, 10000 }, { "Arcane Crystal", 1, 50000 } }, v = 2 },
+    },
+  }
+  local positions = L:Positions(0, "Tester")
+  local craft
+  for _, g in ipairs(positions) do
+    if g.crafted then
+      craft = g
+    end
+  end
+  eq(craft ~= nil, true, "the craft is a position")
+  eq(table.concat(craft.inList, ","), "Arcane Crystal,Thorium Bar", "full list of what went in")
+  eq(table.concat(craft.outList, ","), "Arcanite Bar", "what it made (leftover mats are not a product)")
+  eq(craft.name, "Arcane Crystal + Thorium Bar > Arcanite Bar", "short name unchanged")
+  local g = T.Portfolio:Gains({ "Tester" })
+  local p
+  for _, x in ipairs(g.positions) do
+    if x.crafted then
+      p = x
+    end
+  end
+  eq(p ~= nil and #p.mats, 2, "Gains passes the materials on")
+  eq(p.product[1], "Arcanite Bar", "and the product")
+  markets.ledger.Tester = saved
+  T.Realm = realRealm
+end
+
+-- Bank page (Terminal/UI/Bank.lua): every character's bank, valued like Net Worth
+do
+  local T = AX.Terminal
+  local B = T.BankTab
+  eq(type(B), "table", "Bank page module")
+  eq(T.UI.tabs.bank ~= nil and T.UI.tabs.bank == B.frame, true, "Bank page built without errors")
+  local side = T.UI.sidebar
+  eq(side.buttons.bank ~= nil, true, "Bank in the sidebar")
+  eq(side.used <= T.Widgets.SIDEBAR_FIT, true, "sidebar fits the smallest window")
+  local home = T:Market("home")
+  local savedBank, savedMarket = home.bank, T.market
+  T.market = "home"
+  local now = time()
+  local h = {}
+  for k = 1, 12 do
+    local tp = now - (13 - k) * 3600
+    h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = tp, 10000, 5, 0
+  end
+  home.items[990101] = { h = h, mkt = 10000, min = 9000, seen = now - 60, qty = 5 }
+  home.bank = {
+    Tester = { t = now - 100, items = { [990101] = 4, [990102] = 2 }, bound = 1 },
+    Alt = { t = now - 200, items = { [990101] = 1 } },
+  }
+  local d = B:Data("*", "home")
+  eq(d.seen, 2, "both banks seen")
+  eq(d.units, 7, "units across banks")
+  eq(d.unpriced, 1, "item with no price counted as unpriced")
+  local worth = T.Portfolio.Worth(990101, 4, "home")
+  eq(math.abs(d.groups[1].worth - worth) < 1e-6, true, "valued with Net Worth's function")
+  eq(d.groups[1].who, "Tester", "richest bank first")
+  eq(math.abs(d.worth - T.Portfolio.Worth(990101, 5, "home")) < 1e-6, true, "total of both banks")
+  local one = B:Data("Alt", "home")
+  eq(#one.groups, 1, "one character")
+  eq(one.units, 1, "only that bank")
+  local rows = B:Rows(d, true)
+  eq(rows[1].group ~= nil, true, "a heading row per character")
+  home.bank, T.market = savedBank, savedMarket
+  home.items[990101] = nil
+end
+-- Terminal upstream merge (2026-12-07): new pages, packed history, market price, quick buy
+do
+  local T = AX.Terminal
+  local UI = T.UI
+  for _, k in ipairs({ "arbitrage", "darkmoon", "income" }) do
+    eq(UI.sidebar.buttons[k] ~= nil, true, k .. " in the sidebar")
+  end
+  eq(UI.tabs.arbitrage ~= nil and UI.tabs.arbitrage == T.ArbitrageTab.frame, true, "Arbitrage page built")
+  eq(UI.tabs.darkmoon ~= nil and UI.tabs.darkmoon == T.DarkmoonTab.frame, true, "Darkmoon page built")
+  eq(UI.tabs.income ~= nil and UI.tabs.income == T.IncomeTab.frame, true, "Income page built")
+  eq(UI.sidebar.used <= T.Widgets.SIDEBAR_FIT, true, "sidebar still fits the smallest window")
+  eq(T.Tr("Deals"), "Deals", "English text passes through")
+
+  -- packed history: a round trip keeps every number
+  local H = T.History
+  local h = { 1700000000, 12345, 20, 0, 1700000900, 12000, 18, 2, 1700001800, 0, 0, 0 }
+  local back = H.Unpack(H.Pack(h))
+  eq(#back, #h, "packed history keeps its length")
+  for i = 1, #h do
+    eq(back[i], h[i], "packed history point " .. i)
+  end
+  eq(H.FirstTime({ hs = H.Pack(h) }), 1700000000, "first time read without unpacking")
+
+  -- market price: a stray cheap head is still dropped, and bait under the usual price too
+  eq(H.MarketPrice({ 5, 1, 600, 3000 }, 3001), 600, "one cheap unit under a deep market is left out")
+  eq(
+    H.MarketPrice({ 100, 5, 1000, 100 }, 105, function()
+      return 1000
+    end),
+    1000,
+    "bait under the usual price is left out"
+  )
+  eq(H.MarketPrice({ 100, 5, 1000, 100 }, 105), 100, "without a usual price the cheap listings stand")
+
+  -- quick buy never buys and confirms from one press
+  eq(T.QuickBuy:Mode(), "popup", "quick buy stays in popup mode")
+  T.QuickBuy:SetMode("direct")
+  eq(T.QuickBuy:Mode(), "popup", "direct mode is refused")
 end
 print("all addon tests passed")

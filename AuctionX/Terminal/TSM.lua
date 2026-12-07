@@ -27,6 +27,9 @@ function T:Available()
   return api() ~= nil and FI.settings and FI.settings.tsm ~= false
 end
 
+-- Is TradeSkillMaster there at all? (whatever the setting says)
+function T:Installed() return api() ~= nil end
+
 ---The TSM price used: a price source or any TSM custom price ("DBMarket" by default)
 function T:Source()
   local s = FI.settings and FI.settings.tsmSource

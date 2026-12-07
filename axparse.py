@@ -382,7 +382,8 @@ def ingest(db, sv, pc=None):
 
 # --------------------------------------------------------------------------
 # Another AH addon's price history (read-only import), found by shape, not by name:
-# a SavedVariables table with realms[market].items[id].h = flat {time, market price, qty, sold, ...},
+# a SavedVariables table with realms[market].items[id].h = flat {time, market price, qty, sold, ...}
+# (or .hs, the same numbers packed into one string, see unpack_history),
 # and AddOns/*/Data.lua packs {market = "...", base = <day>, items = {[id] = "d,price,qty;..."}}
 # (base 36, day = base + d). Stored as summary scans of kind 'import' (packs: kind 'api', since they
 # are Blizzard API data and expire like it), history and charts only, never `latest`; an item-day the
@@ -404,6 +405,27 @@ def _table_with(sv, key):
     return next((v for v in sv.values() if isinstance(v, dict) and key in v), {})
 
 
+def unpack_history(s):
+    """A history saved packed (the other addon's newer versions): one string of comma-separated base-36
+    numbers, 4 per point, each point's time the gap from the one before (the first in full). "-" before a
+    number is its sign, "!" a number written out in full."""
+    out, prev = [], None
+    for i, tok in enumerate(t for t in s.split(",") if t):
+        if tok[0] == "!":
+            v = float(tok[1:])
+            v = int(v) if v.is_integer() else v
+        elif tok[0] == "-":
+            v = -int(tok[1:], 36)
+        else:
+            v = int(tok, 36)
+        if i % 4 == 0:
+            if prev is not None:
+                v += prev
+            prev = v
+        out.append(v)
+    return out
+
+
 def _history_points(sv_path):
     """{market: {item_id: {t: (price, qty, kind)}}} from the SavedVariables plus the same addon's daily packs
     for those markets (found in the AddOns folder of the same WoW install)."""
@@ -412,6 +434,8 @@ def _history_points(sv_path):
         for item_id, it in _items(r.get("items") if isinstance(r, dict) else None).items():
             h = it.get("h") or [] if isinstance(it, dict) else []
             h = [h[k] for k in sorted(h)] if isinstance(h, dict) else h
+            if not h and isinstance(it, dict) and isinstance(it.get("hs"), str):
+                h = unpack_history(it["hs"])  # saved packed
             for i in range(0, len(h) - 2, 4):
                 if h[i + 1] > 0:
                     out.setdefault(market, {}).setdefault(int(item_id), {})[int(h[i])] = (int(h[i + 1]), int(h[i + 2]), "import")
@@ -653,9 +677,12 @@ def sold_lua(db, now):
             for h in range(max(start, (t - dt) // 3600), t // 3600 + 1):
                 if cover.get(h) != "1":
                     cover[h] = "1" if exact else "2"
+            # the sales of a gap go to the hour of its middle, not to the hour it ended in: a
+            # snapshot at 8:04 PM holds what sold from 7:04, which is mostly 7 PM's
+            hour = (t - dt // 2) // 3600
             for item_id, n in unpack(blob).items():
                 by = items.setdefault(item_id, {})
-                by[t // 3600] = by.get(t // 3600, 0) + int(n)
+                by[hour] = by.get(hour, 0) + int(n)
         if not cover:
             continue
         last = max(cover)

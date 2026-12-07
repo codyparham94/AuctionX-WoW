@@ -28,16 +28,16 @@ function BG:Build()
   f:SetFrameStrata("HIGH")
   f.label = W.Text(f, 11, C.gold)
   f.label:SetPoint("LEFT", 8, 0)
-  f.label:SetText("Bags worth")
+  f.label:SetText(FI.Tr("Bags worth"))
   f.value = W.Text(f, 12, C.text, true)
   f.value:SetPoint("RIGHT", -8, 0)
   f.value:SetJustifyH("RIGHT")
   f:EnableMouse(true)
   f:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-    GameTooltip:AddLine("Your bags at AH prices (" .. FI:MarketName() .. ")")
-    GameTooltip:AddLine("Only things you could sell: not soulbound items, not items without an AH price.", 0.82, 0.82, 0.82, true)
-    GameTooltip:AddLine("|cff8b95a3Alt + drag to move it (/axt bags reset puts it back). /axt bags off hides this.|r", 1, 1, 1, true)
+    GameTooltip:AddLine(FI.Tr("Your bags at AH prices (" .. FI:MarketName() .. ")"))
+    GameTooltip:AddLine(FI.Tr("Only things you could sell: not soulbound items, not items without an AH price."), 0.82, 0.82, 0.82, true)
+    GameTooltip:AddLine(FI.Tr("|cff8b95a3Alt + drag to move it (/axt bags reset puts it back). /axt bags off hides this.|r"), 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f:SetScript("OnLeave", GameTooltip_Hide)
@@ -68,7 +68,7 @@ end
 function BG:Update()
   local f = self.frame
   if not f then return end
-  f.value:SetText(FI.Coins(FI.Ledger:BagValue()))
+  f.value:SetText(FI.Tr(FI.Coins(FI.Ledger:BagValue())))
   f:SetWidth(math.max(150, f.label:GetStringWidth() + f.value:GetStringWidth() + 28))
 end
 
@@ -86,8 +86,18 @@ function BG:Refresh()
   self.frame:Show()
 end
 
--- bag frames get their bag number as they open, so check a moment after
-local function soon() C_Timer.After(0, function() BG:Refresh() end) end
+-- bag frames get their bag number as they open, so check a moment after. Once for
+-- them all: opening every bag (B, or the Combined Backpack) shows five or more bag
+-- frames in one go, and each used to value the bags again.
+local soonPending = false
+local function soon()
+  if soonPending then return end
+  soonPending = true
+  C_Timer.After(0, function()
+    soonPending = false
+    BG:Refresh()
+  end)
+end
 local hooked = {}
 local function hookBags()
   local frames = { _G.ContainerFrameCombinedBags }
@@ -103,5 +113,10 @@ end
 hookBags()
 FI:On("PLAYER_LOGIN", hookBags) -- (in case a bag frame only exists once the UI is up)
 for _, e in ipairs({ "BAG_UPDATE_DELAYED", "FI_MARKET_CHANGED", "FI_SCAN_DONE", "FI_DATA_MERGED" }) do
-  FI:On(e, function() if BG.frame and BG.frame:IsShown() then BG:Update() end end)
+  -- (looting fires bag updates in bursts: one rescan of the bags for the lot)
+  FI:On(e, function()
+    if BG.frame and BG.frame:IsShown() then
+      FI:Debounce("bagValueUpdate", 0.5, function() if BG.frame and BG.frame:IsShown() then BG:Update() end end)
+    end
+  end)
 end

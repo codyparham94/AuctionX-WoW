@@ -139,9 +139,10 @@ end
 -- maxAge for D:Value that takes every material's last known price, however old
 D.LAST_KNOWN = math.huge
 
-local resultsCache = {}
+local resultsCache, salesCache = {}, {}
 function D:ForgetCache() resultsCache = {} end
-FI:On("FI_MARKET_CHANGED", function() resultsCache = {} end) -- mats cost something else there
+-- mats cost something else there, and sell at another pace
+FI:On("FI_MARKET_CHANGED", function() resultsCache, salesCache = {}, {} end)
 ---@param itemID integer
 ---@return AXT.DEResult[]?
 function D:Results(itemID)
@@ -280,16 +281,29 @@ end
 ---@param maxAge integer?  seconds
 ---@return number? price
 ---@return integer? sellAs
-function D:MaterialPrice(id, maxAge)
-  local C = FI.Crafting
-  local best, as = C:SellPrice(id, maxAge), nil
+-- A material's price: what it sells for (the lower of the market and the cheapest
+-- listing), but never more than its usual price, so one troll listing of a dust or an
+-- essence can't make every item that disenchants into it look valuable.
+local function matSell(id, maxAge)
+  local p = FI.Crafting:SellPrice(id, maxAge)
+  if not p then return nil end
+  local usual = FI.ValuePrice and FI:ValuePrice(id)
+  if usual and usual > 0 and usual < p then return usual end
+  return p
+end
+---@param memo table?  prices already worked out this search (one maxAge per memo)
+function D:MaterialPrice(id, maxAge, memo)
+  local m = memo and memo[id]
+  if m then return m[1], m[2] end
+  local best, as = matSell(id, maxAge), nil
   if greaterOf[id] then
-    local g = C:SellPrice(greaterOf[id], maxAge)
+    local g = matSell(greaterOf[id], maxAge)
     if g and (not best or g / 3 > best) then best, as = g / 3, greaterOf[id] end
   elseif lesserOf[id] then
-    local l = C:SellPrice(lesserOf[id], maxAge)
+    local l = matSell(lesserOf[id], maxAge)
     if l and (not best or l * 3 > best) then best, as = l * 3, lesserOf[id] end
   end
+  if memo then memo[id] = { best, as } end
   return best, as
 end
 
@@ -319,16 +333,18 @@ end
 -- complete = every result that matters has a price. parts lists each result.
 ---@param itemID integer
 ---@param maxAge integer?  only material prices seen this recently (seconds; default 7 days)
+---@param memo table?  for a search valuing many items: material prices kept between
+---calls (the same maxAge every time; a fresh table each search)
 ---@return number? value  copper, before the AH cut
 ---@return boolean? complete
 ---@return AXT.DEPart[]? parts
-function D:Value(itemID, maxAge)
+function D:Value(itemID, maxAge, memo)
   local results = self:Results(itemID)
   if not results then return nil end
   local value, complete = 0, true
   local parts = {}
   for _, r in ipairs(results) do
-    local price, as = self:MaterialPrice(r[1], maxAge)
+    local price, as = self:MaterialPrice(r[1], maxAge, memo)
     if price then
       value = value + r[2] * r[3] * price
     elseif r[2] >= MINOR then
@@ -363,7 +379,6 @@ function D:Spread(parts)
 end
 
 -- Estimated sales a day of one material (the whole AH), cached for 10 minutes
-local salesCache = {}
 local function soldPerDay(id, now)
   local c = salesCache[id]
   if c and now - c.t < 600 then return c.v end

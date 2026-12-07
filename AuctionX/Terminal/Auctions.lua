@@ -34,6 +34,7 @@ local KEEP_MAIL = 3 * 86400 -- forget mail we expected this long ago
 ---@field expHi integer?  and no later than this
 ---@field posted integer? when it went up, if we saw that happen
 ---@field dep integer?    the deposit paid to post it (nil: posted before we could see)
+---@field dur integer?    how long it was put up for, as the game's posting call took it
 ---@field sold boolean?
 ---@field guessSold boolean? marked sold by a sale notice, not yet seen sold in the list
 ---@field soldAt integer? when the game told us (nil: sold while we weren't watching)
@@ -49,7 +50,11 @@ local KEEP_MAIL = 3 * 86400 -- forget mail we expected this long ago
 ---@field soldAt integer?
 ---@field due integer     when the mail arrives (at the latest, when approx)
 ---@field approx boolean? sold while we weren't watching: due is the latest it can be
----@field expired boolean? an auction that ran out: the item comes back
+---@field expired boolean? item return mail (expired or cancelled)
+---@field canceled boolean? the item is on its way back after cancellation
+---@field away boolean?   an auction that ended while you were away: the stack, or its money
+---@field lo integer?     (away) when that auction ended, at the earliest
+---@field hi integer?     (away) and at the latest
 ---@field guess boolean?  from a sale notice: the whole stack is assumed until the list says
 ---@field m string?
 
@@ -58,7 +63,7 @@ local KEEP_MAIL = 3 * 86400 -- forget mail we expected this long ago
 function A:Data(who)
   local realm = FI:Market("home")
   realm.auctions = realm.auctions or {}
-  who = who or UnitName("player") or "?"
+  who = who or FI:Me()
   local d = realm.auctions[who]
   if not d then d = {}; realm.auctions[who] = d end
   -- Start the copy afresh when what was saved is priced wrong. Your next visit to
@@ -142,6 +147,10 @@ local function readModern()
     local id = a.itemKey and a.itemKey.itemID
     if id then
       local name, loading = FI:ItemName(id)
+      -- (gear with a random suffix: the auction's own link has its whole name, which
+      -- the game's sale notice and the AH mail use; the item's is the plain one)
+      local fromLink = type(a.itemLink) == "string" and a.itemLink:match("%[(.-)%]")
+      if fromLink and fromLink ~= "" then name, loading = fromLink, false end
       if loading or not name then complete = false end
       local q = a.quantity or 1
       local sold = a.status == 1
@@ -159,12 +168,70 @@ end
 
 local function key(e) return (e.id or e.n) .. ":" .. (e.q or 0) .. ":" .. (e.buy or 0) end
 
+-- A cancellation can reach us on either side of the next owner-list update.
+local requested, canceledIDs = {}, {}
+local legacyRequests = {}
+
+local function recordCancel(e)
+  local m = A:AddIncoming(e, nil, true)
+  m.canceled = true
+  FI.Ledger:RecordLostDeposit(e)
+end
+
+-- The legacy API cancels by row index and its owner list has no auction IDs.
+-- Keep the requested row's signature until a complete read confirms it left.
+if hooksecurefunc and _G.CancelAuction and GetAuctionItemInfo then
+  hooksecurefunc("CancelAuction", function(index)
+    local name, _, q, _, _, _, _, _, _, buy, _, _, _, _, _, sold, id = GetAuctionItemInfo("owner", index)
+    if id and name and sold ~= 1 then
+      local k = key({ id = id, q = q, buy = buy })
+      local request = legacyRequests[k]
+      local now = time()
+      if not request or request.untilTime < now then request = { count = 0 }; legacyRequests[k] = request end
+      request.count, request.untilTime = request.count + 1, now + 10
+    end
+  end)
+end
+
+if hooksecurefunc and C_AuctionHouse and C_AuctionHouse.CancelAuction then
+  hooksecurefunc(C_AuctionHouse, "CancelAuction", function(aid)
+    local list = A:Data().lists[FI.ahMarket or "home"] or {}
+    for _, e in ipairs(list) do
+      if e.aid == aid and not e.sold then requested[aid] = e; return end
+    end
+    -- Some clients offer the modern cancel button alongside the legacy owner
+    -- list. Identify its unnumbered stack while the server still lists the ID.
+    -- (Also one just posted, cancelled before your list was read: it has no number yet.)
+    if not C_AuctionHouse.GetOwnedAuctions then return end
+    local ok, owned = pcall(C_AuctionHouse.GetOwnedAuctions)
+    if not ok or type(owned) ~= "table" then return end
+    for _, row in ipairs(owned) do
+      if row.auctionID == aid and row.status ~= 1 and row.itemKey then
+        local q, buy = row.quantity or 1, row.buyoutAmount or 0
+        for _, e in ipairs(list) do
+          if not e.aid and not e.sold and e.id == row.itemKey.itemID and e.q == q and (e.buy == buy or e.buy == buy * q) then
+            e.aid = aid
+            requested[aid] = e
+            return
+          end
+        end
+      end
+    end
+  end)
+end
+
 -- A fresh read of one auction house's auctions replaces our copy. What we already
 -- knew about each (when it ends, when it sold) carries over. `fresh`: we read this
 -- auction house moments ago during this visit, so anything new was just posted.
 function A:Update(market, list, fresh)
   local d = self:Data()
   local now = time()
+  -- Ignore a stale copy of a confirmed cancellation. Sold parts of a commodity
+  -- stack can share its ID and still have their own money mail.
+  for i = #list, 1, -1 do
+    local e = list[i]
+    if canceledIDs[e.aid] and not e.sold then table.remove(list, i) end
+  end
   local old = d.lists[market] or {}
   -- each auction read, and what we knew of it before. The modern list numbers every
   -- auction, but a number isn't one line: a stack of commodities that sells in parts
@@ -174,9 +241,10 @@ function A:Update(market, list, fresh)
   -- (Matching by number alone, every read took those parts for new sales and added
   -- them to Mail on the way again.)
   local prevOf, used = {}, {}
-  local exact, live = {}, {}
+  local exact, live, posted = {}, {}, {}
   for _, p in ipairs(old) do
     if p.aid then
+      if p.posted then posted[p.aid] = p.posted end
       local k = p.aid .. "|" .. key(p) .. "|" .. (p.sold and "s" or "u")
       exact[k] = exact[k] or {}
       table.insert(exact[k], p)
@@ -196,7 +264,7 @@ function A:Update(market, list, fresh)
           -- deposit stays with what's still up
           used[p] = true
           table.remove(live[e.aid], i)
-          prevOf[e] = { posted = p.posted, expLo = p.expLo, expHi = p.expHi, dep = p.dep }
+          prevOf[e] = { posted = p.posted, expLo = p.expLo, expHi = p.expHi, dep = p.dep, dur = p.dur }
           break
         end
       end
@@ -238,7 +306,7 @@ function A:Update(market, list, fresh)
         for i, p in ipairs(same) do
           if not (e.aid and p.aid and e.aid ~= p.aid) and p.id == e.id and p.n == e.n and (p.q or 0) > (e.q or 0) and (p.buy or 0) > 0
             and math.abs(unitPrice(p) - unitPrice(e)) < 0.5 then
-            prevOf[e] = { expLo = p.expLo, expHi = p.expHi, posted = p.posted }
+            prevOf[e] = { expLo = p.expLo, expHi = p.expHi, posted = p.posted, dep = p.dep, dur = p.dur }
             table.remove(same, i)
             break
           end
@@ -250,7 +318,8 @@ function A:Update(market, list, fresh)
   for _, e in ipairs(list) do
     local prev = prevOf[e]
     if prev then
-      e.expLo, e.expHi, e.posted, e.soldAt, e.dep, e.due = prev.expLo, prev.expHi, prev.posted, prev.soldAt, prev.dep, prev.due
+      e.aid = e.aid or prev.aid
+      e.expLo, e.expHi, e.posted, e.soldAt, e.dep, e.due, e.dur = prev.expLo, prev.expHi, prev.posted, prev.soldAt, prev.dep, prev.due, prev.dur
     else
       if fresh and e.tl and POSTED_FOR[e.tl] then
         e.posted = now
@@ -258,6 +327,8 @@ function A:Update(market, list, fresh)
       end
       e.dep = self:TakeDeposit(e)
     end
+    -- Every part of this auction went up together, including newly seen sold lines.
+    e.posted = e.posted or posted[e.aid]
     if e.secs then
       e.expLo, e.expHi = now + e.secs, now + e.secs
       e.secs = nil
@@ -277,6 +348,42 @@ function A:Update(market, list, fresh)
       -- the stack a notice guessed at: sold whole if the list says so too
       if e.sold and prev.guessSold then self:Confirm(e, market, true) else e.guessSold = prev.guessSold end
       e.sold = true
+    end
+    if e.aid and requested[e.aid] and not e.sold then requested[e.aid] = e end
+  end
+  local cancelled = {}
+  for k, request in pairs(legacyRequests) do
+    local count = now <= request.untilTime and request.count or 0
+    for _, e in ipairs(pool[k] or {}) do
+      if count > 0 and not e.sold and not e.aid then
+        recordCancel(e)
+        cancelled[e] = true
+        count = count - 1
+      end
+    end
+    request.count = count
+    if count == 0 then legacyRequests[k] = nil end
+  end
+  -- Auctions no longer listed, past their end, that you didn't cancel: they ran out or
+  -- sold while you were away, and the stack or its money is in your mailbox now. Until a
+  -- mailbox is opened they count as on their way back by mail, as at login (A:Login).
+  -- (Dropped, the P&L wrote off their whole cost at the next check before the mailbox,
+  -- and a sale read from the mail afterwards counted as farming.)
+  -- One not yet at its end, up since before this login and gone with no sale notice, sold
+  -- while you were away: the same. (Only those: your list read a moment after you post
+  -- can be one asked for before, without the new auction, which is still up.)
+  for _, same in pairs(pool) do
+    for _, p in ipairs(same) do
+      local ended = p.expLo or p.expHi
+      ended = ended and ended <= now
+      local before = A.loginAt and p.posted and p.posted < A.loginAt
+      local partly = p.guessSold and (p.q or 1) > 1
+      if (not p.sold or partly) and (ended or before) and not cancelled[p]
+        and not (p.aid and (requested[p.aid] or canceledIDs[p.aid])) then
+        local m = self:AddIncoming(p, nil, true)
+        m.due, m.away = math.min(now, p.expHi or now), true
+        m.lo, m.hi = p.expLo, p.expHi -- (when it ended: its expiry mail was sent then)
+      end
     end
   end
   d.lists[market] = list
@@ -330,11 +437,17 @@ function A:NotePost(q, buy, dep, stacks)
 end
 
 -- What posting one costs, learned from your own posts: the deposit as a share of the
--- item's vendor price (the game prices deposits from it), the median over every auction
--- of yours whose deposit we saw. nil until you've posted something with us watching.
--- The deposit comes back when it sells; it's lost if it expires.
+-- item's vendor price (the game prices deposits from it), the median of what we saw.
+-- nil until you've posted something with us watching. The deposit comes back when it
+-- sells; it's lost if it expires.
+-- Each post we see is kept (saved, the last few dozen per auction house) with how long
+-- it went up for: the deposit grows with the time, so a rate is per duration. (It used
+-- to be learned only from the auctions up right now, so it was forgotten whenever none
+-- were, and 2-hour and 24-hour posts were mixed.) Auctions up from before we kept posts
+-- still count where no post was seen.
 -- The rate is worked out once per market and kept until your auctions change (Deals,
 -- Resets and the Lab ask for every item: going over all your auctions each time was slow).
+local SEEN_KEEP = 40
 local depositRates, depositFrom = {}, nil
 local waitingVendor = {} -- items whose vendor price hadn't loaded when the rate was worked out
 local function forgetRates() depositRates, waitingVendor = {}, {} end
@@ -343,35 +456,79 @@ FI:On("GET_ITEM_INFO_RECEIVED", function(_, id, success)
   if success ~= false and waitingVendor[id] then forgetRates() end
 end)
 
-local function depositRate(auctions, market)
-  local ratios = {}
-  for _, d in pairs(auctions or {}) do
-    local list = type(d) == "table" and d.lists and d.lists[market]
-    for _, e in ipairs(type(list) == "table" and list or {}) do
-      if type(e) == "table" and e.dep and e.dep > 0 and e.id and e.q and e.q > 0 then
-        local v = select(11, FI.GetItemInfo(e.id))
-        if not v then waitingVendor[e.id] = true
-        elseif v > 0 then ratios[#ratios + 1] = e.dep / (v * e.q) end
-      end
-    end
-  end
+-- the posts we've seen on one auction house: { id, q (one stack), dep, dur }, oldest first
+local function postsSeen(market)
+  local home = FI:Market("home")
+  home.depositSeen = home.depositSeen or {}
+  local list = home.depositSeen[market]
+  if not list then list = {}; home.depositSeen[market] = list end
+  return list
+end
+
+-- dur: how long it went up for, as the game's posting call takes it (nil: not known)
+function A:NoteDeposit(id, q, dep, dur, market)
+  if not id or not q or q <= 0 or not dep or dep <= 0 then return end
+  local list = postsSeen(market or FI.ahMarket or "home")
+  list[#list + 1] = { id = id, q = q, dep = dep, dur = dur }
+  while #list > SEEN_KEEP do table.remove(list, 1) end
+  forgetRates()
+end
+
+local function median(ratios)
   if #ratios == 0 then return false end
   table.sort(ratios)
   return ratios[math.floor((#ratios + 1) / 2)]
 end
+local function ratio(id, q, dep)
+  local v = select(11, FI.GetItemInfo(id))
+  if not v then waitingVendor[id] = true; return nil end
+  if v > 0 then return dep / (v * q) end
+end
 
-function A:DepositEach(itemID, market)
+-- dur nil: the duration of your latest post there (what the AH window offers next)
+local function depositRate(auctions, market, dur)
+  local seen = postsSeen(market)
+  if dur == nil then
+    for i = #seen, 1, -1 do
+      if seen[i].dur ~= nil then dur = seen[i].dur break end
+    end
+  end
+  local ratios = {}
+  for _, p in ipairs(seen) do
+    if type(p) == "table" and p.id and (p.q or 0) > 0 and (p.dep or 0) > 0 and p.dur == dur then
+      ratios[#ratios + 1] = ratio(p.id, p.q, p.dep)
+    end
+  end
+  if #ratios > 0 then return median(ratios) end
+  -- (nothing seen posted for that long: the auctions you have up, as before)
+  for _, d in pairs(auctions or {}) do
+    local list = type(d) == "table" and d.lists and d.lists[market]
+    for _, e in ipairs(type(list) == "table" and list or {}) do
+      if type(e) == "table" and e.dep and e.dep > 0 and e.id and e.q and e.q > 0 and (dur == nil or e.dur == nil or e.dur == dur) then
+        ratios[#ratios + 1] = ratio(e.id, e.q, e.dep)
+      end
+    end
+  end
+  return median(ratios)
+end
+
+-- The deposit to post one of an item: nil when not known yet (no post seen, or the
+-- item's vendor price hasn't loaded; it used to say 0 then). dur: as the posting call
+-- takes it; nil: what you posted for last.
+function A:DepositEach(itemID, market, dur)
   market = market or FI.market or "home"
   local auctions = FI:Market("home").auctions
   if auctions ~= depositFrom then forgetRates(); depositFrom = auctions end
-  local rate = depositRates[market]
+  local k = market .. "|" .. tostring(dur)
+  local rate = depositRates[k]
   if rate == nil then
-    rate = depositRate(auctions, market)
-    depositRates[market] = rate
+    rate = depositRate(auctions, market, dur)
+    depositRates[k] = rate
   end
   if not rate then return nil end
   local v = select(11, FI.GetItemInfo(itemID))
-  if not v or v <= 0 then return 0 end
+  if v == nil then return nil end
+  if v <= 0 then return 0 end
   return math.floor(v * rate + 0.5)
 end
 
@@ -390,9 +547,12 @@ end
 -- An auction you just posted goes into our copy straight away, so a sale minutes
 -- later is known (quantity, price) even before we next read your list. The next
 -- read matches it and keeps what we noted (when posted, deposit).
-function A:AddPosted(id, q, buy, minBid, dep, stacks)
+-- fullName: the item's name as the posting window has it (gear with a random suffix
+-- has one of its own, which the sale notice and the AH mail use)
+-- dur: how long it went up for, as the posting call took it
+function A:AddPosted(id, q, buy, minBid, dep, stacks, fullName, dur)
   if not id or not q then return end
-  local name = FI:ItemName(id)
+  local name = (type(fullName) == "string" and fullName ~= "") and fullName or FI:ItemName(id)
   if not name then name = FI.GetItemInfo(id) end
   if not name then return end
   local market = FI.ahMarket or "home"
@@ -402,10 +562,11 @@ function A:AddPosted(id, q, buy, minBid, dep, stacks)
   for _ = 1, math.max(1, stacks or 1) do
     table.insert(d.lists[market], {
       id = id, n = name, q = q, buy = buy or 0, bid = 0, minBid = minBid or 0,
-      posted = now, dep = dep, m = market,
+      posted = now, dep = dep, m = market, dur = dur,
     })
   end
   self:NotePost(q, buy, dep, stacks)
+  self:NoteDeposit(id, q, dep, dur, market)
   FI:Fire("FI_AUCTIONS_CHANGED")
   -- No request for the real list here. The AH takes one request at a time and drops
   -- the rest, so asking right after a post could swallow the search you make next
@@ -427,13 +588,14 @@ if hooksecurefunc and PostAuction then
         dep = (ok1 and one) or math.floor(dep / numStacks)
       end
     end
-    local id
+    local id, name
     if GetAuctionSellItemInfo then
-      local ok, _, _, _, _, _, _, _, itemID = pcall(GetAuctionSellItemInfo)
+      local ok, sellName, _, _, _, _, _, _, itemID = pcall(GetAuctionSellItemInfo)
       id = ok and itemID or nil
+      name = ok and sellName or nil
     end
     if id then
-      A:AddPosted(id, stackSize or 1, buyout, minBid, dep, numStacks)
+      A:AddPosted(id, stackSize or 1, buyout, minBid, dep, numStacks, name, runTime)
     else
       A:NotePost(stackSize or 1, buyout, dep, numStacks)
     end
@@ -458,7 +620,7 @@ if hooksecurefunc and CA and CA.PostCommodity then
       local ok, v = pcall(CA.CalculateCommodityDeposit, id, duration, quantity)
       dep = ok and v or nil
     end
-    A:AddPosted(id, quantity, unitPrice * quantity, 0, dep, 1)
+    A:AddPosted(id, quantity, unitPrice * quantity, 0, dep, 1, nil, duration)
   end)
 end
 if hooksecurefunc and CA and CA.PostItem then
@@ -470,7 +632,12 @@ if hooksecurefunc and CA and CA.PostItem then
       local ok, v = pcall(CA.CalculateItemDeposit, loc, duration, quantity)
       dep = ok and v or nil
     end
-    A:AddPosted(id, quantity or 1, buyout or 0, bid or 0, dep, 1)
+    local link
+    if C_Item and C_Item.GetItemLink then
+      local ok, l = pcall(C_Item.GetItemLink, loc)
+      link = ok and type(l) == "string" and l or nil
+    end
+    A:AddPosted(id, quantity or 1, buyout or 0, bid or 0, dep, 1, link and link:match("%[(.-)%]"), duration)
   end)
 end
 local tries, retry = 0, nil
@@ -513,8 +680,16 @@ function A:Read()
 end
 
 -- Ask the game for your auctions (it answers with AUCTION_OWNED_LIST_UPDATE)
-function A:Query()
+function A:Query(waited)
   if not FI.ahOpen then return false end
+  -- not while a buy popup is open or a purchase is on its way: the server fails the
+  -- purchase if another request goes in meanwhile. Ask once it's done.
+  local Q = FI.QuickBuy
+  if Q and Q.Busy and Q:Busy() and (waited or 0) < 30 then
+    C_Timer.After(1, function() A:Query((waited or 0) + 1) end)
+    return true
+  end
+  A.queryT = GetTime()
   if GetOwnerAuctionItems then
     return (pcall(GetOwnerAuctionItems, 0))
   elseif C_AuctionHouse and C_AuctionHouse.QueryOwnedAuctions then
@@ -529,6 +704,7 @@ FI:On("FI_AH_OPEN", function()
   -- Auctions tab) or when you click Refresh on the terminal's Auctions page
 end)
 FI:On("FI_AH_CLOSED", function()
+  legacyRequests, requested, canceledIDs = {}, {}, {}
   tries, retry = 0, nil
   A.readThisVisit = false
   A:FlushAwaiting(true) -- the list can't be read any more: say the held lines now
@@ -591,18 +767,73 @@ end
 -- Cancelled: off the copy at once. Asking for the list again is only the fallback, as the
 -- AH drops whatever else is asked in the same moment (see AddPosted).
 function A:OnCanceled(aid)
-  local removed = false
+  if aid and canceledIDs[aid] then return end
+  local removed
   for _, list in pairs(self:Data().lists) do
     for i = #list, 1, -1 do
       if aid and list[i].aid == aid and not list[i].sold then
-        table.remove(list, i)
-        removed = true
+        removed = table.remove(list, i)
       end
     end
   end
-  if removed then FI:Fire("FI_AUCTIONS_CHANGED") end -- AuctionX: no requery by itself
+  removed = removed or requested[aid]
+  if removed then
+    canceledIDs[aid], requested[aid] = true, nil
+    recordCancel(removed)
+    FI:Fire("FI_AUCTIONS_CHANGED")
+  end -- AuctionX: no requery by itself (the next read is a click or the page's auto refresh)
 end
 FI:On("AUCTION_CANCELED", function(_, aid) A:OnCanceled(aid) end)
+
+-- Hand the stack over to the mailbox snapshot once its attachment is visible.
+-- A repeat read of the same mail cannot acknowledge another identical stack.
+local function readReturns() FI.Ledger:SnapshotMail(false) end
+local lastReturnRead
+FI:On("MAIL_INBOX_UPDATE", function()
+  for _, m in ipairs(A:Data().incoming) do
+    if m.canceled then
+      -- Auto-loot can take the attachment before the debounced invoice read, so the
+      -- first update is read at once. An addon emptying the mailbox fires dozens in a
+      -- row: those share one read, a moment later.
+      local now = GetTime and GetTime()
+      if now and lastReturnRead and now - lastReturnRead < 0.3 then
+        FI:Debounce("canceledReturns", 0.3, readReturns)
+      else
+        lastReturnRead = now
+        readReturns()
+      end
+      break
+    end
+  end
+end)
+local RETURN_COLLECTED = 3600
+function A:ReceiveCanceled(returns, previous, complete)
+  local arrived = {}
+  for k, count in pairs(returns) do arrived[k] = count - (previous[k] or 0) end
+  local incoming = self:Data().incoming
+  local changed = false
+  for i = #incoming, 1, -1 do
+    local m = incoming[i]
+    if m.canceled then
+      local k = m.n .. "|" .. (m.q or 1)
+      if (arrived[k] or 0) > 0 then
+        table.remove(incoming, i)
+        arrived[k] = arrived[k] - 1
+        changed = true
+      elseif (complete and (returns[k] or 0) == 0 and time() - m.due > RETURN_COLLECTED)
+        or (not complete and time() - m.due > KEEP_MAIL) then
+        -- a cancelled stack is mailed back at once. A whole mailbox with no such mail
+        -- an hour on: it was collected where we couldn't see (another addon emptied
+        -- the mailbox, or it was read on a reload). Kept, it would count as held for good.
+        -- A mailbox too full to read whole can't say so: there it's let go after days
+        -- (also a stack that came back as several attachments, which no mail matches).
+        table.remove(incoming, i)
+        changed = true
+      end
+    end
+  end
+  if changed then FI:Fire("FI_AUCTIONS_CHANGED") end
+end
 
 -- ---------------------------------------------------------------------------
 -- Sales and the mail they turn into
@@ -763,7 +994,20 @@ function A:OnSold(name, now)
   return text
 end
 
--- "Your auction of X has expired." The one that was due to end first goes.
+-- Expiry mails already accounted for (see A:ReadExpired), so one is never taken twice
+local SENT_SLACK = 300 -- seconds: when a mail was sent, worked out from its days left
+local DEP_LASTS = 30 * 86400 -- AH mail lasts 30 days
+local function sentMails(d, now)
+  d.depMails = d.depMails or {}
+  for i = #d.depMails, 1, -1 do
+    if now - (d.depMails[i].sent or 0) > DEP_LASTS then table.remove(d.depMails, i) end
+  end
+  return d.depMails
+end
+
+-- "Your auction of X has expired." The one that was due to end first goes, and its
+-- deposit with it: the AH keeps the deposit of an auction that runs out, as it does
+-- one you cancel.
 function A:OnExpired(name)
   local best, bestList, bestIdx
   for _, list in pairs(self:Data().lists) do
@@ -773,7 +1017,15 @@ function A:OnExpired(name)
       end
     end
   end
-  if best then table.remove(bestList, bestIdx) end
+  if best then
+    table.remove(bestList, bestIdx)
+    if FI.Ledger then FI.Ledger:RecordLostDeposit(best) end
+    -- (its expiry mail, sent now, already had its deposit counted)
+    if (best.dep or 0) > 0 then
+      local now = time()
+      table.insert(sentMails(self:Data(), now), { n = name, sent = now })
+    end
+  end
   self:AddIncoming(best or { n = name }, nil, true)
   FI:Fire("FI_AUCTIONS_CHANGED")
 end
@@ -809,6 +1061,31 @@ end
 function A.SoldName(msg) return matchAny(clean(msg), A.SOLD_ALL) end
 function A.ExpiredName(msg) return matchAny(clean(msg), A.EXPIRED_ALL) end
 
+-- Every line printed in every chat window comes past here (the combat log too), and
+-- nearly none is an auction notice. Each sentence's longest plain stretch of words
+-- ("A buyer has been found for your auction of ") is looked for first, as plain text:
+-- a line without any of them is let go before any pattern work.
+local KEYS = {}
+local function addKey(fmt)
+  if not fmt then return end
+  local best = ""
+  for part in (fmt .. "%s"):gmatch("(.-)%%s") do
+    part = part:gsub("^%s+", ""):gsub("%s+$", "")
+    if #part > #best then best = part end
+  end
+  if #best >= 6 then KEYS[#KEYS + 1] = best end
+end
+addKey(_G.ERR_AUCTION_SOLD_S); addKey("A buyer has been found for your auction of %s.")
+addKey(_G.ERR_AUCTION_EXPIRED_S); addKey("Your auction of %s has expired.")
+local function mayBeNotice(msg)
+  if #KEYS == 0 then return true end
+  for i = 1, #KEYS do
+    if msg:find(KEYS[i], 1, true) then return true end
+  end
+  return false
+end
+A.MayBeNotice = mayBeNotice
+
 -- One game line can reach us several ways: the CHAT_MSG_SYSTEM event, the chat filter
 -- (once per chat window that shows system messages), and each chat window printing it
 -- (some clients print auction notices straight to chat with no event). Each way sees
@@ -828,6 +1105,7 @@ end
 -- game's for a sale (nil for anything else).
 function A:HandleLine(msg, source)
   if not FI.Readable(msg) or not FI.db then return nil end -- (secret lines: see FI.Readable)
+  if not mayBeNotice(msg) then return nil end
   local sold = A.SoldName(msg)
   local expired = not sold and A.ExpiredName(msg)
   if not sold and not expired then return nil end
@@ -860,6 +1138,7 @@ FI:On("CHAT_MSG_SYSTEM", function(_, msg) A:HandleLine(msg, "event") end)
 if ChatFrame_AddMessageEventFilter then
   ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function(frame, _, msg, ...)
     if not FI.Readable(msg) then return false end
+    if not mayBeNotice(msg) and not (FI.settings and FI.settings.salesDebug) then return false end
     local ok, text = pcall(replacement, msg, "filter:" .. tostring(frame))
     if ok and text then
       if text == A.HIDE then return true end
@@ -896,12 +1175,14 @@ end
 function A:HookChatFrames()
   if not hooksecurefunc then return end
   for i = 1, (NUM_CHAT_WINDOWS or 10) do
-    local cf = _G["ChatFrame" .. i]
-    if cf and not hooked[cf] and cf.AddMessage then
+    local cf = i ~= 2 and _G["ChatFrame" .. i]
+    if cf and not cf.isCombatLog and not hooked[cf] and cf.AddMessage then
       hooked[cf] = true
       local source = "print:" .. i
       hooksecurefunc(cf, "AddMessage", function(frame, msg, ...)
         if echoing or not FI.db or not FI.Readable(msg) then return end
+        -- (most lines stop here: plain-text checks, no patterns, no pcall)
+        if not mayBeNotice(msg) and not FI.settings.salesDebug then return end
         pcall(printed, frame, msg, source, ...)
       end)
     end
@@ -916,29 +1197,204 @@ FI:On("MAIL_SHOW", function()
   local d = A:Data()
   local now, changed = time(), false
   for i = #d.incoming, 1, -1 do
-    if d.incoming[i].due <= now then table.remove(d.incoming, i); changed = true end
+    local m = d.incoming[i]
+    if not m.canceled and m.due <= now then
+      table.remove(d.incoming, i); changed = true
+      -- one that ended while you were away keeps its deposit until we know: an "Auction
+      -- expired" mail for it in this mailbox means the AH kept it (see A:ReadExpired)
+      if m.away and (m.dep or 0) > 0 then
+        d.awayDeps = d.awayDeps or {}
+        table.insert(d.awayDeps, { n = m.n, q = m.q, dep = m.dep, lo = m.lo, hi = m.hi, t = now })
+      end
+    end
   end
+  A.expiredReadWhole = nil
   -- sold auctions whose money has arrived are done (the AH drops them then too).
   -- Not before: the AH still lists them, and the next read would count them again.
+  -- A stack only a sale notice marked sold stays until your list is read again: the
+  -- notice doesn't say how many went, and a stack often sells in part. Dropped here,
+  -- the rest of it, still up, counted nowhere, and the P&L wrote it off as gone.
   for _, list in pairs(d.lists) do
     for i = #list, 1, -1 do
       local e = list[i]
-      if e.sold and (e.due or ((e.soldAt or 0) + A.MAIL_DELAY)) <= now then table.remove(list, i); changed = true end
+      local partly = e.guessSold and (e.q or 1) > 1
+      if e.sold and not partly and (e.due or ((e.soldAt or 0) + A.MAIL_DELAY)) <= now then table.remove(list, i); changed = true end
     end
   end
   if changed then FI:Fire("FI_AUCTIONS_CHANGED") end
+  A:ReadExpired()
 end)
-FI:On("PLAYER_LOGIN", function()
-  local d = A:Data()
-  local now = time()
-  for i = #d.incoming, 1, -1 do
-    if now - d.incoming[i].due > KEEP_MAIL then table.remove(d.incoming, i) end
+-- Taking an AH mail: its gold (or the item that came back) is yours now, no longer on
+-- the way. Opening the mailbox only clears mail that was due by then, so a sale's gold
+-- taken sooner was counted twice on Net Worth (in your gold and as mail) until the
+-- mailbox was next opened after its expected time. AuctionX 3.20.0.
+-- The inbox is read as it was before the take (the take may already have emptied it).
+local inboxSeen = {}
+local EXPIRED_SUBJECT = patterns(_G.AUCTION_EXPIRED_MAIL_SUBJECT, "Auction expired: %s")
+local function mailAt(i)
+  local inv, name, _, bid = nil, nil, nil, nil
+  if GetInboxInvoiceInfo then
+    inv, name, _, bid = GetInboxInvoiceInfo(i)
   end
-  -- auctions long past their end that never came back to us (sold or expired offline)
+  local subject = GetInboxHeaderInfo and select(4, GetInboxHeaderInfo(i))
+  local item = GetInboxItem and GetInboxItem(i, 1)
+  return { inv = inv, name = name, bid = bid, subject = subject, item = item }
+end
+FI:On("MAIL_INBOX_UPDATE", function()
+  inboxSeen = {}
+  if not (GetInboxNumItems and GetInboxHeaderInfo) then return end
+  for i = 1, (GetInboxNumItems() or 0) do
+    inboxSeen[i] = mailAt(i)
+  end
+end)
+
+function A.ExpiredMailName(subject)
+  if type(subject) ~= "string" then return nil end
+  for _, p in ipairs(EXPIRED_SUBJECT) do
+    local name = subject:match(p)
+    if name then return name end
+  end
+end
+
+-- `mail`: what the mail held ({inv, name, bid, subject, item}). Returns true when an
+-- entry on the way was settled by it.
+function A:MailTaken(mail)
+  if not (FI.db and mail) or mail.done then return false end
+  local d = self:Data()
+  local pick
+  if mail.inv == "seller" and mail.name then
+    for i, m in ipairs(d.incoming) do
+      if not m.expired and m.n == mail.name then
+        -- the very sale (same amount) before any other of that item
+        if m.gross and mail.bid and m.gross == mail.bid then
+          pick = i
+          break
+        end
+        pick = pick or i
+      end
+    end
+  else
+    local name = A.ExpiredMailName(mail.subject)
+    if name then
+      for i, m in ipairs(d.incoming) do
+        if m.expired and m.n == name then
+          pick = i
+          break
+        end
+      end
+    end
+  end
+  if not pick then return false end
+  mail.done = true -- (the same mail clicked twice settles one entry)
+  table.remove(d.incoming, pick)
+  FI:Fire("FI_AUCTIONS_CHANGED")
+  return true
+end
+
+local function taking(index)
+  if type(index) ~= "number" then return end
+  local mail = inboxSeen[index] or mailAt(index)
+  pcall(A.MailTaken, A, mail)
+end
+if hooksecurefunc then
+  for _, fn in ipairs({ "TakeInboxMoney", "TakeInboxItem", "AutoLootMailItem" }) do
+    if _G[fn] then hooksecurefunc(fn, taking) end
+  end
+end
+
+
+-- The deposits of auctions that ended while you were away. The AH keeps the deposit of
+-- one that runs out (online, OnExpired records it from the game's notice) and pays it
+-- back with the money of one that sold. So each one's deposit is recorded lost once, when
+-- an "Auction expired" mail for it is in the mailbox: the same item and size, sent when
+-- that auction ended. A mail taken for one deposit (or whose expiry was seen online) is
+-- never taken for another.
+function A:ReadExpired()
+  local d = self:Data()
+  local pending = d.awayDeps
+  if not (pending and #pending > 0) or not (GetInboxNumItems and GetInboxHeaderInfo and GetInboxItem) then return end
+  local shown, total = GetInboxNumItems()
+  shown = shown or 0
+  local now = time()
+  local taken = sentMails(d, now)
+  local fmt = _G.AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s"
+  local changed, whole, absorbed = false, shown > 0 and (total or shown) <= shown, {}
+  for i = 1, shown do
+    local _, _, _, subject, _, _, daysLeft, items = GetInboxHeaderInfo(i)
+    local name, _, _, count = GetInboxItem(i, 1)
+    local q = tonumber(count) or 1
+    if (tonumber(items) or 0) > 0 and not name then whole = false end -- (not loaded yet)
+    if type(name) == "string" and name ~= "" and type(subject) == "string" and type(daysLeft) == "number"
+      and (subject == fmt:format(name) or subject == fmt:format(name) .. " (" .. q .. ")") then
+      local sent = now - math.max(0, 30 - daysLeft) * 86400
+      -- (each mail already accounted for stands for one mail here: two identical
+      -- stacks posted together run out together and send two such mails)
+      local used = false
+      for _, s in ipairs(taken) do
+        if not absorbed[s] and s.n == name and math.abs(s.sent - sent) <= SENT_SLACK then absorbed[s], used = true, true break end
+      end
+      if not used then
+        for j, p in ipairs(pending) do
+          local hi = p.hi
+          local lo = p.lo or (hi and hi - 2 * 86400)
+          if p.n == name and (p.q or q) == q and hi and sent >= lo - SENT_SLACK and sent <= hi + SENT_SLACK then
+            table.remove(pending, j)
+            local mail = { n = name, sent = sent }
+            taken[#taken + 1], absorbed[mail] = mail, true
+            if FI.Ledger then FI.Ledger:RecordLostDeposit(p, math.min(now, math.floor(sent))) end
+            changed = true
+            break
+          end
+        end
+      end
+    end
+  end
+  -- a whole mailbox read: what has no expiry mail sold (its deposit came back with the money)
+  if whole then A.expiredReadWhole = true end
+  if #pending == 0 then d.awayDeps = nil end
+  return changed
+end
+FI:On("MAIL_INBOX_UPDATE", function() A:ReadExpired() end)
+FI:On("MAIL_CLOSED", function()
+  local d = A:Data()
+  local pending = d.awayDeps
+  if not pending then return end
+  local now = time()
+  for i = #pending, 1, -1 do
+    if A.expiredReadWhole or now - (pending[i].t or 0) > DEP_LASTS then table.remove(pending, i) end
+  end
+  if #pending == 0 then d.awayDeps = nil end
+  A.expiredReadWhole = nil
+end)
+-- Mail still expected at login hasn't been seen: no mailbox was opened since it was due
+-- (opening one takes it off, above). It's in the mailbox waiting, so it's kept as long
+-- as AH mail lasts. (Dropped after 3 days, what it brought - a sale's money, a stack
+-- coming back - counted nowhere, and the P&L wrote off what was in it.)
+local MAIL_LASTS = 30 * 86400
+function A:Login(now)
+  local d = self:Data()
+  now = now or time()
+  A.loginAt = now -- (auctions up since before this are the ones that can have sold unseen)
+  for i = #d.incoming, 1, -1 do
+    if now - d.incoming[i].due > MAIL_LASTS then table.remove(d.incoming, i) end
+  end
+  -- auctions long past their end that never came back to us (sold or expired while
+  -- you were away): what's in them is in your mailbox now, the stack or its money.
+  -- Until a mailbox is opened, it's counted as on its way back by mail.
   for _, list in pairs(d.lists) do
     for i = #list, 1, -1 do
       local e = list[i]
-      if e.expHi and now - e.expHi > KEEP_MAIL then table.remove(list, i) end
+      if e.expHi and now - e.expHi > KEEP_MAIL then
+        table.remove(list, i)
+        local partly = e.guessSold and (e.q or 1) > 1
+        if not e.sold or partly then
+          -- (a sold one's money is on its way already)
+          local m = self:AddIncoming(e, nil, true)
+          m.due, m.away = math.min(now, e.expHi), true
+          m.lo, m.hi = e.expLo, e.expHi
+        end
+      end
     end
   end
-end)
+end
+FI:On("PLAYER_LOGIN", function() A:Login() end)

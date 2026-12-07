@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.18.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -31,6 +31,9 @@ docs/                this file, USER_GUIDE.md
    the user clicked (watch scan), and Buy all's search-ahead between presses (paced 1.5 s, throttle-checked,
    stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
    AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`).
+   Second exception by the user's choice (2026-12-07): the Portfolio > Auctions page asks for your own
+   auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
+   at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
@@ -162,7 +165,8 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 (base 36, gap from `s` then from the previous point), price = the hour's average market price (cheapest 15%).
 `sold` (units bought): `[house] = {s, c, i}`: `s` = first UTC hour (last `SALES_DAYS` 8 days), `c` =
 one char per hour from `s`: `0` no data, `1` counted from auction ids, `2` estimated from tier drops (expiries
-count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua).
+count there); `i[id]` = "hourGap,units;..." base 36; a gap's units go to the UTC hour of its midpoint
+(`(t - dt // 2) // 3600`, not the snapshot's own hour, which shifted every count an hour late). Read by `AX.Sold` (Core.lua).
 
 ## 5. Pricing rules (Crafts.lua unless noted)
 
@@ -181,7 +185,7 @@ count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua
   `AuctionX_History.sold`, or nil without it. Yesterday = the previous local calendar day (`date`/`time`), day =
   last 24 h, perDay = last 7 days' units / covered hours x 24 (nil under 12 covered hours). Uncovered hours
   aren't zeros. Cached per `h.t` + hour. Cancels count as sales (the API can't tell them apart).
-- `AX.SoldYesterday(id)` -> units, exact: exact when >= 20 of yesterday's 24 h are covered and none estimated;
+- `AX.SoldYesterday(id)` -> units, exact: exact when >= 20 of yesterday's 24 h are counted and none estimated (missing hours scaled in);
   else yesterday scaled from >= 6 covered hours; else `GonePerDay`. Crafts table column "Sold yday"
   (`r.soldY`, `r.soldYExact`; estimates grey, no `~` since the user asked, 2026-12-06); expanded craft's sales line adds `SoldLine` (yesterday,
   last 24 h, 7-day rate).
@@ -207,7 +211,9 @@ count there); `i[id]` = "hourGap,units;..." base 36. Read by `AX.Sold` (Core.lua
   `depositCost = deposit x (1 - TSM dbregionsalerate or 0.5)`. `profit = sale - cost - depositCost`.
   `missing` = not enough listed/vendor to cover materials (sorted last, shows "no price").
 - `AX.Signal`: Wait if missing, profit <= 0, spike, or cost > 1.2 x usualCost; Fair if `r.sold` (GonePerDay)
-  < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`.
+  < `SLOW` (0.1); Buy if cost <= 1.05 x usualCost (or no usual); else Fair. Mirrored in app/web/app.js `Signal`
+  (app.js `UnitCost`/`BuyUpTo`/`Deals` also skip own units, and its lost deposits use the addon's (1 - p) / p
+  with `MIN_SALE_RATE`).
 - `AX.LearnSkill(spell, rec)`: recipe item's required skill (`rec[7]`) -> `SOURCES[spell][1]` -> yellow
   (estimated, shown with `~`); capped at 300.
 - Craft Deals page (Panels.lua `CreateDeals`/`RefreshDeals`, panel key "deals", sidebar `ax:deals`): `DealList`
@@ -375,15 +381,23 @@ the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolut
 addons post the same way (one call per hardware event; the "many at once" comes from a single call's
 quantity), none chains posts on a timer.
 **Custom sell** (3.9.0, moved to the Chart page in 3.12.0): each Post from bags row has a **Custom sell** button
-(`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)` plus the Chart's **Sell
-panel** (`T.sell`, Chart.lua `T:BuildSell`/`OpenSell`/`SellUpdate`/`SellPost`/`SellAtLevel`/`Selling`), drawn over
-Price Alerts under Market Depth (opaque, 256 high; the alerts box hides while it shows, 3.14.2). The Chart header also has a **Sell** button (`tab.sellBtn`) opening it for the
-item shown. Fields: quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`box.dur`, not
-saved); info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. While it is open,
-a left-click on a depth level sets the price to `FI.Ladder.PostPrice(levels, i)` (right-click still posts from
-the ladder). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
+(`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`,
+`T:SetMode("Sell")`. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
+at the bottom of the right column (`PANE_H` 236, under Market Depth; replaced the price alerts box and the
+pop-over Sell panel and the header's `[qty] total Buy` / Sell buttons). State lives in the plain table
+`T.sell.st` {mode "Buy"/"Sell", id, e = `bagEntry`, left, dur} (not saved); `T:PaneItem(id)` follows the shown
+item (SetItem/Refresh when `st.id ~= itemID`: sell qty/price from bags, buy fields cleared). A `W.Choice` Buy |
+Sell switch at the top (`T:SetMode`, redraws depth so its hint matches). Market Depth shows `tab.depthN` levels
+(3-10) that fit above the pane (`fitDepth` on the side's OnSizeChanged), the wall text under the last one.
+Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity + Most each (empty = any; Lowest = `T.ladder[1].price`);
+`T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n, maxUnit)` total / average /
+top, "only N", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter) -> `FI.Ladder:Buy(id, nil, n, maxUnit)`.
+Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`st.dur`);
+info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. `T:Selling()` = Sell mode
+for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
+(right-click still posts from the ladder); in Buy mode a left-click buys up to the level. Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
 multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
-next stack not in flight, `min(stack, qty)`, one per click (`box.left` counts down). Custom posts never untick.
+next stack not in flight, `min(stack, qty)`, one per click (`st.left` counts down). Custom posts never untick.
 The panel redraws on `AX.Post.onSellChange`; it hides when the Chart shows another item.
 
 ### Colors (Crafts.lua palette)
@@ -441,11 +455,14 @@ shows at the AH: closing the docked terminal while tucked closes the AH (`C_Auct
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
 while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
-heading and 4 between groups (2026-12-04, for the 24th page), so 24 entries fit the smallest window: 10 + 21 per
-group + 18 per entry must stay under ~530 px, above the version text) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
+heading and 4 between groups (2026-12-04, for the 24th page); 16 px high, 17 a step, 15 per heading since 2026-12-07
+(`NAV_H`, `NAV_HEAD` in Widgets.lua) so 26 entries fit the smallest window: 10 + 19 per group + 17 per entry must stay
+under ~530 px, above the version text; past that `W.Sidebar` fits itself to `W.SIDEBAR_FIT` (530): group gaps 4 -> 2,
+then a smaller step, button height = step - 1, never under 15 high; `g.used` = the height it took, tested <= 530.
+27 entries since the Bank page: 17 per group, 16 a step) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
 Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
 Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (terminal page `gains`, `FI.GainsTab`), Bank (terminal page `bank`, `FI.BankTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -456,8 +473,8 @@ Header: scan status, market picker (home / neutral AH), scan button. Item toolti
 "AuctionX ... scanned N ago" block, Terminal/Tooltip.lua with `settings.tooltip`/`tooltipLines`, the Options
 "Item Tooltip" section and `/axt tooltip`, was removed 2026-12-06 at the user's request; don't bring it back). The
 only AuctionX tooltip line is UI.lua's "AuctionX: low X, N listed". Portfolio > Auctions row hover shows only the
-item's own tooltip (its Auction house / AH cut / Deposit lines went too). Also bag/bank value panels,
-price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
+item's own tooltip (its Auction house / AH cut / Deposit lines went too). Also bag/bank value panels, the
+Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 `/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
 (`Seed/Data.lua`, global `AuctionXSeed`), dungeon loot tables (`Loot/Data.lua`).
 - Namespace: `Terminal/Core.lua` makes `AX.Terminal`; every other file starts
@@ -500,7 +517,13 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
-  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Sale
+  (Auctions.lua): the list is read when the game sends it, on the Auctions page's Refresh click, or by the
+  page's auto refresh (2026-12-07, UI/Auctions.lua): `T:AutoRefresh(now)` runs from the page frame's OnShow and
+  OnUpdate (OnUpdate only fires while the page is shown, so hiding the page, picking another page or closing
+  the window stops it) and calls `A:Query()` only when `T:AutoOn()` (setting `FI.settings.autoRefreshAuctions ~=
+  false` (default true, `/axt autorefresh on|off`), `FI.ahOpen`, page `IsVisible`), no `A.cancelBusy`, and
+  `A.queryT` (set by every `A:Query`, manual Refresh included) is at least `T.AUTO_EVERY` (15) s old. The
+  footer adds "Refreshes every 15 s while this page is open." while it is on. Sale
   chat line (3.17.1, kept short on request): `A:OnSold` / `soldLine` give "Sold <link> <price>" (stack: price
   each; confirmed: "xN <total>"); no "part or all"/"probably the cheapest" wording, no hint text. Cancel
   (3.17.0): each row of UI/Auctions.lua has a Cancel button (`r.cancel`, right end; columns shifted by `SHIFT`)
@@ -511,9 +534,12 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   shows "..." for 10 s; `AUCTION_CANCELED` -> `A:OnCanceled` drops the row. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
   Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
-- Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
-  `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
-  `T:BuyQty` (Buy click / Enter) calls `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
+- Chart Buy pane (UI/Chart.lua, see Custom sell above): `T:BuyUpdate` = `FI.Ladder.ForQty(levels, n, maxUnit)`
+  (cheapest first, own excluded, stops past maxUnit; `~` when not live); `T:BuyQty` (Buy click / Enter) calls
+  `FI.Ladder:Buy(id, nil, n, maxUnit)` straight away (no reload first). With maxUnit (3.20.0) qty = what the
+  ladder has at or under it (refused "Nothing listed ... or less" at 0), `o.upTo = o.maxUnit = maxUnit`, and a
+  commodity quote whose average unit > maxUnit is cancelled ("Nothing bought"); items pass it to `planItem` as
+  `upTo` with `want = n`. `L:Buy`
   plans on `L:BuyLevels(id)`: live listings if current (`LIVE` 120 s), else the last ones seen this AH visit,
   else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
   listed" only on live listings; on an older ladder that is short it asks for n anyway with `est = nil`. A
@@ -550,7 +576,11 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   live ladder's lowest (else the scan's `mkt`) (`atLowest`). A row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
 - Rare find pop-ups (Terminal/Deals.lua) are off unless `FI.settings.rareAlerts == true` (`/axt rare on`), and the
   "N new deals worth X" pop-ups unless `dealAlerts == true` (`/axt deals alert on`, 3.2.9);
-  the Deals page still lists Rare finds, and Price Alerts (Alerts.lua) are separate.
+  the Deals page still lists Rare finds. Per-item price alerts were removed in 3.20.0 (Alerts.lua `SetAlert`/
+  `Check`, the Chart's Price Alerts box, ChartView right-click/drag alert lines, `/axt alert`, Profile "Alert
+  below/above", setting `chatAlerts`); Core.lua ADDON_LOADED clears `chatAlerts` and every `watch[id]`
+  `below/above/belowFired/aboveFired`. Alerts.lua keeps the watchlist, `A:Toast`/`Flash` (deal and rare
+  pop-ups) and `/axt post`. Don't bring price alerts back.
 - Page data cache (Core.lua): `AX.Cached(key, fn, ...)` keeps a panel's rows until `AX.DataChanged()` (StoreScan,
   RebuildLatest, BAG_UPDATE_DELAYED) or 15 s; used by Inventory, Vendor, Raid (both), Crates, Writs and
   Craft Deals (`AX.Deals` per skill/days; `DealList` copies the rows before adding fields).
@@ -579,12 +609,29 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     price is kept per item (weak `usualCache[it]`, 3.18.0) until `#it.h`, its newest point or the hour changes.
   - Portfolio.lua (`FI.Portfolio`) + UI/Portfolio.lua (`FI.PortfolioTab`, views Characters / Holdings, net worth
     line, unrealized gains from `L:Summary(0, who).open`). `P:Character(who, which, lean)` / `P:All(which, lean)`:
-    `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it. `L:Data(who)` and `L:Summary(since, who)` take a character.
+    `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it.
+    `P:Gains(whos, held)` positions carry `mats` / `product` (full sorted name lists = `L:Positions`' `g.inList` /
+    `g.outList`; `g.name` is the short "A + B > C" form built from them), `held`, `crafted`, `opened`.
+    Gold is saved on login + `PLAYER_MONEY` only, never at `PLAYER_LOGOUT` (GetMoney reads 0 then; 3.20.0).
+    Mail = `a.incoming` (sale `net` = gross - cut + deposit; expired items at `ValuePrice`), cleared by `MAIL_SHOW`
+    once `due`, and by `A:MailTaken` when that mail is taken (below).
+    Bank copy (`L:SnapshotBank`, `realm.bank[who]`): changes while open set `L.bankDirty` and debounce 0.5 s;
+    `BANKFRAME_CLOSED` copies a pending change at once (3.20.0: items taken out right before closing stayed in
+    the copy and Net Worth counted them in bank and bags).
+  - UI/Gains.lua (`FI.GainsTab`, sidebar Portfolio > Gains, 2026-12-07): every open position from `P:Gains` over
+    all `P:Characters()` (the Net Worth "Unrealized gains" box shows the top few of the same list; never compute
+    gains separately). Columns Makes / holds, From (materials, or "bought"), Character, Units, Cost, Worth now,
+    Gain, Gain %; sortable, search, Show = All / Crafts / Bought (`settings.gainsKind`). Product icon/chart via
+    `L:PriceByName(product[1])`. Redraws on `FI_LEDGER_CHANGED`, scans, market change. `L:Data(who)` and `L:Summary(since, who)` take a character.
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
     BANKFRAME_CLOSED / login; `L:RepairDisenchants()` turns old enchanter "use" of gear into "gone" once.
     `/axt pnl check`. P&L kind "Gone".
+  - Auctions.lua: `A:MailTaken(mail)` (3.20.0): hooks on `TakeInboxMoney`/`TakeInboxItem`/`AutoLootMailItem`
+    read the mail as last seen on `MAIL_INBOX_UPDATE` (`inboxSeen`); a seller invoice drops the `incoming` sale of
+    that item (same gross first), an "Auction expired: X" mail (`A.ExpiredMailName`) drops the expired entry; each
+    mail settles one entry (`mail.done`). Before, gold taken before `due` stayed counted twice on Net Worth.
   - Auctions.lua: modern list matched by auction id + line first (stacks sold in parts), `A.DropDoubledMail`,
     `e.due`; a read that isn't complete is never saved (`A:Read` retries 3x); deposit rate cached per market
     (`depositRate`, cleared on `FI_AUCTIONS_CHANGED`); chat watched with `hooksecurefunc` (no AddMessage
@@ -623,6 +670,51 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
   `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.
 
+### Terminal upstream sync to 0.69.0 (2026-12-07)
+The terminal was 3-way merged again (base = upstream v0.60.1, the last sync, PR #147; new = v0.69.0) after
+renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/AuctionXTerminal, its buy button
+-> `AXTBuy`, its slash command -> `/axt`). Never write the upstream addon's name anywhere.
+- Added files: `Locale.lua` (stub: `FI.Tr(s)` returns `s`, `FI:Language()` "enUS"; upstream wraps all shown
+  text in `FI.Tr`), `Log.lua` + `UI/Log.lua` (`FI:Log`, `/axt log`, ring buffer `db.diagLog`), `Gold.lua`
+  (`FI.Gold`, gold per character for the whole account, `/axt gold`, minimap tooltip, Net Worth's fallback gold
+  for alts), `Arbitrage.lua` + `UI/Arbitrage.lua` (page `arbitrage`, `FI.ArbitrageTab`: faction AH <-> neutral
+  AH routes only), `Darkmoon.lua` + `UI/Darkmoon.lua` (page `darkmoon`, `FI.DarkmoonTab`), `Books.lua` +
+  `UI/Income.lua` (page `income`, `FI.Books`/`FI.IncomeTab`: Income/Trades/Players/Week, trade watchlist,
+  target-frame dealings panel, `/axt income|report|player`), `UI/Heatmap.lua` (`FI.Heatmap`, Overview's
+  Table | Heat map). Sidebar: Arbitrage and Darkmoon after Timed Trades in Market, Income after Ledger in
+  Portfolio (30 entries: `W.Sidebar` may now shrink a step to 15, buttons 14 px).
+- Packed history (History.lua): `it.hs` = `H.Pack(h)` (base 36, time as the gap from the previous point,
+  "-" sign, "!" full number). `H.WatchPacked()` (Core ADDON_LOADED) sets a metatable so `it.h` unpacks on first
+  read; `H.PackAll()` at PLAYER_LOGOUT (registered at PLAYER_LOGIN so it runs last). Use `it.h` (never
+  `rawget(it, "h")`) or `H.FirstTime(it)` / `H.HasHistory(it)`. `changed(h)` marks a history changed so it is
+  packed again. Only `AuctionXDB.terminal` is packed; the parser never reads it.
+- `H.MarketPrice(pairs, total, usual)`: after a 1.5x jump, a head under `MARKET_HEAD` (2%) is dropped (ours);
+  a bigger head under 15% is dropped as bait when it averages > 1.5x under `usual()` (3-day price) and the
+  listing above the jump is <= 1.5x it (upstream). `H.Bad(h, i, asOf)`; `CandleSeries(it, slot, tz, raw, asOf)`
+  (Lab passes `asOf` 5th). `H.Record` merges a point older than the newest via `H.Merge`, takes the previous
+  scan from `it.seen`, and keeps ours `exact` (Ladder live reads skip `confirmRise`).
+- Kept ours on purpose: Ladder.lua whole (upstream added automatic live loads every 30 s, gear ladders with
+  follow-up searches and page requests: breaks invariant 1), Chart's click-to-load Market Depth (no
+  `Ladder:Load(id, true)`; the Buy box now shows the average each), Widgets.lua (upstream skins; ours has
+  Theme.lua; `W.List` ignores the 6th `onDemand` arg), Seed.lua (upstream moved the seed into its own addon),
+  the eager page building in `UI:Build` (`UI:Tab(name)` just returns `UI.tabs[name]`), the Options button
+  (no Settings page), the Auctions page rows (no hover lines), no requery after a cancel.
+- QuickBuy.lua is upstream's, but `Q:Mode()` always returns "popup" and `/axt quickbuy mode direct` is refused:
+  upstream's direct mode starts a commodity purchase and confirms it from `COMMODITY_PRICE_UPDATED` in one
+  press (invariant 2). Gear (`kind == "item"`): one press = one `PlaceBid` of the cheapest buyout <= cap.
+  `A:Query` waits (1 s retries, up to 30) while `Q:Busy()`.
+- Deals alerts stay off unless turned on: `dealsOn = settings.dealAlerts == true`, `rareOn = rareAlerts == true`.
+- Bank close (Ledger.lua): ours still copies a pending change on BANKFRAME_CLOSED, and now also sets
+  `bank.changed`, so the P&L check (`L:Check`) writes nothing off by that copy until the next bank visit.
+- Suffix.lua: names are `names[itemID][suffix]`; ours keeps the item string as `names[itemID]["l" .. suffix]`
+  -> `v.l` (Gear Upgrades).
+- Not ported (and why): casino, slots, roulette, blackjack, goblin cards (not AH); guild sync, guild
+  leaderboard, price-history sharing and the data-pack feed (guild/feed); languages and skins (English only, one
+  look); the Settings page (AuctionX keeps its Options button; most of its switches are for parts not ported);
+  Looking for Group filters (not AH); Waylaid Crates tab and crate auto turn-in (AuctionX has its own Crates
+  page); the Quick search panel (it lives beside, and searches through, the game's AH window, which AuctionX
+  keeps out of sight); the item tooltip block (removed 2026-12-06 at the user's request).
+
 ### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
 AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence
 is all rights reserved). Warrior only (Arms, Fury, Protection); other classes see a note.
@@ -654,6 +746,23 @@ is all rights reserved). Warrior only (Arms, Fury, Protection); other classes se
   its Buy click = `Confirm()` = `PlaceBid(auctionID, buyout)`. `AUCTION_HOUSE_PURCHASE_COMPLETED` -> `UP.bought[link]`
   (left out until the next `REPLICATE_ITEM_LIST_UPDATE`). 8 s search timeout. Doesn't use the Cart (the Cart buys by
   item id and could pick the wrong suffix).
+
+### Bank (Terminal/UI/Bank.lua, page `bank`, 2026-12-07)
+AuctionX's own code. Sidebar Portfolio > Bank, after Gains. Every character's bank, grouped by character.
+- Data: the bank copies Ledger.lua saves on each bank open (`FI:Market("home").bank[who] = { t, items = {[id]=n},
+  bound }`); characters from `FI.Portfolio:Characters()` (ones never seen at a bank get an empty group).
+- `T:Data(who, which)` (`who` "*" = all, `which` = market key, default `FI.market`) -> `{ groups = { {who, t, bound,
+  units, worth, rows} }, worth, units, stacks, unpriced, change, week, slow, slowUnits, seen, total }`. Row: `id, name,
+  who, qty, each` (`FI:ValuePrice`, before the cut), `market` (`FI:Price`), `min, listed, c7, c24, sold`
+  (`History.Stats`: `min`, `qty`, `c7`, `c24`, `soldPerDay`), `days` = qty / sold, `worth` = `FI.Portfolio.Worth(id, qty,
+  which)`: the same valuation as Net Worth (never value bank items another way). Groups: richest first, unseen last.
+- Cards: Bank value (sum of worth), Change in 7 days (sum of worth - worth / (1 + c7/100)), Sells within a week (worth x
+  min(1, `WEEK` 7 x sold / qty)), Slow or not selling (worth where days > `SLOW_DAYS` 30 or no sales known).
+- `T:Rows(data, all)`: with all characters, a heading row per character (`row.group`; click = that character only),
+  its items under it sorted by the picked column (`T.state`, default Total high first). Columns Qty, Value each,
+  Market, 7 days, Sold/day, Days to sell (green <= 7, red > 30), Total. Item click = Chart, shift = link; tooltip has
+  lowest listing, listed, 24 h / 7 d change and who else banks it. Redraws on `FI_BANK_CHANGED`, `FI_ITEM_LOADED`,
+  `FI_SCAN_DONE`, `FI_DATA_MERGED`, `FI_MARKET_CHANGED` while shown. Nothing is computed while the page is hidden.
 
 ### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, 3.16.0)
 AuctionX's own code. Sidebar Shopping > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
@@ -710,7 +819,8 @@ Pages without the profession selector are listed in Crafts.lua `NO_PROF` (timed 
   trading day starts at the buy window (`floor((t + off - buy*3600) / DAY)`); per day the median price in the
   buy and in the sell window and the average units listed in the buy window. A day counts when it has both.
 - `T.Analyze`: day holds when sell >= buy x (1 + `MIN_RISE` 10%) and sell x 0.95 - buy - dep > 0; dep =
-  vendor sell x `AX.DepositRate()` + `AX.LostDeposits` (TSM region sale rate). Row kept when days >=
+  `AX.LostDeposits(vendor sell x AX.DepositRate(), TSM region sale rate)` only (the deposit is refunded on a
+  sale, as in `PriceRecipe`; before the math audit it was counted twice). Row kept when days >=
   `need` and held >= `need` and >= `MIN_HELD` (60%) of days, where `need` = `MIN_DAYS` (2), or the number of
   days with both windows when fewer exist (early picks while the hourly data is young; `info.need`, footer
   says so), median profit > 0, median morning listing >=
@@ -846,6 +956,12 @@ and open a single PR to integration (faster with strict protection).
 - Cart/post API names come from the retail `C_AuctionHouse` API; behaviour on this client was assumed.
 - Gear search results share one ladder per item id (item levels/suffixes mixed).
 - Inferred sales count cancels of the cheapest listing as sales; summaries (> 3 days) are skipped.
+- Math audit (2026-12-07): `AX.Money` prints a loss with a leading `-` (floor/% on negatives printed -1s 50c as
+  "98s 50c": the Raid tab's Craft profit for losing crafts). Real deposits seen by the terminal (`e.dep`) match
+  0.6 x vendor sell for 24 h and 0.05 (1/12) for 2 h. Sales "counted from auction ids" still include cancels:
+  over 10 counted hours they were ~52% of all units leaving the board (tier drops), so read Sold as an upper bound.
+- `Scan.lua` reads an owned non-commodity auction's `buyoutAmount` as per auction, the terminal's `readModern`
+  as per unit; they only differ for a non-commodity stack (q > 1), which this client doesn't seem to post.
 - Crates turn-in text and Writs rep names assume Alliance in places; Artisan crate Favor unconfirmed;
   writ list incomplete (~56 missing), Silver Skeleton Key writ unsure.
 - Backfill house hard-coded `Alliance-18`.
