@@ -378,13 +378,13 @@ function W.Sidebar(parent, groups, onPick)
   end
   -- AuctionX: the list has to fit the smallest window (W.SIDEBAR_FIT px above the
   -- version text). Past that, the gaps between groups tighten first (4 -> 2), then
-  -- the buttons get shorter (never under 15 high).
+  -- the buttons get shorter (never under 14 high).
   local entries = 0
   for _, group in ipairs(groups) do entries = entries + #group[2] end
   local headStep, gapStep, step = NAV_HEAD, 4, NAV_H + 1
   if 10 + #groups * (headStep + gapStep) + entries * step > W.SIDEBAR_FIT then
     gapStep = 2
-    step = math.max(16, math.min(step, math.floor((W.SIDEBAR_FIT - 10 - #groups * (headStep + gapStep)) / entries)))
+    step = math.max(15, math.min(step, math.floor((W.SIDEBAR_FIT - 10 - #groups * (headStep + gapStep)) / entries)))
   end
   g.step = step
   local y = -10

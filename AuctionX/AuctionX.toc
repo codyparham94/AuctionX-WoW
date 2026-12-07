@@ -28,10 +28,15 @@ RecipeInfo.lua
 Window.lua
 CraftWindow.lua
 Terminal\Core.lua
+Terminal\Locale.lua
+Terminal\Log.lua
+Terminal\Gold.lua
 Terminal\History.lua
 Terminal\Markets.lua
 Terminal\Suffix.lua
 Terminal\Resets.lua
+Terminal\Arbitrage.lua
+Terminal\Darkmoon.lua
 Terminal\Scanner.lua
 Terminal\Alerts.lua
 Terminal\Disenchant\NoDE.lua
@@ -49,6 +54,7 @@ Terminal\TSM.lua
 Terminal\Partner.lua
 Terminal\Auctions.lua
 Terminal\Portfolio.lua
+Terminal\Books.lua
 Terminal\QuickBuy.lua
 Terminal\Sell.lua
 Terminal\Ladder.lua
@@ -63,9 +69,12 @@ Terminal\UI\Chart.lua
 Terminal\UI\Profile.lua
 Terminal\UI\Deals.lua
 Terminal\UI\Resets.lua
+Terminal\UI\Arbitrage.lua
+Terminal\UI\Darkmoon.lua
 Terminal\UI\Lab.lua
 Terminal\UI\Loot.lua
 Terminal\UI\Overview.lua
+Terminal\UI\Heatmap.lua
 Terminal\UI\Positions.lua
 Terminal\UI\PnL.lua
 Terminal\UI\BankValue.lua
@@ -80,7 +89,9 @@ Terminal\UI\PostBags.lua
 Terminal\UI\Upgrades.lua
 Terminal\UI\Disenchanting.lua
 Terminal\UI\Ledger.lua
+Terminal\UI\Income.lua
 Terminal\UI\AuctionPopups.lua
 Terminal\UI\QuickBuy.lua
+Terminal\UI\Log.lua
 Terminal\UI\SellPresets.lua
 Terminal\UI\Minimap.lua

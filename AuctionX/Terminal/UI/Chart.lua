@@ -25,7 +25,7 @@ local function trackFocus(e)
 end
 if hooksecurefunc then
   hooksecurefunc("ChatEdit_InsertLink", function(link)
-    if focused and focused:HasFocus() and link then focused:SetText(link) end
+    if focused and focused:HasFocus() and link then focused:SetText(FI.Tr(link)) end
   end)
 end
 
@@ -106,16 +106,16 @@ local function buildWatchlist(tab)
     r.on = id == T.itemID
     r.bg:SetAlpha(r.on and 1 or 0)
     r.icon:SetTexture(FI:ItemIcon(id))
-    r.name:SetText(FI:ItemName(id))
+    r.name:SetText(FI.Tr(FI:ItemName(id)))
     local it = FI:Item(id)
     if it and it.mkt then
       local s = H.Stats(it, time())
-      r.price:SetText(FI.Coins(it.mkt))
-      r.chg:SetText(s.c7 and FI.Percent(s.c7) or "")
+      r.price:SetText(FI.Tr(FI.Coins(it.mkt)))
+      r.chg:SetText(FI.Tr(s.c7 and FI.Percent(s.c7) or ""))
       local c = FI.ChangeColor(s.c7)
       r.chg:SetTextColor(c[1], c[2], c[3])
     else
-      r.price:SetText("no data yet")
+      r.price:SetText(FI.Tr("no data yet"))
       r.chg:SetText("")
     end
   end)
@@ -126,7 +126,7 @@ local function buildWatchlist(tab)
   empty:SetPoint("TOPLEFT", 14, -98)
   empty:SetPoint("RIGHT", -14, 0)
   empty:SetWordWrap(true)
-  empty:SetText("Add items to follow them here. Right-click an item to remove it.")
+  empty:SetText(FI.Tr("Add items to follow them here. Right-click an item to remove it."))
   tab.watchEmpty = empty
 end
 
@@ -212,7 +212,7 @@ local function buildCenter(tab)
   local labels = { "High", "Low", "Listed Now", "Est. Sold" }
   for i = 1, 4 do
     local s = statBox(center)
-    s.label:SetText(labels[i])
+    s.label:SetText(FI.Tr(labels[i]))
     stats[i] = s
   end
   stats[1]:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -12)
@@ -262,7 +262,7 @@ local function buildRight(tab)
   local cols = { { "Price", "LEFT", 22 }, { "Qty", "RIGHT", -86 }, { "Total", "RIGHT", -22 } }
   for _, c in ipairs(cols) do
     local fs = W.Text(side, 10, C.muted)
-    fs:SetText(c[1])
+    fs:SetText(FI.Tr(c[1]))
     if c[2] == "LEFT" then fs:SetPoint("TOPLEFT", c[3], -38) else fs:SetPoint("TOPRIGHT", c[3], -38); fs:SetJustifyH("RIGHT") end
   end
 
@@ -396,7 +396,7 @@ end
 local function setChange(tab, v)
   local c = FI.ChangeColor(v)
   tab.pill.text:SetTextColor(c[1], c[2], c[3])
-  tab.pill.text:SetText(v and FI.Percent(v) or "new")
+  tab.pill.text:SetText(FI.Tr(v and FI.Percent(v) or "new"))
   tab.pill:SetWidth(tab.pill.text:GetStringWidth() + 2)
 end
 
@@ -422,12 +422,12 @@ function T:OnChartDrawn(info)
   local label = view.customSpan and ("showing " .. FI.Duration(info.span)) or (PRESET_LABEL[view.preset] or "")
   if info.offset and info.offset > 0 then label = label .. ", ending " .. FI.Duration(info.offset) .. " ago" end
   local fromAtr = it.imported and (not it.seen or it.imported > it.seen)
-  tab.tfLabel:SetText(label .. "  ·  " .. (FI.Pack.Is(it) and ("Blizzard data " .. FI.Ago(it.packT))
-    or fromAtr and ("from Auctionator " .. FI.Ago(it.imported)) or ("scanned " .. FI.Ago(it.seen))))
+  tab.tfLabel:SetText(FI.Tr(label .. "  ·  " .. (FI.Pack.Is(it) and ("Blizzard data " .. FI.Ago(it.packT))
+    or fromAtr and ("from Auctionator " .. FI.Ago(it.imported)) or ("scanned " .. FI.Ago(it.seen)))))
   setChange(tab, info.change)
-  tab.stats[1].value:SetText(info.hi and info.hi > -math.huge and FI.Coins(info.hi) or "-")
-  tab.stats[2].value:SetText(info.lo and info.lo < math.huge and FI.Coins(info.lo) or "-")
-  tab.stats[4].value:SetText(info.sold and FI.Number(info.sold) or "-")
+  tab.stats[1].value:SetText(FI.Tr(info.hi and info.hi > -math.huge and FI.Coins(info.hi) or "-"))
+  tab.stats[2].value:SetText(FI.Tr(info.lo and info.lo < math.huge and FI.Coins(info.lo) or "-"))
+  tab.stats[4].value:SetText(FI.Tr(info.sold and FI.Number(info.sold) or "-"))
 end
 
 -- Market Depth, as a price ladder: live listings while the AH is open (see Ladder.lua),
@@ -455,9 +455,9 @@ function T:DrawDepth(it)
     if lv then
       cum = cum + lv.qty
       if wallI and i < wallI then below = below + lv.qty end
-      r.price:SetText(FI.Coins(lv.price))
-      r.qty:SetText(FI.Number(lv.qty))
-      r.cum:SetText(FI.Number(cum))
+      r.price:SetText(FI.Tr(FI.Coins(lv.price)))
+      r.qty:SetText(FI.Tr(FI.Number(lv.qty)))
+      r.cum:SetText(FI.Tr(FI.Number(cum)))
       r.bar:SetWidth(math.max(1, lv.qty / qmax * r:GetWidth()))
       local wall = i == wallI
       r.bar:SetColorTexture(C.down[1], C.down[2], C.down[3], wall and 0.42 or 0.2)
@@ -471,7 +471,7 @@ function T:DrawDepth(it)
   end
   -- older than the price shown: say so (WoW has no buy orders, so this is only listings)
   local age = (not live and depthT and it and it.seen and depthT < it.seen) and ("|cffe8b84afrom your scan " .. FI.Ago(depthT) .. "|r") or nil
-  tab.listed:SetText((live and "|cff66c761Live|r  ·  " or "") .. (age or (listed and (FI.Number(listed) .. " listed") or "")))
+  tab.listed:SetText(FI.Tr((live and "|cff66c761Live|r  ·  " or "") .. (age or (listed and (FI.Number(listed) .. " listed") or ""))))
   local text
   if wallI and wallI > 1 and qmax >= 20 then
     text = ("Wall: |cffe6e0d1%s|r at %s. Only %s below it."):format(FI.Number(qmax), FI.Coins(levels[wallI].price), FI.Number(below))
@@ -487,7 +487,7 @@ function T:DrawDepth(it)
     text = text .. "\n|cff9e998f" .. click .. (live and ", right-click to post under it. Click Market Depth to refresh."
       or ". Click Market Depth to load live listings.") .. "|r"
   end
-  tab.wall:SetText(text)
+  tab.wall:SetText(FI.Tr(text))
   self:DrawOrder()
   self:BuyUpdate()
 end
@@ -512,9 +512,9 @@ function T:DrawOrder()
     local each = o.item and o.list and #o.list > 1
         and ("\n|cff9e998f%d listings: each Buy click buys the cheapest one.|r"):format(#o.list)
       or ""
-    ob.text:SetText(("%s x%s\nfor |cffffffff%s|r (%s each).%s%s"):format(name, FI.Number(o.qty), FI.Money(q.total), FI.Coins(q.unit), moved, each))
+    ob.text:SetText(("%s x%s\nfor |cffffffff%s|r (%s each).%s%s"):format(name, FI.Number(o.qty), FI.Money(q.total), FI.Coins((o.qty or 0) > 0 and math.floor(q.total / o.qty + 0.5) or q.unit), moved, each)) -- (each: the average, not the dearest tier)
   else
-    ob.text:SetText(("%s x%s\n|cff9e998fBuying...|r"):format(name, FI.Number(o.qty)))
+    ob.text:SetText(FI.Tr(("%s x%s\n|cff9e998fBuying...|r"):format(name, FI.Number(o.qty))))
   end
   if o.state == "ready" then ob.buy:Enable() else ob.buy:Disable() end
   if o.state == "buying" then ob.cancel:Disable() else ob.cancel:Enable() end
@@ -546,9 +546,9 @@ function T:LadderTip(row)
   if not lv then return end
   local L = FI.Ladder
   GameTooltip:SetOwner(row, "ANCHOR_LEFT")
-  GameTooltip:AddLine(FI.Money(lv.price) .. " each")
-  GameTooltip:AddDoubleLine("Listed at this price", FI.Number(lv.qty), C.soft[1], C.soft[2], C.soft[3], 1, 1, 1)
-  if lv.own > 0 then GameTooltip:AddDoubleLine("Yours", FI.Number(lv.own), C.soft[1], C.soft[2], C.soft[3], C.gold[1], C.gold[2], C.gold[3]) end
+  GameTooltip:AddLine(FI.Tr(FI.Money(lv.price) .. " each"))
+  GameTooltip:AddDoubleLine(FI.Tr("Listed at this price"), FI.Tr(FI.Number(lv.qty)), C.soft[1], C.soft[2], C.soft[3], 1, 1, 1)
+  if lv.own > 0 then GameTooltip:AddDoubleLine(FI.Tr("Yours"), FI.Tr(FI.Number(lv.own)), C.soft[1], C.soft[2], C.soft[3], C.gold[1], C.gold[2], C.gold[3]) end
   local live = L:Live(self.itemID)
   if live then
     local qty, cost = L.UpTo(live.levels, row.index)
@@ -558,12 +558,10 @@ function T:LadderTip(row)
     elseif qty > 0 then
       GameTooltip:AddLine(("Click: buy all %s up to here for %s (%s each on average)"):format(FI.Number(qty), FI.Money(cost), FI.Money(math.floor(cost / qty + 0.5))), 0.4, 0.78, 0.38, true)
     end
-    GameTooltip:AddLine(("Right-click: post yours at %s"):format(FI.Money(L.PostPrice(live.levels, row.index))), 0.94, 0.38, 0.23, true)
-    GameTooltip:AddLine("Buying asks the game for its price first; nothing is bought until you click Buy.", 0.55, 0.58, 0.64, true)
   elseif FI.ahOpen then
-    GameTooltip:AddLine("From the last scan. Click to load live listings.", 0.55, 0.58, 0.64, true)
+    GameTooltip:AddLine(FI.Tr("From the last scan. Click to load live listings."), 0.55, 0.58, 0.64, true)
   else
-    GameTooltip:AddLine("From the last scan. Open the Auction House to buy and post from this ladder.", 0.55, 0.58, 0.64, true)
+    GameTooltip:AddLine(FI.Tr("From the last scan. Open the Auction House to buy and post from this ladder."), 0.55, 0.58, 0.64, true)
   end
   GameTooltip:Show()
 end
@@ -598,14 +596,14 @@ function T:Refresh()
   if profile then self:DrawProfile(id) end
   self:FitChart()
   if not id then
-    tab.name:SetText("No data yet")
+    tab.name:SetText(FI.Tr("No data yet"))
     tab.price:SetText("")
     tab.pill:Hide()
-    tab.tfLabel:SetText("Open the Auction House and scan to start.")
+    tab.tfLabel:SetText(FI.Tr("Open the Auction House and scan to start."))
     tab.icon:SetTexture(nil)
     tab.watchBtn:Hide()
     tab.view:SetItem(nil)
-    tab.view.empty:SetText("Open the Auction House: AuctionX scans it and starts building charts.")
+    tab.view.empty:SetText(FI.Tr("Open the Auction House: AuctionX scans it and starts building charts."))
     self:DrawDepth(nil)
     return
   end
@@ -613,14 +611,14 @@ function T:Refresh()
   tab.watchBtn:Show()
   tab.watchBtn:SetOn(FI.Alerts:IsWatched(id))
   tab.icon:SetTexture(FI:ItemIcon(id))
-  tab.name:SetText(FI:ItemName(id))
+  tab.name:SetText(FI.Tr(FI:ItemName(id)))
   tab.name:SetTextColor(FI:ItemQualityColor(id))
   if self.sell and self.sell.st.id ~= id then self:PaneItem(id) end
 
   if not it or not it.mkt then
     tab.price:SetText("-")
     tab.pill:Hide()
-    tab.tfLabel:SetText("Not seen on the AH yet")
+    tab.tfLabel:SetText(FI.Tr("Not seen on the AH yet"))
     for _, s in ipairs(tab.stats) do s.value:SetText("-") end
     tab.view:SetItem(id)
     self:DrawDepth(nil)
@@ -629,9 +627,9 @@ function T:Refresh()
   end
 
   local s = H.Stats(it, now)
-  tab.price:SetText(FI.Coins(it.mkt))
+  tab.price:SetText(FI.Tr(FI.Coins(it.mkt)))
   tab.pill:Show()
-  tab.stats[3].value:SetText(FI.Number(s.qty))
+  tab.stats[3].value:SetText(FI.Tr(FI.Number(s.qty)))
   tab.view:SetItem(id) -- draws, then OnChartDrawn fills the header and stats
   self:DrawDepth(it)
   tab.watchList:Refresh()
@@ -648,10 +646,10 @@ FI:On("FI_LADDER", function(_, what)
   end
   T:DrawDepth(T.itemID and FI:Item(T.itemID))
 end)
-FI:On("FI_AH_OPEN", function() if T.frame and T.frame:IsShown() then T:DrawDepth(T.itemID and FI:Item(T.itemID)) end end)
+FI:On("FI_AH_OPEN", function() if T.frame and T.frame:IsVisible() then T:DrawDepth(T.itemID and FI:Item(T.itemID)) end end)
 FI:On("FI_ITEM_LOADED", function()
   FI:Debounce("chart", 0.3, function()
-    if T.frame and T.frame:IsShown() then T:Refresh() end
+    if T.frame and T.frame:IsVisible() then T:Refresh() end
   end)
 end)
 

@@ -35,7 +35,17 @@ for i, g in ipairs({ "AUCTION_DURATION_ONE", "AUCTION_DURATION_TWO", "AUCTION_DU
   end
 end
 
+-- a word that is only gold, silver or copper amounts: "12g", "50s", "12g50s"
+local function moneyWord(w)
+  local l = w:lower()
+  if not l:find("[gsc]$") then return false end
+  return (l:gsub("[%d%.]+[gsc]", "")) == ""
+end
+
 -- "Linen Cloth 25s x40 48h" -> item text, price, qty, duration
+-- A price may be written with spaces ("12g 50s"): when its last word has a unit, the
+-- words just before it that are amounts too belong to it. (Only the last word was read:
+-- "[Dreamfoil] 12g 50s" posted at 50s.) A bare number stays gold on its own.
 function S.Parse(text)
   local rest = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
   local qty, dur
@@ -53,11 +63,33 @@ function S.Parse(text)
     rest = rest:sub(1, #rest - #last):gsub("%s+$", "")
   end
   local last = rest:match("(%S+)$")
-  local price = last and FI.ParseMoney(last)
-  if not price or price <= 0 then return nil end
+  if not last then return nil end
   local item = rest:sub(1, #rest - #last):gsub("%s+$", "")
+  local priceText = last
+  if moneyWord(last) then
+    while true do
+      local word = item:match("(%S+)$")
+      if not (word and moneyWord(word)) then break end
+      priceText = word .. priceText
+      item = item:sub(1, #item - #word):gsub("%s+$", "")
+    end
+  end
+  local price = FI.ParseMoney(priceText)
+  if not price or price <= 0 then return nil end
   if item == "" then return nil end
   return item, price, qty, dur or 2
+end
+
+-- The text around an item link, with its colour code left out: "" when the text is just
+-- the link, nil when there is no link. Anything else there is a price or word that
+-- wasn't read, and the item must not be posted at whatever price was.
+function S.AroundLink(text)
+  if type(text) ~= "string" then return nil end
+  local s, e = text:find("|H.-|h.-|h")
+  if not s then return nil end
+  local before = text:sub(1, s - 1):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", "")
+  local after = text:sub(e + 1):gsub("^|r", "")
+  return ((before .. " " .. after):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 local function bagSlots(bag)
@@ -68,32 +100,84 @@ end
 local function slotInfo(bag, slot)
   if C_Container and C_Container.GetContainerItemInfo then
     local info = C_Container.GetContainerItemInfo(bag, slot)
-    if info then return info.itemID, info.stackCount or 1, info.isLocked end
+    if info then return info.itemID, info.stackCount or 1, info.isLocked, info.hyperlink end
     return nil
   end
   if GetContainerItemInfo then
     local _, count, locked, _, _, _, link = GetContainerItemInfo(bag, slot)
-    return link and FI:ItemIDFromLink(link), count or 1, locked
+    return link and FI:ItemIDFromLink(link), count or 1, locked, link
   end
 end
 
--- every bag slot with the item: { bag, slot, count, locked }, and how many in all
-function S.Find(id)
+-- An item link's random suffix ("of the Owl"), 0 for none
+local function suffixOf(link)
+  local SX = FI.Suffix
+  return SX and SX.SuffixOf and SX.SuffixOf(link) or 0
+end
+S.SuffixOf = suffixOf
+
+-- The same suffix? The AH's itemKey and an item link may not give it the same sign; one
+-- item only ever has one kind of random suffix, so the number decides.
+local function sameSuffix(a, b) return math.abs(a or 0) == math.abs(b or 0) end
+
+-- every bag slot with the item: { bag, slot, count, locked, sfx, link }, and how many in
+-- all. suffix: only slots with that random suffix (0: none); nil: any.
+function S.Find(id, suffix)
   local out, total = {}, 0
   for bag = 0, FI.LastBag() do
     for slot = 1, bagSlots(bag) do
-      local itemID, count, locked = slotInfo(bag, slot)
+      local itemID, count, locked, link = slotInfo(bag, slot)
       if itemID == id then
-        out[#out + 1] = { bag = bag, slot = slot, count = count, locked = locked }
-        if not locked then total = total + count end
+        local sfx = suffixOf(link)
+        if suffix == nil or sameSuffix(sfx, suffix) then
+          out[#out + 1] = { bag = bag, slot = slot, count = count, locked = locked, sfx = sfx, link = link }
+          if not locked then total = total + count end
+        end
       end
     end
   end
   return out, total
 end
 
--- an item in your bags by link, ID or name (whole name first, then the start of one)
+-- The names of the different suffixes among these slots, when there's more than one
+-- ("Bloodwoven Wraps of the Owl, Bloodwoven Wraps of the Monkey"), else nil
+function S.Mixed(slots)
+  local seen, names, n = {}, {}, 0
+  for _, s in ipairs(slots) do
+    local k = math.abs(s.sfx or 0)
+    if not seen[k] then
+      seen[k] = true
+      n = n + 1
+      names[#names + 1] = (type(s.link) == "string" and s.link:match("%[(.-)%]")) or tostring(k)
+    end
+  end
+  if n < 2 then return nil end
+  return table.concat(names, ", ")
+end
+
+-- How many of each item your bags hold (as S.Find's total: locked slots left out), in
+-- one pass over the bags for any number of items
+function S.Counts()
+  local counts = {}
+  for bag = 0, FI.LastBag() do
+    for slot = 1, bagSlots(bag) do
+      local itemID, count, locked = slotInfo(bag, slot)
+      if itemID and not locked then counts[itemID] = (counts[itemID] or 0) + count end
+    end
+  end
+  return counts
+end
+
+-- an item in your bags by link, ID or name (whole name first, then the start of one).
+-- Returns its ID, and with a link the link's suffix (0 for none: a name or an ID says
+-- no suffix, so nil). A link with more text around it returns nil, nil and that text.
 function S.Resolve(text)
+  local extra = S.AroundLink(text)
+  if extra and extra ~= "" then return nil, nil, extra end
+  if extra then
+    local linked = FI:ItemIDFromLink(text)
+    if linked then return linked, suffixOf(text) end
+  end
   local id = FI:ItemIDFromLink(text) or tonumber(text)
   if id then return id end
   local needle = text:lower()
@@ -142,11 +226,18 @@ local function pickSlot(slots, want)
 end
 
 -- Post one auction (on the classic AH: every full stack of that size at once).
--- Returns how many were posted in all, the price each and how many auctions, or
--- nil and a reason.
-function S:Post(id, price, qty, dur)
-  local slots, total = S.Find(id)
+-- suffix: post only that random suffix (0: none); nil: any, as long as your bags hold
+-- just one (two suffixes of one item are worth different prices, and the one picked
+-- would be whichever comes first in your bags).
+-- Returns how many were posted in all, the price each, how many auctions and the
+-- posted item's link, or nil, a reason and (for "suffixes") the suffixes' names.
+function S:Post(id, price, qty, dur, suffix)
+  local slots, total = S.Find(id, suffix)
   if #slots == 0 then return nil, "none" end
+  if suffix == nil then
+    local mixed = S.Mixed(slots)
+    if mixed then return nil, "suffixes", mixed end
+  end
   if total == 0 then return nil, "locked" end
   local first = pickSlot(slots, qty)
 
@@ -162,13 +253,13 @@ function S:Post(id, price, qty, dur)
     if commodity then
       local n = math.min(qty or total, total)
       CA.PostCommodity(loc, dur, n, price)
-      return n, price, 1
+      return n, price, 1, first.link
     end
     -- a non-commodity posts one bag stack at a time (part of one when it's bigger:
     -- the game splits it)
     local n = math.min(qty or first.count, first.count)
     CA.PostItem(loc, dur, n, nil, price * n)
-    return n, price, 1
+    return n, price, 1, first.link
   end
 
   -- classic Auction House: put the stack in the sell slot, then post it. With a
@@ -183,7 +274,7 @@ function S:Post(id, price, qty, dur)
   ClearCursor()
   local stack = price * n
   PostAuction(stack, stack, dur, n, stacks)
-  return n * stacks, price, stacks
+  return n * stacks, price, stacks, first.link
 end
 
 -- ---------------------------------------------------------------------------
@@ -229,11 +320,11 @@ function S:Save(id, price, qty, dur)
   dur = DUR_TEXT[dur or 0] and dur or 2
   self:Presets()[id] = { price = price, qty = qty, dur = dur }
   FI:Print("Saved: %s at %s each%s, %s. Click it on the Quick sell panel at the AH, or /axt sell %s.",
-    FI:ItemLink(id) or FI:ItemName(id), FI.Money(price), qty and (" in stacks of " .. qty) or "",
+    FI:ItemLink(id) or FI:ItemName(id), FI.Money(price, true), qty and (" in stacks of " .. qty) or "",
     DUR_TEXT[dur], FI:ItemName(id))
   local mkt = FI:Price(id)
   if mkt and mkt > 0 and price < mkt * S.LOW_RATIO then
-    FI:Print("Careful: that's far under its market price (%s).", FI.Money(mkt))
+    FI:Print("Careful: that's far under its market price (%s).", FI.Money(mkt, true))
   end
   FI:Fire("FI_SELL_PRESETS")
 end
@@ -244,6 +335,16 @@ function S:Remove(id)
   FI:Print("Removed the sell preset for %s.", FI:ItemLink(id) or FI:ItemName(id))
   FI:Fire("FI_SELL_PRESETS")
   return true
+end
+
+-- "x0": a quantity of nothing is a typo, never a post
+local function zeroQty()
+  FI:Print("x0 posts nothing: give how many (x20), or leave it out for all of it. Nothing was posted or saved.")
+end
+
+-- text next to an item link that isn't part of the price: nothing is posted at a guess
+local function extraText(extra)
+  FI:Print("Couldn't read \"%s\" next to the item, so nothing was done. Write the price after the link like 12g 50s, 12g50s or 75s.", extra)
 end
 
 -- "/axt sell save": the item in the Sell view as you set it up there.
@@ -268,7 +369,9 @@ function S:SaveCommand(text)
     return FI:Print("Usage: /axt sell save <item> <price each> [x<stack size>] [%s|%s|%s], or /axt sell save with the item in the AH's Sell view.",
       DUR_TEXT[1], DUR_TEXT[2], DUR_TEXT[3])
   end
-  local id = S.Resolve(itemText)
+  if qty and qty < 1 then return zeroQty() end
+  local id, _, extra = S.Resolve(itemText)
+  if extra then return extraText(extra) end
   if not id then return FI:Print("Couldn't find an item called \"%s\".", itemText) end
   self:Save(id, price, qty, dur)
 end
@@ -310,8 +413,10 @@ end
 
 -- Post now, with the checks every press needs. checkLow: a price far under market
 -- needs a second press (a preset's price was chosen on purpose, so it skips this).
-function S:PostNow(id, price, qty, dur, checkLow)
+-- suffix: the random suffix to post (see S:Post); nil when the bags must hold only one.
+function S:PostNow(id, price, qty, dur, checkLow, suffix)
   if not FI.ahOpen then return FI:Print("Open the Auction House first.") end
+  if qty and qty < 1 then return zeroQty() end
   local now = GetTime()
   -- a key press can arrive as a down and an up click; and the item stays locked a moment
   if now == lastPress then return end
@@ -326,25 +431,29 @@ function S:PostNow(id, price, qty, dur, checkLow)
     local why
     local bait, usual = S.Bait(id, price)
     if mkt and mkt > 0 and price < mkt * S.LOW_RATIO then
-      why = ("far under its market price (%s)"):format(FI.Money(mkt))
+      why = ("far under its market price (%s)"):format(FI.Money(mkt, true))
     elseif bait then
       why = ("%d%%%% under its usual price (%s): the market just dropped, maybe someone's cheap listing to bait sellers"):format(
-        math.floor((1 - price / usual) * 100 + 0.5), FI.Money(usual))
+        math.floor((1 - price / usual) * 100 + 0.5), FI.Money(usual, true))
     end
     if why then
-      local key = id .. ":" .. price
+      local key = id .. ":" .. tostring(suffix) .. ":" .. price
       if not (confirm and confirm.key == key and now - confirm.t <= S.CONFIRM_WINDOW) then
         confirm = { key = key, t = now }
         return FI:Print("%s at %s each is " .. why .. ". Press again within %d s to post anyway.",
-          FI:ItemLink(id) or FI:ItemName(id), FI.Money(price), S.CONFIRM_WINDOW)
+          FI:ItemLink(id) or FI:ItemName(id), FI.Money(price, true), S.CONFIRM_WINDOW)
       end
     end
   end
   confirm = nil
 
-  local ok, n, why, stacks = pcall(S.Post, S, id, price, qty, dur)
+  local ok, n, why, stacks, link = pcall(S.Post, S, id, price, qty, dur, suffix)
   if not ok then return FI:Print("Couldn't post: %s", tostring(n)) end
   if not n then
+    if why == "suffixes" then
+      return FI:Print("Your bags hold more than one kind of %s (%s), and each is worth its own price: nothing was posted. Link the one to post: /axt sell [item] 12g 50s.",
+        FI:ItemLink(id) or FI:ItemName(id), tostring(stacks))
+    end
     local msg = {
       none = "No %s in your bags.",
       locked = "Your %s is still busy from the last post: press again in a moment.",
@@ -356,16 +465,18 @@ function S:PostNow(id, price, qty, dur, checkLow)
   end
   self.busyUntil = now + S.BUSY
   local what = (stacks or 1) > 1 and (stacks .. " stacks of " .. math.floor(n / stacks)) or ("x" .. n)
-  FI:Print("Posted %s %s at %s each (%s total, %s).", FI:ItemLink(id) or FI:ItemName(id), what,
-    FI.Money(price), FI.Money(price * n), DUR_TEXT[dur] or "?")
+  FI:Print("Posted %s %s at %s each (%s total, %s).", link or FI:ItemLink(id) or FI:ItemName(id), what,
+    FI.Money(price, true), FI.Money(price * n, true), DUR_TEXT[dur] or "?")
   return n
 end
 
--- post an item's saved preset
-function S:PostPreset(id)
+-- post an item's saved preset. suffix: as S:Post. At the neutral AH (Booty Bay and
+-- co.) a preset kept from your faction's market can be far under the prices there, so
+-- it gets the same low-price check as a typed price.
+function S:PostPreset(id, suffix)
   local p = self:Presets()[id]
   if not p then return FI:Print("No sell preset for %s.", FI:ItemLink(id) or FI:ItemName(id)) end
-  return self:PostNow(id, p.price, p.qty, p.dur or 2, false)
+  return self:PostNow(id, p.price, p.qty, p.dur or 2, FI.ahMarket == "neutral", suffix)
 end
 
 -- /axt sell <item> <price> [x<qty>] [12h|24h|48h]  |  /axt sell <item> (its preset)
@@ -396,15 +507,19 @@ function S:Command(text)
   local itemText, price, qty, dur = S.Parse(text)
   if not itemText then
     -- just a name: post its preset
-    local id = text ~= "" and S.Resolve(text)
-    if id and self:Presets()[id] then return self:PostPreset(id) end
+    local id, suffix, extra
+    if text ~= "" then id, suffix, extra = S.Resolve(text) end
+    if extra then return extraText(extra) end
+    if id and self:Presets()[id] then return self:PostPreset(id, suffix) end
     return FI:Print("Usage: /axt sell <item> <price each> [x<how many>] [%s|%s|%s], e.g. /axt sell Linen Cloth 25s. /axt sell save keeps a price for one-click selling.",
       DUR_TEXT[1], DUR_TEXT[2], DUR_TEXT[3])
   end
   if not FI.ahOpen then return FI:Print("Open the Auction House first.") end
-  local id = S.Resolve(itemText)
+  if qty and qty < 1 then return zeroQty() end
+  local id, suffix, extra = S.Resolve(itemText)
+  if extra then return extraText(extra) end
   if not id then return FI:Print("No \"%s\" in your bags.", itemText) end
-  self:PostNow(id, price, qty, dur, true)
+  self:PostNow(id, price, qty, dur, true, suffix)
 end
 
 FI:On("AUCTION_HOUSE_AUCTION_CREATED", function() S.busyUntil = nil end)

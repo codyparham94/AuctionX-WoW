@@ -103,7 +103,13 @@ function FI:On(event, fn)
   if not handlers[event] then
     handlers[event] = {}
     -- Our own events are all upper case and start with FI_
-    if not event:find("^FI_") then pcall(eventFrame.RegisterEvent, eventFrame, event) end
+    -- (unit events only for you: registered for every unit, each spell anyone nearby
+    -- casts reached us, hundreds a second in a crowd, only to be ignored)
+    if event:find("^UNIT_") and eventFrame.RegisterUnitEvent then
+      pcall(eventFrame.RegisterUnitEvent, eventFrame, event, "player")
+    elseif not event:find("^FI_") then
+      pcall(eventFrame.RegisterEvent, eventFrame, event)
+    end
   end
   table.insert(handlers[event], fn)
 end
@@ -153,8 +159,16 @@ end
 -- slices over many frames. Each job has its own limit per frame, and together they
 -- share this one, so several running at once (after a scan) still cost one slice.
 -- GetTime() is the same all frame long, which tells frames apart.
-local FRAME_MS = 10
+-- The share follows the frame rate: about a third of a frame (4 to 10 ms), so a scan
+-- costs a 144 Hz screen no more of its smoothness than a 60 Hz one; 3 ms in combat.
+local FRAME_MS, FRAME_MIN, FRAME_COMBAT = 10, 4, 3
 local frameT, frameEnd = nil, 0
+local function frameShare()
+  if InCombatLockdown and InCombatLockdown() then return FRAME_COMBAT end
+  local fps = GetFramerate and GetFramerate() or 0
+  if not fps or fps <= 0 then return FRAME_MS end
+  return math.max(FRAME_MIN, math.min(FRAME_MS, 350 / fps))
+end
 ---When a background job should stop for this frame (a debugprofilestop() value):
 ---its own `ms` from now, or sooner if other jobs already used the frame's share.
 ---@param ms number
@@ -162,7 +176,7 @@ local frameT, frameEnd = nil, 0
 function FI:WorkUntil(ms)
   local now = debugprofilestop()
   local t = GetTime()
-  if t ~= frameT then frameT, frameEnd = t, now + FRAME_MS end
+  if t ~= frameT then frameT, frameEnd = t, now + frameShare() end
   return math.min(now + ms, frameEnd)
 end
 
@@ -171,6 +185,9 @@ end
 -- ---------------------------------------------------------------------------
 function FI:Print(msg, ...)
   if select("#", ...) > 0 then msg = msg:format(...) end
+  -- (in the player's language: Locale.lua. After formatting, so a translation can put
+  -- the parts in its own order.)
+  msg = FI.Tr and FI.Tr(msg) or msg
   DEFAULT_CHAT_FRAME:AddMessage("|cffffd100AuctionX Terminal|r: " .. tostring(msg))
 end
 
@@ -481,6 +498,7 @@ end
 ---@field deLearned table<integer, boolean>? found out in game: true = can be disenchanted, false = can't
 ---@field deYields table<string, {n: integer, out: table<integer, {h: integer, q: integer}>}>?  your disenchants by table row (AXT.DEBand.key): n done, and per material how often it came (h) and how many in all (q)
 ---@field loot table?                        Loot.lua
+---@field gold table<string, AXT.GoldChar>?   Gold.lua: each character's gold, by "Name - Realm"
 ---@field lastImport integer?
 ---@field lastScanRequest integer?
 ---@field indexVersion integer?
@@ -519,6 +537,7 @@ end
 ---@field watch table<integer, AXT.Watch>
 ---@field lastScan integer
 ---@field scans integer
+---@field lastFull integer?             time of your last complete scan of this market
 ---@field fullItems integer?            how many items your last full scan had
 ---@field scanDays table<integer, true>? days (time() / 86400) that anything was scanned
 ---@field indexAdds integer?
@@ -582,6 +601,29 @@ end
 ---This realm's market: "home" (your faction's AH) or "neutral".
 ---@param which ("home"|"neutral")?
 ---@return AXT.Realm
+-- ---------------------------------------------------------------------------
+-- Who you are
+-- ---------------------------------------------------------------------------
+-- WoW Forever characters have a first name and a surname ("Yoit Bert"), and only the
+-- two together are one character: two of yours (or a guildmate and you) can share a
+-- first name. UnitName("player") gives the first name alone, so everything kept per
+-- character is kept under the whole name. (Elsewhere the game has no surnames, and
+-- this is the plain name.)
+local fullName
+function FI:Me()
+  if fullName then return fullName end
+  local name, surname
+  if UnitNameUnmodified then name, surname = UnitNameUnmodified("player") end
+  name = name or (UnitName and UnitName("player"))
+  if not name or name == "" or name == UNKNOWNOBJECT then return "?" end
+  local full = (type(surname) == "string" and surname ~= "") and (name .. " " .. surname) or name
+  if FI.loggedIn then fullName = full end -- (names can be missing before login)
+  return full
+end
+
+---Your first name alone: what older versions kept your things under
+function FI:FirstName() return (UnitName and UnitName("player")) or "?" end
+
 function FI:Market(which)
   ---@diagnostic disable-next-line: return-type-mismatch
   if not self.db then return nil end
@@ -613,6 +655,23 @@ function FI:Market(which)
     })
   end
   return n
+end
+
+---The other faction's auction house, read only (Arbitrage's cross-faction routes): what
+---an alt of yours saved there, with AuctionX Data's prices for it. Never saved to when
+---you've no alt there (an empty market that isn't kept). nil when there's no faction.
+function FI:OtherMarket()
+  if not self.db then return nil end
+  local f = UnitFactionGroup("player")
+  local other = f == "Horde" and "Alliance" or f == "Alliance" and "Horde" or nil
+  if not other then return nil end
+  local name = FI.Markets.Name() or GetRealmName() or "Unknown"
+  local key = name .. " - " .. other
+  local m = self.db.realms[key]
+  if m then m.items = m.items or {}; return m, other end
+  self.otherTransient = self.otherTransient and self.otherTransient.key == key and self.otherTransient
+    or { key = key, items = {}, index = {}, lastScan = 0, scans = 0 }
+  return self.otherTransient, other
 end
 
 ---The market the tabs are showing (a scan in progress uses its own, see Scanner.lua).
@@ -673,6 +732,8 @@ FI:On("ADDON_LOADED", function(_, name)
   fill(db, defaults)
   FI.db = db
   FI.settings = FI.db.settings
+  -- (item histories saved as strings unpack when first read: History.lua)
+  if FI.History and FI.History.WatchPacked then FI.History.WatchPacked() end
   FI.settings.pnlHideOld = nil -- the "leave out trades from before 0.25" toggle is gone: they always count
   -- AuctionX 3.20.0: price alerts are gone; drop their setting and the levels saved on watched items
   FI.settings.chatAlerts = nil
@@ -684,6 +745,7 @@ FI:On("ADDON_LOADED", function(_, name)
 end)
 
 FI:On("PLAYER_LOGIN", function()
+  FI.loggedIn = true
   FI.Markets:Open()
   FI:Realm()
   FI:Fire("FI_READY")
@@ -731,6 +793,7 @@ end
 local help = {
   "/axt  - open or close the window",
   "/axt overview  |  /axt chart <item>  |  /axt pnl",
+  "/axt pnl use <item> [count]  - you're keeping it: out of your open positions, and not a loss",
   "/axt deals  - listings under what they're worth  |  /axt deals alert 10 | alert on|off",
   "/axt des <item>  - the item's profile page  |  /axt lab - test trading strategies on past prices",
   "/axt salvager  - the Arcane Salvager's measured disenchanting boost | on|off (use it for values) | here",
@@ -745,7 +808,11 @@ local help = {
   "/axt theme [name|number]  - the window's color theme (also in Options); no name lists them",
   "/axt minimap on|off|reset  - the button under the minimap",
   "/axt bank  - your bank at market  |  bank on|off|reset (the panel on the bank window; Alt + drag moves it)",
+  "/axt gold  - your gold on every character, and the total  |  gold forget <name> (drops one you deleted)",
+  "/axt income  - where your gold came from and went, trades and your watchlist  |  /axt report (last week)  |  /axt player add <name>: <note>",
+  "/axt log  - a copyable log of what quick buy and your auction reads did",
   "/axt bags  - your bags at market  |  bags on|off|reset (the panel beside your backpack; Alt + drag moves it)",
+  "/axt player stats on|off  |  player target on|off|reset  - dealings with a player (Alt + drag moves the panel)",
   "/axt de <item>  - what it disenchants into and is worth  |  /axt de watch",
   "/axt sales on|off  - when one of your auctions sells, the game's chat line says how many and for how much",
   "/axt buycap 1g50s | off  - quick-buy cap for the item open at the AH (/axt quickbuy for the macro)",
@@ -771,8 +838,10 @@ function FI:ExplainPrice(id, forgetVendor)
     return math.floor(a / 86400) .. " d ago"
   end
   self:Print("Price of %s (item %d):", self:ItemLink(id) or self:ItemName(id) or "?", id)
-  if forgetVendor and self.db.vendor and self.db.vendor[id] then
-    self.db.vendor[id] = nil
+  if forgetVendor and self.Crafting:VendorPrice(id) then
+    self.db.vendor = self.db.vendor or {}
+    -- (false, not nil, for a built-in price: nil would bring the built-in one straight back)
+    if self.Crafting.VENDOR_BASE[id] then self.db.vendor[id] = false else self.db.vendor[id] = nil end
     self:Print("  Vendor price forgotten.")
     self:Fire("FI_DATA_MERGED", "vendor")
   end
@@ -800,9 +869,13 @@ function FI:ExplainPrice(id, forgetVendor)
     end
     if #pts > 0 then self:Print("  History (newest first): %s", table.concat(pts, "  ·  ")) end
   end
-  local vendor = self.db.vendor and self.db.vendor[id]
+  local vendor, vendorFrom = self.Crafting:VendorPrice(id)
   if vendor then
-    self:Print("  Vendor price recorded: %s  (|cffe8b84acrafting uses it when it's cheaper than the AH|r; wrong? /axt price [item] forget vendor)", self.Money(vendor))
+    if vendorFrom == "seen" then
+      self:Print("  Vendor price recorded: %s  (|cffe8b84acrafting uses it when it's cheaper than the AH|r; wrong? /axt price [item] forget vendor)", self.Money(vendor))
+    else
+      self:Print("  Vendor price, built in: %s  (|cffe8b84acrafting uses it when it's cheaper than the AH|r; open the vendor once and AuctionX reads your own; wrong? /axt price [item] forget vendor)", self.Money(vendor))
+    end
   end
   local tsm = self.TSM:Price(id)
   if tsm then self:Print("  TradeSkillMaster (%s): %s", self.TSM:Source(), self.Money(tsm)) end
@@ -831,7 +904,7 @@ SlashCmdList.AXTERMINAL = function(msg)
       return FI:Print("Rare find pop-ups are now %s.", arg)
     end
     local pct = arg:match("^(%d+)%%?$")
-    local gold = arg:match("^min%s+([%d%.]+)")
+    local gold = tonumber(arg:match("^min%s+([%d%.]+)") or "") -- ("1..2" isn't a number)
     local days = arg:match("^days%s+(%d+)")
     if pct then st.rarePct = math.max(5, math.min(90, tonumber(pct))) / 100 end
     if gold then st.rareMinGold = math.floor(tonumber(gold) * 10000) end
@@ -853,7 +926,7 @@ SlashCmdList.AXTERMINAL = function(msg)
       return FI:Print("Deal pop-ups after a guildmate's scan are now %s. (Your own scans always %s.)",
         arg:sub(13), FI.settings.dealAlerts ~= true and "stay quiet: deal alerts are off" or "pop up")
     end
-    local gold = arg:match("^alert%s+([%d%.]+)")
+    local gold = tonumber(arg:match("^alert%s+([%d%.]+)") or "") -- ("1..2" isn't a number)
     if gold then
       FI.settings.dealAlertGold = math.floor(tonumber(gold) * 10000)
       FI.settings.dealAlerts = true
@@ -871,10 +944,33 @@ SlashCmdList.AXTERMINAL = function(msg)
     else
       FI:Print("P&L check couldn't run: %s", why or "unknown")
     end
+  elseif cmd == "pnl" and (rest:lower() == "use" or rest:lower():match("^use%s+")) then
+    local arg = rest:match("^[Uu][Ss][Ee]%s*(.-)%s*$") or ""
+    if arg == "" then
+      return FI:Print("Usage: /axt pnl use <item> [count]")
+    end
+    local head, tail = arg:match("^(.-)%s+(%d+)$")
+    local hasLink = head and head:find("%[.-%]")
+    local ok, matched, qty
+    if hasLink then
+      ok, matched, qty = FI.Ledger:MarkUsed(head, tonumber(tail))
+    else
+      ok, matched, qty = FI.Ledger:MarkUsed(arg)
+      if not ok and head and head ~= "" then
+        ok, matched, qty = FI.Ledger:MarkUsed(head, tonumber(tail))
+      end
+    end
+    if ok then
+      FI:Print("P&L: %d %s marked as used yourself.", qty, matched)
+    else
+      FI:Print("%s", matched)
+    end
   elseif cmd == "pnl" then
     FI.UI:Show("pnl")
   elseif cmd == "ledger" then
     FI.UI:Show("ledger")
+  elseif cmd == "income" or cmd == "books" or cmd == "report" or cmd == "player" then
+    FI.Books:Command(cmd, rest)
   elseif cmd == "chart" then
     local id = FI:FindItem(rest)
     FI.ChartTab.view = "Chart"
@@ -910,6 +1006,8 @@ SlashCmdList.AXTERMINAL = function(msg)
     local id = FI:FindItem(rest)
     if not id then return FI:Print("Couldn't find that item. Shift-click it into the command, or scan the AH first.") end
     if cmd == "watch" then FI.Alerts:Watch(id) else FI.Alerts:Unwatch(id) end
+  elseif cmd == "gold" then
+    FI.Gold:Command(rest)
   elseif cmd == "bags" then
     -- the bags worth panel beside the game's backpack
     local arg = rest:lower()
@@ -1001,19 +1099,37 @@ SlashCmdList.AXTERMINAL = function(msg)
     if rest:lower() == "debug" then
       FI.Ladder:Debug()
     else
-      FI:Print("The price ladder is Market Depth on the Chart tab. With the Auction House open: click a price to buy everything up to it, right-click to post just under it.")
+      FI:Print("The price ladder is Market Depth on the Chart tab. With the Auction House open: click a price to buy everything up to it, right-click to post just under it. Gear is bought at the Auction House.")
     end
   elseif cmd == "quickbuy" then
-    if rest:lower() == "debug" then
+    local sub, subArg = rest:match("^(%S+)%s*(.*)$")
+    sub = (sub or ""):lower()
+    if sub == "debug" then
       FI.QuickBuy:Debug()
+    elseif sub == "mode" then
+      FI.QuickBuy:SetMode(subArg)
+    elseif sub == "sweep" then
+      FI.QuickBuy:SetSweep(subArg)
     else
-      FI:Print("Quick buy: open an item at the AH and set its cap with /axt buycap 1g50s. Then make a macro of these three lines and press it:")
+      FI:Print("Quick buy (%s mode, sweep %s): open any item at the AH, set a cap with /axt buycap 1g50s, and press a one-line macro:",
+        FI.QuickBuy:Mode(), FI.QuickBuy:SweepEnabled() and "on" or "off")
       FI:Print("/click AXTBuy")
-      FI:Print("/click AXTBuyRow LeftButton 1")
-      FI:Print("/click AXTBuyBtn LeftButton 1")
-      FI:Print("/click AXTBuyOk LeftButton 1")
-      FI:Print("Each press refreshes or, when the cheapest price is at or under your cap, opens the game's buy popup. With the fourth line, another press confirms it, unless the price is now over your cap. Leave that line out to confirm by mouse only.")
-      FI:Print("/axt quant 20 makes it skip listings smaller than 20 (/axt quant 1 takes any size).")
+      FI:Print("Each press refreshes or, when there's something at or under your cap, buys it (all of it up to your cap, with sweep on).")
+      FI:Print("Options: /axt quant 20, /axt quickbuy sweep on|off, /axt quickbuy mode direct|popup, /axt quickbuy debug, /axt log.")
+      if FI.QuickBuy:Mode() == "popup" then
+        FI:Print("Popup mode needs the longer macro: /click AXTBuy, /click AXTBuyRow LeftButton 1, /click AXTBuyBtn LeftButton 1, /click AXTBuyOk LeftButton 1.")
+      end
+    end
+  elseif cmd == "log" or cmd == "diag" then
+    local sub, subArg = rest:match("^(%S+)%s*(.*)$")
+    sub = (sub or ""):lower()
+    if sub == "clear" then
+      FI.Log:Clear()
+      FI:Print("Diagnostic log cleared.")
+    elseif sub == "live" then
+      FI.Log:SetLive(subArg)
+    else
+      FI.LogUI:Show(sub ~= "" and sub or nil)
     end
   elseif cmd == "buypopup" then
     if rest:lower() == "reset" then

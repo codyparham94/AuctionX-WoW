@@ -56,7 +56,7 @@ end
 -- What the game itself says: its rules, or the realm's name where there is one
 function M.Told() return fromRules() or M.RulesetFrom(GetRealmName()) end
 
-local function me() return UnitName("player") or "?" end
+local function me() return FI:Me() end
 
 -- This character's ruleset, or nil when it can't be told. When the game doesn't say, it's
 -- what it said last time (or what /axt data <ruleset> set) for this character.
@@ -135,6 +135,9 @@ local function fill(dst, src)
   return dst
 end
 
+-- (a record of AH mails that knows when each was sent, Ledger.lua)
+local function timed(x) return x.ts ~= nil and #x.ts == x.n end
+
 -- A trade's mail read into both copies is in both ledgers: it counts once
 local function mergeLedger(new, old)
   local byKind = {}
@@ -172,7 +175,21 @@ local function mergeLedger(new, old)
     for _, r in ipairs(recs) do
       local twin
       for _, o in ipairs(have) do if math.abs(o.t - r.t) <= SAME_MAIL then twin = o end end
-      if twin then twin.n = math.max(twin.n or 0, r.n or 0) else have[#have + 1] = r end
+      if twin and timed(twin) and timed(r) then
+        -- both know when each of their mails was sent: one time per mail, a mail read
+        -- into both copies once (counted by number, the record lost its times and its
+        -- mails were matched by count again, Ledger.lua)
+        local left = {}
+        for i, t in ipairs(twin.ts) do left[i] = t end
+        for _, t in ipairs(r.ts) do
+          local same
+          for i, o in ipairs(left) do
+            if math.abs(o - t) <= 30 then same = i; break end
+          end
+          if same then table.remove(left, same) else twin.ts[#twin.ts + 1] = t end
+        end
+        twin.n = #twin.ts
+      elseif twin then twin.n = math.max(twin.n or 0, r.n or 0) else have[#have + 1] = r end
     end
   end
   new.dealPicks = fill(new.dealPicks or {}, old.dealPicks or {})
@@ -181,6 +198,8 @@ local function mergeLedger(new, old)
   if new.lastInbox == 0 then new.lastInbox = nil end
   return new
 end
+
+M.MergeLedger = mergeLedger -- (for the tests)
 
 -- One character's own things, newer copy and older
 local MINE = {
@@ -359,9 +378,37 @@ function M:Gather(claim)
   return moved, left
 end
 
+-- Older versions kept your things under your first name alone, so two characters with
+-- the same first name (different surnames) shared one P&L, net worth, bank and so on.
+-- At login, what's under this character's first name moves to its whole name (the first
+-- of them to log in after the update takes it: what was shared can't be told apart).
+local RENAMED = { "wealth" }
+for name in pairs(MINE) do RENAMED[#RENAMED + 1] = name end
+function M.MoveToFullName()
+  local full, first = FI:Me(), FI:FirstName()
+  if full == first or full == "?" then return 0 end
+  local moved = 0
+  for _, realm in pairs(FI.db.realms or {}) do
+    if type(realm) == "table" then
+      for _, name in ipairs(RENAMED) do
+        local t = realm[name]
+        if type(t) == "table" and t[first] ~= nil and t[full] == nil then
+          t[full], t[first] = t[first], nil
+          moved = moved + 1
+        end
+      end
+      if realm.had and realm.had[first] and not realm.had[full] then realm.had[full], realm.had[first] = true, nil end
+    end
+  end
+  local rs = FI.db.rulesets
+  if rs and rs[first] ~= nil and rs[full] == nil then rs[full], rs[first] = rs[first], nil end
+  return moved
+end
+
 -- At login, before anything else reads saved data
 function M:Open()
   FI.db.rulesets = FI.db.rulesets or {}
+  M.MoveToFullName()
   local told, who = M.Told(), me()
   if told then
     local known = knownRuleset(who)

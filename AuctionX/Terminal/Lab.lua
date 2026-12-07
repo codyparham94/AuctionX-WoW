@@ -45,7 +45,7 @@ function LB:Series(itemID, now)
   if not it or not it.h then return nil end
   CUT = FI:CutRate() -- (the Profile tab tests without a Run)
   local tz = tzOffset(now)
-  local list = FI.History.CandleSeries(it, DAY, tz)
+  local list = FI.History.CandleSeries(it, DAY, tz, nil, now)
   -- one deposit lost a trade: an auction undercut once expires and is posted again
   -- (0 until a post of yours has taught AuctionX the deposit rate)
   local s = { days = {}, price = {}, sold = {}, dep = FI.Auctions and FI.Auctions:DepositEach(itemID) or 0 }
@@ -299,8 +299,9 @@ local function testItem(opts, id, now)
   else
     r = LB:BestWeekly(s, opts.buyDow, opts.sellDow)
   end
-  -- only strategies that made money on average are worth ranking
-  if not r or r.pct < LB.MIN_EDGE or r.wins / r.n < LB.MIN_WIN then return nil end
+  -- only strategies that made money on average are worth ranking: in gold too (a cheap
+  -- trade's big % can't hide a dear one's loss)
+  if not r or r.pct < LB.MIN_EDGE or r.wins / r.n < LB.MIN_WIN or r.profit <= 0 then return nil end
   local it = FI:Item(id)
   local st = it and FI.History.Stats(it, now)
   local spd = st and st.soldPerDay
@@ -318,6 +319,12 @@ worker:SetScript("OnUpdate", function()
   if not job then worker:Hide(); return end
   local stopAt = FI:WorkUntil(8)
   while true do
+    -- the market shown changed: this test's prices and cut were the other market's
+    if FI:Realm() ~= job.realm or FI:CutRate() ~= job.cut then
+      LB.running = nil
+      worker:Hide()
+      return
+    end
     job.i = job.i + 1
     local id = job.ids[job.i]
     if not id then
@@ -328,8 +335,15 @@ worker:SetScript("OnUpdate", function()
       FI:Fire("FI_LAB_DONE")
       return
     end
-    local ok, row = pcall(testItem, job.opts, id, job.now)
-    if ok and row then job.rows[#job.rows + 1] = row end
+    -- (an item without AuctionX Data's prices needs LB.MIN_DAYS points of its own:
+    -- checked here, a slice at a time, as reading a saved history unpacks it)
+    local it = job.own[id] and job.realm.items[id]
+    if it and not (it.h and #it.h >= FI.History.STRIDE * LB.MIN_DAYS) then
+      job.total = job.total - 1
+    else
+      local ok, row = pcall(testItem, job.opts, id, job.now)
+      if ok and row then job.rows[#job.rows + 1] = row end
+    end
     if debugprofilestop() > stopAt then return end
   end
 end)
@@ -353,24 +367,62 @@ function LB:Run(opts)
   for id in pairs(packed) do
     if type(id) == "number" and self:InBasket(id, opts.basket, extra) then ids[#ids + 1] = id end
   end
+  local own = {}
   for id, it in pairs(realm.items) do
-    if not packed[id] and it.h and #it.h >= FI.History.STRIDE * self.MIN_DAYS and self:InBasket(id, opts.basket, extra) then
+    if not packed[id] and FI.History.HasHistory(it) and self:InBasket(id, opts.basket, extra) then
       ids[#ids + 1] = id
+      own[id] = true
     end
   end
-  self.running = { opts = opts, ids = ids, i = 0, rows = {}, now = now, total = #ids }
+  -- (and the market it's for: a switch drops the test, see the worker)
+  self.running = { opts = opts, ids = ids, own = own, i = 0, rows = {}, now = now, total = #ids, realm = realm, cut = CUT }
   worker:Show()
 end
 
 ---How much history there is to test on: days and the first day, over the market's items
+local coverageCache
 function LB:Coverage()
   local realm = FI:Realm()
+  -- (walks every item: worked out again only after a scan or new data)
+  local c = coverageCache
+  local hour = math.floor(time() / 3600)
+  if c and c.realm == realm and c.scan == realm.lastScan and c.hour == hour and c.pack == FI.Pack:Time(realm) then return c.days, c.first end
+  local days, first = self:CoverageNow(realm)
+  coverageCache = { realm = realm, scan = realm.lastScan, hour = hour, pack = FI.Pack:Time(realm), days = days, first = first }
+  return days, first
+end
+-- The last time in a saved (packed) history, read without unpacking it: History.Pack
+-- writes each point's time as the change from the one before (the first in full), in
+-- base 36, so the last time is the sum of every STRIDE-th number. (Unpacking every
+-- item to read one time stalled the game and left every history unpacked.)
+local function lastPacked(s)
+  local stride, i, t = FI.History.STRIDE, 0, nil
+  for tok in s:gmatch("[^,]+") do
+    if i % stride == 0 then
+      local c, v = tok:byte(1), nil
+      if c == 33 then v = tonumber(tok:sub(2)) or 0 -- ("!": written in full)
+      elseif c == 45 then v = -(tonumber(tok:sub(2), 36) or 0)
+      else v = tonumber(tok, 36) or 0 end
+      t = (t or 0) + v
+    end
+    i = i + 1
+  end
+  return t
+end
+
+function LB:CoverageNow(realm)
   local first, last
+  local H = FI.History
   for _, it in pairs(realm.items) do
-    local h = it.h
-    if h and h[1] then
-      if not first or h[1] < first then first = h[1] end
-      local t = h[#h - FI.History.STRIDE + 1]
+    local h = rawget(it, "h")
+    local f, t
+    if type(h) == "table" then
+      if h[1] then f, t = h[1], h[#h - H.STRIDE + 1] end
+    elseif H.HasHistory(it) then
+      f, t = H.FirstTime(it), lastPacked(rawget(it, "hs"))
+    end
+    if f then
+      if not first or f < first then first = f end
       if not last or t > last then last = t end
     end
   end

@@ -58,13 +58,29 @@ local function moverRows(box, count)
       K.selected = self.recipeID
       K:Refresh()
     end)
+    r:SetScript("OnEnter", function(self)
+      local m = self.mover
+      if not m then return end
+      local soft = C.soft
+      local function money(v) return (v >= 0 and "+" or "-") .. FI.Coins(math.abs(v)) end
+      GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+      GameTooltip:AddLine(FI.Tr(m.row.name))
+      GameTooltip:AddDoubleLine(FI.Tr("7 days ago, at market prices"), FI.Tr(money(m.before)), soft[1], soft[2], soft[3], 1, 1, 1)
+      GameTooltip:AddDoubleLine(FI.Tr("Now, at market prices"), FI.Tr(money(m.before + m.delta)), soft[1], soft[2], soft[3], 1, 1, 1)
+      if m.row.profit then
+        GameTooltip:AddDoubleLine(FI.Tr("Now, at the cheapest listings"), FI.Tr(money(m.row.profit)), soft[1], soft[2], soft[3], 1, 1, 1)
+      end
+      GameTooltip:AddLine(FI.Tr("|cff9e998fProfit Now and Change compare market prices now and 7 days ago. The recipe list's profit is what the cheapest listings give now.|r"), 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
     box.rows[i] = r
   end
   box.empty = W.Text(box, 11, C.muted)
   box.empty:SetPoint("TOPLEFT", 14, -40)
   box.empty:SetPoint("RIGHT", -14, 0)
   box.empty:SetWordWrap(true)
-  box.empty:SetText("Needs a week of scans to compare against.")
+  box.empty:SetText(FI.Tr("Needs a week of scans to compare against."))
 end
 
 -- how many mover rows fit the panel (row i spans 34 + (i-1)*30 down to 28 below that,
@@ -87,13 +103,18 @@ local function fillMovers(box, list)
       r:Show()
       r.recipeID = m.row.recipeID
       r.icon:SetTexture(FI:ItemIcon(m.row.rec.o))
-      r.name:SetText(m.row.name)
+      r.name:SetText(FI.Tr(m.row.name))
       r.name:SetTextColor(FI:ItemQualityColor(m.row.rec.o))
-      local cNow = FI.ChangeColor(m.row.profit)
-      r.now:SetText((m.row.profit >= 0 and "+" or "") .. FI.Coins(m.row.profit))
+      -- Profit Now is the change's own "now" (market prices, as 7 days ago): next to it,
+      -- the recipe list's profit (the cheapest listings now) showed a profit that had
+      -- fallen as "Getting More Profitable". That one is in the tooltip.
+      local nowP = m.before + m.delta
+      r.mover = m
+      local cNow = FI.ChangeColor(nowP)
+      r.now:SetText(FI.Tr((nowP >= 0 and "+" or "") .. FI.Coins(nowP)))
       r.now:SetTextColor(cNow[1], cNow[2], cNow[3])
       local c = FI.ChangeColor(m.delta)
-      r.delta:SetText((m.delta >= 0 and "+" or "") .. FI.Coins(m.delta))
+      r.delta:SetText(FI.Tr((m.delta >= 0 and "+" or "") .. FI.Coins(m.delta)))
       r.delta:SetTextColor(c[1], c[2], c[3])
     else
       r:Hide()
@@ -147,9 +168,9 @@ function K:BuildOverview(tab)
     b:EnableMouse(true)
     b:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
-      GameTooltip:AddLine(date("%A %b %d", self.day.t), 1, 1, 1)
-      GameTooltip:AddDoubleLine("Median margin", self.day.margin and FI.Percent(self.day.margin) or "-", 0.7, 0.7, 0.7, 1, 1, 1)
-      GameTooltip:AddDoubleLine("Recipes priced", self.day.n, 0.7, 0.7, 0.7, 1, 1, 1)
+      GameTooltip:AddLine(FI.Tr(date("%A %b %d", self.day.t)), 1, 1, 1)
+      GameTooltip:AddDoubleLine(FI.Tr("Median margin"), FI.Tr(self.day.margin and FI.Percent(self.day.margin) or "-"), 0.7, 0.7, 0.7, 1, 1, 1)
+      GameTooltip:AddDoubleLine(FI.Tr("Recipes priced"), FI.Tr(self.day.n), 0.7, 0.7, 0.7, 1, 1, 1)
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -161,7 +182,7 @@ function K:BuildOverview(tab)
   f.chartEmpty = W.Text(chart, 12, C.muted)
   f.chartEmpty:SetPoint("CENTER", plot, "CENTER")
   f.chartEmpty:SetJustifyH("CENTER")
-  f.chartEmpty:SetText("Builds up as you scan over the next days.")
+  f.chartEmpty:SetText(FI.Tr("Builds up as you scan over the next days."))
 
   -- by profession
   local profs = section(f, "By Profession")
@@ -195,12 +216,12 @@ function K:BuildOverview(tab)
     end
     r:SetScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
-      GameTooltip:AddLine(self.prof or "")
+      GameTooltip:AddLine(FI.Tr(self.prof or ""))
       if self.bestData then
-        GameTooltip:AddDoubleLine("Best recipe", self.bestData.name, C.soft[1], C.soft[2], C.soft[3], 1, 1, 1)
-        if self.bestData.margin then GameTooltip:AddDoubleLine("Its margin", FI.Percent(self.bestData.margin), C.soft[1], C.soft[2], C.soft[3], C.up[1], C.up[2], C.up[3]) end
+        GameTooltip:AddDoubleLine(FI.Tr("Best recipe"), FI.Tr(self.bestData.name), C.soft[1], C.soft[2], C.soft[3], 1, 1, 1)
+        if self.bestData.margin then GameTooltip:AddDoubleLine(FI.Tr("Its margin"), FI.Tr(FI.Percent(self.bestData.margin)), C.soft[1], C.soft[2], C.soft[3], C.up[1], C.up[2], C.up[3]) end
       end
-      GameTooltip:AddLine("|cff9e998fClick to see these recipes.|r")
+      GameTooltip:AddLine(FI.Tr("|cff9e998fClick to see these recipes.|r"))
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
@@ -224,7 +245,7 @@ function K:BuildOverview(tab)
   f.profEmpty:SetPoint("TOPLEFT", 14, -40)
   f.profEmpty:SetPoint("RIGHT", -14, 0)
   f.profEmpty:SetWordWrap(true)
-  f.profEmpty:SetText("Open each of your profession windows once so AuctionX learns your recipes.")
+  f.profEmpty:SetText(FI.Tr("Open each of your profession windows once so AuctionX learns your recipes."))
 
   -- movers
   local up = section(f, "Getting More Profitable (vs. 7 Days Ago)")
@@ -256,20 +277,20 @@ function K:RefreshOverview()
 
   -- cards
   local c = f.cards
-  c[1].value:SetText(FI.Number(o.known))
-  c[1].sub:SetText(("%d with all prices known"):format(o.priced))
-  c[2].value:SetText(FI.Number(o.profitable))
+  c[1].value:SetText(FI.Tr(FI.Number(o.known)))
+  c[1].sub:SetText(FI.Tr(("%d with all prices known"):format(o.priced)))
+  c[2].value:SetText(FI.Tr(FI.Number(o.profitable)))
   c[2].value:SetTextColor(C.up[1], C.up[2], C.up[3])
-  c[2].sub:SetText(o.priced > 0 and ("%d%% of priced recipes"):format(math.floor(o.profitable / o.priced * 100 + 0.5)) or "")
+  c[2].sub:SetText(FI.Tr(o.priced > 0 and ("%d%% of priced recipes"):format(math.floor(o.profitable / o.priced * 100 + 0.5)) or ""))
   local mc = FI.ChangeColor(o.medianMargin)
-  c[3].value:SetText(o.medianMargin and FI.Percent(o.medianMargin) or "-")
+  c[3].value:SetText(FI.Tr(o.medianMargin and FI.Percent(o.medianMargin) or "-"))
   c[3].value:SetTextColor(mc[1], mc[2], mc[3])
-  c[3].sub:SetText(o.best and ("Best: %s (%s)"):format(o.best.name, FI.Percent(o.best.margin or 0)) or "")
-  c[4].value:SetText(FI.Coins(o.pool))
+  c[3].sub:SetText(FI.Tr(o.best and ("Best: %s (%s)"):format(o.best.name, FI.Percent(o.best.margin or 0)) or ""))
+  c[4].value:SetText(FI.Tr(FI.Coins(o.pool)))
   c[4].value:SetTextColor(C.text[1], C.text[2], C.text[3])
-  c[4].sub:SetText("a day at today's sales pace")
-  c[5].value:SetText(FI.Coins(o.sold7))
-  c[5].sub:SetText("AH sales of items you can craft")
+  c[4].sub:SetText(FI.Tr("a day at today's sales pace"))
+  c[5].value:SetText(FI.Tr(FI.Coins(o.sold7)))
+  c[5].sub:SetText(FI.Tr("AH sales of items you can craft"))
 
   -- chart
   local plot = f.plot
@@ -295,7 +316,7 @@ function K:RefreshOverview()
     local label = f.dayLabels[i]
     label:ClearAllPoints()
     label:SetPoint("TOP", plot, "BOTTOMLEFT", x + bw / 2, -6)
-    label:SetText(i == 14 and "today" or date("%d", d.t))
+    label:SetText(FI.Tr(i == 14 and "today" or date("%d", d.t)))
     if d.margin then
       local h = math.max(2, math.abs(d.margin) / maxAbs * (span - 4))
       local col = d.margin >= 0 and C.up or C.down
@@ -323,15 +344,15 @@ function K:RefreshOverview()
     if p then
       r:Show()
       r.prof = p.name
-      r.name:SetText(p.name)
+      r.name:SetText(FI.Tr(p.name))
       r.bestData = p.best
-      r.cells[1]:SetText(p.known)
-      r.cells[2]:SetText(p.profitable)
+      r.cells[1]:SetText(FI.Tr(p.known))
+      r.cells[2]:SetText(FI.Tr(p.profitable))
       r.cells[2]:SetTextColor(C.up[1], C.up[2], C.up[3])
       local pc = FI.ChangeColor(p.medianMargin)
-      r.cells[3]:SetText(p.medianMargin and FI.Percent(p.medianMargin) or "-")
+      r.cells[3]:SetText(FI.Tr(p.medianMargin and FI.Percent(p.medianMargin) or "-"))
       r.cells[3]:SetTextColor(pc[1], pc[2], pc[3])
-      r.cells[4]:SetText(FI.Coins(p.pool))
+      r.cells[4]:SetText(FI.Tr(FI.Coins(p.pool)))
       r.cells[4]:SetTextColor(C.text[1], C.text[2], C.text[3])
     else
       r:Hide()
@@ -343,7 +364,7 @@ function K:RefreshOverview()
   local ups, downs = {}, {}
   for _, m in ipairs(o.movers) do if m.delta > 0 then ups[#ups + 1] = m end end
   for i = #o.movers, 1, -1 do if o.movers[i].delta < 0 then downs[#downs + 1] = o.movers[i] end end
-  local nowOf = function(m) return m.row and m.row.profit end
+  local nowOf = function(m) return m.before + m.delta end -- (the Profit Now shown)
   W.SortRows(ups, self.upSort.sort, self.upSort.dir, self.upSort.sort == "now" and nowOf or nil)
   W.SortRows(downs, self.downSort.sort, self.downSort.dir, self.downSort.sort == "now" and nowOf or nil)
   fillMovers(f.up, ups)

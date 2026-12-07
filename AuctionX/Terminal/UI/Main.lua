@@ -19,20 +19,27 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 -- auction house pages and AuctionX's own ("ax:<key>" = AX.SelectTab(key), all shown
 -- in the "ax" page: Crafts.lua and its panels) in one list.
 UI.GROUPS = {
-  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "loot", "Loot" }, { "lab", "Lab" } } },
+  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "arbitrage", "Arbitrage" }, { "darkmoon", "Darkmoon" }, { "loot", "Loot" }, { "lab", "Lab" } } },
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "disenchanting", "Disenchanting" },
     { "upgrades", "Gear Upgrades" } } },
-  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "gains", "Gains" }, { "bank", "Bank" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" },
+  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "gains", "Gains" }, { "bank", "Bank" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" }, { "income", "Income" },
     { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
 }
 UI.lastAX = "ax:crafts" -- the AuctionX page /ax opens
 
 local function savePosition(f)
   if f.docked then return end
-  local point, _, relPoint, x, y = f:GetPoint(1)
-  FI.db.window = { point = point, relPoint = relPoint, x = x, y = y }
+  local left, top = f:GetLeft(), f:GetTop()
+  if not left or not top then return end
+  local fScale = f.GetEffectiveScale and f:GetEffectiveScale()
+  local uiScale = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+  local ratio = (fScale and fScale > 0 and uiScale) and (uiScale / fScale) or 1
+  local uiLeft = (UIParent and UIParent.GetLeft and UIParent:GetLeft() or 0) * ratio
+  local uiBottom = (UIParent and UIParent.GetBottom and UIParent:GetBottom() or 0) * ratio
+  local spot = { point = "TOPLEFT", relPoint = "BOTTOMLEFT", x = math.floor(left - uiLeft + 0.5), y = math.floor(top - uiBottom + 0.5) }
+  FI.db.window = spot
 end
 
 local function restorePosition(f)
@@ -96,7 +103,7 @@ local function window()
   _G.AuctionXTerminalFrame = f
   W.Shadow(f)
   local title = W.Text(f, 13, C.gold)
-  title:SetText("AuctionX")
+  title:SetText(FI.Tr("AuctionX"))
   title:SetPoint("TOP", 0, -5)
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 0, 0)
@@ -243,6 +250,7 @@ function UI:Build()
   upd:SetSize(170, 16)
   upd:SetFrameLevel(titleBar:GetFrameLevel() + 2)
   local updText = W.Text(upd, 11, C.up)
+  if W.win95 then updText.raw = true; updText:SetTextColor(1, 1, 0) end -- (on the navy title bar)
   updText:SetPoint("RIGHT")
   updText:SetJustifyH("RIGHT")
   upd.text = updText
@@ -258,9 +266,8 @@ function UI:Build()
   upd:Hide()
   self.updateNote = upd
 
-  -- Options, in the title bar beside the portrait. The game's frame draws its border
-  -- and title strip from child frames with high levels of their own, so the button
-  -- goes above the highest of them or the title strip covers it.
+  -- What sits in the title bar goes above the game's own pieces of it: the game's frame
+  -- draws its border and title strip from child frames with high levels of their own.
   local top = titleBar:GetFrameLevel() + 2
   for _, key in ipairs({ "NineSlice", "TitleContainer", "CloseButton" }) do
     local part = f[key]
@@ -355,7 +362,7 @@ function UI:Build()
 
   -- The sidebar, down the left side: which tab to show
   local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end)
-  local edge = f.native and 4 or 1
+  local edge = f.native and 4 or W.win95 and 3 or 1
   side:SetPoint("TOPLEFT", edge, -self.TOP)
   side:SetPoint("BOTTOMLEFT", edge, edge)
   self.sidebar = side
@@ -373,7 +380,7 @@ function UI:Build()
   else
     body = CreateFrame("Frame", nil, f)
     body:SetPoint("TOPLEFT", side, "TOPRIGHT", 1, 0)
-    body:SetPoint("BOTTOMRIGHT", -1, 1)
+    body:SetPoint("BOTTOMRIGHT", W.win95 and -3 or -1, W.win95 and 3 or 1)
   end
   body.isPanel = true
   self.body = body
@@ -382,7 +389,7 @@ function UI:Build()
   local verText = W.Text(side, W.SIZE.hint, C.muted)
   verText:SetPoint("BOTTOMLEFT", 9, 8)
   local version = FI.version or "dev"
-  verText:SetText(version:match("^%d") and ("v" .. version) or version)
+  verText:SetText(FI.Tr(version:match("^%d") and ("v" .. version) or version))
 
   -- Header row: scan status, market picker and scan button, on the right
   local head = CreateFrame("Frame", nil, f)
@@ -406,9 +413,9 @@ function UI:Build()
   if market.HookScript then
     market:HookScript("OnEnter", function(b)
       GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
-      GameTooltip:AddLine("Which auction house's prices to show")
-      GameTooltip:AddLine("Your faction's AH and the neutral one (Booty Bay, Gadgetzan, Everlook) are separate markets with their own prices. Scans are kept apart; at a neutral AH this switches by itself.", 1, 1, 1, true)
-      GameTooltip:AddLine("Your P&L, recipes, watchlist and the leaderboard are the same in both.", 0.7, 0.7, 0.7, true)
+      GameTooltip:AddLine(FI.Tr("Which auction house's prices to show"))
+      GameTooltip:AddLine(FI.Tr("Your faction's AH and the neutral one (Booty Bay, Gadgetzan, Everlook) are separate markets with their own prices. Scans are kept apart; at a neutral AH this switches by itself."), 1, 1, 1, true)
+      GameTooltip:AddLine(FI.Tr("Your P&L, recipes, watchlist and the leaderboard are the same in both."), 0.7, 0.7, 0.7, true)
       GameTooltip:Show()
     end)
     market:HookScript("OnLeave", GameTooltip_Hide)
@@ -503,10 +510,14 @@ function UI:Build()
   page("upgrades", FI.UpgradesTab)
   page("disenchanting", FI.DisenchantingTab)
   page("ledger", FI.LedgerTab)
+  page("arbitrage", FI.ArbitrageTab)
+  page("darkmoon", FI.DarkmoonTab)
+  page("income", FI.IncomeTab)
 
   -- The game's open and close sounds. f.quiet skips them when the window opens and
   -- closes along with the Auction House, which plays its own.
   f:HookScript("OnShow", function()
+    UI.opened = true -- (Ledger keeps the P&L worked out ahead from now on)
     if not f.quiet then W.Sound("IG_CHARACTER_INFO_OPEN") end
     f.quiet = nil
     UI:UpdateStatus()
@@ -552,8 +563,8 @@ function UI:Build()
   end)
   grip:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Drag to resize")
-    GameTooltip:AddLine("|cff9e998f/axt scale 0.9 makes everything smaller|r", 1, 1, 1)
+    GameTooltip:AddLine(FI.Tr("Drag to resize"))
+    GameTooltip:AddLine(FI.Tr("|cff9e998f/axt scale 0.9 makes everything smaller|r"), 1, 1, 1)
     GameTooltip:Show()
   end)
   grip:SetScript("OnLeave", GameTooltip_Hide)
@@ -561,7 +572,12 @@ function UI:Build()
   f:SetScript("OnSizeChanged", function() FI:Debounce("relayout", 0.1, function() UI:Relayout() end) end)
 
   restorePosition(f)
-  self:Show("overview", true)
+  -- The Overview is the tab until another is picked. Not drawn here: every way in
+  -- (/axt, the minimap button, an item's chart, the AH) goes on to UI:Show, which draws
+  -- the tab it shows (the Overview was drawn twice on the first open).
+  self.current = "overview"
+  self:Tab("overview"):Show()
+  self.sidebar:Select("overview")
   return f
 end
 
@@ -590,10 +606,10 @@ function UI:UpdateStatus()
     if q > 0 then text = text .. "  ·  sharing" end
     color = (realm.lastScan > 0 and time() - realm.lastScan < 3600) and C.up or C.muted
   end
-  self.status:SetText(text)
+  self.status:SetText(FI.Tr(text))
   self.statusDot:SetColorTexture(color[1], color[2], color[3], 1)
   local newer = FI.Sync and FI.Sync:UpdateAvailable()
-  if newer then self.updateNote.text:SetText(("Update available: %s"):format(newer)) end
+  if newer then self.updateNote.text:SetText(FI.Tr(("Update available: %s"):format(newer))) end
   self.updateNote:SetShown(newer ~= nil)
   -- the dot sits just left of the text, however long it is
   local w = math.min(self.status:GetStringWidth() or 0, self.status:GetWidth() or 0)
@@ -713,8 +729,15 @@ function UI:ToggleAX()
   self:Show(self.lastAX)
 end
 
+---A tab's frame (every page is built with the window)
+function UI:Tab(name)
+  self:Build()
+  return self.tabs[name]
+end
+
 function UI:ShowItem(itemID)
   self:Build()
+  self:Tab("chart")
   if itemID then FI.ChartTab:SetItem(itemID) end
   self:Show("chart")
 end
@@ -898,15 +921,17 @@ function UI:FindLayoutProblems(root)
 end
 
 local CHECKS = {
-  { "overview" }, { "deals", "Deals", function(v) FI.DealsTab.view = v end }, { "deals", "Resets", function(v) FI.DealsTab.view = v end },
+  { "overview" }, { "deals", "Deals", function(v) FI.DealsTab.view = v end }, { "deals", "Resets", function(v) FI.DealsTab.view = v end }, { "arbitrage" }, { "darkmoon" },
   { "lab", "Weekly flip", function(v) FI.LabTab.strategy = "weekly" end }, { "lab", "Buy the dip", function(v) FI.LabTab.strategy = "dip" end },
-  { "loot", "Items", function(v) FI.LootTab.view = v end }, { "loot", "Dungeons", function(v) FI.LootTab.view = v end },
+  { "loot" },
   { "chart", "Chart", function(v) FI.ChartTab.view = v end }, { "chart", "Profile", function(v) FI.ChartTab.view = v end },
   { "craft", "Overview", function(v) FI.CraftTab.view = v end }, { "craft", "Recipes", function(v) FI.CraftTab.view = v end },
   { "pnl", "Summary", function(v) FI.PnLTab.view = v end }, { "pnl", "Positions", function(v) FI.PnLTab.view = v end },
   { "ledger", "Trades", function(v) FI.LedgerTab.view = v end }, { "ledger", "By item", function(v) FI.LedgerTab.view = v end },
   { "auctions" }, { "disenchanting" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
   { "gains" }, { "bank" },
+  { "income", "Income", function(v) FI.IncomeTab.view = v end }, { "income", "Trades", function(v) FI.IncomeTab.view = v end },
+  { "income", "Players", function(v) FI.IncomeTab.view = v end }, { "income", "Week", function(v) FI.IncomeTab.view = v end },
 }
 
 function UI:CheckLayout()
@@ -915,15 +940,16 @@ function UI:CheckLayout()
   self:Build()
   local f = self.frame
   local w, h, tab = f:GetWidth(), f:GetHeight(), self.current
-  local views = { loot = FI.LootTab.view, craft = FI.CraftTab.view, pnl = FI.PnLTab.view, ledger = FI.LedgerTab.view,
-    lab = FI.LabTab.strategy, chart = FI.ChartTab.view, deals = FI.DealsTab.view, worth = FI.PortfolioTab.view }
+  local views = { craft = FI.CraftTab.view, pnl = FI.PnLTab.view, ledger = FI.LedgerTab.view,
+    lab = FI.LabTab.strategy, chart = FI.ChartTab.view, deals = FI.DealsTab.view, worth = FI.PortfolioTab.view, income = FI.IncomeTab.view }
   FI:Print("Checking the layout of every tab at the smallest window size...")
   self:Show(tab)
   f:SetSize(self.MIN_W, self.MIN_H)
   local found, n, i = {}, 0, 0
   local function finish()
-    FI.LootTab.view, FI.CraftTab.view, FI.PnLTab.view, FI.LedgerTab.view = views.loot, views.craft, views.pnl, views.ledger
+    FI.CraftTab.view, FI.PnLTab.view, FI.LedgerTab.view = views.craft, views.pnl, views.ledger
     FI.LabTab.strategy, FI.ChartTab.view, FI.DealsTab.view, FI.PortfolioTab.view = views.lab, views.chart, views.deals, views.worth
+    FI.IncomeTab.view = views.income
     f:SetSize(w, h)
     self:Show(tab)
     self.checking = nil

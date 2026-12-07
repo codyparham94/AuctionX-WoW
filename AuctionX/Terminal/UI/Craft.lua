@@ -19,7 +19,7 @@ local COLS = {
   { key = "sell", label = "AH Price", r = -276 },
   { key = "profit", label = "Profit*", r = -184 },
   { key = "margin", label = "Margin", r = -100 },
-  { key = "sold", label = "Sold/Day", r = -14 },
+  { key = "sold", label = "Volume", r = -14 },
 }
 local NAME_RIGHT = -440
 
@@ -53,8 +53,14 @@ local function costText(row)
   end
   return FI.Coins(row.cost)
 end
+-- sold a day: one decimal under 10, as Deals shows it (0.4 a day read "0")
+local function perDay(n)
+  if n > 0 and n < 0.05 then return "<0.1" end
+  if n < 10 then return (("%.1f"):format(n):gsub("%.0$", "")) end
+  return FI.Number(n)
+end
 local function setCost(cell, row)
-  if row.missing > 0 then cell:SetText(costText(row)) else cell:SetMoney(row.cost) end
+  if row.missing > 0 then cell:SetText(FI.Tr(costText(row))) else cell:SetMoney(row.cost) end
 end
 
 -- The list shows recipes; a clicked recipe expands in place to show its reagents
@@ -116,8 +122,9 @@ local function makeRow(parent)
     if id then
       GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
       GameTooltip:SetItemByID(id)
-      if self.e.kind == "recipe" then K:AddBreakdown(self.e.row) end
-      GameTooltip:AddLine(self.e.kind == "recipe" and "|cff9e998fClick to show what it takes to craft.|r" or "|cff9e998fClick to open its chart.|r")
+      if self.e.kind == "recipe" then K:AddBreakdown(self.e.row)
+      elseif self.e.kind == "reagent" then K:AddReagentTip(self.e.g) end
+      GameTooltip:AddLine(FI.Tr(self.e.kind == "recipe" and "|cff9e998fClick to show what it takes to craft.|r" or "|cff9e998fClick to open its chart.|r"))
       GameTooltip:Show()
     end
   end)
@@ -149,7 +156,7 @@ function K:AddBreakdown(row)
   local soft = C.soft
   local function line(l, v, c)
     c = c or C.text
-    GameTooltip:AddDoubleLine(l, v, soft[1], soft[2], soft[3], c[1], c[2], c[3])
+    GameTooltip:AddDoubleLine(FI.Tr(l), FI.Tr(v), soft[1], soft[2], soft[3], c[1], c[2], c[3])
   end
   GameTooltip:AddLine(" ")
   if row.noSell then
@@ -166,24 +173,39 @@ function K:AddBreakdown(row)
     line("Profit", (row.profit >= 0 and "+" or "-") .. FI.Coins(math.abs(row.profit)), row.profit >= 0 and C.up or C.down)
   end
   if row.sellFrom == "TSM" then
-    GameTooltip:AddLine(("AuctionX has no recent price for it, so this is TradeSkillMaster's %s."):format(FI.TSM:Source()), C.gold[1], C.gold[2], C.gold[3], true)
+    GameTooltip:AddLine(FI.Tr(("AuctionX has no recent price for it, so this is TradeSkillMaster's %s."):format(FI.TSM:Source())), C.gold[1], C.gold[2], C.gold[3], true)
   end
   if row.unlisted then
-    GameTooltip:AddLine(("None listed in your latest scan: this is the last price seen (%s ago)."):format(age(row.sellT)), C.gold[1], C.gold[2], C.gold[3], true)
+    GameTooltip:AddLine(FI.Tr(("None listed in your latest scan: this is the last price seen (%s ago)."):format(age(row.sellT))), C.gold[1], C.gold[2], C.gold[3], true)
   elseif row.sellT and time() - row.sellT > 86400 then
-    GameTooltip:AddLine(("Its price is %s old: scan the AH for a current one."):format(age(row.sellT)), C.gold[1], C.gold[2], C.gold[3], true)
+    GameTooltip:AddLine(FI.Tr(("Its price is %s old: scan the AH for a current one."):format(age(row.sellT))), C.gold[1], C.gold[2], C.gold[3], true)
   end
   if (row.unlistedMats or 0) > 0 then
-    GameTooltip:AddLine("A material wasn't listed in your latest scan: its cost is the last price seen.", C.gold[1], C.gold[2], C.gold[3], true)
+    GameTooltip:AddLine(FI.Tr("A material wasn't listed in your latest scan: its cost is the last price seen."), C.gold[1], C.gold[2], C.gold[3], true)
   end
   for _, g in ipairs(row.reagents) do
     if g.how and g.how ~= "listings" and g.how ~= "market" then
-      GameTooltip:AddLine(("%s: price from %s%s, not your own scan."):format(FI:ItemName(g.id), g.how,
+      GameTooltip:AddLine(FI.Tr(("%s: price from %s%s, not your own scan."):format(FI:ItemName(g.id), g.how,
         g.how == "Auctionator" and " (the lowest listing it saw that day)"
-        or g.how == "TSM" and (" (" .. FI.TSM:Source() .. ")") or ""), C.gold[1], C.gold[2], C.gold[3], true)
+        or g.how == "TSM" and (" (" .. FI.TSM:Source() .. ")") or "")), C.gold[1], C.gold[2], C.gold[3], true)
     end
   end
-  GameTooltip:AddLine("|cff9e998f/axt price <item> shows where any price comes from.|r")
+  GameTooltip:AddLine(FI.Tr("|cff9e998f/axt price <item> shows where any price comes from.|r"))
+end
+
+function K:AddReagentTip(g)
+  local vendor, vendorFrom = FI.Crafting:VendorPrice(g.id)
+  if not vendor then return end
+  local ah = (g.src == "ah") and g.price or FI.Crafting:AHPrice(g.id, g.qty)
+  GameTooltip:AddLine(" ")
+  if ah then
+    GameTooltip:AddLine(FI.Tr(("Vendor %s, AH %s: the cheaper one counts"):format(FI.Coins(vendor), FI.Coins(ah))), C.soft[1], C.soft[2], C.soft[3], true)
+  else
+    GameTooltip:AddLine(FI.Tr(("Vendor %s"):format(FI.Coins(vendor))), C.soft[1], C.soft[2], C.soft[3])
+  end
+  if vendorFrom == "listed" then
+    GameTooltip:AddLine(FI.Tr("Built-in vendor price. Open the vendor once and AuctionX reads your own."), C.muted[1], C.muted[2], C.muted[3], true)
+  end
 end
 
 local function updateRecipe(r, row)
@@ -197,21 +219,21 @@ local function updateRecipe(r, row)
   r.icon:SetSize(20, 20)
   r.icon:SetTexture(FI:ItemIcon(row.rec.o))
   local made = row.rec.n > 1 and ("  |cff9e998fx%s|r"):format(row.rec.n % 1 == 0 and row.rec.n or ("%.1f"):format(row.rec.n)) or ""
-  r.name:SetText(row.name .. made .. staleNote(row))
+  r.name:SetText(FI.Tr(row.name .. made .. staleNote(row)))
   r.name:SetTextColor(FI:ItemQualityColor(row.rec.o))
   setCost(r.cells.cost, row)
-  if row.noSell then r.cells.sell:SetText("|cff9e998fno AH data|r") else r.cells.sell:SetMoney(row.ahValue) end
+  if row.noSell then r.cells.sell:SetText(FI.Tr("|cff9e998fno AH data|r")) else r.cells.sell:SetMoney(row.ahValue) end
   local c = FI.ChangeColor(row.profit)
   if row.complete then
     r.cells.profit:SetMoney(row.profit, true)
     setColor(r.cells.profit, c)
-    r.cells.margin:SetText(row.margin and FI.Percent(row.margin) or "-")
+    r.cells.margin:SetText(FI.Tr(row.margin and FI.Percent(row.margin) or "-"))
     setColor(r.cells.margin, c)
   else
     r.cells.profit:SetText("-"); setColor(r.cells.profit, C.muted)
     r.cells.margin:SetText("-"); setColor(r.cells.margin, C.muted)
   end
-  r.cells.sold:SetText(row.soldPerDay and FI.Number(row.soldPerDay) or "-")
+  r.cells.sold:SetText(FI.Tr(row.soldPerDay and perDay(row.soldPerDay) or "-"))
   setColor(r.cells.sold, C.text)
 end
 
@@ -225,11 +247,11 @@ local function updateReagent(r, g)
   r.icon:SetPoint("LEFT", 50, 0)
   r.icon:SetSize(16, 16)
   r.icon:SetTexture(FI:ItemIcon(g.id))
-  r.name:SetText(("%s  |cff9e998fx%s|r"):format(FI:ItemName(g.id), g.qty))
+  r.name:SetText(FI.Tr(("%s  |cff9e998fx%s|r"):format(FI:ItemName(g.id), g.qty)))
   r.name:SetTextColor(FI:ItemQualityColor(g.id))
   clearCells(r)
   if g.price then
-    r.cells.cost:SetText(FI.Coins(g.price) .. " ea")
+    r.cells.cost:SetText(FI.Tr(FI.Coins(g.price) .. " ea"))
     setColor(r.cells.cost, C.soft)
     local where = g.src == "vendor" and "Vendor" or g.how == "TSM" and "TSM"
       or ((g.how == "Auctionator" or g.how == "import") and "Auctionator" or "AH")
@@ -238,12 +260,12 @@ local function updateReagent(r, g)
       if g.unlisted then where = "AH · none now"
       elseif stale then where = "AH · " .. age(g.t) .. " old" end
     end
-    r.cells.sell:SetText(where)
+    r.cells.sell:SetText(FI.Tr(where))
     setColor(r.cells.sell, stale and C.gold or C.muted)
     r.cells.profit:SetMoney(g.price * g.qty)
     setColor(r.cells.profit, C.soft)
   else
-    r.cells.cost:SetText("no price yet")
+    r.cells.cost:SetText(FI.Tr("no price yet"))
     setColor(r.cells.cost, C.muted)
     r.cells.profit:SetText("?")
     setColor(r.cells.profit, C.muted)
@@ -261,19 +283,19 @@ local function updateTotal(r, row)
   r.icon:SetSize(16, 16)
   r.icon:SetTexture(nil)
   clearCells(r)
-  r.name:SetText(row.noSell and "|cff9e998fTotal to craft|r"
-    or ("|cff9e998fTotal to craft  ·  you get %s after the %s AH cut|r"):format(FI.Coins(row.sell), FI:CutText()))
+  r.name:SetText(FI.Tr(row.noSell and "|cff9e998fTotal to craft|r"
+    or ("|cff9e998fTotal to craft  ·  you get %s after the %s AH cut|r"):format(FI.Coins(row.sell), FI:CutText())))
   setCost(r.cells.cost, row)
   setColor(r.cells.cost, C.text)
-  if row.noSell then r.cells.sell:SetText("|cff9e998fno AH data|r") else r.cells.sell:SetMoney(row.ahValue) end
+  if row.noSell then r.cells.sell:SetText(FI.Tr("|cff9e998fno AH data|r")) else r.cells.sell:SetMoney(row.ahValue) end
   if row.complete then
     local c = FI.ChangeColor(row.profit)
     r.cells.profit:SetMoney(row.profit, true)
     setColor(r.cells.profit, c)
-    r.cells.margin:SetText(row.margin and FI.Percent(row.margin) or "-")
+    r.cells.margin:SetText(FI.Tr(row.margin and FI.Percent(row.margin) or "-"))
     setColor(r.cells.margin, c)
   else
-    r.cells.profit:SetText(row.missing > 0 and "needs prices" or "-")
+    r.cells.profit:SetText(FI.Tr(row.missing > 0 and "needs prices" or "-"))
     setColor(r.cells.profit, C.muted)
   end
 end
@@ -337,7 +359,7 @@ local function buildDetail(tab)
   for i, label in ipairs(labels) do
     local l = W.Text(d, 12, C.soft)
     l:SetPoint("TOPLEFT", 14, -84 - 8 * 28 - 14 - (i - 1) * 22)
-    l:SetText(label)
+    l:SetText(FI.Tr(label))
     local v = W.Text(d, 13, C.text, true)
     v:SetPoint("TOPRIGHT", -14, -84 - 8 * 28 - 14 - (i - 1) * 22)
     v:SetJustifyH("RIGHT")
@@ -361,7 +383,7 @@ local function buildDetail(tab)
   d.empty:SetPoint("TOPLEFT", 14, -16)
   d.empty:SetPoint("RIGHT", -14, 0)
   d.empty:SetWordWrap(true)
-  d.empty:SetText("Click a recipe to see its reagents and where each price comes from.")
+  d.empty:SetText(FI.Tr("Click a recipe to see its reagents and where each price comes from."))
 end
 
 function K:ShowDetail(row)
@@ -377,30 +399,30 @@ function K:ShowDetail(row)
     return
   end
   d.icon:SetTexture(FI:ItemIcon(row.rec.o))
-  d.name:SetText(row.name)
+  d.name:SetText(FI.Tr(row.name))
   d.name:SetTextColor(FI:ItemQualityColor(row.rec.o))
-  d.sub:SetText(("%s  ·  makes %s"):format(row.prof, row.rec.n))
+  d.sub:SetText(FI.Tr(("%s  ·  makes %s"):format(row.prof, row.rec.n)))
   for i, l in ipairs(d.lines) do
     local g = row.reagents[i]
     if g then
       l:Show()
       l.icon:SetTexture(FI:ItemIcon(g.id))
-      l.name:SetText(("%s x%d"):format(FI:ItemName(g.id), g.qty))
-      l.src:SetText(g.src == "vendor" and "Vendor" or (g.src == "ah" and (g.unlisted and "AH · none now"
-        or (g.t and time() - g.t > 86400 and ("AH · " .. age(g.t) .. " old")) or "AH") or "No price"))
-      l.price:SetText(g.price and FI.Coins(g.price * g.qty) or "-")
+      l.name:SetText(FI.Tr(("%s x%d"):format(FI:ItemName(g.id), g.qty)))
+      l.src:SetText(FI.Tr(g.src == "vendor" and "Vendor" or (g.src == "ah" and (g.unlisted and "AH · none now"
+        or (g.t and time() - g.t > 86400 and ("AH · " .. age(g.t) .. " old")) or "AH") or "No price")))
+      l.price:SetText(FI.Tr(g.price and FI.Coins(g.price * g.qty) or "-"))
     else
       l:Hide()
     end
   end
-  d.totals[1]:SetText(costText(row))
-  d.totals[2]:SetText(row.noSell and "no AH data" or (FI.Coins(row.ahValue) .. " = " .. FI.Coins(row.sell)))
+  d.totals[1]:SetText(FI.Tr(costText(row)))
+  d.totals[2]:SetText(FI.Tr(row.noSell and "no AH data" or (FI.Coins(row.ahValue) .. " = " .. FI.Coins(row.sell))))
   if row.complete then
     local c = FI.ChangeColor(row.profit)
-    d.totals[3]:SetText(("%s%s  (%s)"):format(row.profit >= 0 and "+" or "", FI.Coins(row.profit), row.margin and FI.Percent(row.margin) or "-"))
+    d.totals[3]:SetText(FI.Tr(("%s%s  (%s)"):format(row.profit >= 0 and "+" or "", FI.Coins(row.profit), row.margin and FI.Percent(row.margin) or "-")))
     d.totals[3]:SetTextColor(c[1], c[2], c[3])
   else
-    d.totals[3]:SetText(row.missing > 0 and "scan more to price all reagents" or "item not seen on the AH")
+    d.totals[3]:SetText(FI.Tr(row.missing > 0 and "scan more to price all reagents" or "item not seen on the AH"))
     d.totals[3]:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
   end
 end
@@ -425,7 +447,7 @@ function K:Build(parent)
   local only = W.Button(tab, "Profitable only", nil, 26, "pill")
   only:SetPoint("TOPRIGHT", -16, -16)
   local hint = W.Text(tab, 11, C.muted)
-  hint:SetText("Click a column header to sort")
+  hint:SetText(FI.Tr("Click a column header to sort"))
   hint:SetPoint("TOPRIGHT", -18, -59)
   only:SetScript("OnClick", function(self) K.onlyProfit = not K.onlyProfit; self:SetSelected(K.onlyProfit); K:Refresh() end)
   local search = W.EditBox(tab, 150, "Search")
@@ -507,6 +529,8 @@ function K:Refresh()
   local get = ({
     profit = function(r) return r.complete and r.profit or nil end,
     margin = function(r) return r.complete and r.margin or nil end,
+    -- (a cost with unpriced reagents, "4c + ?", isn't 4c: those go last, as "-" do)
+    cost = function(r) return r.missing == 0 and r.cost or nil end,
     sell = function(r) return not r.noSell and r.sell or nil end,
     sold = function(r) return r.soldPerDay end,
   })[st.sort]
@@ -521,15 +545,15 @@ function K:Refresh()
   self.list:SetCount(#self.display)
 
   if #FI.Crafting:Professions() == 0 then
-    self.empty:SetText("No recipes yet.\nOpen each of your profession windows once and AuctionX reads your recipes.\nThen visit the AH so it has prices.")
+    self.empty:SetText(FI.Tr("No recipes yet.\nOpen each of your profession windows once and AuctionX reads your recipes.\nThen visit the AH so it has prices."))
     self.empty:Show()
   elseif #rows == 0 then
-    self.empty:SetText(self.onlyProfit and "Nothing profitable right now with these filters." or "No recipes match.")
+    self.empty:SetText(FI.Tr(self.onlyProfit and "Nothing profitable right now with these filters." or "No recipes match."))
     self.empty:Show()
   else
     self.empty:Hide()
   end
-  self.footer:SetText(("%d recipes  ·  %d profitable right now  ·  *profit is after the %s AH cut  ·  materials: what buying them costs now (AH listings or vendor)"):format(#all, profitable, FI:CutText()))
+  self.footer:SetText(FI.Tr(("%d recipes  ·  %d profitable right now  ·  *profit is after the %s AH cut  ·  materials: what buying them costs now (AH listings or vendor)"):format(#all, profitable, FI:CutText())))
 
   local keep
   for _, r in ipairs(rows) do if r.recipeID == self.selected then keep = r end end
@@ -538,7 +562,12 @@ end
 
 -- (scans and merged prices refresh the open tab from the main window)
 FI:On("FI_RECIPES_CHANGED", function() if K.frame and K.frame:IsVisible() then K:Refresh() end end)
-FI:On("FI_LEDGER_CHANGED", function() if K.frame and K.frame:IsVisible() and K.view == "Overview" then K:Refresh() end end)
+-- (a burst of sales from the mailbox redraws it once)
+FI:On("FI_LEDGER_CHANGED", function()
+  FI:Debounce("craftLedger", 0.5, function()
+    if K.frame and K.frame:IsVisible() and K.view == "Overview" then K:Refresh() end
+  end)
+end)
 -- recipe names the game hadn't loaded yet
 FI:On("FI_ITEM_LOADED", function()
   FI:Debounce("craftNames", 0.5, function() if K.frame and K.frame:IsVisible() then K:Refresh() end end)

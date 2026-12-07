@@ -86,8 +86,8 @@ function A:Toast(itemID, title, body, onClick)
   toast.itemID = itemID
   toast.onClick = onClick
   toast.icon:SetTexture(FI:ItemIcon(itemID))
-  toast.title:SetText(title)
-  toast.body:SetText(body)
+  toast.title:SetText(FI.Tr(title))
+  toast.body:SetText(FI.Tr(body))
   toast.shown = GetTime()
   toast:SetAlpha(1)
   toast:Show()
@@ -139,7 +139,8 @@ function A:Post(itemID, channel)
   local s = FI.History.Stats(it, time())
   local parts = { ("[AuctionX] %s %s"):format(FI:ItemLink(itemID) or FI:ItemName(itemID), FI.Money(it.mkt)) }
   if s.c7 then parts[#parts + 1] = ("%s this week"):format(FI.Percent(s.c7)) end
-  if it.d and it.d[1] then
+  -- (only the listings of the scan the price is from: a guildmate's newer scan has none)
+  if it.d and it.d[1] and it.dt == it.seen then
     local wallP, wallQ = it.d[1], it.d[2]
     for i = 1, #it.d, 2 do if it.d[i + 1] > wallQ then wallP, wallQ = it.d[i], it.d[i + 1] end end
     parts[#parts + 1] = ("wall of %d at %s"):format(wallQ, FI.Money(wallP))

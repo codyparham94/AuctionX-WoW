@@ -29,8 +29,8 @@ local function panel(parent, title, rows)
   function p:Set(i, label, value, color)
     local r = self.rows[i]
     if not r then return end
-    r.l:SetText(label or "")
-    r.v:SetText(value or "")
+    r.l:SetText(FI.Tr(label or ""))
+    r.v:SetText(FI.Tr(value or ""))
     local c = color or C.text
     r.v:SetTextColor(c[1], c[2], c[3])
   end
@@ -95,12 +95,12 @@ local function weekPanel(parent)
         end
         b.bar:SetHeight(h)
         b.bar:Show()
-        b.pct:SetText(math.abs(v) < 0.5 and "0%" or ("%+.0f%%"):format(v))
+        b.pct:SetText(FI.Tr(math.abs(v) < 0.5 and "0%" or ("%+.0f%%"):format(v)))
       else
         b.bar:Hide()
         b.pct:SetText("")
       end
-      b.day:SetText(FI.Lab.DAY_NAMES[k])
+      b.day:SetText(FI.Tr(FI.Lab.DAY_NAMES[k]))
     end
   end
   return p
@@ -160,7 +160,9 @@ function T:DrawProfile(id)
   p:Clear()
   if st then
     p:Set(1, "Market", FI.Coins(it.mkt))
-    p:Set(2, "Lowest now", it.min and (it.qty or 0) > 0 and FI.Coins(it.min) or "none listed")
+    -- (listed, but no lowest price known, as from a guildmate's scan: "-", not "none listed")
+    local low = FI.LowestNow(it)
+    p:Set(2, "Lowest now", low and FI.Coins(low) or low == false and "none listed" or "-")
     p:Set(3, "Change 24h", FI.Percent(st.c24), pctColor(st.c24))
     p:Set(4, "Change 7d", FI.Percent(st.c7), pctColor(st.c7))
     p:Set(5, "Usual (60-day median)", lt and lt.historical and FI.Coins(lt.historical) or "-")
@@ -210,19 +212,22 @@ function T:DrawProfile(id)
         if pct[k] and (not lowK or pct[k] < pct[lowK]) then lowK = k end
         if pct[k] and (not highK or pct[k] > pct[highK]) then highK = k end
       end
-      w.note:SetText(("Cheapest on %s, dearest on %s (%d week%s)."):format(LB.DAY_FULL[lowK], LB.DAY_FULL[highK], weeks, weeks == 1 and "" or "s"))
+      w.note:SetText(FI.Tr(("Cheapest on %s, dearest on %s (%d week%s)."):format(LB.DAY_FULL[lowK], LB.DAY_FULL[highK], weeks, weeks == 1 and "" or "s")))
     else
-      w.note:SetText("Not a full week of prices yet.")
+      w.note:SetText(FI.Tr("Not a full week of prices yet."))
     end
     local best = LB:BestWeekly(s)
-    if best then
+    -- the Lab's rule: only a flip that made money on average is a best flip
+    if best and (best.pct < LB.MIN_EDGE or best.profit <= 0) then
+      w.flip:SetText(FI.Tr("|cff9e998fNo weekly flip that paid on average yet.|r"))
+    elseif best then
       local c = best.pct >= 0 and "|cff66c761" or "|cffff7366"
-      w.flip:SetText(("Best flip: %s > %s  %s%+.1f%%|r (%d/%d)"):format(LB.DAY_NAMES[best.buyDow], LB.DAY_NAMES[best.sellDow], c, best.pct, best.wins, best.n))
+      w.flip:SetText(FI.Tr(("Best flip: %s > %s  %s%+.1f%%|r (%d/%d)"):format(LB.DAY_NAMES[best.buyDow], LB.DAY_NAMES[best.sellDow], c, best.pct, best.wins, best.n)))
     else
-      w.flip:SetText("|cff9e998fNo weekly flip with 3+ weeks yet.|r")
+      w.flip:SetText(FI.Tr("|cff9e998fNo weekly flip with 3+ weeks yet.|r"))
     end
   else
-    w.note:SetText(("Needs %d days of prices."):format(LB.MIN_DAYS))
+    w.note:SetText(FI.Tr(("Needs %d days of prices."):format(LB.MIN_DAYS)))
     w.flip:SetText("")
   end
   w:Layout()
@@ -244,9 +249,10 @@ function T:DrawProfile(id)
     local e = FI.Crafting:Evaluate(rec)
     local each = e.cost and e.complete and e.cost / (rec.n or 1)
     row = row + 1; m:Set(row, "Craft cost each", each and FI.Coins(each) or "missing prices")
-    if each and it and it.mkt then
-      local margin = (it.mkt * (1 - FI:CutRate()) - each) / each * 100
-      row = row + 1; m:Set(row, "Crafting margin (after cut)", FI.Percent(margin), pctColor(margin))
+    -- the Crafting tab's own margin: it sells at the lower of the market price and the
+    -- lowest listing now (the market price alone showed losing recipes as profitable)
+    if e.complete and e.margin then
+      row = row + 1; m:Set(row, "Crafting margin (after cut)", FI.Percent(e.margin), pctColor(e.margin))
     end
     table.sort(crafters)
     row = row + 1; m:Set(row, "Crafted by", table.concat(crafters, ", "))
@@ -281,7 +287,7 @@ function T:DrawProfile(id)
     u:Set(i, ("%s (x%d)"):format(FI:ItemName(o.id), o.qty), o.price > 0 and FI.Coins(o.price) or "-")
   end
   if #outs == 0 then u:Set(1, "No recipe you know uses it.", "") end
-  if #outs > 7 then u.title:SetText(("Used In (%d)"):format(#outs)) else u.title:SetText("Used In") end
+  if #outs > 7 then u.title:SetText(FI.Tr(("Used In (%d)"):format(#outs))) else u.title:SetText(FI.Tr("Used In")) end
 
   -- You
   local y = prof.you
@@ -291,7 +297,10 @@ function T:DrawProfile(id)
     local all = FI.GetItemCount(id, true) or bags
     y:Set(1, "In your bags", FI.Number(bags))
     y:Set(2, "In your bank", FI.Number(all - bags))
-    y:Set(3, "Worth (market)", it and it.mkt and all > 0 and FI.Coins(it.mkt * all) or "-")
+    -- at its usual price (one odd listing isn't what yours are worth). Not Net Worth's
+    -- figure: this is before the AH cut and counts soulbound copies too.
+    local value = it and it.mkt and all > 0 and FI:ValuePrice(id)
+    y:Set(3, "Worth (usual price)", value and FI.Coins(value * all) or "-")
     y:Set(4, "Watching", FI.Alerts:IsWatched(id) and "yes" or "no")
   end
 end

@@ -59,7 +59,7 @@ P.MIN_VERSION = "0.41"           -- the first AuctionX that can link
 
 local CI = C_ChatInfo
 
-local function me() return UnitName("player") or "?" end
+local function me() return FI:Me() end
 local function short(full) return (full and full:match("^([^%-]+)")) or full end
 
 -- The same player? Addon chat on some servers adds a surname ("Bob Smith" for "Bob").
@@ -95,6 +95,11 @@ function P:Data()
 end
 
 function P:Link() return self:Data().link end
+---Is this the player you're linked with?
+function P:IsPartner(name)
+  local link = self:Link()
+  return link ~= nil and link.state == "linked" and same(name, link.name) or false
+end
 
 function P:Linked()
   local link = self:Link()
@@ -107,15 +112,18 @@ function P:Ready()
 end
 
 -- The newest unanswered question, or the one from `name`
+-- (a first name that two askers share picks neither: the whole name is needed)
 function P:Asker(name)
-  local who, newest
+  local who, newest, matches = nil, nil, 0
   for n, t in pairs(self:Data().invites) do
     if name and name ~= "" then
-      if same(n, name) then return n end
+      if n:lower() == name:lower() then return n end
+      if same(n, name) then who, matches = n, matches + 1 end
     elseif not newest or t > newest then
       who, newest = n, t
     end
   end
+  if matches > 1 then return nil end
   return who
 end
 
@@ -131,7 +139,9 @@ end
 -- starts over.
 -- ---------------------------------------------------------------------------
 local function shareable(e)
-  return (e.k == "buy" or e.k == "sale") and e.i ~= nil and e.t ~= nil
+  -- Auction House trades only: a sale made in person (a player trade, via = "trade")
+  -- stays yours, as the README promises
+  return (e.k == "buy" or e.k == "sale") and e.via == nil and e.i ~= nil and e.t ~= nil
 end
 
 local function newEpoch(d)
@@ -162,13 +172,20 @@ end
 
 -- ...and back. Whatever arrives is someone else's text: nothing in a name may act as
 -- a color, a texture or a link when it's drawn, and no number may be absurd.
+local MAX_SEQUENCE = 2147483647
+local MAX_COPPER = 1000000000000 -- 100 million gold
+local function whole(n, lo, hi)
+  return type(n) == "number" and n == math.floor(n) and n >= lo and n <= hi
+end
 local function decode(s)
   local a, t, k, q, g, f, name = s:match("^(%w+),(%w+),([bs]),(%w+),(%w+),(%w+),(.+)$")
-  local sn, when = n36(a), n36(t)
-  if not sn or not when or when > time() + 86400 then return nil end
+  if not a then return nil end
+  local sn, when, qty, gross, fee = n36(a), n36(t), n36(q), n36(g), n36(f)
+  if not whole(sn, 1, MAX_SEQUENCE) or not whole(when, 1, time() + 86400)
+    or not whole(qty, 0, MAX_SEQUENCE) or not whole(gross, 0, MAX_COPPER) or not whole(fee, 0, MAX_COPPER) then return nil end
   name = name:gsub("|", ""):gsub("%c", " "):sub(1, NAME_MAX)
   if name:gsub("%s", "") == "" then return nil end
-  return { sn = sn, t = when, k = k == "b" and "buy" or "sale", q = math.max(1, n36(q) or 1), g = n36(g) or 0, f = n36(f) or 0, i = name }
+  return { sn = sn, t = when, k = k == "b" and "buy" or "sale", q = math.max(1, qty), g = gross, f = fee, i = name }
 end
 P.Encode, P.Decode = encode, decode
 
@@ -381,7 +398,8 @@ local function onStart(link, body)
   P.session = nil
   local epoch, a, b, c = body:match("^(%w+):(%w+):(%w+):(%w+)$")
   local from, through, count = n36(a), n36(b), n36(c)
-  if not epoch or not from or not through or not count or through < from then return end
+  if not epoch or #epoch > 64 or not whole(from, 0, MAX_SEQUENCE) or not whole(through, from, MAX_SEQUENCE)
+    or not whole(count, 0, MAX_SEQUENCE) then return end
   local fresh = epoch ~= link.epoch
   -- a ledger we don't hold must start at the beginning; one we do hold must carry on
   -- from where we are (or before: trades we already have are skipped)
@@ -426,7 +444,8 @@ local function inGuild(who)
   -- (before the game has given us the roster nobody can be checked: let them through,
   -- an invite still needs your own yes)
   if (GetNumGuildMembers and GetNumGuildMembers() or 0) == 0 then return true end
-  return Y:GuildMember(who) ~= nil
+  local m, _, several = Y:GuildMember(who)
+  return m ~= nil or several ~= nil
 end
 
 local function onInvite(data, who)
@@ -543,7 +562,10 @@ function P:Invite(name)
   if link and link.state == "linked" then
     return false, ("You're already linked with %s. Unlink first: /axt partner unlink"):format(link.name)
   end
-  local member, online = Y:GuildMember(name)
+  local member, online, several = Y:GuildMember(name)
+  if several then
+    return false, ("More than one guildmate is called %s: %s. Type the whole name."):format(name, table.concat(several, ", "))
+  end
   if not member then
     if Y.RefreshRoster then Y.RefreshRoster() end
     return false, ("%s isn't in your guild's roster. Check the spelling, or try again in a few seconds if you've just logged in."):format(name)
@@ -697,7 +719,7 @@ local function row(e, mine, who)
   local gross, fee = e.g or 0, e.f or 0
   local sale = e.k == "sale"
   return {
-    mine = mine, who = who, t = e.t, kind = e.k, name = e.i, q = q,
+    mine = mine, who = who, t = e.t, kind = e.k, name = e.i, q = q, via = e.via, to = e.to, odd = e.odd,
     each = gross / q, gross = gross, fee = fee,
     total = sale and (gross - fee) or -gross, -- what it did to that player's gold
   }
@@ -942,8 +964,10 @@ local function readTrade()
 end
 FI:On("TRADE_SHOW", function()
   local link = P:Link()
-  local who = UnitName("NPC")
-  trade = (link and link.state == "linked" and same(who, link.name)) and { give = 0, take = 0 } or nil
+  -- (with the surname: a first name alone took any namesake for your partner)
+  local B = FI.Books
+  local who = (B and B.UnitFullName and B.UnitFullName("NPC")) or UnitName("NPC")
+  trade =(link and link.state == "linked" and same(who, link.name)) and { give = 0, take = 0 } or nil
 end)
 FI:On("TRADE_MONEY_CHANGED", readTrade)
 FI:On("TRADE_PLAYER_ITEM_CHANGED", readTrade)
@@ -990,6 +1014,8 @@ FI:On("MAIL_SEND_SUCCESS", function()
   end
 end)
 FI:On("MAIL_FAILED", function() sending = nil end)
+-- (gold set on a mail that was never sent isn't the next mail's)
+FI:On("MAIL_CLOSED", function() lastSetMoney = nil end)
 
 -- the inbox as last seen: this runs after the take call, when the mail may already
 -- show no gold
@@ -1010,11 +1036,20 @@ local function taking(index)
   if h.money <= 0 and inbox[index] then h = inbox[index] end
   local sender, subject, money, cod, daysLeft = h.sender, h.subject, h.money, h.cod, h.daysLeft
   if not money or money <= 0 or (cod or 0) > 0 or not same(short(sender), link.name) then return end
-  -- the same mail clicked twice before the game empties it is one payment
-  local key = table.concat({ tostring(sender), tostring(subject), money, ("%.3f"):format(daysLeft or 0) }, "|")
+  -- The same mail clicked twice before the game empties it is one payment. A mail is
+  -- told by when it runs out (now plus its days left: the same for one mail on every
+  -- read, to a second or two). Its days left to 3 decimals, as before, was 86 seconds
+  -- wide: a second mail like it sent within that was taken for the first and dropped.
+  local key = table.concat({ tostring(sender), tostring(subject), money }, "|")
+  local ends = time() + (daysLeft or 0) * 86400
   local now = GetTime()
-  if taken[key] and now - taken[key] < 30 then return end
-  taken[key] = now
+  for i = #taken, 1, -1 do
+    if now - taken[i].at >= 30 then table.remove(taken, i) end
+  end
+  for _, x in ipairs(taken) do
+    if x.key == key and math.abs(x.ends - ends) <= 2 then return end
+  end
+  taken[#taken + 1] = { key = key, ends = ends, at = now }
   if P:AddPayment("in", money, "mail") then
     FI:Print("Noted for Settling Up: %s mailed you %s.", link.name, FI.Coins(money))
   end
