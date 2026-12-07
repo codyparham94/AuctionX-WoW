@@ -2,7 +2,7 @@
 
     python tools/gen_logo.py [font file]
 
-Default font: Trajan Pro 3 Bold (C:/Windows/Fonts/TrajanPro3-Bold.otf); any bold serif works.
+Default font: Palatino Linotype Bold (C:/Windows/Fonts/palab.ttf); any bold serif works.
 Writes AuctionX/Media/Logo.tga (the terminal portrait and minimap icon, 128x128 RGBA) and
 docs/logo.png (1024x1024, for the README and the release page).
 
@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT_TGA = os.path.join(ROOT, "AuctionX", "Media", "Logo.tga")
 OUT_PNG = os.path.join(ROOT, "docs", "logo.png")
-FONT = "C:/Windows/Fonts/TrajanPro3-Bold.otf"
+FONT = "C:/Windows/Fonts/palab.ttf"
 S = 2048  # render size; downsampled for anti-aliasing
 
 
