@@ -2,11 +2,14 @@
 -- the bank, grouped by character, with what each item is worth and how it trades:
 -- value each and in all (the same valuation as Net Worth: FI.Portfolio.Worth, market
 -- price capped at the usual price, less the AH cut), today's market price, the 7-day
--- price change, sales a day on the whole AH and how many days of those sales your
--- stack is. The bank copies are the ones Ledger.lua saves each time a bank opens
+-- price change (usual price now against a week ago), sales a day on the whole AH, and
+-- how many days your stack takes to sell when it waits its turn behind what's listed
+-- (Days to sell = (listed + yours) / sold a day: sales go to the AH's supply in turn,
+-- so yours sell at your share of it). The bank copies are the ones Ledger.lua saves each time a bank opens
 -- (FI:Market("home").bank[who] = { t, items = { [id] = n }, bound }).
 ---@type string, AuctionXTerminal
-local FI = select(2, ...).Terminal
+local AX = select(2, ...)
+local FI = AX.Terminal
 ---@class AXT.BankTab
 local T = { who = "*", state = { sort = "worth", dir = -1 } }
 FI.BankTab = T
@@ -66,19 +69,63 @@ end
 -- Data
 -- ---------------------------------------------------------------------------
 -- How one item trades, at the market `realm` (cached per call of T:Data)
+-- The item's usual price around `at`: the median of its daily average market prices
+-- over the `span` days (default 3) up to `at`, troll prices left out (like the usual
+-- price FI:ValuePrice caps a value at, but able to look back). nil without any.
+-- The 7-day change used to compare today's single market price with one point a week
+-- ago (3.20.1): with a scan or two a day back then, one odd listing swung it 100%+.
+local DAY = 86400
+T.WEEK_SPAN = 4 -- days of history a week back that make the price "a week ago"
+function T.UsualAt(it, at, span)
+  span = (span or 3) * DAY
+  local h = it and it.h
+  if not h then return nil end
+  local H, STRIDE = FI.History, FI.History.STRIDE
+  local byDay, days = {}, {}
+  for i = #h - STRIDE + 1, 1, -STRIDE do
+    local t, m = h[i], h[i + 1]
+    if t <= at then
+      if at - t > span then break end
+      if m > 0 and t ~= it.packT and not H.Bad(h, i) then
+        local d = math.floor(t / DAY)
+        local e = byDay[d]
+        if not e then e = { sum = 0, n = 0 }; byDay[d] = e; days[#days + 1] = e end
+        e.sum, e.n = e.sum + m, e.n + 1
+      end
+    end
+  end
+  if #days == 0 then return nil end
+  local v = {}
+  for i, e in ipairs(days) do v[i] = e.sum / e.n end
+  table.sort(v)
+  return v[math.floor((#v + 1) / 2)]
+end
+
+-- Units sold a day on the whole AH: the terminal's scan estimate (units bought from the
+-- cheap end of the book, so listings cancelled above the market don't count), else
+-- AuctionX's own figure (the Crafts "Sold/d": Blizzard API history, scans, TSM).
+local function soldPerDay(id, st)
+  if st.soldPerDay then return st.soldPerDay end
+  local ok, v = pcall(function() return AX.GonePerDay and AX.GonePerDay(id) end)
+  if ok and v and v > 0 then return v end
+  return nil
+end
+T.SoldPerDay = soldPerDay
+
 local function trade(id, realm, now, cache)
   local s = cache[id]
   if s then return s end
   local it = FI:Item(id, realm)
   local st = it and FI.History.Stats(it, now) or {}
+  local nowUsual, weekUsual = T.UsualAt(it, now), T.UsualAt(it, now - 7 * DAY, T.WEEK_SPAN)
   s = {
     each = FI:ValuePrice(id, realm),
     market = FI:Price(id, realm),
     min = st.min,
     listed = st.qty,
-    c7 = st.c7,
+    c7 = (nowUsual and weekUsual) and (nowUsual - weekUsual) / weekUsual * 100 or nil,
     c24 = st.c24,
-    sold = st.soldPerDay,
+    sold = T.SoldPerDay(id, st),
     seen = st.seen,
   }
   cache[id] = s
@@ -117,7 +164,9 @@ function T:Data(who, which)
         local worth = FI.Portfolio and FI.Portfolio.Worth(id, n, which) or (s.each and s.each * n * cut)
         local r = { id = id, name = FI:ItemName(id), who = name, qty = n, each = s.each, market = s.market,
           min = s.min, listed = s.listed, c7 = s.c7, c24 = s.c24, sold = s.sold, worth = worth }
-        if s.sold and s.sold > 0 then r.days = n / s.sold end
+        -- your stack sells when the AH's supply ahead of it has: listed + yours over
+        -- what sells a day (the same as your share of the sales, n / (listed + n))
+        if s.sold and s.sold > 0 then r.days = ((s.listed or 0) + n) / s.sold end
         g.rows[#g.rows + 1] = r
         g.units = g.units + n
         out.units = out.units + n
@@ -127,9 +176,9 @@ function T:Data(who, which)
           out.worth = out.worth + worth
           -- what it was worth a week ago, at the price then
           if s.c7 and s.c7 > -100 then out.change = out.change + worth - worth / (1 + s.c7 / 100) end
-          -- the part a week of the AH's sales would take, and the rest
-          if s.sold and s.sold > 0 then
-            out.week = out.week + worth * math.min(1, WEEK * s.sold / n)
+          -- the part that sells within a week, waiting its turn behind what's listed
+          if r.days then
+            out.week = out.week + worth * math.max(0, math.min(1, (WEEK * s.sold - (s.listed or 0)) / n))
           end
           if not (r.days and r.days <= SLOW_DAYS) then
             out.slow = out.slow + worth
@@ -183,9 +232,12 @@ local function makeRow(parent)
   r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
   r.name:SetPoint("RIGHT", r, "RIGHT", -600, 0)
   r.name:SetWordWrap(false)
-  -- a character heading's note ("seen 2 days ago") runs on past the name column
+  -- a character heading's note ("bank seen 2 days ago"), right after the name and
+  -- inside the name column (it ran over the Qty column in 3.20.1)
   r.note = W.Text(r, W.SIZE.hint, C.muted)
-  r.note:SetPoint("LEFT", r.name, "RIGHT", 10, 0)
+  r.note:SetPoint("RIGHT", r, "RIGHT", -600, 0)
+  r.note:SetJustifyH("LEFT")
+  r.note:SetWordWrap(false)
   r.cells = {}
   for _, c in ipairs(COLS) do
     if MONEY[c.key] then
@@ -226,7 +278,8 @@ local function updateRow(r, i)
     r.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_10_Blue")
     r.name:SetText(g.who .. (g.who == UnitName("player") and "  |cff9e998f(you)|r" or ""))
     setColor(r.name, C.gold)
-    r.note:SetText(g.t and ("bank seen " .. FI.Ago(g.t)) or "bank not seen yet: open it once on this character")
+    r.note:SetText(g.t and ("bank seen " .. FI.Ago(g.t)) or "bank not seen yet")
+    r.note:SetPoint("LEFT", r.name, "LEFT", math.ceil(r.name:GetStringWidth() or 0) + 10, 0)
     r.cells.qty:SetText(g.t and FI.Number(g.units) or "")
     for _, k in ipairs({ "each", "market", "c7", "sold", "days" }) do r.cells[k]:SetText("") end
     if g.t then r.cells.worth:SetMoney(g.worth) else r.cells.worth:SetText("") end
@@ -288,7 +341,8 @@ function T:RowTip(r)
   if row.c7 then pair("Price, last 7 days", FI.ColoredPercent(row.c7)) end
   if row.sold then
     pair("Sold a day (whole AH)", rate(row.sold))
-    pair("Days of sales in your stack", daysText(row.days))
+    pair("Days to sell yours", daysText(row.days))
+    hint(("Behind the %s listed now, at today's pace: (listed + yours) / sold a day."):format(FI.Number(row.listed or 0)))
   else
     hint("Sales a day not known yet: it takes a few scans hours apart.")
   end
@@ -399,10 +453,10 @@ function T:CardTip(b)
     hint("Each item at its market price, but never above its usual price, so one odd listing doesn't count.")
     if d.unpriced > 0 then hint(("%s items have no price yet and count as nothing."):format(FI.Number(d.unpriced))) end
   elseif b.key == "change" then
-    tipLine("How much the same items' value moved in the last 7 days, from each item's price a week ago to now.")
+    tipLine("How much the same items' value moved in the last 7 days, from each item's usual price a week ago (the median of its daily prices then) to its usual price now.")
     hint("Items with no price a week ago are left out.")
   elseif b.key == "week" then
-    tipLine(("The part of the bank a week of the AH's sales would take: for each item, up to %d days of what sells a day on the whole AH."):format(WEEK))
+    tipLine(("The part of the bank that sells within %d days at today's pace, waiting its turn behind what's listed on the AH now."):format(WEEK))
     hint("Sales are estimated from what leaves the AH between scans; cancelled auctions look like sales.")
   elseif b.key == "slow" then
     tipLine(("Items whose stack is more than %d days of the AH's sales, or that haven't been seen selling."):format(SLOW_DAYS))
@@ -437,7 +491,7 @@ function T:Refresh()
 
   self.total:SetText(FI.Coins(math.floor(d.worth + 0.5)))
   local parts = {}
-  if all then parts[#parts + 1] = ("%d of %d banks seen"):format(d.seen, d.total) end
+  if all then parts[#parts + 1] = ("banks seen on %d of %d characters"):format(d.seen, d.total) end
   if not all and d.groups[1] and d.groups[1].t then parts[#parts + 1] = "seen " .. FI.Ago(d.groups[1].t) end
   parts[#parts + 1] = ("%s items in %s stacks"):format(FI.Number(d.units), FI.Number(d.stacks))
   if d.unpriced > 0 then parts[#parts + 1] = ("%s unpriced"):format(FI.Number(d.unpriced)) end
