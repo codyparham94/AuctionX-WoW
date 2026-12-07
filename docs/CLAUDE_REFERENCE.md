@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.8**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.9**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -31,7 +31,7 @@ docs/                this file, USER_GUIDE.md
    the user clicked (watch scan), and Buy all's price check after its first press (searches only, paced
    0.5 s and throttle-checked, gap doubling on drops, stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
    AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`).
-   Second exception by the user's choice (2026-12-07): the Portfolio > Auctions page asks for your own
+   Second exception by the user's choice (2026-12-07): the Buy & Sell > Auctions page asks for your own
    auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
    at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
@@ -108,7 +108,7 @@ Also 3.18.0: UI/Overview.lua row `OnEnter` returns when the row has no `itemID` 
 | Timed.lua | Timed Trades tab (`ax:timed`): items cheap in the quiet-hours window and dearer in the busy one, day after day | `AX.Timed` = `T` (`Analyze`, `Rows`, `Item`, `Windows`, `Offset`, `WindowText`, `Reset`, constants) |
 | Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartPlanItems`, `CartStep`, `CartBuyAll`, `CartYes`, `CartWheel`, `CartRows`, state `cartBuy` (Buy next), `cartRun` (Buy all), global `AuctionX_BuyAll` |
 | Post.lua | bag post list and the one-click post step behind the terminal's Post from bags page (Terminal/UI/PostBags.lua) | `PostAt`, `BagPostPrice`, `BagItems`, `PostClick`, `PostStep`, `TogglePost`, `Post` (`items`, `ticked`, `msg`, `batch`, `blocked`, `pending`, `Rebuild`, `Next`, `Duration`, `DurationLabel`, `Confirming`, `onChange`) |
-| Upgrades.lua | Gear Upgrades engine (terminal page Terminal/UI/Upgrades.lua, sidebar Shopping > Gear Upgrades, tab key `upgrades`): spec stat weights, candidates from the terminal's last scan, per-slot BEST, two-click buy | `Upgrades` (`WEIGHTS`, `DPS_SHARE`, `SLOTS`, `USABLE`, `NormaliseStats`, `Score`, `BaseCost`, `Value`, `Info`, `Stats`, `Candidates`, `Equipped`, `Evaluate`, `Run`, `Spec/SetSpec/TalentSpec`, `Settings`, `StartBuy`, `PlanBuy`, `Confirm`, `Cancel`, `buy`, `bought`, `onBuy`) |
+| Upgrades.lua | Gear Upgrades engine (terminal page Terminal/UI/Upgrades.lua, sidebar Buy & Sell > Gear Upgrades, tab key `upgrades`): spec stat weights, candidates from the terminal's last scan, per-slot BEST, two-click buy | `Upgrades` (`WEIGHTS`, `DPS_SHARE`, `SLOTS`, `USABLE`, `NormaliseStats`, `Score`, `BaseCost`, `Value`, `Info`, `Stats`, `Candidates`, `Equipped`, `Evaluate`, `Run`, `Spec/SetSpec/TalentSpec`, `Settings`, `StartBuy`, `PlanBuy`, `Confirm`, `Cancel`, `buy`, `bought`, `onBuy`) |
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
 | RecipeInfo.lua | "?" recipe source box (vendors, trainers, AH, drops, Wowhead link) | `SpellForItem`, `RowSpell`, `RecipeInfoLines`, `ShowRecipeInfo` |
 | Window.lua | keeps the game's AH window open but out of sight while the terminal shows (alpha 0, off screen) | `TuckAH`, `AHTucked` |
@@ -483,15 +483,22 @@ of a session) is kept as pending and applied by `Apply` once `Hook` finds the fr
 shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
-while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
-heading and 4 between groups (2026-12-04, for the 24th page); 16 px high, 17 a step, 15 per heading since 2026-12-07
-(`NAV_H`, `NAV_HEAD` in Widgets.lua) so 26 entries fit the smallest window: 10 + 19 per group + 17 per entry must stay
-under ~530 px, above the version text; past that `W.Sidebar` fits itself to `W.SIDEBAR_FIT` (530): group gaps 4 -> 2,
-then a smaller step, button height = step - 1, never under 15 high; `g.used` = the height it took, tested <= 530.
-27 entries since the Bank page: 17 per group, 16 a step) lists the terminal's pages and AuctionX's ("ax:<key>"): Market = Overview, Chart, Deals, Loot, Lab;
-Timed Trades (`ax:timed`, 3.13.0) sits after Deals in Market;
-Crafting = Crafts, Craft Deals (`ax:deals`), Favorites, Craft profit (terminal `craft`), Skill Up, Writs, Crates; Shopping = Cart, Raid
-Items, Vendor, Disenchanting (terminal page `disenchanting`), Gear Upgrades (terminal page `upgrades`); Portfolio = Post from bags, Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (terminal page `gains`, `FI.GainsTab`), Bank (terminal page `bank`, `FI.BankTab`), Auctions, P&L, Ledger, Gold, Inventory (Post from bags first since 3.8.0). `UI:Show(tab)`: "ax:<key>"
+while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar(parent, groups, onPick, folded)` in Widgets.lua; since 3.20.9 buttons
+`NAV_H` 20 px high with 13 px labels (`W.SIZE.cell`), `W.NAV_STEP` 21 a step, `NAV_HEAD` 20 per heading, 4 between
+groups. The list no longer shrinks to fit the window (the old `W.SIDEBAR_FIT` squeeze, down to 14 px buttons, is
+gone): it sits in a ScrollFrame (`g.scroll`, child `g.list`) above the version text and scrolls with the mouse
+wheel (3 steps a notch, `g:ScrollTo(y)`, `g.offset`; a thin gold bar `g.bar` at the right shows the position when
+it overflows). Each heading is a button with a +/- box: click folds or opens the group (`g:Fold(name, shut)`,
+`g:Layout()`), saved in `FI.db.sidebarFolded[heading] = true`. `g:Select(key)` opens a folded group holding the
+key (`g.groupOf`) and scrolls the button into view. `g.used` = the list's full height) lists the terminal's pages and AuctionX's ("ax:<key>"). Grouped by task
+since 3.20.9 (2026-12-07, user's ask; the old groups were Market / Crafting / Shopping / Portfolio), most used first in each.
+Four groups:
+Market = Overview, Chart, Deals, Timed Trades (`ax:timed`), Arbitrage, Loot, Darkmoon, Lab;
+Buy & Sell = Post from bags (`post`), Auctions, Cart (`ax:cart`), Raid Items (`ax:raid`), Gear Upgrades (terminal page `upgrades`),
+Disenchanting (terminal page `disenchanting`), Vendor (`ax:finds`);
+Crafting = Crafts, Craft Deals (`ax:deals`), Craft profit (terminal `craft`), Favorites, Skill Up, Writs, Crates;
+Money = Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (`gains`, `FI.GainsTab`), Gold (`ax:gold`), Bank (`bank`,
+`FI.BankTab`), Inventory (`ax:inventory`), P&L, Ledger, Income. A test pins the headings, the count (30) and folding. `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -501,7 +508,7 @@ Portfolio (Post from bags, Auctions, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Item tooltips: the terminal adds NOTHING (its
 "AuctionX ... scanned N ago" block, Terminal/Tooltip.lua with `settings.tooltip`/`tooltipLines`, the Options
 "Item Tooltip" section and `/axt tooltip`, was removed 2026-12-06 at the user's request; don't bring it back). The
-only AuctionX tooltip line is UI.lua's "AuctionX: low X, N listed". Portfolio > Auctions row hover shows only the
+only AuctionX tooltip line is UI.lua's "AuctionX: low X, N listed". Buy & Sell > Auctions row hover shows only the
 item's own tooltip (its Auction house / AH cut / Deposit lines went too). Also bag/bank value panels, the
 Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 `/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
@@ -651,7 +658,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
     Bank copy (`L:SnapshotBank`, `realm.bank[who]`): changes while open set `L.bankDirty` and debounce 0.5 s;
     `BANKFRAME_CLOSED` copies a pending change at once (3.20.0: items taken out right before closing stayed in
     the copy and Net Worth counted them in bank and bags).
-  - UI/Gains.lua (`FI.GainsTab`, sidebar Portfolio > Gains, 2026-12-07): every open position from `P:Gains` over
+  - UI/Gains.lua (`FI.GainsTab`, sidebar Money > Gains, 2026-12-07): every open position from `P:Gains` over
     all `P:Characters()` (the Net Worth "Unrealized gains" box shows the top few of the same list; never compute
     gains separately). Columns Makes / holds, From (materials, or "bought"), Character, Units, Cost, Worth now,
     Gain, Gain %; sortable, search, Show = All / Crafts / Bought (`settings.gainsKind`). Product icon/chart via
@@ -715,7 +722,7 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
   `UI/Income.lua` (page `income`, `FI.Books`/`FI.IncomeTab`: Income/Trades/Players/Week, trade watchlist,
   target-frame dealings panel, `/axt income|report|player`), `UI/Heatmap.lua` (`FI.Heatmap`, Overview's
   Table | Heat map). Sidebar: Arbitrage and Darkmoon after Timed Trades in Market, Income after Ledger in
-  Portfolio (30 entries: `W.Sidebar` may now shrink a step to 15, buttons 14 px).
+  Money (30 entries; the sidebar scrolls and folds since 3.20.9).
 - Packed history (History.lua): `it.hs` = `H.Pack(h)` (base 36, time as the gap from the previous point,
   "-" sign, "!" full number). `H.WatchPacked()` (Core ADDON_LOADED) sets a metatable so `it.h` unpacks on first
   read; `H.PackAll()` at PLAYER_LOGOUT (registered at PLAYER_LOGIN so it runs last). Use `it.h` (never
@@ -781,7 +788,7 @@ is all rights reserved). Warrior only (Arms, Fury, Protection); other classes se
   item id and could pick the wrong suffix).
 
 ### Bank (Terminal/UI/Bank.lua, page `bank`, 2026-12-07)
-AuctionX's own code. Sidebar Portfolio > Bank, after Gains. Every character's bank, grouped by character.
+AuctionX's own code. Sidebar Money > Bank, after Gold. Every character's bank, grouped by character.
 - Data: the bank copies Ledger.lua saves on each bank open (`FI:Market("home").bank[who] = { t, items = {[id]=n},
   bound }`); characters from `FI.Portfolio:Characters()` (ones never seen at a bank get an empty group).
 - `T:Data(who, which)` (`who` "*" = all, `which` = market key, default `FI.market`) -> `{ groups = { {who, t, bound,
@@ -803,7 +810,7 @@ AuctionX's own code. Sidebar Portfolio > Bank, after Gains. Every character's ba
   `FI_SCAN_DONE`, `FI_DATA_MERGED`, `FI_MARKET_CHANGED` while shown. Nothing is computed while the page is hidden.
 
 ### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, 3.16.0)
-AuctionX's own code. Sidebar Shopping > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
+AuctionX's own code. Sidebar Buy & Sell > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
 its expected disenchant value, best expected profit first.
 - `FI.DEShop:Find(now)` -> rows, pending: every `realm.items[id]` with `min > 0` and `seen >= realm.lastScan - SCAN_SLACK`
   (3600), class 2/4, `FI.Disenchant:Band(id)` (not loaded = pending). `S.Value(id)` = `FI.Disenchant:Value(id, MAT_AGE`
@@ -966,7 +973,7 @@ and open a single PR to integration (faster with strict protection).
 | Usual / current price sources | Crafts.lua `Usual`, `GonePerDay`, `Mins`, `Sync`, `Current`, `TSM`, `FRESH` |
 | TSM install tip | Core.lua `AX.TSMTip`, `AX.ShowTSMTip`, `AX.TSM_URL`; Crafts.lua `AX.PriceSources`, `TSM_PROBE` |
 | Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
-| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua), `NO_PROF` if no profession selector; check the sidebar height (`NAV_H`) |
+| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua), `NO_PROF` if no profession selector; the sidebar scrolls, so no height check |
 | Timed Trades thresholds / windows | Timed.lua top constants; axparse.py `TIMED_*` (what reaches the addon) |
 | Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
 | Crate / writ data | Crates.lua `CRATES`, `CRATE_TIERS`; Writs.lua `WRITS`, `WRIT_TIERS` |

@@ -1,4 +1,4 @@
--- AuctionX: the Bank page (sidebar: Portfolio > Bank). What every character keeps in
+-- AuctionX: the Bank page (sidebar: Money > Bank). What every character keeps in
 -- the bank, grouped by character, with what each item is worth and how it trades:
 -- value each and in all (the same valuation as Net Worth: FI.Portfolio.Worth, market
 -- price capped at the usual price, less the AH cut), today's market price, the 7-day

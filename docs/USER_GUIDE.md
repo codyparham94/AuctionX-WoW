@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.8**.
+covers every feature of version **3.20.9**.
 
 Contents
 
@@ -173,8 +173,15 @@ background at 10 per second.
 Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** button on any profession
 window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
-page: Crafting (Crafts, Favorites, Skill Up, Writs, Crates), Shopping (Cart, Raid Items, Vendor, Disenchanting, Gear Upgrades) and You
-(Gold, Inventory). **Timed Trades** sits in the Market group. Your auctions and the ledger are on the terminal's Auction House side.
+page. It has four groups, by what you're doing, with the most used page of each on top:
+- **Market** (finding deals): Overview, Chart, Deals, Timed Trades, Arbitrage, Loot, Darkmoon, Lab.
+- **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Gear Upgrades, Disenchanting, Vendor.
+- **Crafting**: Crafts, Craft Deals, Craft profit, Favorites, Skill Up, Writs, Crates.
+- **Money** (what you own and what you made): Net Worth, Gains, Gold, Bank, Inventory, P&L, Ledger, Income.
+
+Click a group's heading (the **+** / **-** box) to fold it away or open it again; AuctionX remembers which groups
+you folded. When the list is taller than the window, scroll it with the mouse wheel (a thin bar on the right
+shows where you are). Opening a page in a folded group opens the group.
 
 **Title bar**
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
@@ -198,7 +205,7 @@ the recipe source box (section 10).
 
 ## 7. The tabs, one by one
 
-These are AuctionX's pages in the terminal's sidebar (Crafting, Shopping, and Gold and Inventory under Portfolio). They fill the terminal at full size;
+These are AuctionX's pages in the terminal's sidebar (Crafts and the rest of Crafting, Cart, Raid Items and Vendor under Buy & Sell, Gold and Inventory under Money). They fill the terminal at full size;
 on a short terminal window the lists show fewer rows (scroll for the rest). Your auctions and the ledger of
 sales and purchases are the terminal's own **Auctions** and **Ledger** pages.
 
@@ -403,7 +410,7 @@ See section 8.
 
 ### 7.10b Disenchanting
 
-Sidebar: **Shopping > Disenchanting**. Cheap gear on the auction house that should disenchant for more than it
+Sidebar: **Buy & Sell > Disenchanting**. Cheap gear on the auction house that should disenchant for more than it
 costs, from your latest scan, with the most expected profit first.
 
 - **How the value is worked out**: each piece of gear has a chance at dust, essence or a shard depending on its
@@ -429,7 +436,7 @@ costs, from your latest scan, with the most expected profit first.
 
 ### 7.11 Gear Upgrades
 
-Sidebar: **Shopping > Gear Upgrades**. The best auction house upgrade for every equipment slot, for your level
+Sidebar: **Buy & Sell > Gear Upgrades**. The best auction house upgrade for every equipment slot, for your level
 and spec, from the last full scan. Warriors only for now (Arms, Fury, Protection).
 
 - **Spec**: Arms, Fury or Protection. It starts on the talent tree you spent most points in, and remembers your
@@ -508,7 +515,7 @@ the auction house open, it opens at the right side of the screen so it doesn't s
 Click either window to bring it to the front. `/ax craftwin reset` puts the profession windows back where they
 started.
 
-**Post from bags** (a page of the terminal, first under Portfolio; `/ax post` or the **Sell** button at the
+**Post from bags** (a page of the terminal, first under Buy & Sell; `/ax post` or the **Sell** button at the
 top right, next to Refresh, opens it). Every item in your bags
 that can be auctioned, priced at the lowest listing someone else has up now (from your last scan, else TSM's
 lowest buyout; market value if nobody lists it), with how that compares to its usual price and the total.
@@ -620,7 +627,7 @@ again after each auction house visit. It has a sidebar of pages:
   Faire with what it costs at AH prices and the cost per ticket, cheapest first. A bundle is priced at what
   buying that many off the listings costs, not the market price times the quantity, and says "not enough
   listed" when there aren't enough. Click a row to find it on the AH.
-- **Net Worth** (under Portfolio): what you own across your characters on this faction: gold, plus what your
+- **Net Worth** (first under Money): what you own across your characters on this faction: gold, plus what your
   bags, bank, auctions up and mail on the way would bring, less the AH cut. **Characters** shows a row per
   character (or pick one in the dropdown); **Holdings** shows every item you own, where it is and what it's
   worth (hover one to see what it adds). Items are valued at no more than their usual price (the median of their
@@ -633,13 +640,13 @@ again after each auction house visit. It has a sidebar of pages:
   isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.20.0 logging out no
   longer saves it as 0). The bank is the copy from your last visit; since 3.20.0 something you take out just before walking
   away is no longer left in it.
-- **Gains** (under Portfolio, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
+- **Gains** (under Money, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
   craft or purchase you haven't sold yet, on all your characters: what it makes (or holds), the materials it
   came from, what it cost you, what it's worth now after the AH cut, and the gain in gold and percent. Click a
   column heading to sort (biggest gain first by default), pick **Show: Crafts** to see only your crafts, or
   search by item or character. Hover a row for the full materials list and what's still held; click it for
   the item's chart. Once a position sells it leaves this page and shows under P&L > Positions.
-- **Bank** (under Portfolio, below Gains): what every character keeps in the bank, grouped by character (pick
+- **Bank** (under Money, below Gold): what every character keeps in the bank, grouped by character (pick
   one in the dropdown, or click a character's heading row). Each item shows how many you have, its value each and
   in all (after the AH cut, the same value Net Worth counts), today's market price, how its usual price moved over
   7 days (the median of its daily prices now against a week ago, so one odd listing doesn't swing it), how many
@@ -667,7 +674,7 @@ again after each auction house visit. It has a sidebar of pages:
   at (walk to another AH mid-scan and it's dropped, not saved as the wrong market's prices). Click an
   auction (or one on its way by mail) to open its chart. A green check in the Lowest column means your
   auction is the cheapest one listed.
-- **Income** (under Portfolio, `/axt income`): your gold in and out by where it came from (quests, loot,
+- **Income** (under Money, `/axt income`): your gold in and out by where it came from (quests, loot,
   vendors, the Auction House, mail, player trades, repairs, training, flights; anything else is Other) for
   Today, This week, Last week, 30 days or All time. **Trades** lists every trade with another player: the gold
   and items each way, what each side was worth at AH prices, and a rating (**Fair**, **Check** when you gave

@@ -1,4 +1,4 @@
--- AuctionX: the Disenchanting page (sidebar: Shopping > Disenchanting). Cheap gear on
+-- AuctionX: the Disenchanting page (sidebar: Buy & Sell > Disenchanting). Cheap gear on
 -- the auction house whose expected disenchant value is more than its price, best
 -- expected profit first (the maths is in DEShop.lua). Click: find it on the AH.
 -- Right-click: its chart (buy from the price ladder there). AuctionX's own code.

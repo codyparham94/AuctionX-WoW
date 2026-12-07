@@ -18,14 +18,17 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 -- The sidebar, top to bottom: { heading, { { tab, label }, ... } }. One window: the
 -- auction house pages and AuctionX's own ("ax:<key>" = AX.SelectTab(key), all shown
 -- in the "ax" page: Crafts.lua and its panels) in one list.
+-- Grouped by what you're doing (2026-12-07): finding deals, buying and selling,
+-- crafting, then tracking your gold. The most used page of each group is on top.
 UI.GROUPS = {
-  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "arbitrage", "Arbitrage" }, { "darkmoon", "Darkmoon" }, { "loot", "Loot" }, { "lab", "Lab" } } },
-  { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "ax:favorites", "Favorites" }, { "craft", "Craft profit" },
+  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "arbitrage", "Arbitrage" },
+    { "loot", "Loot" }, { "darkmoon", "Darkmoon" }, { "lab", "Lab" } } },
+  { "Buy & Sell", { { "post", "Post from bags" }, { "auctions", "Auctions" }, { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" },
+    { "upgrades", "Gear Upgrades" }, { "disenchanting", "Disenchanting" }, { "ax:finds", "Vendor" } } },
+  { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "craft", "Craft profit" }, { "ax:favorites", "Favorites" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
-  { "Shopping", { { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" }, { "ax:finds", "Vendor" }, { "disenchanting", "Disenchanting" },
-    { "upgrades", "Gear Upgrades" } } },
-  { "Portfolio", { { "post", "Post from bags" }, { "worth", "Net Worth" }, { "gains", "Gains" }, { "bank", "Bank" }, { "auctions", "Auctions" }, { "pnl", "P&L" }, { "ledger", "Ledger" }, { "income", "Income" },
-    { "ax:gold", "Gold" }, { "ax:inventory", "Inventory" } } },
+  { "Money", { { "worth", "Net Worth" }, { "gains", "Gains" }, { "ax:gold", "Gold" }, { "bank", "Bank" }, { "ax:inventory", "Inventory" },
+    { "pnl", "P&L" }, { "ledger", "Ledger" }, { "income", "Income" } } },
 }
 UI.lastAX = "ax:crafts" -- the AuctionX page /ax opens
 
@@ -361,7 +364,8 @@ function UI:Build()
   self.sellButton = sell
 
   -- The sidebar, down the left side: which tab to show
-  local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end)
+  if type(FI.db.sidebarFolded) ~= "table" then FI.db.sidebarFolded = {} end
+  local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end, FI.db.sidebarFolded)
   local edge = f.native and 4 or W.win95 and 3 or 1
   side:SetPoint("TOPLEFT", edge, -self.TOP)
   side:SetPoint("BOTTOMLEFT", edge, edge)

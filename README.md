@@ -60,8 +60,9 @@ button on a profession window, which also selects that profession) opens it on t
   Hover it for each sale's time; click it for price history. The **Last sold** column shows how long ago
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
-- Pages: **Timed Trades** (Market); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting); **Cart**, **Raid Items**,
-  **Vendor**, **Disenchanting**, **Gear Upgrades** (Shopping); **Gold**, **Inventory**, plus the terminal's **Net Worth**, **Gains** and **Bank** (Portfolio).
+- Pages, in four sidebar groups (click a heading to fold it; the list scrolls): **Timed Trades** (Market); **Cart**, **Raid Items**,
+  **Gear Upgrades**, **Disenchanting**, **Vendor** (Buy & Sell); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting);
+  **Gold**, **Inventory**, plus the terminal's **Net Worth**, **Gains** and **Bank** (Money).
 - **Timed Trades**: items cheap at the quiet morning hours and dearer at the busy evening ones on most of the last
   7 days (hourly prices from the shared price database), with buy and sell prices, profit after the cut and lost
   deposits, days held and a suggested amount a day.
