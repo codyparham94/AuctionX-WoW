@@ -2,11 +2,12 @@
 -- Picked in Options (title bar) or with /ax theme. Saved account-wide in
 -- AuctionXDB.terminal.settings.theme (nil = Classic, the game's own look).
 --
--- A theme sets three things:
+-- A theme sets four colors (3.20.16: each theme uses at least three different ones):
 --   accent: replaces the game's gold (headings, sidebar labels, selected items, chart line)
---   art:    tint for the game art (window border, buttons, sidebar buttons, tabs, dropdowns);
---           the art is drawn in grey first so the tint comes out clean
---   bg:     tint for the stone background behind the pages
+--   frame:  tint for the window's border art
+--   button: tint for buttons, sidebar buttons, tabs and dropdowns
+--   bg:     tint for the stone background behind the pages and the sidebar
+-- Tinted art is drawn in grey first so the tint comes out clean.
 -- Classic has no tints: the window looks exactly like the game's own frames.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -16,16 +17,16 @@ local C = FI.colors
 
 FI.THEMES = {
   { key = "classic", name = "Classic", accent = { 1.00, 0.82, 0.00 } },
-  { key = "goldsteel", name = "Gold & Steel", accent = { 1.00, 0.82, 0.00 }, art = { 0.78, 0.80, 0.86 }, bg = { 0.70, 0.72, 0.78 } },
-  { key = "midnight", name = "Midnight", accent = { 0.55, 0.78, 1.00 }, art = { 0.55, 0.70, 1.00 }, bg = { 0.55, 0.65, 1.00 } },
-  { key = "emerald", name = "Emerald", accent = { 0.50, 0.95, 0.60 }, art = { 0.50, 0.90, 0.60 }, bg = { 0.55, 0.85, 0.62 } },
-  { key = "crimson", name = "Crimson", accent = { 1.00, 0.50, 0.45 }, art = { 1.00, 0.45, 0.42 }, bg = { 0.90, 0.55, 0.55 } },
-  { key = "arcane", name = "Arcane", accent = { 0.82, 0.65, 1.00 }, art = { 0.75, 0.55, 1.00 }, bg = { 0.72, 0.60, 0.95 } },
-  { key = "tidal", name = "Tidal", accent = { 0.45, 0.95, 0.90 }, art = { 0.40, 0.90, 0.88 }, bg = { 0.50, 0.85, 0.85 } },
-  { key = "ember", name = "Ember", accent = { 1.00, 0.68, 0.30 }, art = { 1.00, 0.62, 0.30 }, bg = { 0.95, 0.70, 0.48 } },
-  { key = "slate", name = "Slate", accent = { 0.92, 0.93, 0.96 }, art = { 0.85, 0.86, 0.90 }, bg = { 0.78, 0.79, 0.82 } },
-  { key = "sandstone", name = "Sandstone", accent = { 0.95, 0.83, 0.60 }, art = { 1.00, 0.88, 0.66 }, bg = { 0.95, 0.85, 0.68 } },
-  { key = "rose", name = "Rose", accent = { 1.00, 0.65, 0.82 }, art = { 1.00, 0.58, 0.80 }, bg = { 0.92, 0.62, 0.78 } },
+  { key = "goldsteel", name = "Gold & Steel", accent = { 1.00, 0.82, 0.00 }, frame = { 0.80, 0.82, 0.88 }, button = { 1.00, 0.76, 0.42 }, bg = { 0.52, 0.58, 0.70 } },
+  { key = "midnight", name = "Midnight", accent = { 0.55, 0.82, 1.00 }, frame = { 0.82, 0.84, 0.92 }, button = { 0.45, 0.55, 1.00 }, bg = { 0.32, 0.38, 0.72 } },
+  { key = "emerald", name = "Emerald", accent = { 1.00, 0.85, 0.35 }, frame = { 0.40, 0.92, 0.55 }, button = { 0.82, 0.88, 0.85 }, bg = { 0.40, 0.66, 0.46 } },
+  { key = "crimson", name = "Crimson", accent = { 1.00, 0.80, 0.30 }, frame = { 1.00, 0.40, 0.36 }, button = { 0.76, 0.76, 0.80 }, bg = { 0.66, 0.36, 0.38 } },
+  { key = "arcane", name = "Arcane", accent = { 1.00, 0.60, 0.95 }, frame = { 0.70, 0.55, 1.00 }, button = { 0.50, 0.90, 1.00 }, bg = { 0.46, 0.40, 0.82 } },
+  { key = "tidal", name = "Tidal", accent = { 1.00, 0.66, 0.50 }, frame = { 0.40, 0.90, 0.88 }, button = { 1.00, 0.90, 0.70 }, bg = { 0.36, 0.60, 0.72 } },
+  { key = "ember", name = "Ember", accent = { 1.00, 0.86, 0.30 }, frame = { 1.00, 0.60, 0.28 }, button = { 1.00, 0.42, 0.34 }, bg = { 0.70, 0.58, 0.52 } },
+  { key = "slate", name = "Slate", accent = { 1.00, 0.76, 0.36 }, frame = { 0.82, 0.84, 0.90 }, button = { 0.58, 0.72, 0.92 }, bg = { 0.56, 0.58, 0.62 } },
+  { key = "sandstone", name = "Sandstone", accent = { 0.40, 0.90, 0.85 }, frame = { 1.00, 0.88, 0.66 }, button = { 1.00, 0.60, 0.45 }, bg = { 0.86, 0.76, 0.60 } },
+  { key = "rose", name = "Rose", accent = { 1.00, 0.85, 0.45 }, frame = { 1.00, 0.60, 0.80 }, button = { 0.80, 0.55, 0.95 }, bg = { 0.80, 0.56, 0.68 } },
 }
 FI.DEFAULT_THEME = "classic"
 
@@ -80,16 +81,16 @@ end
 -- Tints the game art on `frame` and everything inside it
 local function paintArt(frame, t, depth)
   if not frame or depth > 40 then return end
-  if frame.NineSlice then tintRegions(frame.NineSlice, t.art) end
+  if frame.NineSlice then tintRegions(frame.NineSlice, t.frame) end
   if frame.Bg and frame.Bg.SetVertexColor then tint(frame.Bg, t.bg) end
   if frame.artBg then tint(frame.artBg, t.bg) end
-  if frame.art then for _, tex in ipairs(frame.art) do tint(tex, t.art) end end
+  if frame.art then for _, tex in ipairs(frame.art) do tint(tex, t.button) end end
   if frame.GetObjectType then
     local kind = frame:GetObjectType()
     if kind == "Button" or kind == "DropdownButton" or kind == "CheckButton" then
       for _, k in ipairs(ART_KEYS) do
         local tex = frame[k]
-        if type(tex) == "table" and tex.GetObjectType and tex:GetObjectType() == "Texture" then tint(tex, t.art) end
+        if type(tex) == "table" and tex.GetObjectType and tex:GetObjectType() == "Texture" then tint(tex, t.button) end
       end
     end
   end
@@ -103,8 +104,9 @@ function FI.PaintArt(frame)
   local t = FI.Theme()
   frame = frame or (FI.UI and FI.UI.frame)
   if not frame then return end
-  if not (t.art or t.bg or frame.themed) then return end -- Classic, never tinted: nothing to undo
-  frame.themed = t.art ~= nil or t.bg ~= nil
+  local tinted = t.frame ~= nil or t.button ~= nil or t.bg ~= nil
+  if not (tinted or frame.themed) then return end -- Classic, never tinted: nothing to undo
+  frame.themed = tinted
   paintArt(frame, t, 0)
 end
 

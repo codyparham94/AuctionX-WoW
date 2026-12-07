@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.15**.
+covers every feature of version **3.20.16**.
 
 Contents
 
@@ -274,8 +274,9 @@ chart, or click its star to add it to (or take it off) your watchlist. The watch
 
 **Themes.** Options (top left of the window) has a **Theme** list: Classic (the game's own gold and bronze, the
 default) and ten more: Gold & Steel, Midnight, Emerald, Crimson, Arcane, Tidal, Ember, Slate, Sandstone and
-Rose. A theme recolors the whole window at once, every page: the window's border, buttons, sidebar and
-background, and the gold of headings, labels and selected items. `/ax theme` lists them; `/ax theme midnight`
+Rose. A theme recolors the whole window at once, every page. Each theme other than Classic mixes at least
+three colors: one for the window's border, one for buttons and the sidebar buttons, one for the background,
+and an accent for headings, labels and selected items. `/ax theme` lists them; `/ax theme midnight`
 (or a number) picks one. Your pick is saved for all your characters.
 
 **Your own portrait.** The window's top-left portrait and the minimap button show the AX coin. To use your own picture instead, make a folder `Interface\AddOns\AuctionX_Custom` with a 128x128 `portrait.tga`, a
