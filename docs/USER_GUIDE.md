@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.19.0**.
+covers every feature of version **3.20.0**.
 
 Contents
 
@@ -620,8 +620,8 @@ again after each auction house visit. It has a sidebar of pages:
   **Worth (usual price)** line when the market right now is far above normal; the bag and bank totals use it.
   **Mail** is what's on its way from the Auction House: gold from sales (after the 5% cut, with the deposit
   back) and items from auctions that ran out. It drops as soon as you take that mail, so gold you've collected
-  isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.19.0 logging out no
-  longer saves it as 0). The bank is the copy from your last visit; since 3.19.0 something you take out just before walking
+  isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.20.0 logging out no
+  longer saves it as 0). The bank is the copy from your last visit; since 3.20.0 something you take out just before walking
   away is no longer left in it.
 - **Gains** (under Portfolio, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
   craft or purchase you haven't sold yet, on all your characters: what it makes (or holds), the materials it

@@ -472,7 +472,7 @@ for _, e in ipairs({ "FI_BANK_CHANGED", "FI_AUCTIONS_CHANGED" }) do
 end
 FI:On("PLAYER_LOGOUT", function()
   -- (not the gold: GetMoney reads 0 while logging out, which showed every alt as
-  -- broke. PLAYER_MONEY has kept it current. AuctionX 3.19.0)
+  -- broke. PLAYER_MONEY has kept it current. AuctionX 3.20.0)
   P:SaveBags()
   P:Record()
 end)
