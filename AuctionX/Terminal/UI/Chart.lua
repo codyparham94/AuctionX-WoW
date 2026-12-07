@@ -16,7 +16,7 @@ local LEFT_W, RIGHT_W = 214, 256
 local PAD = 18
 -- AuctionX: the Buy/Sell pane's height (bottom of the right column); Market Depth shows
 -- as many levels as fit above it
-local PANE_H, PANE_W = 290, 228 -- PANE_W: RIGHT_W less the side's 14 px margins
+local PANE_H, PANE_W = 300, 228 -- PANE_W: RIGHT_W less the side's 14 px margins
 -- Shift-clicking an item while one of our edit boxes has focus puts the link there
 local focused
 local function trackFocus(e)
@@ -729,41 +729,41 @@ local function label(box, text, y)
   fs:SetPoint("TOPLEFT", 12, y - 6)
 end
 
--- The pane's summary (3.20.21): a rule, then label | value rows in two columns, then
--- notes (warnings, hints) full width under them. sum:Set(rows, notes): rows are
--- { label, value } pairs, notes plain lines.
+-- The pane's summary (3.20.22): a rule, then one line per row (label left, value right,
+-- each its own FontString so nothing is cut), then notes full width under the rows.
+-- sum:Set(rows, notes): rows are { label, value } pairs, notes plain lines.
+local SUM_ROWS, SUM_LINE = 6, 17
 local function summary(box, y)
   local rule = W.Tex(box, C.border, 1, "ARTWORK")
   rule:SetHeight(1)
   rule:SetPoint("TOPLEFT", 12, y)
   rule:SetPoint("RIGHT", -12, 0)
-  local sum = { rule = rule }
-  sum.l = W.Text(box, 11, C.soft)
-  sum.l:SetPoint("TOPLEFT", 12, y - 8)
-  sum.l:SetJustifyH("LEFT")
-  sum.r = W.Text(box, 11, C.text)
-  sum.r:SetPoint("TOPRIGHT", -12, y - 8)
-  sum.r:SetPoint("LEFT", sum.l, "RIGHT", 8, 0)
-  sum.r:SetJustifyH("RIGHT")
-  sum.r:SetWordWrap(false)
-  sum.notes = W.Text(box, 11, C.text)
-  sum.notes:SetPoint("TOPLEFT", sum.l, "BOTTOMLEFT", 0, -4)
-  sum.notes:SetPoint("RIGHT", box, "RIGHT", -12, 0)
+  local sum = { rule = rule, rows = {} }
+  for i = 1, SUM_ROWS do
+    local ry = y - 9 - (i - 1) * SUM_LINE
+    local l = W.Text(box, 12, C.soft)
+    l:SetPoint("TOPLEFT", 12, ry)
+    l:SetJustifyH("LEFT")
+    l:SetWordWrap(false)
+    local r = W.Text(box, 12, C.text)
+    r:SetPoint("TOPRIGHT", -12, ry)
+    r:SetJustifyH("RIGHT")
+    r:SetWordWrap(false)
+    sum.rows[i] = { l = l, r = r }
+  end
+  sum.notes = W.Text(box, 11, C.muted)
   sum.notes:SetJustifyH("LEFT")
   sum.notes:SetWordWrap(true)
   function sum:Set(rows, notes)
-    local ls, rs = {}, {}
-    for i, row in ipairs(rows or {}) do
-      ls[i], rs[i] = row[1], row[2]
+    rows = rows or {}
+    for i, fs in ipairs(self.rows) do
+      local row = rows[i]
+      fs.l:SetText(row and row[1] or "")
+      fs.r:SetText(row and row[2] or "")
     end
-    self.l:SetText(table.concat(ls, "\n"))
-    self.r:SetText(table.concat(rs, "\n"))
+    local n = math.min(#rows, SUM_ROWS)
     self.notes:ClearAllPoints()
-    if #ls > 0 then
-      self.notes:SetPoint("TOPLEFT", self.l, "BOTTOMLEFT", 0, -4)
-    else
-      self.notes:SetPoint("TOPLEFT", self.rule, "BOTTOMLEFT", 0, -8)
-    end
+    self.notes:SetPoint("TOPLEFT", box, "TOPLEFT", 12, y - 9 - n * SUM_LINE - (n > 0 and 4 or 0))
     self.notes:SetPoint("RIGHT", box, "RIGHT", -12, 0)
     self.notes:SetText(table.concat(notes or {}, "\n"))
   end
@@ -915,8 +915,8 @@ function T:BuyUpdate()
     else
       ok = true
       local tilde = live and "" or "~"
-      rows[1] = { "Total for " .. FI.Number(qty), tilde .. FI.Coins(cost) }
-      rows[2] = { "Each (average)", tilde .. FI.Coins(math.floor(cost / qty + 0.5)) }
+      rows[1] = { "Total (" .. FI.Number(qty) .. ")", tilde .. FI.Coins(cost) }
+      rows[2] = { "Each (avg)", tilde .. FI.Coins(math.floor(cost / qty + 0.5)) }
       rows[3] = { "Up to", tilde .. FI.Coins(top) }
       if qty < n then
         lines[#lines + 1] = ("|cffffb34dOnly %s listed by others.|r"):format(FI.Number(qty))
@@ -925,7 +925,7 @@ function T:BuyUpdate()
       end
       local usual = AX.Usual and AX.Usual(id)
       if usual and usual > 0 then
-        rows[#rows + 1] = { "vs usual " .. FI.Coins(usual), FI.ColoredPercent(cost / qty / usual - 1) }
+        rows[#rows + 1] = { "vs usual (" .. FI.Coins(usual) .. ")", FI.ColoredPercent(cost / qty / usual - 1) }
       end
     end
     if not live and FI.ahOpen then lines[#lines + 1] = "|cff9e998fThe game quotes the real price before anything is bought.|r" end
@@ -1029,14 +1029,14 @@ function T:SellUpdate()
     end
     local whole = e.commodity or singles
     local dep = AX.PostDeposit(e, box.st.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
-    rows[1] = { "Total for " .. FI.Number(q), FI.Coins(unit * q) }
+    rows[1] = { "Total (" .. FI.Number(q) .. ")", FI.Coins(unit * q) }
     if dep then rows[2] = { whole and "Deposit" or "Deposit per stack", FI.Coins(dep) } end
     local usual = AX.Usual and AX.Usual(e.id)
     if usual and usual > 0 then
-      rows[#rows + 1] = { "vs usual " .. FI.Coins(usual), FI.ColoredPercent(unit / usual - 1) }
+      rows[#rows + 1] = { "vs usual (" .. FI.Coins(usual) .. ")", FI.ColoredPercent(unit / usual - 1) }
     end
     local low = e.unit
-    if low then rows[#rows + 1] = { "Lowest listing", FI.Coins(low) } end
+    if low then rows[#rows + 1] = { "Lowest", FI.Coins(low) } end
     if not whole and #e.locs > 1 then lines[#lines + 1] = "In several stacks: one stack per click." end
   end
   if box.st.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.st.left) end
