@@ -507,13 +507,6 @@ function T:DrawDepth(it)
   else
     text = live and "Nothing listed right now." or "Nothing listed in the last scan."
   end
-  if FI.ahOpen and id then
-    -- AuctionX: live listings load on a click of the Market Depth title, never by themselves
-    local click = self:Selling() and "Click a price to sell just under it (in the pane below)"
-      or "Click a price to buy up to it" .. (live and "" or " (the game quotes first)")
-    text = text .. "\n|cff9e998f" .. click .. (live and ", right-click to post under it. Click Market Depth to refresh."
-      or ". Click Market Depth to load live listings.") .. "|r"
-  end
   tab.wall:SetText(FI.Tr(text))
   self:DrawOrder()
   self:BuyUpdate()
@@ -903,11 +896,7 @@ function T:BuyUpdate()
   pane.have:SetText(have and ("%s in bags"):format(FI.Number(have)) or "")
   local n = tonumber(textOf(buy.qty))
   local rows, lines, ok = {}, {}, false
-  if not id then
-    lines[1] = "Pick an item."
-  elseif not (n and n > 0) then
-    lines[1] = "Type how many to buy at market (the cheapest listings)."
-  else
+  if id and n and n > 0 then
     local levels, _, live = FI.Ladder:Levels(id, FI:Item(id))
     local qty, cost, top = FI.Ladder.ForQty(levels, n)
     if qty == 0 then
@@ -919,7 +908,7 @@ function T:BuyUpdate()
       rows[2] = { "Each (avg)", tilde .. FI.Coins(math.floor(cost / qty + 0.5)) }
       rows[3] = { "Up to", tilde .. FI.Coins(top) }
       if qty < n then
-        lines[#lines + 1] = ("|cffffb34dOnly %s listed by others.|r"):format(FI.Number(qty))
+        lines[#lines + 1] = ("|cffffb34dOnly %s listed.|r"):format(FI.Number(qty))
         -- more than is listed is refused while the listings are live
         if live then ok = false end
       end
@@ -928,9 +917,8 @@ function T:BuyUpdate()
         rows[#rows + 1] = { "vs usual (" .. FI.Coins(usual) .. ")", FI.ColoredPercent(cost / qty / usual - 1) }
       end
     end
-    if not live and FI.ahOpen then lines[#lines + 1] = "|cff9e998fThe game quotes the real price before anything is bought.|r" end
   end
-  if not FI.ahOpen then lines[#lines + 1] = "Open the Auction House to buy." end
+  if not FI.ahOpen then lines[#lines + 1] = "Auction House closed." end
   buy.sum:Set(rows, lines)
   buy.go:SetEnabled(ok and FI.ahOpen and true or false)
 end
@@ -1008,7 +996,7 @@ function T:SellUpdate()
   for i, b in pairs(box.durs) do b:SetSelected(i == box.st.dur) end
   if not e then
     box.have:SetText("none in bags")
-    box.sum:Set(nil, { FI.ahOpen and "You have none of this in your bags." or "Open the Auction House to sell." })
+    box.sum:Set(nil, { FI.ahOpen and "" or "Auction House closed." })
     box.post:SetEnabled(false)
     return
   end
@@ -1021,7 +1009,7 @@ function T:SellUpdate()
   if not q or q < 1 or q > e.count then
     lines[1] = ("|cffff6666Quantity: 1 to %d.|r"):format(e.count)
   elseif not unit or unit < 1 then
-    lines[1] = "|cffff6666Price: like 1g 20s 5c, 35s or 1.5 (gold), or click a Market Depth level.|r"
+    lines[1] = "|cffff6666Price: 1g 20s 5c, 35s or 1.5.|r"
   else
     local singles = true
     for _, l in ipairs(e.locs) do
@@ -1037,9 +1025,7 @@ function T:SellUpdate()
     end
     local low = e.unit
     if low then rows[#rows + 1] = { "Lowest", FI.Coins(low) } end
-    if not whole and #e.locs > 1 then lines[#lines + 1] = "In several stacks: one stack per click." end
   end
-  if box.st.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.st.left) end
   box.sum:Set(rows, lines)
   box.post:SetEnabled(ok and FI.ahOpen and true or false)
   box.post:SetLabel(AX.Post.Confirming() and "Confirm post" or box.st.left and ("Post (%d left)"):format(box.st.left) or "Post")
