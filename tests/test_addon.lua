@@ -2919,7 +2919,6 @@ do
   eq(T.UI.tabs.bank ~= nil and T.UI.tabs.bank == B.frame, true, "Bank page built without errors")
   local side = T.UI.sidebar
   eq(side.buttons.bank ~= nil, true, "Bank in the sidebar")
-  eq(side.used <= T.Widgets.SIDEBAR_FIT, true, "sidebar fits the smallest window")
   local home = T:Market("home")
   local savedBank, savedMarket = home.bank, T.market
   T.market = "home"
@@ -2993,7 +2992,6 @@ do
   eq(UI.tabs.arbitrage ~= nil and UI.tabs.arbitrage == T.ArbitrageTab.frame, true, "Arbitrage page built")
   eq(UI.tabs.darkmoon ~= nil and UI.tabs.darkmoon == T.DarkmoonTab.frame, true, "Darkmoon page built")
   eq(UI.tabs.income ~= nil and UI.tabs.income == T.IncomeTab.frame, true, "Income page built")
-  eq(UI.sidebar.used <= T.Widgets.SIDEBAR_FIT, true, "sidebar still fits the smallest window")
   eq(T.Tr("Deals"), "Deals", "English text passes through")
 
   -- packed history: a round trip keeps every number
@@ -3039,5 +3037,16 @@ do
   eq(n, 30, "all 30 pages still listed")
   eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
   eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")
-  eq(UI.sidebar.used <= AX.Terminal.Widgets.SIDEBAR_FIT, true, "regrouped sidebar fits the smallest window")
+
+  -- 3.20.7: headings fold their group (saved), picking a page in a folded group opens it
+  local side = UI.sidebar
+  local full = side.used
+  side:Fold("Money", true)
+  eq(AX.Terminal.db.sidebarFolded.Money, true, "Money folded and saved")
+  eq(side.used, full - 8 * AX.Terminal.Widgets.NAV_STEP, "a folded group takes only its heading")
+  side:Select("worth")
+  eq(AX.Terminal.db.sidebarFolded.Money, nil, "picking Net Worth opens Money again")
+  eq(side.used, full, "and the list is back to its full height")
+  side:ScrollTo(-50)
+  eq(side.offset, 0, "the list never scrolls above its top")
 end

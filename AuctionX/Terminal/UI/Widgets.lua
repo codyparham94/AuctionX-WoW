@@ -312,12 +312,12 @@ end
 -- ---------------------------------------------------------------------------
 -- AuctionX (3.13.0): 18 high so 23 entries fit the smallest window
 -- (AuctionX: 17 high, 17 per heading and 4 between groups, so 24 pages fit the smallest window)
--- (AuctionX 2026-12-07: 16 high, 15 per heading, so 26 pages fit above the version text;
--- past that W.Sidebar tightens the group gaps and the buttons itself, see W.SIDEBAR_FIT)
-local NAV_W, NAV_H, NAV_PAD, NAV_HEAD = 132, 16, 7, 15
+-- (AuctionX 3.20.7: 20 high again, 13 px labels, so they're easy to read and click; the
+-- list scrolls and its groups fold instead of the buttons shrinking to fit the window)
+local NAV_W, NAV_H, NAV_PAD, NAV_HEAD = 132, 20, 7, 20
 local NAV_ATLAS = "auctionhouse-nav-button"
 W.NAV_WIDTH = NAV_W + NAV_PAD * 2
-W.SIDEBAR_FIT = 530 -- the sidebar's height in the smallest window, less the version text
+W.NAV_STEP, W.NAV_HEAD = NAV_H + 1, NAV_HEAD
 
 local function navButton(parent, label, height)
   local b = CreateFrame("Button", nil, parent)
@@ -350,7 +350,7 @@ local function navButton(parent, label, height)
   b.art = { bg, sel, hl } -- tinted by the theme (Theme.lua)
   b:SetScript("OnEnter", function() hl:Show() end)
   b:SetScript("OnLeave", function() hl:Hide() end)
-  local text = W.Text(b, W.SIZE.label, C.gold)
+  local text = W.Text(b, W.SIZE.cell, C.gold)
   text:SetPoint("LEFT", 10, 0)
   text:SetPoint("RIGHT", -6, 0)
   text:SetText(label)
@@ -364,10 +364,16 @@ local function navButton(parent, label, height)
 end
 
 -- groups: { { "Heading", { { key, label }, ... } }, ... }. onPick(key), g:Select(key)
-function W.Sidebar(parent, groups, onPick)
+-- folded: { [heading] = true } for the groups shown shut; the table is changed in place as
+-- headings are clicked (the caller saves it). AuctionX 3.20.7: click a heading to fold or
+-- open its group; the list scrolls with the mouse wheel when it is taller than the sidebar
+-- (a thin bar at the right shows where you are). g.used = the list's full height.
+function W.Sidebar(parent, groups, onPick, folded)
+  folded = folded or {}
   local g = CreateFrame("Frame", nil, parent, W.HasTemplate("InsetFrameTemplate") and "InsetFrameTemplate" or nil)
   g.isPanel = true
-  g.buttons = {}
+  g.buttons, g.heads, g.groupOf, g.folded = {}, {}, {}, folded
+  g.offset = 0
   g:SetWidth(W.NAV_WIDTH)
   if hasAtlas("auctionhouse-background-categories") then
     local bg = g:CreateTexture(nil, "BACKGROUND", nil, 2)
@@ -376,27 +382,96 @@ function W.Sidebar(parent, groups, onPick)
     bg:SetPoint("BOTTOMRIGHT", -3, 3)
     g.artBg = bg
   end
-  -- AuctionX: the list has to fit the smallest window (W.SIDEBAR_FIT px above the
-  -- version text). Past that, the gaps between groups tighten first (4 -> 2), then
-  -- the buttons get shorter (never under 14 high).
-  local entries = 0
-  for _, group in ipairs(groups) do entries = entries + #group[2] end
-  local headStep, gapStep, step = NAV_HEAD, 4, NAV_H + 1
-  if 10 + #groups * (headStep + gapStep) + entries * step > W.SIDEBAR_FIT then
-    gapStep = 2
-    step = math.max(15, math.min(step, math.floor((W.SIDEBAR_FIT - 10 - #groups * (headStep + gapStep)) / entries)))
+  -- the list sits in a scroll frame (it clips what's out of view), above the version text
+  local scroll = CreateFrame("ScrollFrame", nil, g)
+  scroll:SetPoint("TOPLEFT", 0, -4)
+  scroll:SetPoint("BOTTOMRIGHT", 0, 24)
+  local list = CreateFrame("Frame", nil, scroll)
+  list:SetSize(W.NAV_WIDTH, 1)
+  scroll:SetScrollChild(list)
+  g.scroll, g.list = scroll, list
+  local bar = g:CreateTexture(nil, "OVERLAY")
+  bar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.5)
+  bar:SetWidth(3)
+  bar:Hide()
+  g.bar = bar
+
+  local function visible()
+    local h = scroll.GetHeight and scroll:GetHeight()
+    return type(h) == "number" and h > 0 and h or nil
   end
-  g.step = step
-  local y = -10
+  function g:ScrollTo(y)
+    local view = visible()
+    local most = view and math.max(0, self.used - view) or 0
+    self.offset = math.max(0, math.min(math.floor((tonumber(y) or 0) + 0.5), most))
+    scroll:SetVerticalScroll(self.offset)
+    if view and most > 0 then
+      local h = math.max(20, view * view / self.used)
+      bar:SetHeight(h)
+      bar:ClearAllPoints()
+      bar:SetPoint("TOPRIGHT", g, "TOPRIGHT", -3, -4 - (view - h) * self.offset / most)
+      bar:Show()
+    else
+      bar:Hide()
+    end
+  end
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(_, delta) g:ScrollTo(g.offset - delta * W.NAV_STEP * 3) end)
+  scroll:SetScript("OnSizeChanged", function() g:ScrollTo(g.offset) end)
+
+  function g:Layout()
+    local y = -6
+    for _, group in ipairs(groups) do
+      local name, head = group[1], self.heads[group[1]]
+      local shut = folded[name] and true or false
+      head:ClearAllPoints()
+      head:SetPoint("TOPLEFT", list, "TOPLEFT", NAV_PAD, y)
+      head.SetShut(shut)
+      y = y - NAV_HEAD
+      for _, entry in ipairs(group[2]) do
+        local b = self.buttons[entry[1]]
+        b:SetShown(not shut)
+        if not shut then
+          b:ClearAllPoints()
+          b:SetPoint("TOPLEFT", list, "TOPLEFT", NAV_PAD, y)
+          y = y - W.NAV_STEP
+        end
+      end
+      y = y - 4
+    end
+    self.used = -y
+    list:SetHeight(self.used)
+    self:ScrollTo(self.offset)
+  end
+
+  function g:Fold(name, shut)
+    folded[name] = shut and true or nil
+    self:Layout()
+  end
+
   for _, group in ipairs(groups) do
-    local head = W.Heading(g, group[1])
-    head:SetPoint("TOPLEFT", NAV_PAD + 2, y)
-    y = y - headStep
+    local name = group[1]
+    -- the heading: a button with a + / - box; click it to fold or open the group
+    local head = CreateFrame("Button", nil, list)
+    head:SetSize(NAV_W, NAV_HEAD - 2)
+    local icon = head:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(12, 12)
+    icon:SetPoint("LEFT", 0, 0)
+    local label = W.Heading(head, name)
+    label:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+    function head.SetShut(shut)
+      icon:SetTexture(shut and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
+    end
+    head:SetScript("OnClick", function()
+      W.Sound("IG_MAINMENU_OPTION_CHECKBOX_ON")
+      g:Fold(name, not folded[name])
+    end)
+    head:SetScript("OnEnter", function() label:SetTextColor(1, 1, 1) end)
+    head:SetScript("OnLeave", function() label:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
+    g.heads[name] = head
     for _, entry in ipairs(group[2]) do
       local key = entry[1]
-      local b = navButton(g, entry[2], step - 1)
-      b:SetPoint("TOPLEFT", NAV_PAD, y)
-      y = y - step
+      local b = navButton(list, entry[2], NAV_H)
       b:SetScript("OnClick", function(self)
         if self.selected then return end
         W.Sound("IG_CHARACTER_INFO_TAB")
@@ -404,13 +479,35 @@ function W.Sidebar(parent, groups, onPick)
         onPick(key)
       end)
       g.buttons[key] = b
+      g.groupOf[key] = name
     end
-    y = y - gapStep
   end
-  g.used = -y
+  g:Layout()
+
+  -- picks a page; a page in a folded group opens the group, and the list scrolls to it
   function g:Select(key)
     self.value = key
+    local name = self.groupOf[key]
+    if name and folded[name] then self:Fold(name, false) end
     for k, b in pairs(self.buttons) do b:SetSelected(k == key) end
+    local view = visible()
+    if not (name and view) then return end
+    local y = 6
+    for _, group in ipairs(groups) do
+      y = y + NAV_HEAD
+      for _, entry in ipairs(group[2]) do
+        if entry[1] == key then
+          if y < self.offset then
+            self:ScrollTo(y - NAV_HEAD)
+          elseif y + W.NAV_STEP > self.offset + view then
+            self:ScrollTo(y + W.NAV_STEP - view)
+          end
+          return
+        end
+        if not folded[group[1]] then y = y + W.NAV_STEP end
+      end
+      y = y + 4
+    end
   end
   return g
 end

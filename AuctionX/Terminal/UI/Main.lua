@@ -364,7 +364,8 @@ function UI:Build()
   self.sellButton = sell
 
   -- The sidebar, down the left side: which tab to show
-  local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end)
+  if type(FI.db.sidebarFolded) ~= "table" then FI.db.sidebarFolded = {} end
+  local side = W.Sidebar(f, self.GROUPS, function(tab) UI:Show(tab) end, FI.db.sidebarFolded)
   local edge = f.native and 4 or W.win95 and 3 or 1
   side:SetPoint("TOPLEFT", edge, -self.TOP)
   side:SetPoint("BOTTOMLEFT", edge, edge)

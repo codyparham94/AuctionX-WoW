@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.8**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.9**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -483,20 +483,22 @@ of a session) is kept as pending and applied by `Apply` once `Hook` finds the fr
 shows at the AH: closing the docked terminal while tucked closes the AH (`C_AuctionHouse.CloseAuctionHouse`),
 and `AUCTION_HOUSE_CLOSED` calls `AX.TuckAH(false)` (alpha 1, clamped, the saved points back or Blizzard's
 `UpdateUIPanelPositions`, `Apply`). `AX.AHTucked()`; the Quick sell panel (UI/SellPresets.lua) stays hidden
-while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar`, buttons `NAV_H` 17 px high, 18 a step, 17 per
-heading and 4 between groups (2026-12-04, for the 24th page); 16 px high, 17 a step, 15 per heading since 2026-12-07
-(`NAV_H`, `NAV_HEAD` in Widgets.lua) so 26 entries fit the smallest window: 10 + 19 per group + 17 per entry must stay
-under ~530 px, above the version text; past that `W.Sidebar` fits itself to `W.SIDEBAR_FIT` (530): group gaps 4 -> 2,
-then a smaller step, button height = step - 1, never under 15 high; `g.used` = the height it took, tested <= 530.
-27 entries since the Bank page: 17 per group, 16 a step) lists the terminal's pages and AuctionX's ("ax:<key>"). Grouped by task
-since 3.20.7 (2026-12-07, user's ask; the old groups were Market / Crafting / Shopping / Portfolio), most used first in each.
-Keep 4 groups: at 30 entries a 5th heading needs 545 px at the 15 px floor, over `W.SIDEBAR_FIT`:
+while tucked. One sidebar (`UI.GROUPS`, `W.Sidebar(parent, groups, onPick, folded)` in Widgets.lua; since 3.20.9 buttons
+`NAV_H` 20 px high with 13 px labels (`W.SIZE.cell`), `W.NAV_STEP` 21 a step, `NAV_HEAD` 20 per heading, 4 between
+groups. The list no longer shrinks to fit the window (the old `W.SIDEBAR_FIT` squeeze, down to 14 px buttons, is
+gone): it sits in a ScrollFrame (`g.scroll`, child `g.list`) above the version text and scrolls with the mouse
+wheel (3 steps a notch, `g:ScrollTo(y)`, `g.offset`; a thin gold bar `g.bar` at the right shows the position when
+it overflows). Each heading is a button with a +/- box: click folds or opens the group (`g:Fold(name, shut)`,
+`g:Layout()`), saved in `FI.db.sidebarFolded[heading] = true`. `g:Select(key)` opens a folded group holding the
+key (`g.groupOf`) and scrolls the button into view. `g.used` = the list's full height) lists the terminal's pages and AuctionX's ("ax:<key>"). Grouped by task
+since 3.20.9 (2026-12-07, user's ask; the old groups were Market / Crafting / Shopping / Portfolio), most used first in each.
+Four groups:
 Market = Overview, Chart, Deals, Timed Trades (`ax:timed`), Arbitrage, Loot, Darkmoon, Lab;
 Buy & Sell = Post from bags (`post`), Auctions, Cart (`ax:cart`), Raid Items (`ax:raid`), Gear Upgrades (terminal page `upgrades`),
 Disenchanting (terminal page `disenchanting`), Vendor (`ax:finds`);
 Crafting = Crafts, Craft Deals (`ax:deals`), Craft profit (terminal `craft`), Favorites, Skill Up, Writs, Crates;
 Money = Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (`gains`, `FI.GainsTab`), Gold (`ax:gold`), Bank (`bank`,
-`FI.BankTab`), Inventory (`ax:inventory`), P&L, Ledger, Income. A test pins the headings and the count (30). `UI:Show(tab)`: "ax:<key>"
+`FI.BankTab`), Inventory (`ax:inventory`), P&L, Ledger, Income. A test pins the headings, the count (30) and folding. `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -720,7 +722,7 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
   `UI/Income.lua` (page `income`, `FI.Books`/`FI.IncomeTab`: Income/Trades/Players/Week, trade watchlist,
   target-frame dealings panel, `/axt income|report|player`), `UI/Heatmap.lua` (`FI.Heatmap`, Overview's
   Table | Heat map). Sidebar: Arbitrage and Darkmoon after Timed Trades in Market, Income after Ledger in
-  Money (30 entries: `W.Sidebar` may now shrink a step to 15, buttons 14 px).
+  Money (30 entries; the sidebar scrolls and folds since 3.20.9).
 - Packed history (History.lua): `it.hs` = `H.Pack(h)` (base 36, time as the gap from the previous point,
   "-" sign, "!" full number). `H.WatchPacked()` (Core ADDON_LOADED) sets a metatable so `it.h` unpacks on first
   read; `H.PackAll()` at PLAYER_LOGOUT (registered at PLAYER_LOGIN so it runs last). Use `it.h` (never
@@ -971,7 +973,7 @@ and open a single PR to integration (faster with strict protection).
 | Usual / current price sources | Crafts.lua `Usual`, `GonePerDay`, `Mins`, `Sync`, `Current`, `TSM`, `FRESH` |
 | TSM install tip | Core.lua `AX.TSMTip`, `AX.ShowTSMTip`, `AX.TSM_URL`; Crafts.lua `AX.PriceSources`, `TSM_PROBE` |
 | Crafts columns | Crafts.lua `COLS` + `DrawRow` (cell indices are positional) |
-| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua), `NO_PROF` if no profession selector; check the sidebar height (`NAV_H`) |
+| A new tab | new file registering `AX.PANELS`, add to `.toc`, add key to `TAB_ORDER` and `UI.GROUPS` (Terminal/UI/Main.lua), `NO_PROF` if no profession selector; the sidebar scrolls, so no height check |
 | Timed Trades thresholds / windows | Timed.lua top constants; axparse.py `TIMED_*` (what reaches the addon) |
 | Raid list | Panels.lua `RAID` (and app/web/app.js copy) |
 | Crate / writ data | Crates.lua `CRATES`, `CRATE_TIERS`; Writs.lua `WRITS`, `WRIT_TIERS` |

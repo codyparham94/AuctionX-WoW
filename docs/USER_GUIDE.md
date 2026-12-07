@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.8**.
+covers every feature of version **3.20.9**.
 
 Contents
 
@@ -178,6 +178,10 @@ page. It has four groups, by what you're doing, with the most used page of each 
 - **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Gear Upgrades, Disenchanting, Vendor.
 - **Crafting**: Crafts, Craft Deals, Craft profit, Favorites, Skill Up, Writs, Crates.
 - **Money** (what you own and what you made): Net Worth, Gains, Gold, Bank, Inventory, P&L, Ledger, Income.
+
+Click a group's heading (the **+** / **-** box) to fold it away or open it again; AuctionX remembers which groups
+you folded. When the list is taller than the window, scroll it with the mouse wheel (a thin bar on the right
+shows where you are). Opening a page in a folded group opens the group.
 
 **Title bar**
 - **Profession icons**: one per profession. Click to switch. Yours are bright, others dimmed; the
