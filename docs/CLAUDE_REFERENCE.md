@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.10**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.11**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -704,7 +704,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   of the scan status; click or Enter = `UI:ShowItem`). Hook it after the box's `SetScript`s.
 - Chat lines from the terminal start "AuctionX Terminal:" (`FI:Print`). `FI:FindItem` also matches names from
   `AuctionXDB.items[id].n` (items the game hasn't loaded yet).
-- Portrait: the AX coin (`Media/Logo`, 128x128 RGBA TGA built by `tools/gen_logo.py` from the flat 1024px coin PNG, which supplies only the "AX" lettering; the coin is rendered as metal from a height map: polished gold reeded rim, groove, dark brushed bronze field, raised polished gold "AX" with a drop shadow, lit from the top left (3.20.10; 3.20.8 had engraved dark letters, too dull in game); the script also writes `docs/logo.png` (1024px, shown in the README); "AX" centered on texel 64,64, nudged up for optical balance) on the portrait's center, 56x56; the minimap button uses it too. `FI.PortraitTexture()` (Terminal/Core.lua) returns
+- Portrait: the AX logo (`Media/Logo`, 128x128 RGBA TGA built by `tools/gen_logo.py`, since 3.20.11 polished gold "AX" in Trajan Pro 3 Bold with bevel, dark mid band, extrusion, glint on the A and a soft black glow; no coin or border, nothing with a hard outer edge, since a ring can't be centered on the frame's own ring; the script also writes `docs/logo.png` (1024px, README header)) on the portrait's center, 56x56; the minimap button uses it too. `FI.PortraitTexture()` (Terminal/Core.lua) returns
   `_G.AuctionX_Portrait` instead when set: a separate local addon `AuctionX_Custom` (OptionalDeps, never in the
   repo or the zip) sets it to its own 128x128 TGA, for a picture that can't ship.
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
