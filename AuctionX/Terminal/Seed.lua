@@ -63,8 +63,6 @@ worker:SetScript("OnUpdate", function()
   end
 end)
 
--- The merge waits until after the Auctionator import (8 s) so the two don't run at
--- the same time.
 FI:On("PLAYER_LOGIN", function()
   local seed = _G.AuctionXSeed
   _G.AuctionXSeed = nil -- the data lives on in the job until it's merged
