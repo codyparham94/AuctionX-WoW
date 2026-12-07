@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.22**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.23**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -407,14 +407,14 @@ label column (x 12), controls from `X` 72 to the right edge, a row every 30 px (
 Each (box spans the control column so 9999g 99s 99c fits), Lowest | Undercut (half width each), Duration (three pills
 filling the column); then `summary(box, y)`: a rule, `SUM_ROWS` 6 lines of `SUM_LINE` 17 px, each a label
 FontString (left) and a value FontString (right-justified, no wrap; one pair per row since 3.20.22, so long coin
-strings aren't cut), and `sum.notes` (muted warnings, hints) full width under the used rows, filled by
+strings aren't cut), and `sum.notes` (muted state only: None listed, Only N listed, Auction House closed, quantity / price errors; no how-to hints since 3.20.23, the user's ask) full width under the used rows, filled by
 `sum:Set(rows, notes)` (rows = {label, value}; Total (n), Each (avg), Up to, vs usual (usual) / Total (n), Deposit,
 vs usual (usual), Lowest);
 Post / Buy full width at the bottom (`wideButton`). Replaced the price alerts box and the
 pop-over Sell panel and the header's `[qty] total Buy` / Sell buttons). State lives in the plain table
 `T.sell.st` {mode "Buy"/"Sell", id, e = `bagEntry`, left, dur} (not saved); `T:PaneItem(id)` follows the shown
 item (SetItem/Refresh when `st.id ~= itemID`: sell qty/price from bags, buy fields cleared). A `W.Choice` Buy |
-Sell switch at the top (`T:SetMode`, redraws depth so its hint matches). Market Depth shows `tab.depthN` levels
+Sell switch at the top (`T:SetMode`, redraws depth so its tooltips match). The wall line under Market Depth has no "Click a price to..." hint since 3.20.23. Market Depth shows `tab.depthN` levels
 (3-10) that fit above the pane (`fitDepth` on the side's OnSizeChanged), the wall text under the last one.
 Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity only, at market (the "Most each" cap was removed in 3.20.2
 at the user's request); `T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n)`
