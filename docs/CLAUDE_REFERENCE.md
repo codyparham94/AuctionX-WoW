@@ -592,6 +592,12 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     `lean` skips the per-item `held` table; `P:Record` (debounced 5 s after money/bag changes) uses it.
     `P:Gains(whos, held)` positions carry `mats` / `product` (full sorted name lists = `L:Positions`' `g.inList` /
     `g.outList`; `g.name` is the short "A + B > C" form built from them), `held`, `crafted`, `opened`.
+    Gold is saved on login + `PLAYER_MONEY` only, never at `PLAYER_LOGOUT` (GetMoney reads 0 then; 3.18.1).
+    Mail = `a.incoming` (sale `net` = gross - cut + deposit; expired items at `ValuePrice`), cleared by `MAIL_SHOW`
+    once `due`, and by `A:MailTaken` when that mail is taken (below).
+    Bank copy (`L:SnapshotBank`, `realm.bank[who]`): changes while open set `L.bankDirty` and debounce 0.5 s;
+    `BANKFRAME_CLOSED` copies a pending change at once (3.18.1: items taken out right before closing stayed in
+    the copy and Net Worth counted them in bank and bags).
   - UI/Gains.lua (`FI.GainsTab`, sidebar Portfolio > Gains, 2026-12-07): every open position from `P:Gains` over
     all `P:Characters()` (the Net Worth "Unrealized gains" box shows the top few of the same list; never compute
     gains separately). Columns Makes / holds, From (materials, or "bought"), Character, Units, Cost, Worth now,
@@ -602,6 +608,10 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
     BANKFRAME_CLOSED / login; `L:RepairDisenchants()` turns old enchanter "use" of gear into "gone" once.
     `/axt pnl check`. P&L kind "Gone".
+  - Auctions.lua: `A:MailTaken(mail)` (3.18.1): hooks on `TakeInboxMoney`/`TakeInboxItem`/`AutoLootMailItem`
+    read the mail as last seen on `MAIL_INBOX_UPDATE` (`inboxSeen`); a seller invoice drops the `incoming` sale of
+    that item (same gross first), an "Auction expired: X" mail (`A.ExpiredMailName`) drops the expired entry; each
+    mail settles one entry (`mail.done`). Before, gold taken before `due` stayed counted twice on Net Worth.
   - Auctions.lua: modern list matched by auction id + line first (stacks sold in parts), `A.DropDoubledMail`,
     `e.due`; a read that isn't complete is never saved (`A:Read` retries 3x); deposit rate cached per market
     (`depositRate`, cleared on `FI_AUCTIONS_CHANGED`); chat watched with `hooksecurefunc` (no AddMessage

@@ -929,6 +929,84 @@ FI:On("MAIL_SHOW", function()
   end
   if changed then FI:Fire("FI_AUCTIONS_CHANGED") end
 end)
+-- Taking an AH mail: its gold (or the item that came back) is yours now, no longer on
+-- the way. Opening the mailbox only clears mail that was due by then, so a sale's gold
+-- taken sooner was counted twice on Net Worth (in your gold and as mail) until the
+-- mailbox was next opened after its expected time. AuctionX 3.18.1.
+-- The inbox is read as it was before the take (the take may already have emptied it).
+local inboxSeen = {}
+local EXPIRED_SUBJECT = patterns(_G.AUCTION_EXPIRED_MAIL_SUBJECT, "Auction expired: %s")
+local function mailAt(i)
+  local inv, name, _, bid = nil, nil, nil, nil
+  if GetInboxInvoiceInfo then
+    inv, name, _, bid = GetInboxInvoiceInfo(i)
+  end
+  local subject = GetInboxHeaderInfo and select(4, GetInboxHeaderInfo(i))
+  local item = GetInboxItem and GetInboxItem(i, 1)
+  return { inv = inv, name = name, bid = bid, subject = subject, item = item }
+end
+FI:On("MAIL_INBOX_UPDATE", function()
+  inboxSeen = {}
+  if not (GetInboxNumItems and GetInboxHeaderInfo) then return end
+  for i = 1, (GetInboxNumItems() or 0) do
+    inboxSeen[i] = mailAt(i)
+  end
+end)
+
+function A.ExpiredMailName(subject)
+  if type(subject) ~= "string" then return nil end
+  for _, p in ipairs(EXPIRED_SUBJECT) do
+    local name = subject:match(p)
+    if name then return name end
+  end
+end
+
+-- `mail`: what the mail held ({inv, name, bid, subject, item}). Returns true when an
+-- entry on the way was settled by it.
+function A:MailTaken(mail)
+  if not (FI.db and mail) or mail.done then return false end
+  local d = self:Data()
+  local pick
+  if mail.inv == "seller" and mail.name then
+    for i, m in ipairs(d.incoming) do
+      if not m.expired and m.n == mail.name then
+        -- the very sale (same amount) before any other of that item
+        if m.gross and mail.bid and m.gross == mail.bid then
+          pick = i
+          break
+        end
+        pick = pick or i
+      end
+    end
+  else
+    local name = A.ExpiredMailName(mail.subject)
+    if name then
+      for i, m in ipairs(d.incoming) do
+        if m.expired and m.n == name then
+          pick = i
+          break
+        end
+      end
+    end
+  end
+  if not pick then return false end
+  mail.done = true -- (the same mail clicked twice settles one entry)
+  table.remove(d.incoming, pick)
+  FI:Fire("FI_AUCTIONS_CHANGED")
+  return true
+end
+
+local function taking(index)
+  if type(index) ~= "number" then return end
+  local mail = inboxSeen[index] or mailAt(index)
+  pcall(A.MailTaken, A, mail)
+end
+if hooksecurefunc then
+  for _, fn in ipairs({ "TakeInboxMoney", "TakeInboxItem", "AutoLootMailItem" }) do
+    if _G[fn] then hooksecurefunc(fn, taking) end
+  end
+end
+
 FI:On("PLAYER_LOGIN", function()
   local d = A:Data()
   local now = time()

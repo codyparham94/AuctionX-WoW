@@ -581,6 +581,11 @@ again after each auction house visit. It has a sidebar of pages:
   haven't sold at today's price against its cost, and a line tracks your total over time (one point an hour you
   play). Log in on each alt once, and open your bank and mailbox once, so it can count them. Item tooltips get a
   **Worth (usual price)** line when the market right now is far above normal; the bag and bank totals use it.
+  **Mail** is what's on its way from the Auction House: gold from sales (after the 5% cut, with the deposit
+  back) and items from auctions that ran out. It drops as soon as you take that mail, so gold you've collected
+  isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.18.1 logging out no
+  longer saves it as 0). The bank is the copy from your last visit; since 3.18.1 something you take out just before walking
+  away is no longer left in it.
 - **Gains** (under Portfolio, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
   craft or purchase you haven't sold yet, on all your characters: what it makes (or holds), the materials it
   came from, what it cost you, what it's worth now after the AH cut, and the gain in gold and percent. Click a
