@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.23**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.24**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -579,7 +579,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
   Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart Buy pane (UI/Chart.lua, see Custom sell above): `T:BuyUpdate` = `FI.Ladder.ForQty(levels, n)`
-  (cheapest first, own excluded; `~` when not live); `T:BuyQty` (Buy click / Enter) calls
+  (cheapest first, own excluded; no `~` on last-seen listings since 3.20.24); `T:BuyQty` (Buy click / Enter) calls
   `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
   plans on `L:BuyLevels(id)`: live listings if current (`LIVE` 120 s), else the last ones seen this AH visit,
   else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
