@@ -292,9 +292,6 @@ function T:DrawProfile(id)
     y:Set(1, "In your bags", FI.Number(bags))
     y:Set(2, "In your bank", FI.Number(all - bags))
     y:Set(3, "Worth (market)", it and it.mkt and all > 0 and FI.Coins(it.mkt * all) or "-")
-    local wv = FI:Realm().watch[id]
     y:Set(4, "Watching", FI.Alerts:IsWatched(id) and "yes" or "no")
-    y:Set(5, "Alert below", wv and wv.below and FI.Coins(wv.below) or "-")
-    y:Set(6, "Alert above", wv and wv.above and FI.Coins(wv.above) or "-")
   end
 end

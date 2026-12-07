@@ -250,8 +250,8 @@ was seen. Your own listings are left out (a TSM price can't tell them apart). `T
 column to sort, tick rows and **Add to cart**, click a row to open its chart. The terminal's own crafting page
 is now called **Craft profit**.
 
-Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back (your own
-Price Alerts are not affected).
+Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back. (Price
+alerts on single items were removed in 3.20.0; the watchlist stays.)
 
 Your gold shows in the title bar, right of the Options button. Est. sold now leaves out listings that were about
 to run out (they most likely expired), and a price that jumps more than 25% has to show in two scans in a row
@@ -514,13 +514,13 @@ everything, one every 2 seconds; click **Stop** to stop. AuctionX tries that onc
 says no.)
 
 **Custom sell.** Each row has a **Custom sell** button on the right. It opens that item's **Chart** page with
-the **Sell** panel open under Market Depth, so you see the price history, the listings and your post together.
+its **Buy / Sell** pane switched to **Sell**, so you see the price history, the listings and your post together.
 Type the quantity (**Max** for everything you have) and the price each (like `1g 20s 5c`, `35s` or `1.5` for
 gold; **Lowest** puts back the lowest listing), or click a Market Depth price to sell just under it. Pick 2h /
 8h / 24h, check the total, deposit and how the price compares to usual, and click **Post**. Stackable goods and
 gear that doesn't stack go up in one click; an item in several partial stacks one stack per click, with the
-panel counting down what's left. The Chart page's own **Sell** button (next to Buy) opens the same panel for
-the item shown.
+pane counting down what's left. On the Chart page itself, click **Sell** at the top of the pane for the item
+shown.
 
 **Possible bait.** A row whose lowest listing is well under the item's usual price (under 70% of its 14-day
 value) while the market price has just dropped there too is marked **(bait?)** in orange: that drop can be one
@@ -557,12 +557,17 @@ again after each auction house visit. It has a sidebar of pages:
   averages and market value: a scan whose price is over 3x (or under a third of) the scans around it, like one
   cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
-  chart. Market Depth
-  and price alerts. Click **Market Depth** (or **Refresh** at the top right) at the AH to load the item's live
+  chart. Market Depth sits at the top right, and under it the **Buy / Sell** pane, always there, with a
+  **Buy | Sell** switch at its top. Click **Market Depth** (or **Refresh** at the top right) at the AH to load the item's live
   listings ("Live" shows while they are under 2 minutes old). They update the whole page: the price, the chart,
   the stats and Market Depth show what is listed right now, so listings that sold since the last scan drop out; then click a price to buy up to it (two clicks: price, then confirm) or
-  right-click to post under it. Or type a quantity in the box by the item's name: it shows the total at the
-  cheapest listings, and **Buy** buys that many (two clicks again). Buying never waits for a reload: the first
+  right-click to post under it. **Buy** in the pane: type a quantity and, if you like, the most you'll pay
+  each (**Lowest** fills in the cheapest listing; empty means any price). It shows the total, the average and
+  highest price and how that compares to usual, and **Buy** buys that many at the cheapest listings at or under
+  your price (two clicks again; if fewer are listed under it, it buys those, and if the game's price comes back
+  over your limit nothing is bought). **Sell** in the pane: quantity, price each (or click a Market Depth price
+  to sell just under it), duration, then **Post**, the same as **Custom sell** in Post from bags. When the window
+  is short, Market Depth shows fewer price levels so the pane always fits. Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
   **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.

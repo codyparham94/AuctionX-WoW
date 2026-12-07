@@ -364,7 +364,7 @@ local function Tip(e)
   GameTooltip:AddLine(("Deposits lost on relists: %s a unit (the deposit comes back on a sale)."):format(M(e.dep)), 0.6, 0.6, 0.6, true)
   if FI and FI.Alerts then
     GameTooltip:AddLine(
-      watched(e.id) and "Right click: stop watching." or "Right click: watch it (price alerts, Chart watchlist).",
+      watched(e.id) and "Right click: stop watching." or "Right click: watch it (Chart watchlist).",
       0.6,
       0.6,
       0.6,
