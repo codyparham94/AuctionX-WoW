@@ -312,14 +312,17 @@ end
 -- ---------------------------------------------------------------------------
 -- AuctionX (3.13.0): 18 high so 23 entries fit the smallest window
 -- (AuctionX: 17 high, 17 per heading and 4 between groups, so 24 pages fit the smallest window)
--- (AuctionX 2026-12-07: 16 high, 15 per heading, so 26 pages fit above the version text)
+-- (AuctionX 2026-12-07: 16 high, 15 per heading, so 26 pages fit above the version text;
+-- past that W.Sidebar tightens the group gaps and the buttons itself, see W.SIDEBAR_FIT)
 local NAV_W, NAV_H, NAV_PAD, NAV_HEAD = 132, 16, 7, 15
 local NAV_ATLAS = "auctionhouse-nav-button"
 W.NAV_WIDTH = NAV_W + NAV_PAD * 2
+W.SIDEBAR_FIT = 530 -- the sidebar's height in the smallest window, less the version text
 
-local function navButton(parent, label)
+local function navButton(parent, label, height)
   local b = CreateFrame("Button", nil, parent)
   b.native = true
+  local NAV_H = height or NAV_H
   b:SetSize(NAV_W, NAV_H)
   local function tex(layer, atlas, file)
     local t = b:CreateTexture(nil, layer)
@@ -373,16 +376,27 @@ function W.Sidebar(parent, groups, onPick)
     bg:SetPoint("BOTTOMRIGHT", -3, 3)
     g.artBg = bg
   end
+  -- AuctionX: the list has to fit the smallest window (W.SIDEBAR_FIT px above the
+  -- version text). Past that, the gaps between groups tighten first (4 -> 2), then
+  -- the buttons get shorter (never under 15 high).
+  local entries = 0
+  for _, group in ipairs(groups) do entries = entries + #group[2] end
+  local headStep, gapStep, step = NAV_HEAD, 4, NAV_H + 1
+  if 10 + #groups * (headStep + gapStep) + entries * step > W.SIDEBAR_FIT then
+    gapStep = 2
+    step = math.max(16, math.min(step, math.floor((W.SIDEBAR_FIT - 10 - #groups * (headStep + gapStep)) / entries)))
+  end
+  g.step = step
   local y = -10
   for _, group in ipairs(groups) do
     local head = W.Heading(g, group[1])
     head:SetPoint("TOPLEFT", NAV_PAD + 2, y)
-    y = y - NAV_HEAD
+    y = y - headStep
     for _, entry in ipairs(group[2]) do
       local key = entry[1]
-      local b = navButton(g, entry[2])
+      local b = navButton(g, entry[2], step - 1)
       b:SetPoint("TOPLEFT", NAV_PAD, y)
-      y = y - NAV_H - 1
+      y = y - step
       b:SetScript("OnClick", function(self)
         if self.selected then return end
         W.Sound("IG_CHARACTER_INFO_TAB")
@@ -391,8 +405,9 @@ function W.Sidebar(parent, groups, onPick)
       end)
       g.buttons[key] = b
     end
-    y = y - 4
+    y = y - gapStep
   end
+  g.used = -y
   function g:Select(key)
     self.value = key
     for k, b in pairs(self.buttons) do b:SetSelected(k == key) end
