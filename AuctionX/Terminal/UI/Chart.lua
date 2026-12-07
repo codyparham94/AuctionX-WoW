@@ -16,7 +16,7 @@ local LEFT_W, RIGHT_W = 214, 256
 local PAD = 18
 -- AuctionX: the Buy/Sell pane's height (bottom of the right column); Market Depth shows
 -- as many levels as fit above it
-local PANE_H = 236
+local PANE_H = 262
 -- Shift-clicking an item while one of our edit boxes has focus puts the link there
 local focused
 local function trackFocus(e)
@@ -789,11 +789,13 @@ function T:BuildPane(side)
     if pane.st.e then pane.qty:SetText(tostring(pane.st.e.count)); T:SellUpdate() end
   end)
 
-  label(box, "Each", -68)
-  pane.price = W.EditBox(box, 80, "1g20s", true)
-  pane.price:SetPoint("TOPLEFT", X, -68)
-  local lowS = W.Button(box, "Lowest", 54, 20)
-  lowS:SetPoint("TOPRIGHT", -12, -71)
+  -- (3.20.21: Each spans the pane so 9999g 99s 99c fits; Lowest and Undercut on the row under it)
+  label(box, "Each", -66)
+  pane.price = W.EditBox(box, 140, "1g20s", true)
+  pane.price:SetPoint("TOPLEFT", X, -66)
+  pane.price:SetPoint("RIGHT", box, "RIGHT", -12, 0)
+  local lowS = W.Button(box, "Lowest", 66, 20)
+  lowS:SetPoint("TOPLEFT", X, -94)
   lowS:SetScript("OnClick", function()
     if pane.st.e and pane.st.e.unit then pane.price:SetText(money(pane.st.e.unit)); T:SellUpdate() end
   end)
@@ -802,15 +804,15 @@ function T:BuildPane(side)
   local prev
   for i = 1, 3 do
     local b = W.Button(box, AX.Post.DurationLabel(i), 42, 22, "pill")
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", X, -98) end
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", X, -120) end
     b:SetScript("OnClick", function() pane.st.dur = i; T:SellUpdate() end)
     pane.durs[i], prev = b, b
   end
-  label(box, "Duration", -98)
+  label(box, "Duration", -120)
 
   -- AuctionX 3.20.4: Undercut = 1c under the cheapest listing that isn't yours
-  local cutB = W.Button(box, "Undercut", 64, 20)
-  cutB:SetPoint("TOPRIGHT", -12, -128)
+  local cutB = W.Button(box, "Undercut", 72, 20)
+  cutB:SetPoint("LEFT", lowS, "RIGHT", 6, 0)
   cutB:SetScript("OnClick", function()
     local price = T.UndercutPrice(T.ladder, pane.st.e and pane.st.e.unit)
     if price then
@@ -820,8 +822,7 @@ function T:BuildPane(side)
       FI:Print("Nothing listed by others to undercut.")
     end
   end)
-  pane.info = info(box, -128)
-  pane.info:SetPoint("RIGHT", cutB, "LEFT", -6, 0)
+  pane.info = info(box, -150)
   pane.post = W.Button(box, "Post", 110, 28, "gold")
   pane.post:SetPoint("BOTTOMLEFT", 12, 12)
   pane.post:SetScript("OnClick", function() T:SellPost() end)
