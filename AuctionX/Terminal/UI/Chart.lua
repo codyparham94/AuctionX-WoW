@@ -805,7 +805,20 @@ function T:BuildPane(side)
   end
   label(box, "Duration", -98)
 
+  -- AuctionX 3.20.4: Undercut = 1c under the cheapest listing that isn't yours
+  local cutB = W.Button(box, "Undercut", 64, 20)
+  cutB:SetPoint("TOPRIGHT", -12, -128)
+  cutB:SetScript("OnClick", function()
+    local price = T.UndercutPrice(T.ladder, pane.st.e and pane.st.e.unit)
+    if price then
+      pane.price:SetText(money(price))
+      T:SellUpdate()
+    else
+      FI:Print("Nothing listed by others to undercut.")
+    end
+  end)
   pane.info = info(box, -128)
+  pane.info:SetPoint("RIGHT", cutB, "LEFT", -6, 0)
   pane.post = W.Button(box, "Post", 110, 28, "gold")
   pane.post:SetPoint("BOTTOMLEFT", 12, 12)
   pane.post:SetScript("OnClick", function() T:SellPost() end)
@@ -915,6 +928,17 @@ function T:OpenSell(id)
 end
 
 -- a depth level clicked while selling: post 1c under it (at it, when it is all yours)
+-- the Undercut price: 1c under the cheapest level with others' listings (levels are
+-- Market Depth's, own counted per level); without levels, 1c under the bag entry's
+-- lowest listing. nil when there is nothing to undercut.
+function T.UndercutPrice(levels, lowest)
+  for _, lv in ipairs(levels or {}) do
+    if lv.qty > (lv.own or 0) then return math.max(1, lv.price - 1) end
+  end
+  if levels and levels[1] then return nil end -- every listing is yours
+  return lowest and math.max(1, lowest - 1) or nil
+end
+
 function T:SellAtLevel(i)
   local levels = self.ladder
   local price = levels and FI.Ladder.PostPrice(levels, i)
