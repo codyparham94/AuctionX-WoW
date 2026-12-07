@@ -2503,6 +2503,47 @@ do
   C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction = savedCancel, savedCan
   T.ahOpen, T.ahMarket = wasOpen, wasMarket
 end
+-- Auctions page auto refresh (UI/Auctions.lua T:AutoRefresh): one owned-list query every
+-- 15 s, only while the page is visible at the AH and the setting is on
+do
+  local T = AX.Terminal
+  local P, A = T.AuctionsTab, T.Auctions
+  local wasOpen, wasFrame, wasQ, wasBusy = T.ahOpen, P.frame, A.queryT, A.cancelBusy
+  local savedQuery = C_AuctionHouse.QueryOwnedAuctions
+  local savedOwner = GetOwnerAuctionItems
+  GetOwnerAuctionItems = nil
+  local queries = 0
+  C_AuctionHouse.QueryOwnedAuctions = function()
+    queries = queries + 1
+  end
+  local visible = true
+  P.frame = {
+    IsVisible = function()
+      return visible
+    end,
+  }
+  A.queryT, A.cancelBusy = nil, nil
+  T.ahOpen = false
+  eq(P:AutoRefresh(100), false, "no query away from the AH")
+  T.ahOpen = true
+  eq(P:AutoRefresh(100), true, "first query when the page shows at the AH")
+  A.queryT = 100
+  eq(P:AutoRefresh(110), false, "not again inside 15 s")
+  eq(P:AutoRefresh(115), true, "again after 15 s")
+  A.queryT = 115
+  visible = false
+  eq(P:AutoRefresh(200), false, "page hidden: stops")
+  visible = true
+  A.cancelBusy = true
+  eq(P:AutoRefresh(200), false, "waits while a cancel is going through")
+  A.cancelBusy = nil
+  T.settings.autoRefreshAuctions = false
+  eq(P:AutoRefresh(200), false, "off with /axt autorefresh off")
+  T.settings.autoRefreshAuctions = nil
+  eq(queries, 2, "two queries sent")
+  C_AuctionHouse.QueryOwnedAuctions, GetOwnerAuctionItems = savedQuery, savedOwner
+  T.ahOpen, P.frame, A.queryT, A.cancelBusy = wasOpen, wasFrame, wasQ, wasBusy
+end
 -- Light away from the AH (3.18.0): frame timers only at the AH, no bag post list out in
 -- the world, the usual price kept per item, Net Worth's log without per-item tables
 do

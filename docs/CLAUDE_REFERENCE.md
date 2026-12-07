@@ -31,6 +31,9 @@ docs/                this file, USER_GUIDE.md
    the user clicked (watch scan), and Buy all's search-ahead between presses (paced 1.5 s, throttle-checked,
    stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
    AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`).
+   Second exception by the user's choice (2026-12-07): the Portfolio > Auctions page asks for your own
+   auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
+   at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
@@ -501,7 +504,13 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
-  (Auctions.lua): the list is read when the game sends it, or on the Auctions page's Refresh click. Sale
+  (Auctions.lua): the list is read when the game sends it, on the Auctions page's Refresh click, or by the
+  page's auto refresh (2026-12-07, UI/Auctions.lua): `T:AutoRefresh(now)` runs from the page frame's OnShow and
+  OnUpdate (OnUpdate only fires while the page is shown, so hiding the page, picking another page or closing
+  the window stops it) and calls `A:Query()` only when `T:AutoOn()` (setting `FI.settings.autoRefreshAuctions ~=
+  false` (default true, `/axt autorefresh on|off`), `FI.ahOpen`, page `IsVisible`), no `A.cancelBusy`, and
+  `A.queryT` (set by every `A:Query`, manual Refresh included) is at least `T.AUTO_EVERY` (15) s old. The
+  footer adds "Refreshes every 15 s while this page is open." while it is on. Sale
   chat line (3.17.1, kept short on request): `A:OnSold` / `soldLine` give "Sold <link> <price>" (stack: price
   each; confirmed: "xN <total>"); no "part or all"/"probably the cheapest" wording, no hint text. Cancel
   (3.17.0): each row of UI/Auctions.lua has a Cancel button (`r.cancel`, right end; columns shifted by `SHIFT`)

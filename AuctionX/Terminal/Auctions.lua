@@ -515,6 +515,7 @@ end
 -- Ask the game for your auctions (it answers with AUCTION_OWNED_LIST_UPDATE)
 function A:Query()
   if not FI.ahOpen then return false end
+  A.queryT = GetTime()
   if GetOwnerAuctionItems then
     return (pcall(GetOwnerAuctionItems, 0))
   elseif C_AuctionHouse and C_AuctionHouse.QueryOwnedAuctions then
