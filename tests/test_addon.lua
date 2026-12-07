@@ -3038,7 +3038,7 @@ do
   eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
   eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")
 
-  -- 3.20.7: headings fold their group (saved), picking a page in a folded group opens it
+  -- 3.20.9: headings fold their group (saved), picking a page in a folded group opens it
   local side = UI.sidebar
   local full = side.used
   side:Fold("Money", true)

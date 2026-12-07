@@ -312,7 +312,7 @@ end
 -- ---------------------------------------------------------------------------
 -- AuctionX (3.13.0): 18 high so 23 entries fit the smallest window
 -- (AuctionX: 17 high, 17 per heading and 4 between groups, so 24 pages fit the smallest window)
--- (AuctionX 3.20.7: 20 high again, 13 px labels, so they're easy to read and click; the
+-- (AuctionX 3.20.9: 20 high again, 13 px labels, so they're easy to read and click; the
 -- list scrolls and its groups fold instead of the buttons shrinking to fit the window)
 local NAV_W, NAV_H, NAV_PAD, NAV_HEAD = 132, 20, 7, 20
 local NAV_ATLAS = "auctionhouse-nav-button"
@@ -365,7 +365,7 @@ end
 
 -- groups: { { "Heading", { { key, label }, ... } }, ... }. onPick(key), g:Select(key)
 -- folded: { [heading] = true } for the groups shown shut; the table is changed in place as
--- headings are clicked (the caller saves it). AuctionX 3.20.7: click a heading to fold or
+-- headings are clicked (the caller saves it). AuctionX 3.20.9: click a heading to fold or
 -- open its group; the list scrolls with the mouse wheel when it is taller than the sidebar
 -- (a thin bar at the right shows where you are). g.used = the list's full height.
 function W.Sidebar(parent, groups, onPick, folded)
