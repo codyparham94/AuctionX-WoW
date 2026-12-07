@@ -3,8 +3,10 @@
     python tools/gen_logo.py [font file]
 
 Default font: Palatino Linotype Bold (C:/Windows/Fonts/palab.ttf); any bold serif works.
-Writes AuctionX/Media/Logo.tga (the terminal portrait and minimap icon, 128x128 RGBA) and
-docs/logo.png (1024x1024, for the README and the release page).
+Writes AuctionX/Media/Logo.tga (the letters: terminal portrait and minimap icon, 128x128 RGBA),
+AuctionX/Media/LogoBG.tga (the portrait's background: charcoal with gold dust, 128x128; the terminal puts
+it on the frame's own round portrait so it fills the ring exactly) and docs/logo.png (1024x1024, letters on
+that background as a disc, for the README and the release page).
 
 The letters are shaded like polished gold: a bevel from a blurred height map, a reflection ramp with a
 dark band across the middle (bright top, dark horizon, warm lower half), a white specular from the top
@@ -19,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT_TGA = os.path.join(ROOT, "AuctionX", "Media", "Logo.tga")
+OUT_BG = os.path.join(ROOT, "AuctionX", "Media", "LogoBG.tga")
 OUT_PNG = os.path.join(ROOT, "docs", "logo.png")
 FONT = "C:/Windows/Fonts/palab.ttf"
 S = 2048  # render size; downsampled for anti-aliasing
@@ -138,12 +141,38 @@ def render(mask):
     return Image.fromarray(rgba.round().astype(np.uint8), "RGBA")
 
 
+def background():
+    """Charcoal, lighter in the middle, with faint gold dust (opaque, fills the square)."""
+    yy, xx = np.mgrid[0:S, 0:S].astype(float)
+    c = S / 2 - 0.5
+    r = np.clip(np.hypot(xx - c, yy - c) / (S / 2), 0, 1)[..., None]
+    col = np.array([46.0, 40.0, 34.0]) * (1 - r) + np.array([8.0, 7.0, 6.0]) * r
+    rng = np.random.default_rng(3)
+    dust = np.zeros((S, S))
+    for _ in range(70):
+        x, y = rng.uniform(0, S, 2)
+        sz, b = rng.uniform(2, 7), rng.uniform(0.2, 0.9)
+        x0, x1 = int(max(0, x - 4 * sz)), int(min(S, x + 4 * sz))
+        y0, y1 = int(max(0, y - 4 * sz)), int(min(S, y + 4 * sz))
+        dust[y0:y1, x0:x1] += b * np.exp(-((xx[y0:y1, x0:x1] - x) ** 2 + (yy[y0:y1, x0:x1] - y) ** 2) / (2 * sz * sz))
+    col = col + np.clip(dust, 0, 1)[..., None] * np.array([255.0, 205.0, 110.0])
+    return np.clip(col, 0, 255), r[..., 0]
+
+
 def build(font_path=FONT):
     img = render(letters(font_path))
+    bg, r = background()
     os.makedirs(os.path.dirname(OUT_PNG), exist_ok=True)
-    img.resize((1024, 1024), Image.LANCZOS).save(OUT_PNG)
     img.resize((128, 128), Image.LANCZOS).save(OUT_TGA)
-    return img
+    Image.fromarray(bg.round().astype(np.uint8), "RGB").convert("RGBA").resize((128, 128), Image.LANCZOS).save(OUT_BG)
+    la = np.array(img).astype(float) / 255
+    a = la[..., 3:4]
+    rgb = la[..., :3] * 255 * a + bg * (1 - a)
+    disc = np.clip((1 - r) * S / 2 + 0.5, 0, 1)
+    alpha = np.maximum(a[..., 0], disc)
+    full = Image.fromarray(np.dstack([rgb, alpha * 255]).round().astype(np.uint8), "RGBA")
+    full.resize((1024, 1024), Image.LANCZOS).save(OUT_PNG)
+    return full
 
 
 if __name__ == "__main__":

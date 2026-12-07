@@ -59,14 +59,26 @@ end
 -- The round portrait: the goblin's face, drawn the way the game draws an NPC's in the
 -- quest window. A gold coin shows until then, and stays if the goblin can't be drawn.
 local function goblinPortrait(f)
-  -- AuctionX: the AX coin, square on the portrait's center
+  -- AuctionX: the AX logo, square on the portrait's center. Its dark background goes on the
+  -- portrait itself, which the game already draws as a circle filling the frame's ring.
   local face = (f.GetPortrait and f:GetPortrait()) or (f.PortraitContainer and f.PortraitContainer.portrait)
   if face then
     local coin = f:CreateTexture(nil, "OVERLAY", nil, 7)
     coin:SetTexture(FI.PortraitTexture())
     coin:SetPoint("CENTER", face, "CENTER", 0, 0)
     coin:SetSize(56, 56)
-    face:SetAlpha(0)
+    if FI.PortraitTexture() == FI.LOGO then
+      local bg = "Interface\\AddOns\\AuctionX\\Media\\LogoBG"
+      if SetPortraitToTexture then
+        SetPortraitToTexture(face, bg)
+      else
+        face:SetTexture(bg)
+      end
+      face:SetTexCoord(0, 1, 0, 1)
+      face:SetAlpha(1)
+    else
+      face:SetAlpha(0)
+    end
   end
   do return end
   if f.SetPortraitToAsset then f:SetPortraitToAsset("Interface\\Icons\\INV_Misc_Coin_02") end
