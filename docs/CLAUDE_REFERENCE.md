@@ -402,8 +402,12 @@ quantity), none chains posts on a timer.
 **Custom sell** (3.9.0, moved to the Chart page in 3.12.0): each Post from bags row has a **Custom sell** button
 (`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`,
 `T:SetMode("Sell")`. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
-at the bottom of the right column (`PANE_H` 262 since 3.20.21, under Market Depth; Sell rows: Quantity + Max, Each (box spans to the pane's right
-edge so 9999g 99s 99c fits), Lowest + Undercut, Duration, info (full width), Post; replaced the price alerts box and the
+at the bottom of the right column (`PANE_H` 290 / `PANE_W` 228 since 3.20.21, under Market Depth). Layout (3.20.21): one
+label column (x 12), controls from `X` 72 to the right edge, a row every 30 px (`row(i)`); Sell rows: Quantity + Max,
+Each (box spans the control column so 9999g 99s 99c fits), Lowest | Undercut (half width each), Duration (three pills
+filling the column); then `summary(box, y)`: a rule, label | value columns (`sum.l` left, `sum.r` right-justified)
+and `sum.notes` (warnings, hints) full width under them, filled by `sum:Set(rows, notes)` (rows = {label, value});
+Post / Buy full width at the bottom (`wideButton`). Replaced the price alerts box and the
 pop-over Sell panel and the header's `[qty] total Buy` / Sell buttons). State lives in the plain table
 `T.sell.st` {mode "Buy"/"Sell", id, e = `bagEntry`, left, dur} (not saved); `T:PaneItem(id)` follows the shown
 item (SetItem/Refresh when `st.id ~= itemID`: sell qty/price from bags, buy fields cleared). A `W.Choice` Buy |

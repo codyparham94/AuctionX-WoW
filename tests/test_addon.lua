@@ -2317,6 +2317,22 @@ do
     eq(CT:Selling(), true, "Sell mode: depth clicks price the post")
     CT:SetMode("Buy")
     eq(CT:Selling(), false, "Buy mode: depth clicks buy")
+    -- the summary: labels left, values right, notes under them
+    local sum = CT.sell.buyF.sum
+    local got = {}
+    sum.l.SetText = function(_, t)
+      got.l = t
+    end
+    sum.r.SetText = function(_, t)
+      got.r = t
+    end
+    sum.notes.SetText = function(_, t)
+      got.n = t
+    end
+    sum:Set({ { "Total for 2", "9999g 99s 99c" }, { "Up to", "5g" } }, { "a note" })
+    eq(got.l, "Total for 2\nUp to", "summary labels column")
+    eq(got.r, "9999g 99s 99c\n5g", "summary values column")
+    eq(got.n, "a note", "summary notes")
     CT.itemID = nil
     CT.DrawDepth = realDraw
   end
