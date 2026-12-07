@@ -584,7 +584,8 @@ again after each auction house visit. It has a sidebar of pages:
   **Mail** is what's on its way from the Auction House: gold from sales (after the 5% cut, with the deposit
   back) and items from auctions that ran out. It drops as soon as you take that mail, so gold you've collected
   isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.18.1 logging out no
-  longer saves it as 0).
+  longer saves it as 0). The bank is the copy from your last visit; since 3.18.1 something you take out just before walking
+  away is no longer left in it.
 - **Auctions**, **P&L** and **Ledger**: your auctions, profit and loss, and every purchase and sale.
   Each auction on the Auctions page has a **Cancel** button at the right end of its row: one click cancels that
   one auction (the game needs a click for each). It works while you're at the Auction House the auction is on,

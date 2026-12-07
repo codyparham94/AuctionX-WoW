@@ -2617,5 +2617,24 @@ do
   fire("PLAYER_LOGOUT")
   eq(w.gold, 320000, "gold kept at logout")
   GetMoney = realMoney
+  -- the bank: something taken out just before walking off is gone from the saved copy
+  local L = T.Ledger
+  local bank = { [1] = { itemID = 13512, stackCount = 4 }, [2] = { itemID = 3575, stackCount = 60 } }
+  local realSlots, realInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
+  C_Container.GetContainerNumSlots = function(bag)
+    return bag == -1 and 2 or 0
+  end
+  C_Container.GetContainerItemInfo = function(bag, slot)
+    return bag == -1 and bank[slot] or nil
+  end
+  L.bankOpen = true
+  L:SnapshotBank()
+  eq(home.bank[who].items[13512], 4, "bank copied while open")
+  bank[1] = nil -- taken out...
+  fire("PLAYERBANKSLOTS_CHANGED")
+  fire("BANKFRAME_CLOSED") -- ...and the bank closed before the copy's half second
+  eq(home.bank[who].items[13512], nil, "what was taken out isn't left in the bank")
+  eq(home.bank[who].items[3575], 60, "the rest stays")
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = realSlots, realInfo
 end
 print("all addon tests passed")

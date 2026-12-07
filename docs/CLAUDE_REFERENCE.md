@@ -583,6 +583,9 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
     Gold is saved on login + `PLAYER_MONEY` only, never at `PLAYER_LOGOUT` (GetMoney reads 0 then; 3.18.1).
     Mail = `a.incoming` (sale `net` = gross - cut + deposit; expired items at `ValuePrice`), cleared by `MAIL_SHOW`
     once `due`, and by `A:MailTaken` when that mail is taken (below).
+    Bank copy (`L:SnapshotBank`, `realm.bank[who]`): changes while open set `L.bankDirty` and debounce 0.5 s;
+    `BANKFRAME_CLOSED` copies a pending change at once (3.18.1: items taken out right before closing stayed in
+    the copy and Net Worth counted them in bank and bags).
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
