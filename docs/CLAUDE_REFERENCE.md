@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -956,6 +956,9 @@ and open a single PR to integration (faster with strict protection).
 - Cart/post API names come from the retail `C_AuctionHouse` API; behaviour on this client was assumed.
 - Gear search results share one ladder per item id (item levels/suffixes mixed).
 - Inferred sales count cancels of the cheapest listing as sales; summaries (> 3 days) are skipped.
+- `FI.LowestNow(it)` (Terminal/Core.lua, 3.20.1): lowest listing now, false when none listed, nil when unknown; the
+  item Profile (Terminal/UI/Profile.lua) needs it. Upstream keeps it in its item-tooltip file, which AuctionX does not
+  ship: after an upstream sync, grep the port for functions defined only in skipped upstream files.
 - Math audit (2026-12-07): `AX.Money` prints a loss with a leading `-` (floor/% on negatives printed -1s 50c as
   "98s 50c": the Raid tab's Craft profit for losing crafts). Real deposits seen by the terminal (`e.dep`) match
   0.6 x vendor sell for 24 h and 0.05 (1/12) for 2 h. Sales "counted from auction ids" still include cancels:

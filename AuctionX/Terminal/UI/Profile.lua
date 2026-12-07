@@ -78,7 +78,7 @@ local function weekPanel(parent)
     self:Layout()
   end)
   function p:Layout()
-    local pct, top = self.pct or {}, 0
+    local pct, top = type(self.pct) == "table" and self.pct or {}, 0
     for k = 1, 7 do if pct[k] then top = math.max(top, math.abs(pct[k])) end end
     top = math.max(top, 2)
     for k, b in ipairs(self.bars) do
