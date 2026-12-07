@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: profit and loss from Auction House mail invoices
 -- Every AH sale and purchase arrives as mail with an invoice. When the mailbox is
 -- open we read those invoices once each and keep a ledger per character.
@@ -993,7 +993,8 @@ FI:On("FI_DATA_MERGED", forgetMisses)
 -- Units from different purchases that end up in the same craft or sale join into
 -- one position; a position is closed once none of its units are left.
 -- Returns a list of { steps, cost, proceeds, soldCost, usedCost, realized, roi,
--- openUnits, openCost, openValue, opened, closed, last, status, name, deal }
+-- openUnits, openCost, openValue, opened, closed, last, status, name, inList, outList,
+-- held, crafted, deal }
 function L:Positions(since, who)
   since = since or 0
   local s = self:Summary(0, who)
@@ -1063,18 +1064,23 @@ function L:Positions(since, who)
       g.closed = nil
       g.unrealized = g.openValue - g.openCost
     end
-    -- a name: what went in -> what came out
-    local function names(set, skip)
-      local list = {}
-      for n in pairs(set) do if not (skip and skip[n]) then list[#list + 1] = n end end
-      table.sort(list)
-      if #list > 2 then return list[1] .. " +" .. (#list - 1) end
-      return table.concat(list, " + ")
+    -- a name: what went in -> what came out. AuctionX: the full lists are kept too
+    -- (g.inList, g.outList, sorted) for the Gains page (UI/Gains.lua)
+    local function list(set, skip)
+      local l = {}
+      for n in pairs(set) do if not (skip and skip[n]) then l[#l + 1] = n end end
+      table.sort(l)
+      return l
+    end
+    local function names(l)
+      if #l > 2 then return l[1] .. " +" .. (#l - 1) end
+      return table.concat(l, " + ")
     end
     -- (made only from your own materials: those are what went in)
-    local ins = names(next(g.ins) and g.ins or (g.ownMats or {}))
-    local outs = names(g.outs, g.ins)
-    if outs == "" and g.held then outs = names(g.held, g.ins) end
+    g.inList = list(next(g.ins) and g.ins or (g.ownMats or {}))
+    g.outList = list(g.outs, g.ins)
+    if #g.outList == 0 and g.held then g.outList = list(g.held, g.ins) end
+    local ins, outs = names(g.inList), names(g.outList)
     g.name = (ins ~= "" and outs ~= "") and (ins .. " > " .. outs) or (ins ~= "" and ins or outs)
     -- only positions that did something in the period (a sale only counts when it
     -- closed a position, an open one counts while it's open)
