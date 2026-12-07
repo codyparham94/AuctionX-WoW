@@ -2845,6 +2845,39 @@ do
   local one = B:Data("Alt", "home")
   eq(#one.groups, 1, "one character")
   eq(one.units, 1, "only that bank")
+  -- 3.20.2: the 7-day change compares usual prices (daily medians), not one point a week
+  -- ago; Days to sell waits its turn behind what's listed
+  local it = home.items[990101]
+  local h2 = {}
+  for k = 3, 1, -1 do
+    local tp = now - 8 * 86400 - k * 3600
+    h2[#h2 + 1], h2[#h2 + 2], h2[#h2 + 3], h2[#h2 + 4] = tp, 5000, 5, 0
+  end
+  for _, v in ipairs(h) do
+    h2[#h2 + 1] = v
+  end
+  it.h = h2
+  eq(B.UsualAt(it, now), 10000, "usual price now")
+  eq(B.UsualAt(it, now - 7 * 86400, B.WEEK_SPAN), 5000, "usual price a week ago")
+  eq(B.UsualAt(it, now - 30 * 86400), nil, "no history: no price")
+  local realSold = B.SoldPerDay
+  B.SoldPerDay = function()
+    return 3
+  end
+  local d2 = B:Data("Tester", "home")
+  B.SoldPerDay = realSold
+  local lab
+  for _, r in ipairs(d2.groups[1].rows) do
+    if r.id == 990101 then
+      lab = r
+    end
+  end
+  eq(math.floor(lab.c7 + 0.5), 100, "doubled since a week ago")
+  eq(lab.days, (5 + 4) / 3, "listed + yours over sold a day")
+  local w = T.Portfolio.Worth(990101, 4, "home")
+  -- a week of sales (21) less the 5 listed ahead leaves 16 >= 4: all of it
+  eq(math.abs(d2.week - w) < 1e-6, true, "sells within a week")
+  eq(math.abs(d2.change - (w - w / 2)) < 1e-6, true, "change in 7 days from the usual prices")
   local rows = B:Rows(d, true)
   eq(rows[1].group ~= nil, true, "a heading row per character")
   home.bank, T.market = savedBank, savedMarket
