@@ -1,19 +1,24 @@
 -- AuctionX Cart: items ticked on any list, bought at or below their market
 -- price (the usual price: our own history, else TSM) until each quantity is filled.
--- Ban safety: the client only lets a buy happen inside a click, so nothing
--- here runs on its own. Every click of "Buy next" does exactly one step:
--- search one item, start one purchase, or confirm it. No loops, no timers
--- that send anything to the server.
+-- Ban safety: the client only lets a buy happen inside a click, so every purchase step
+-- (and, on this client, a commodity's price ask) comes from a click or key press. Buy next
+-- does one step per click. Buy all checks every price first (searches only, paced and
+-- throttle-checked), asks once for the whole cart, then does one purchase step per press.
+-- No loops or timers that buy anything.
 local _, AX = ...
 local U = AX.UI
 local K = AX.PanelKit
 local M, N, ROW = K.M, K.N, K.ROW
 
-local SEARCH_GAP = 1 -- seconds between two cart searches (or direct price asks), at least
+local SEARCH_GAP = 1 -- Buy next: seconds between two searches (or direct price asks), at least
+local CHECK_GAP = 0.5 -- Buy all's price check: seconds between two searches, at least (doubles after a drop)
+local CHECK_GAP_MAX = 8 -- ... up to this
+local YES_DELAY = 0.5 -- a Buy all press this soon after the prompt shows isn't taken as Yes
+local RUN_IDLE = 120 -- Buy all: a press this long after the last one checks the prices again
 local WAIT_MAX = 15 -- a step with no answer after this long is dropped
 local WAIT_SEARCH = 8 -- a search with no results after this long counts as nothing listed
-local WAIT_PRICE = 4 -- Buy all: an automatic purchase start with no price after this long falls back to a press
-local MAX_FAILS = 3 -- Buy all stops after this many failed purchases in a row
+local WAIT_PRICE = 4 -- Buy next: a direct price ask with no answer after this long falls back to a search
+local MAX_FAILS = 3 -- Buy all's price check stops after the server drops this many searches
 -- Over market: an item whose cheapest listing is over the max is still bought, at up to
 -- OVER_CAP x that listing (cheapest first), and the step says how far over it is: the
 -- press that buys it is the go-ahead. A direct price ask (no search) over OVER_DIRECT x
@@ -221,11 +226,59 @@ function AX.CartPlanItem(key, max, left, money)
   return nil, lowest and ("lowest is " .. AX.Money(lowest) .. ", over market") or "none listed", lowest
 end
 
-local Prep -- Buy all: finds the next buy (below)
-local function Continue()
-  if buy.auto then
-    C_Timer.After(0, Prep)
+-- an item's stack size (nil when the game hasn't loaded it)
+local function StackSize(id)
+  local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not info then
+    return nil
   end
+  local ok, size = pcall(function()
+    return select(8, info(id))
+  end)
+  return ok and size or nil
+end
+
+-- Other items, every listing Buy all can take from one search: cheapest first, at or
+-- below the max per unit, stacks that fit in what is left, within the gold. An item that
+-- doesn't stack (cards, gear) comes back grouped: same-priced listings in one row of
+-- quantity N. Such a row is N listings with their own ids, so only its first is taken
+-- (one listing at its unit price); the rest wait for the next check.
+-- Returns { { auctionID, q, unit, total } ... }, their total, or nil + why not (+ lowest).
+function AX.CartPlanItems(key, max, left, money)
+  local list, n, total, lowest, bigger = {}, 0, 0, nil, nil
+  local singles = StackSize(key and key.itemID) == 1
+  for i = 1, C_AuctionHouse.GetNumItemSearchResults(key) or 0 do
+    local r = C_AuctionHouse.GetItemSearchResultInfo(key, i)
+    if r and r.auctionID and r.buyoutAmount and r.buyoutAmount > 0 and not r.containsOwnerItem then
+      local q = math.max(1, r.quantity or 1)
+      local unit = r.buyoutAmount -- per unit on this client (see Scan.lua)
+      lowest = math.min(lowest or unit, unit)
+      if singles then
+        q = 1
+      end
+      if unit <= max and n < left then
+        if n + q > left then
+          bigger = math.min(bigger or q, q)
+        elseif total + unit * q <= money then
+          list[#list + 1] = { auctionID = r.auctionID, q = q, unit = unit, total = unit * q }
+          n, total = n + q, total + unit * q
+        end
+      end
+    end
+  end
+  table.sort(list, function(x, y)
+    return x.unit < y.unit
+  end)
+  if #list > 0 then
+    return list, total
+  end
+  if bigger then
+    return nil, ("only stacks of %d+ at market"):format(bigger)
+  end
+  if lowest and lowest <= max then
+    return nil, "not enough gold"
+  end
+  return nil, lowest and ("lowest is " .. AX.Money(lowest) .. ", over market") or "none listed", lowest
 end
 
 local function Skip(id, why)
@@ -235,7 +288,6 @@ local function Skip(id, why)
     c.why = why
   end
   Reset(("%s skipped: %s."):format(AX.ItemName(id), why))
-  Continue()
 end
 
 -- Is this item a commodity (bought by quantity, no search needed to price it)?
@@ -248,6 +300,8 @@ local function IsCommodity(id)
   local ok, st = pcall(f, id)
   return ok and st == E.Commodity
 end
+
+local SORTS = { { sortOrder = Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0, reverseSort = false } }
 
 local Search
 -- A commodity: ask the server's price for everything that is left, straight away.
@@ -278,8 +332,7 @@ function Search(id, now)
   buy.phase, buy.id, buy.at, buy.lastSearch = "search", id, now, now
   buy.token = (buy.token or 0) + 1
   local token = buy.token
-  local sorts = { { sortOrder = Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0, reverseSort = false } }
-  C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(id), sorts, true)
+  C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(id), SORTS, true)
   Say(("Searching %s..."):format(AX.ItemName(id)))
   C_Timer.After(WAIT_SEARCH, function()
     if buy.phase == "search" and buy.token == token then
@@ -293,19 +346,19 @@ local function Over(p)
   return p and p.over and p.over > 0 and (" |cffff9933(%d%% over market)|r"):format(p.over * 100 + 0.5) or ""
 end
 
--- Search results for the item being bought: plan the buy.
-local function OnResults(id, commodity, key)
-  if buy.phase ~= "search" or buy.id ~= id then
-    return
-  end
+-- The buy that search results allow for an item: what is left, at or below its max, or
+-- (when the cheapest listing is over it) at up to OVER_CAP x that listing, marked `over`.
+-- many: other items as a list of listings (Buy all) instead of one stack (Buy next).
+-- Returns the plan (commodity: { commodity, q, total, cap, over }; item: one
+-- { auctionID, q, unit, total, over } or, with many, a list of them) or nil + why not.
+local function PlanFrom(id, commodity, key, money, many)
   local max, left = AX.CartMax(id), Left(id)
   if left <= 0 then
-    return Reset()
+    return nil, "filled"
   end
   if not max then
-    return Skip(id, "no market price")
+    return nil, "no market price"
   end
-  local money = GetMoney()
   if commodity then
     local n, total, lowest = AX.CartPlanCommodity(id, max, left, money)
     local cap = max
@@ -314,56 +367,493 @@ local function OnResults(id, commodity, key)
       n, total = AX.CartPlanCommodity(id, cap, left, money)
     end
     if not n then
-      return Skip(id, total)
+      return nil, total
     end
-    buy.plan = { commodity = true, q = n, total = total, cap = cap, over = lowest and lowest > max and lowest / max - 1 or nil }
-  else
-    local plan, why, lowest = AX.CartPlanItem(key, max, left, money)
-    if not plan and lowest and lowest > max then
-      plan, why = AX.CartPlanItem(key, math.floor(lowest * OVER_CAP), left, money)
-      if plan then
-        plan.over = lowest / max - 1
+    return { commodity = true, q = n, total = total, cap = cap, over = lowest and lowest > max and lowest / max - 1 or nil }
+  end
+  local planFn = many and AX.CartPlanItems or AX.CartPlanItem
+  local plan, why, lowest = planFn(key, max, left, money)
+  if not plan and lowest and lowest > max then
+    plan, why = planFn(key, math.floor(lowest * OVER_CAP), left, money)
+    if plan then
+      for _, a in ipairs(many and plan or { plan }) do
+        a.over = lowest / max - 1
       end
     end
-    if not plan then
-      return Skip(id, why)
-    end
-    buy.plan = plan
   end
+  if not plan then
+    return nil, why
+  end
+  return plan
+end
+
+-- Buy next: search results for the item being bought, plan the buy.
+local function OnResults(id, commodity, key)
+  if buy.phase ~= "search" or buy.id ~= id then
+    return
+  end
+  if Left(id) <= 0 then
+    return Reset()
+  end
+  local plan, why = PlanFrom(id, commodity, key, GetMoney())
+  if not plan then
+    return Skip(id, why)
+  end
+  buy.plan = plan
   buy.phase, buy.at = "ready", GetTime()
   local c = AX.CartItems()[id]
   if c then
     c.why = nil
   end
-  if commodity then
-    -- ask the server's price now, so the next press confirms
-    buy.phase = "price"
-    local token = buy.token
-    local ok = pcall(C_AuctionHouse.StartCommoditiesPurchase, id, buy.plan.q)
-    if ok then
-      Say(("Asking the price of %d x %s..."):format(buy.plan.q, AX.ItemName(id)))
-      C_Timer.After(WAIT_PRICE, function()
-        if buy.phase == "price" and buy.token == token then
-          buy.phase = "ready"
-          Say(("Ready: %d x %s for %s%s. Press to buy."):format(buy.plan.q, AX.ItemName(id), AX.Money(buy.plan.total), Over(buy.plan)))
-        end
-      end)
-      return
-    end
-    buy.phase = "ready"
+  Say(("Ready: %d x %s for %s%s. Press to buy."):format(plan.q, AX.ItemName(id), AX.Money(plan.total), Over(plan)))
+end
+
+---------------------------------------------------------------------------
+-- Buy all: check every price first, one Yes for the whole cart, then one press per
+-- purchase. The game only takes a purchase (and, on this client, a commodity's price
+-- ask: StartCommoditiesPurchase) inside a click or key press, so after Yes each press
+-- does the next step at once: ask a commodity's price, confirm it, or buy a listing.
+-- Presses never wait for the last purchase to land; one that comes while the server is
+-- still answering does nothing. The mouse wheel over Buy all counts as a press.
+-- run.mode: nil, "check" (searching every item, paced), "ask" (Yes/No prompt up),
+-- "buy" (pressing through run.list).
+---------------------------------------------------------------------------
+local run = { list = {}, todo = {} }
+AX.cartRun = run
+
+local function RunEnd(msg)
+  if run.cur and (run.cur.state == "price" or run.cur.state == "confirm") then
+    pcall(C_AuctionHouse.CancelCommoditiesPurchase)
   end
-  Say(("Ready: %d x %s for %s%s. Press to buy."):format(buy.plan.q, AX.ItemName(id), AX.Money(buy.plan.total), Over(buy.plan)))
+  run.mode, run.cur, run.searching = nil, nil, nil
+  run.token = (run.token or 0) + 1
+  if StaticPopup_Hide then
+    StaticPopup_Hide("AUCTIONX_CART_BUY")
+  end
+  Say(msg)
+end
+
+-- the row's status while Buy all runs (nil: no entry for it)
+local function RunStatus(id)
+  if not run.mode then
+    return nil
+  end
+  if run.mode == "check" then
+    return run.searching == id and "|cffffd100checking price...|r" or nil
+  end
+  local q, total, state, why = 0, 0, nil, nil
+  for _, e in ipairs(run.list) do
+    if e.id == id then
+      q, total = q + e.q, total + (e.quote or e.total)
+      if not e.state or e.state == "price" or e.state == "confirm" or e.state == "buying" then
+        state = state or e.state or "ready"
+      elseif e.state == "failed" then
+        why = e.why
+      end
+    end
+  end
+  if q == 0 then
+    return nil
+  end
+  if state then
+    return ("|cff66ff66%s: %d for %s|r"):format(state == "ready" and "to buy" or state, q, AX.Money(total))
+  end
+  return why and ("|cffff9933" .. why .. "|r") or nil
+end
+
+local CheckNext
+-- one item checked: its buys go on the list (their cost comes off the gold left to plan with)
+local function Checked(id, plan, why)
+  if run.todo[1] == id then
+    table.remove(run.todo, 1)
+  end
+  run.searching = nil
+  run.token = (run.token or 0) + 1
+  local c = AX.CartItems()[id]
+  if plan then
+    for _, a in ipairs(plan.commodity and { plan } or plan) do
+      a.id, a.commodity = id, plan.commodity
+      run.list[#run.list + 1] = a
+      run.money = run.money - a.total
+    end
+    if c then
+      c.why = nil
+    end
+  elseif c then
+    c.why = why
+  end
+  CheckNext()
+end
+
+local function RunTotal()
+  local total, over, n = 0, 0, 0
+  for _, e in ipairs(run.list) do
+    total, n = total + e.total, n + 1
+    if e.over and e.over > 0 then
+      over = over + 1
+    end
+  end
+  return total, n, over
+end
+
+-- every price checked: one prompt for the whole cart
+local function Ask()
+  if #run.list == 0 then
+    return RunEnd("Nothing in the cart is at or below market right now (see Status). Press Buy all to check again.")
+  end
+  local total, n, over = RunTotal()
+  run.mode, run.askAt, run.total = "ask", GetTime(), total
+  local overText = over > 0 and (" (%d over market)"):format(over) or ""
+  Say(("Checked: %d purchase%s for %s%s. Press Yes (or Buy all) to buy."):format(n, n == 1 and "" or "s", AX.Money(total), overText))
+  if StaticPopup_Show and StaticPopupDialogs then
+    StaticPopupDialogs.AUCTIONX_CART_BUY = {
+      text = "%s",
+      button1 = YES or "Yes",
+      button2 = NO or "No",
+      timeout = 0,
+      whileDead = true,
+      hideOnEscape = true,
+      OnAccept = function()
+        AX.CartYes(true)
+      end,
+      OnCancel = function()
+        if run.mode == "ask" then
+          RunEnd("Buy all cancelled.")
+        end
+      end,
+    }
+    StaticPopup_Show(
+      "AUCTIONX_CART_BUY",
+      ("Buy the cart for %s?\n%d purchase%s%s, at the prices just checked.\n\nYes buys the first; then each press of Buy all (or its key, or a mouse wheel notch over it) buys the next."):format(
+        AX.Money(total),
+        n,
+        n == 1 and "" or "s",
+        overText
+      )
+    )
+  end
+end
+
+-- the price check: one search per item, CHECK_GAP apart (more after the server drops one),
+-- only when the client's throttle is free
+function CheckNext()
+  if run.mode ~= "check" or run.waiting or run.searching then
+    return
+  end
+  if not AHOpen() then
+    return RunEnd()
+  end
+  local id = run.todo[1]
+  if not id then
+    return Ask()
+  end
+  local now = GetTime()
+  local wait = run.lastSearch and run.gap - (now - run.lastSearch) or 0
+  if wait > 0 or not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    run.waiting = true
+    return C_Timer.After(math.max(wait, 0.25), function()
+      run.waiting = false
+      CheckNext()
+    end)
+  end
+  run.lastSearch, run.searching = now, id
+  run.token = (run.token or 0) + 1
+  local token = run.token
+  C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(id), SORTS, true)
+  Say(("Checking prices: %s (%d of %d)..."):format(AX.ItemName(id), run.n - #run.todo + 1, run.n))
+  C_Timer.After(WAIT_SEARCH, function()
+    if run.mode == "check" and run.token == token then
+      Checked(id, nil, "no answer from the server")
+    end
+  end)
+end
+
+local function CheckResults(id, commodity, key)
+  if run.mode ~= "check" or run.searching ~= id then
+    return
+  end
+  Checked(id, PlanFrom(id, commodity, key, run.money, true))
 end
 
 AX.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(id)
   OnResults(id, true)
+  CheckResults(id, true)
 end)
 AX.On("ITEM_SEARCH_RESULTS_UPDATED", function(key)
   if key and key.itemID then
     OnResults(key.itemID, false, key)
+    CheckResults(key.itemID, false, key)
   end
 end)
 
+-- the server dropped the check's search: wait longer, then ask again
+AX.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+  if run.mode ~= "check" or not run.searching then
+    return
+  end
+  run.drops = (run.drops or 0) + 1
+  if run.drops >= MAX_FAILS then
+    return RunEnd("The auction house is busy: price check stopped. Press Buy all in a moment.")
+  end
+  run.gap = math.min(run.gap * 2, CHECK_GAP_MAX)
+  run.searching = nil
+  run.token = (run.token or 0) + 1
+  CheckNext()
+end)
+
+local function StartCheck()
+  wipe(run.list)
+  wipe(run.todo)
+  wipe(buy.skip)
+  for id, c in pairs(AX.CartItems()) do
+    if c.q > c.got then
+      run.todo[#run.todo + 1] = id
+    end
+  end
+  if #run.todo == 0 then
+    return Say("The cart is filled.")
+  end
+  table.sort(run.todo)
+  run.mode, run.n, run.money, run.gap, run.drops, run.cur = "check", #run.todo, GetMoney(), CHECK_GAP, 0, nil
+  CheckNext()
+end
+
+local function Pending()
+  for _, e in ipairs(run.list) do
+    if not e.state or e.state == "price" or e.state == "confirm" or e.state == "buying" then
+      return true
+    end
+  end
+  return false
+end
+
+-- after each answer: the next step's message, or the summary when nothing is left
+local function Progress()
+  if run.mode ~= "buy" then
+    return
+  end
+  if Pending() then
+    local left = 0
+    for _, e in ipairs(run.list) do
+      if not e.state then
+        left = left + 1
+      end
+    end
+    local cur = run.cur
+    if cur and cur.state == "confirm" then
+      return Say(("Press: buy %d x %s for %s%s."):format(cur.q, AX.ItemName(cur.id), AX.Money(cur.quote), Over(cur)))
+    end
+    if left > 0 then
+      return Say(("%d to go: press Buy all (or its key, or the mouse wheel over it) for the next."):format(left))
+    end
+    return Say("Waiting for the server...")
+  end
+  local bought, spent, failed = 0, 0, 0
+  for _, e in ipairs(run.list) do
+    if e.state == "done" then
+      bought, spent = bought + 1, spent + (e.quote or e.total)
+    else
+      failed = failed + 1
+    end
+  end
+  local filled = true
+  for _, c in pairs(AX.CartItems()) do
+    if c.q > c.got then
+      filled = false
+    end
+  end
+  local msg = ("Buy all done: %d purchase%s for %s."):format(bought, bought == 1 and "" or "s", AX.Money(spent))
+  if failed > 0 then
+    msg = msg .. (" %d didn't go through (see Status)."):format(failed)
+  end
+  if not filled then
+    msg = msg .. " Some is still to buy: press Buy all to check again."
+  end
+  run.mode, run.cur = nil, nil
+  Say(msg)
+end
+
+local function Fail(e, why)
+  e.state, e.why = "failed", why
+  local c = AX.CartItems()[e.id]
+  if c then
+    c.why = why
+  end
+  if run.cur == e then
+    run.cur = nil
+  end
+end
+
+-- a listing of another item: buy it (from a press)
+local function Bid(e, now)
+  if e.total > GetMoney() then
+    Fail(e, "not enough gold")
+    return Progress()
+  end
+  e.state, e.at = "buying", now
+  if not pcall(C_AuctionHouse.PlaceBid, e.auctionID, e.total) then
+    Fail(e, "the game refused the purchase")
+    return Progress()
+  end
+  Say(("Buying %d x %s for %s%s..."):format(e.q, AX.ItemName(e.id), AX.Money(e.total), Over(e)))
+end
+
+-- One press while Buy all runs: the next step, straight away.
+local function Fire()
+  if not AHOpen() then
+    return RunEnd("Open the auction house first.")
+  end
+  local now = GetTime()
+  -- answers that never came: drop them so the run can go on
+  for _, e in ipairs(run.list) do
+    if (e.state == "price" or e.state == "buying") and now - e.at > WAIT_MAX then
+      Fail(e, "no answer from the server")
+    end
+  end
+  local cur = run.cur
+  if cur and cur.state == "confirm" then
+    if now - cur.at > WAIT_MAX then
+      -- the quote is old: ask again (this press)
+      pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+      cur.state = nil
+      run.cur = nil
+    elseif cur.quote > GetMoney() then
+      pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+      Fail(cur, "not enough gold")
+      return Progress()
+    else
+      cur.state, cur.at = "buying", now
+      if not pcall(C_AuctionHouse.ConfirmCommoditiesPurchase, cur.id, cur.q) then
+        Fail(cur, "the game refused the purchase")
+        return Progress()
+      end
+      return Say(("Buying %d x %s..."):format(cur.q, AX.ItemName(cur.id)))
+    end
+  end
+  local busy = run.cur ~= nil -- a commodity's price or purchase is on its way
+  for _, e in ipairs(run.list) do
+    if not e.state then
+      if not e.commodity then
+        return Bid(e, now)
+      end
+      if not busy then
+        if Left(e.id) < e.q then
+          e.state = "done" -- bought another way meanwhile
+          e.quote = 0
+        else
+          e.state, e.at, run.cur = "price", now, e
+          if not pcall(C_AuctionHouse.StartCommoditiesPurchase, e.id, e.q) then
+            Fail(e, "the game refused the price ask")
+            return Progress()
+          end
+          return Say(("Asking the price of %d x %s..."):format(e.q, AX.ItemName(e.id)))
+        end
+      end
+    end
+  end
+  if not Pending() then
+    return Progress()
+  end
+  Say("Waiting for the server...")
+end
+
+-- Yes on the prompt (popup: true), or a press of Buy all while it shows.
+function AX.CartYes(popup)
+  if run.mode ~= "ask" then
+    return
+  end
+  -- a press that only kept going from the check isn't a yes
+  if not popup and GetTime() - run.askAt < YES_DELAY then
+    return
+  end
+  run.mode = "buy"
+  if not popup and StaticPopup_Hide then
+    StaticPopup_Hide("AUCTIONX_CART_BUY")
+  end
+  Fire()
+end
+
+AX.On("COMMODITY_PRICE_UPDATED", function(unit, total)
+  local e = run.mode == "buy" and run.cur
+  if not (e and e.state == "price") then
+    return
+  end
+  -- the server's price for these units: never more than checked, nor over the plan's cap
+  if not total or total > e.total or (unit and unit > (e.cap or 0)) then
+    pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+    Fail(e, ("price went up to %s"):format(AX.Money(total)))
+    return Progress()
+  end
+  e.quote, e.state, e.at = total, "confirm", GetTime()
+  Progress()
+end)
+
+AX.On("COMMODITY_PRICE_UNAVAILABLE", function()
+  local e = run.mode == "buy" and run.cur
+  if e and e.state == "price" then
+    Fail(e, "those listings are gone")
+    Progress()
+  end
+end)
+
+local function Bought(e)
+  e.state = "done"
+  e.quote = e.quote or e.total
+  Got(e.id, e.q)
+  if run.cur == e then
+    run.cur = nil
+  end
+  Progress()
+end
+
+AX.On("COMMODITY_PURCHASE_SUCCEEDED", function()
+  local e = run.mode == "buy" and run.cur
+  if e and e.state == "buying" then
+    Bought(e)
+  end
+end)
+
+AX.On("COMMODITY_PURCHASE_FAILED", function()
+  local e = run.mode == "buy" and run.cur
+  if e and (e.state == "buying" or e.state == "price" or e.state == "confirm") then
+    Fail(e, "purchase failed (someone was faster?)")
+    Progress()
+  end
+end)
+
+AX.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
+  if run.mode ~= "buy" then
+    return
+  end
+  for _, e in ipairs(run.list) do
+    if not e.commodity and e.state == "buying" and e.auctionID == auctionID then
+      return Bought(e)
+    end
+  end
+end)
+
+-- the game said no to something: the commodity on its way, else the oldest listing bought
+AX.On("AUCTION_HOUSE_SHOW_ERROR", function()
+  if run.mode ~= "buy" then
+    return
+  end
+  local e = run.cur and (run.cur.state == "price" or run.cur.state == "buying") and run.cur
+  if not e then
+    for _, x in ipairs(run.list) do
+      if not x.commodity and x.state == "buying" and (not e or x.at < e.at) then
+        e = x
+      end
+    end
+  end
+  if e then
+    Fail(e, "the auction house said no")
+    Progress()
+  end
+end)
+
+---------------------------------------------------------------------------
+-- Buy next (one item, one step per click) and its events
+---------------------------------------------------------------------------
 AX.On("COMMODITY_PRICE_UPDATED", function(unit, total)
   if buy.phase ~= "price" then
     return
@@ -382,8 +872,7 @@ AX.On("COMMODITY_PRICE_UPDATED", function(unit, total)
   -- the server's price for these units; never more than planned or the plan's cap
   if not total or total > p.total or (unit and unit > (p.cap or max)) then
     pcall(C_AuctionHouse.CancelCommoditiesPurchase)
-    Reset(("%s: price went up to %s, cancelled."):format(AX.ItemName(buy.id), AX.Money(total)))
-    return Continue()
+    return Reset(("%s: price went up to %s, cancelled."):format(AX.ItemName(buy.id), AX.Money(total)))
   end
   p.total = total
   buy.phase, buy.at = "confirm", GetTime()
@@ -393,57 +882,47 @@ end)
 AX.On("COMMODITY_PURCHASE_SUCCEEDED", function()
   if buy.phase == "buying" and buy.plan and buy.plan.commodity then
     Got(buy.id, buy.plan.q)
-    buy.fails = 0
     Reset("Bought.")
-    Continue()
   end
 end)
-
-local function Failed()
-  buy.fails = (buy.fails or 0) + 1
-  if buy.auto and buy.fails >= MAX_FAILS then
-    buy.auto = false
-    return Say("Buy all stopped: " .. MAX_FAILS .. " purchases in a row failed. Press it again to retry.")
-  end
-  Continue()
-end
 
 AX.On("COMMODITY_PURCHASE_FAILED", function()
   if buy.phase == "buying" or buy.phase == "price" or buy.phase == "confirm" then
     Reset("Purchase failed (someone else was faster?).")
-    Failed()
   end
 end)
 
 AX.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
   if buy.phase == "buying" and buy.plan and buy.plan.auctionID == auctionID then
     Got(buy.id, buy.plan.q)
-    buy.fails = 0
     Reset("Bought.")
-    Continue()
   end
 end)
 
 AX.On("AUCTION_HOUSE_SHOW_ERROR", function()
   if buy.phase then
     Reset("The auction house said no.")
-    Failed()
   end
 end)
 
 AX.On("AUCTION_HOUSE_CLOSED", function()
-  buy.auto = false
   buy.directFor = nil
   if buy.phase == "price" or buy.phase == "confirm" then
     pcall(C_AuctionHouse.CancelCommoditiesPurchase)
   end
   Reset()
+  if run.mode then
+    RunEnd()
+  end
 end)
 
--- The one entry point: called only from the Buy next button's click.
+-- Buy next's button: one step of one item per click.
 function AX.CartStep()
   if not AHOpen() then
     return Say("Open the auction house first.")
+  end
+  if run.mode then
+    return Say("Buy all is running: press Buy all for its next step.")
   end
   if AX.IsWatchRunning and AX.IsWatchRunning() then
     return Say("A watch scan is running. Wait for it or Stop it, then Buy next.")
@@ -499,83 +978,71 @@ function AX.CartStep()
   Search(id, now)
 end
 
--- Buy all: search the cart's items one by one (one search per SEARCH_GAP
--- seconds, only when the client's throttle is free) until one has something
--- at or below market, then stop there and wait for the next press, which
--- buys it. Started only by a press; ends when the cart is done, the auction
--- house closes, or purchases keep failing.
-function Prep()
-  if not buy.auto or buy.phase or buy.prepWaiting then
-    return
-  end
-  if not AHOpen() then
-    buy.auto = false
-    return
-  end
-  if AX.IsWatchRunning and AX.IsWatchRunning() then
-    buy.auto = false
-    return Say("A watch scan is running. Wait for it or Stop it, then Buy all.")
-  end
-  local id = NextItem()
-  if not id then
-    buy.auto = false
-    local skipped = next(buy.skip) ~= nil
-    wipe(buy.skip)
-    return Say(
-      skipped and "Buy all done: what is left is over market or not listed. Press it again to look again." or "The cart is filled."
-    )
-  end
-  local now = GetTime()
-  local wait = buy.lastSearch and SEARCH_GAP - (now - buy.lastSearch) or 0
-  if wait > 0 or not C_AuctionHouse.IsThrottledMessageSystemReady() then
-    buy.prepWaiting = true
-    return C_Timer.After(math.max(wait, 0.5), function()
-      buy.prepWaiting = false
-      Prep()
-    end)
-  end
-  Search(id, now)
-end
-
--- The Buy all button, its key binding and /ax buy: each press does the one
--- purchase step that needs a press (buy or confirm) and, between presses,
--- searches ahead for the next item to buy.
+-- The Buy all button, its key binding and /ax buy. First press: check every price
+-- (searches only, paced). Then Yes (the prompt, or this press again) and one press per
+-- purchase step after that.
 function AX.CartBuyAll()
   if not AHOpen() then
     return Say("Open the auction house first.")
   end
-  buy.auto, buy.fails = true, 0
-  local now = GetTime()
-  if buy.phase and buy.at and now - buy.at > WAIT_MAX then
+  if run.mode == "check" then
+    return Say("Checking prices... the prompt comes when every item is checked.")
+  end
+  if run.mode == "ask" then
+    return AX.CartYes()
+  end
+  if run.mode == "buy" then
+    if run.at and GetTime() - run.at > RUN_IDLE then
+      RunEnd() -- prices checked too long ago: check again
+    else
+      run.at = GetTime()
+      return Fire()
+    end
+  end
+  if AX.IsWatchRunning and AX.IsWatchRunning() then
+    return Say("A watch scan is running. Wait for it or Stop it, then Buy all.")
+  end
+  if buy.phase then
     if buy.phase == "price" or buy.phase == "confirm" then
       pcall(C_AuctionHouse.CancelCommoditiesPurchase)
     end
     Reset()
   end
-  if buy.phase == "ready" or buy.phase == "confirm" then
-    return AX.CartStep()
+  run.at = GetTime()
+  StartCheck()
+end
+
+-- The mouse wheel over Buy all: a press, but only once Yes was given (never a yes itself).
+function AX.CartWheel()
+  if run.mode == "buy" then
+    return AX.CartBuyAll()
   end
-  if buy.phase then
-    return Say("Working on it: waiting for the server...")
-  end
-  Prep()
 end
 
 -- key binding (Bindings.xml): Key Bindings > AddOns > AuctionX
 BINDING_HEADER_AUCTIONX = "AuctionX"
-BINDING_NAME_AUCTIONX_BUYALL = "Cart: Buy all (one step per press)"
+BINDING_NAME_AUCTIONX_BUYALL = "Cart: Buy all (check, Yes, then one purchase per press)"
 function AuctionX_BuyAll()
   AX.CartBuyAll()
 end
 
 local function BuyAllText()
-  local p = buy.phase
-  if p == "ready" then
-    return ("|cff66ff66Buy all: buy %d x %s|r"):format(buy.plan.q, AX.ItemName(buy.id))
-  elseif p == "confirm" then
-    return ("|cff66ff66Buy all: confirm %s|r"):format(AX.Money(buy.plan.total))
-  elseif p or buy.auto then
-    return "|cffffd100Buy all: searching...|r"
+  local m = run.mode
+  if m == "check" then
+    return ("|cffffd100Checking prices (%d of %d)...|r"):format(math.min(run.n, run.n - #run.todo + 1), run.n)
+  elseif m == "ask" then
+    return ("|cff66ff66Yes: buy all for %s|r"):format(AX.Money(run.total))
+  elseif m == "buy" then
+    local cur = run.cur
+    if cur and cur.state == "confirm" then
+      return ("|cff66ff66Buy %d x %s|r"):format(cur.q, AX.ItemName(cur.id))
+    end
+    for _, e in ipairs(run.list) do
+      if not e.state and (not e.commodity or not cur) then
+        return ("|cff66ff66Next: %s|r"):format(AX.ItemName(e.id))
+      end
+    end
+    return "|cffffd100Waiting for the server...|r"
   end
   return "Buy all"
 end
@@ -625,8 +1092,11 @@ function AX.CartRows()
       r.cost, r.atMarket = cost, n
       total = total + cost
     end
+    local runWhy = RunStatus(id)
     if left == 0 then
       r.why = "|cff66ff66filled|r"
+    elseif runWhy then
+      r.why = runWhy
     elseif buy.id == id and buy.phase then
       r.why = "|cffffd100" .. buy.phase .. "|r"
     elseif c.why then
@@ -674,6 +1144,9 @@ local function CreateCart(parent, top)
   local clear = U.Button(p, "Clear cart", 80, function()
     wipe(AX.CartItems())
     wipe(buy.skip)
+    if run.mode then
+      RunEnd()
+    end
     Reset("Cart cleared.")
   end, 22)
   clear:SetPoint("RIGHT", p.buyBtn, "LEFT", -6, 0)
@@ -712,9 +1185,10 @@ local function CreateCart(parent, top)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Buy all")
     GameTooltip:AddLine(
-      "Buys everything in the cart at or below market while the auction house is open. The game allows one purchase "
-        .. "per click or key press, so press it once per purchase: between presses it searches ahead and lines up the next "
-        .. "buy, and the button says what the next press does. Bind a key: Key Bindings > AddOns > AuctionX, or macro /ax buy.",
+      "First press: checks the price of everything in the cart, then asks once: buy it all for this total? "
+        .. "Yes buys the first purchase. The game takes one purchase step per click or key press, so after that each press "
+        .. "(or mouse wheel notch over this button) does the next one at once, without waiting for the last to land. "
+        .. "Bind a key: Key Bindings > AddOns > AuctionX, or macro /ax buy.",
       1,
       1,
       1,
@@ -724,6 +1198,11 @@ local function CreateCart(parent, top)
   end)
   p.buyAll:SetScript("OnLeave", function()
     GameTooltip:Hide()
+  end)
+  -- a wheel notch counts as a press: after Yes, spin it to buy one purchase per notch
+  p.buyAll:EnableMouseWheel(true)
+  p.buyAll:SetScript("OnMouseWheel", function()
+    AX.CartWheel()
   end)
   local n = U.Fit(18, ROW)
   p.msg = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -778,8 +1257,9 @@ local function CreateCart(parent, top)
   K.Foot(
     p,
     top - 92 - 22 - n * ROW - 26,
-    "Tick items or materials on any list, then Add to cart. Buy all buys everything at or below its usual price "
-      .. "(your price history, else TSM's market value): one purchase per press (key binding or /ax buy works too). Buy next steps one item by hand. Click a row: its chart. "
+    "Tick items or materials on any list, then Add to cart. Buy all checks every price, asks once for the total, then buys "
+      .. "everything at or below its usual price (your price history, else TSM's market value): one purchase per press or wheel notch "
+      .. "(key binding or /ax buy works too). Buy next steps one item by hand. Click a row: its chart. "
       .. "Shift-click: +1 (Ctrl-Shift +10), Shift-right-click: -1, right-click or x: remove."
   )
   return p

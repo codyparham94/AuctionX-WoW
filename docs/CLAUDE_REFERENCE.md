@@ -28,8 +28,8 @@ docs/                this file, USER_GUIDE.md
 
 1. **Ban safety / no automation.** Every server request starts from a hardware click or key press. No
    unattended loops, no timers that send AH requests on their own. Allowed: pacing timers *inside* a scan
-   the user clicked (watch scan), and Buy all's search-ahead between presses (paced 1.5 s, throttle-checked,
-   stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
+   the user clicked (watch scan), and Buy all's price check after its first press (searches only, paced
+   0.5 s and throttle-checked, gap doubling on drops, stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
    AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`).
    Second exception by the user's choice (2026-12-07): the Portfolio > Auctions page asks for your own
    auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
@@ -38,13 +38,17 @@ docs/                this file, USER_GUIDE.md
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
    `AX.PostStep`, and for gear `AX.Upgrades.Confirm` (the Gear Upgrades confirm box's Buy click: one `PlaceBid`;
-   its search is `AX.Upgrades.StartBuy`, one `SendSearchQuery` per click). Exception: Buy all may call `StartCommoditiesPurchase` right after its own search results
-   (pcall; asks the price only, the confirm still needs a press).
+   its search is `AX.Upgrades.StartBuy`, one `SendSearchQuery` per click). Buy all (3.20.4) calls each of them only
+   from a press (`Fire`, via `AX.CartBuyAll`, `AX.CartWheel` or the prompt's Yes), one call per press. On this client
+   `StartCommoditiesPurchase` outside a press gets no price (seen in a player's recording: the old search-ahead's
+   automatic price ask always timed out), so Cart never calls it from a timer or event any more.
 3. **Pacing constants** (Scan.lua): full scan = `ReplicateItems`, one per 15 min per account, shared with
    AuctionMaster (`AX.LastReplicate` reads its stamp; BootyBay Broker support removed in 2.8.1). Watch scan: >= 2 s between
    searches, only when `IsThrottledMessageSystemReady()`, gap doubles on
    `AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED` up to 20 s, stop after 3 drops, max 150 items per click,
-   6 s per-item timeout. Item name loads 10/s. Cart searches >= 1.5 s apart (`SEARCH_GAP`).
+   6 s per-item timeout. Item name loads 10/s. Buy next searches >= 1 s apart (`SEARCH_GAP`); Buy all's price
+   check >= 0.5 s apart (`CHECK_GAP`), only when `IsThrottledMessageSystemReady()`, doubling up to 8 s
+   (`CHECK_GAP_MAX`) on `AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED`, stop after 3 drops (`MAX_FAILS`).
 4. **Never replace Blizzard or other addons' frames.** Only add frames, overlay textures, `hooksecurefunc`,
    `HookScript`. The terminal
    (`Terminal/`) opens its own window docked beside the AH; it doesn't replace the AH frame.
@@ -102,7 +106,7 @@ Also 3.18.0: UI/Overview.lua row `OnEnter` returns when the row has no `itemID` 
 | Crates.lua | Waylaid Crates tab, cheapest buy-vs-craft fill | `CRATES`, `CRATE_TIERS`, `CrateProducers`, `CheapestFill`, `CrateRows` |
 | Writs.lua | Craftsman's Writs tab | `WRITS`, `WRIT_TIERS`, `WritList`, `WritRows` |
 | Timed.lua | Timed Trades tab (`ax:timed`): items cheap in the quiet-hours window and dearer in the busy one, day after day | `AX.Timed` = `T` (`Analyze`, `Rows`, `Item`, `Windows`, `Offset`, `WindowText`, `Reset`, constants) |
-| Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartStep`, `CartBuyAll`, `CartRows`, global `AuctionX_BuyAll` |
+| Cart.lua | ticks, cart data, Buy next / Buy all state machine, Cart tab, key binding | `CartItems`, `CartAdd`, `CartMax`, `SetPick/IsPicked/PickCount/AddPicksToCart`, `CartAddTracked`, `CartPlanCommodity`, `CartPlanItem`, `CartPlanItems`, `CartStep`, `CartBuyAll`, `CartYes`, `CartWheel`, `CartRows`, state `cartBuy` (Buy next), `cartRun` (Buy all), global `AuctionX_BuyAll` |
 | Post.lua | bag post list and the one-click post step behind the terminal's Post from bags page (Terminal/UI/PostBags.lua) | `PostAt`, `BagPostPrice`, `BagItems`, `PostClick`, `PostStep`, `TogglePost`, `Post` (`items`, `ticked`, `msg`, `batch`, `blocked`, `pending`, `Rebuild`, `Next`, `Duration`, `DurationLabel`, `Confirming`, `onChange`) |
 | Upgrades.lua | Gear Upgrades engine (terminal page Terminal/UI/Upgrades.lua, sidebar Shopping > Gear Upgrades, tab key `upgrades`): spec stat weights, candidates from the terminal's last scan, per-slot BEST, two-click buy | `Upgrades` (`WEIGHTS`, `DPS_SHARE`, `SLOTS`, `USABLE`, `NormaliseStats`, `Score`, `BaseCost`, `Value`, `Info`, `Stats`, `Candidates`, `Equipped`, `Evaluate`, `Run`, `Spec/SetSpec/TalentSpec`, `Settings`, `StartBuy`, `PlanBuy`, `Confirm`, `Cancel`, `buy`, `bought`, `onBuy`) |
 | Reagents.lua | AH/vendor price line under each reagent in the profession window | `ReagentPriceText` |
@@ -324,8 +328,8 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
   all-character holdings, no vendor goods).
 - **Buy next** (`AX.CartStep`) phases: idle -> commodity the client knows (`GetItemCommodityStatus`): `AskPrice`
   = `price` straight away (StartCommoditiesPurchase for everything left, `plan.direct`, no search); else
-  `search` (SendSearchQuery, 8 s no-answer skip) -> plan from results -> commodity: `price` right away (no
-  press) -> `COMMODITY_PRICE_UPDATED` -> `confirm` -> press -> `buying` (ConfirmCommoditiesPurchase) ->
+  `search` (SendSearchQuery, 8 s no-answer skip) -> plan from results (`PlanFrom`) -> `ready` -> press ->
+  commodity: `price` (StartCommoditiesPurchase; since 3.20.4 never without a press) -> `COMMODITY_PRICE_UPDATED` -> `confirm` -> press -> `buying` (ConfirmCommoditiesPurchase) ->
   `COMMODITY_PURCHASE_SUCCEEDED`; items: `ready` -> press -> `buying` (PlaceBid(auctionID, buyout*qty)) ->
   `AUCTION_HOUSE_PURCHASE_COMPLETED`. Price check: direct asks fall back to a search (once per item,
   `buy.directFor`) when the total is over your gold or the unit > `OVER_DIRECT` (3) x market, or no price
@@ -336,9 +340,24 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 - **Over market** (no popup since 3.2.2): when the cheapest listing is over the max, the plan is made again
   with cap = lowest x `OVER_CAP` (1.5) and `plan.over` = how far over; `Over(p)` adds "(N% over market)" to
   the step's message; the press that buys it is the go-ahead.
-- **Buy all** (`AX.CartBuyAll`): sets `buy.auto`; `Prep` searches or prices the next item (`SEARCH_GAP` 1 s,
-  throttle ready); each press performs the pending ready/confirm step. Stops: cart done, AH closed, 3
-  failures in a row, watch scan.
+- **Buy all** (3.20.4, state `AX.cartRun`, `run.mode`): press 1 (`AX.CartBuyAll`, idle) -> `check`
+  (`StartCheck`: every cart item with something left, sorted by id, one `SendSearchQuery` each via `CheckNext`,
+  `CHECK_GAP` / throttle / drops as in section 2; 8 s no-answer = skipped). Each item's results are planned
+  with `PlanFrom(..., run.money, true)` against the gold not yet planned: commodity = one entry
+  {q, total, cap, over}; other items = `AX.CartPlanItems` (every listing <= max that fits what is left,
+  cheapest first; an item with stack size 1 counts a grouped row as one listing). Over market as below.
+  All checked -> `ask`: StaticPopup `AUCTIONX_CART_BUY` ("Buy the cart for <total>?", Yes/No) and the button
+  reads "Yes: buy all for <total>". Yes = popup OnAccept or a Buy all press >= `YES_DELAY` (0.5 s) after the
+  prompt (`AX.CartYes`); the wheel is never a yes; No/Escape ends the run. `buy`: every press (`Fire`) does
+  one step at once: a commodity quote in (`run.cur.state == "confirm"`) -> ConfirmCommoditiesPurchase; else
+  the first entry not started: item -> PlaceBid(auctionID, unit*q) (doesn't wait for earlier bids to land);
+  commodity -> StartCommoditiesPurchase, only when no other commodity is on its way (`run.cur`). A press with
+  nothing to send says "Waiting for the server...". Quote check: total > the checked total or unit > cap ->
+  cancel, entry failed "price went up". Entries: state nil -> price -> confirm -> buying -> done / failed
+  (`why` shows in Status, `RunStatus`). Answers older than `WAIT_MAX` fail; a quote older than that is asked
+  again by the press. Done when nothing is pending (`Progress` prints bought / didn't go through / still to
+  buy). A press `RUN_IDLE` (120 s) after the last one checks again. Ends: AH closed, Clear cart, No. Mouse
+  wheel over Buy all = `AX.CartWheel` (only in `buy`). Buy next refuses while a run is on.
 
 ### Post (Post.lua + Terminal/UI/PostBags.lua)
 No window of its own: `AX.Post.items` = unbound, `IsSellItemValid` bag items grouped by id, sorted by value,
