@@ -68,14 +68,36 @@ local function goblinPortrait(f)
     coin:SetPoint("CENTER", face, "CENTER", 0, 0)
     coin:SetSize(56, 56)
     if FI.PortraitTexture() == FI.LOGO then
-      local bg = "Interface\\AddOns\\AuctionX\\Media\\LogoBG"
-      if SetPortraitToTexture then
-        SetPortraitToTexture(face, bg)
-      else
-        face:SetTexture(bg)
+      local function paint()
+        local i = FI.settings and FI.settings.logoBg or 1
+        local bg = "Interface\\AddOns\\AuctionX\\Media\\" .. (FI.LOGO_BGS[i] or FI.LOGO_BGS[1])
+        if SetPortraitToTexture then
+          SetPortraitToTexture(face, bg)
+        else
+          face:SetTexture(bg)
+        end
+        face:SetTexCoord(0, 1, 0, 1)
+        face:SetAlpha(1)
       end
-      face:SetTexCoord(0, 1, 0, 1)
-      face:SetAlpha(1)
+      paint()
+      -- click the logo: the next background (saved)
+      local hit = CreateFrame("Button", nil, f)
+      hit:SetAllPoints(coin)
+      hit:SetFrameLevel(f:GetFrameLevel() + 20)
+      hit:RegisterForClicks("LeftButtonUp")
+      hit:SetScript("OnClick", function()
+        if not FI.settings then return end
+        local i = (FI.settings.logoBg or 1) % #FI.LOGO_BGS + 1
+        FI.settings.logoBg = i > 1 and i or nil
+        paint()
+      end)
+      hit:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("AuctionX")
+        GameTooltip:AddLine("Click to change the logo's background.", 1, 1, 1, true)
+        GameTooltip:Show()
+      end)
+      hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     else
       face:SetAlpha(0)
     end
