@@ -2232,6 +2232,9 @@ do
     eq(CT.UndercutPrice({ { price = 500, qty = 2, own = 2 } }, 500), nil, "all yours: nothing to undercut")
     eq(CT.UndercutPrice({}, 12800), 12799, "no depth: the lowest listing less 1c")
     eq(CT.UndercutPrice(nil, nil), nil, "nothing known")
+    eq(CT.SoldText(2, false), "|cff9e998f2|r", "estimate: whole number, no tilde")
+    eq(CT.SoldText(2.6, true), "3", "rounded")
+    eq(CT.SoldText(nil), "-", "unknown")
     CT.itemID = 2771
     CT:PaneItem(2771)
     eq(CT.sell.st.id, 2771, "pane follows the item")

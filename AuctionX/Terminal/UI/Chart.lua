@@ -210,7 +210,7 @@ local function buildCenter(tab)
   -- Stats row
   local stats = {}
   -- AuctionX 3.20.2: Sold Yesterday (AX.SoldYesterday: real sales, grey when estimated)
-  local labels = { "High", "Low", "Listed Now", "Est. Sold Today", "Sold Yesterday" }
+  local labels = { "High", "Low", "Listed Now", "Sold Today", "Sold Yesterday" }
   for i = 1, #labels do
     local s = statBox(center)
     s.label:SetText(FI.Tr(labels[i]))
@@ -394,19 +394,22 @@ local function defaultItem()
   return best
 end
 
--- a sold count: whole when from real sales, grey ~ when estimated, "-" when unknown
+-- a sold count: always a whole number (3.20.5: no "~" or decimals); grey when estimated,
+-- "-" when unknown
 local function soldText(y, exact)
   if not y then return "-" end
-  if exact then return FI.Number(math.floor(y + 0.5)) end
-  return "|cff9e998f~" .. (y >= 10 and FI.Number(math.floor(y + 0.5)) or ("%.1f"):format(y)) .. "|r"
+  local n = FI.Number(math.floor(y + 0.5))
+  if exact then return n end
+  return "|cff9e998f" .. n .. "|r"
 end
+T.SoldText = soldText
 
 -- Sold Yesterday card: AX.SoldYesterday
 local function soldYesterday(id)
   return soldText(AX.SoldYesterday and AX.SoldYesterday(id))
 end
 
--- AuctionX 3.20.3: Est. Sold Today card, since local midnight, whatever range the chart
+-- AuctionX 3.20.3: Sold Today card, since local midnight, whatever range the chart
 -- shows: AX.SoldToday (real sales), else this item's scans (H.SoldSince, an estimate)
 function T.SoldToday(id, it, now)
   now = now or time()

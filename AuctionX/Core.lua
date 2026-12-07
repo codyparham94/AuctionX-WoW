@@ -215,7 +215,7 @@ function AX.SoldYesterday(id)
   return AX.GonePerDay and AX.GonePerDay(id), false
 end
 
--- The Chart page's "Est. Sold Today": units bought since local midnight, (units, exact).
+-- The Chart page's "Sold Today": units bought since local midnight, (units, exact).
 -- Exact = every hour so far counted from auction ids (one missing hour allowed, not
 -- scaled). Otherwise the hours we have scaled to the hours so far, or nil without any.
 function AX.SoldToday(id, now)
