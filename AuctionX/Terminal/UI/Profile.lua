@@ -301,9 +301,6 @@ function T:DrawProfile(id)
     -- figure: this is before the AH cut and counts soulbound copies too.
     local value = it and it.mkt and all > 0 and FI:ValuePrice(id)
     y:Set(3, "Worth (usual price)", value and FI.Coins(value * all) or "-")
-    local wv = FI:Realm().watch[id]
     y:Set(4, "Watching", FI.Alerts:IsWatched(id) and "yes" or "no")
-    y:Set(5, "Alert below", wv and wv.below and FI.Coins(wv.below) or "-")
-    y:Set(6, "Alert above", wv and wv.above and FI.Coins(wv.above) or "-")
   end
 end

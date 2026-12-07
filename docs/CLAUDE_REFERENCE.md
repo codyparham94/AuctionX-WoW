@@ -381,15 +381,23 @@ the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolut
 addons post the same way (one call per hardware event; the "many at once" comes from a single call's
 quantity), none chains posts on a timer.
 **Custom sell** (3.9.0, moved to the Chart page in 3.12.0): each Post from bags row has a **Custom sell** button
-(`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)` plus the Chart's **Sell
-panel** (`T.sell`, Chart.lua `T:BuildSell`/`OpenSell`/`SellUpdate`/`SellPost`/`SellAtLevel`/`Selling`), drawn over
-Price Alerts under Market Depth (opaque, 256 high; the alerts box hides while it shows, 3.14.2). The Chart header also has a **Sell** button (`tab.sellBtn`) opening it for the
-item shown. Fields: quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`box.dur`, not
-saved); info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. While it is open,
-a left-click on a depth level sets the price to `FI.Ladder.PostPrice(levels, i)` (right-click still posts from
-the ladder). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
+(`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`,
+`T:SetMode("Sell")`. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
+at the bottom of the right column (`PANE_H` 236, under Market Depth; replaced the price alerts box and the
+pop-over Sell panel and the header's `[qty] total Buy` / Sell buttons). State lives in the plain table
+`T.sell.st` {mode "Buy"/"Sell", id, e = `bagEntry`, left, dur} (not saved); `T:PaneItem(id)` follows the shown
+item (SetItem/Refresh when `st.id ~= itemID`: sell qty/price from bags, buy fields cleared). A `W.Choice` Buy |
+Sell switch at the top (`T:SetMode`, redraws depth so its hint matches). Market Depth shows `tab.depthN` levels
+(3-10) that fit above the pane (`fitDepth` on the side's OnSizeChanged), the wall text under the last one.
+Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity + Most each (empty = any; Lowest = `T.ladder[1].price`);
+`T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n, maxUnit)` total / average /
+top, "only N", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter) -> `FI.Ladder:Buy(id, nil, n, maxUnit)`.
+Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`st.dur`);
+info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. `T:Selling()` = Sell mode
+for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
+(right-click still posts from the ladder); in Buy mode a left-click buys up to the level. Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
 multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
-next stack not in flight, `min(stack, qty)`, one per click (`box.left` counts down). Custom posts never untick.
+next stack not in flight, `min(stack, qty)`, one per click (`st.left` counts down). Custom posts never untick.
 The panel redraws on `AX.Post.onSellChange`; it hides when the Chart shows another item.
 
 ### Colors (Crafts.lua palette)
@@ -465,8 +473,8 @@ Header: scan status, market picker (home / neutral AH), scan button. Item toolti
 "AuctionX ... scanned N ago" block, Terminal/Tooltip.lua with `settings.tooltip`/`tooltipLines`, the Options
 "Item Tooltip" section and `/axt tooltip`, was removed 2026-12-06 at the user's request; don't bring it back). The
 only AuctionX tooltip line is UI.lua's "AuctionX: low X, N listed". Portfolio > Auctions row hover shows only the
-item's own tooltip (its Auction house / AH cut / Deposit lines went too). Also bag/bank value panels,
-price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
+item's own tooltip (its Auction house / AH cut / Deposit lines went too). Also bag/bank value panels, the
+Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 `/click AXTBuy LeftButton 1`), one-press posting (`/axt sell`), Auctionator import, shipped price history
 (`Seed/Data.lua`, global `AuctionXSeed`), dungeon loot tables (`Loot/Data.lua`).
 - Namespace: `Terminal/Core.lua` makes `AX.Terminal`; every other file starts
@@ -526,9 +534,12 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   shows "..." for 10 s; `AUCTION_CANCELED` -> `A:OnCanceled` drops the row. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
   Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
-- Chart header (UI/Chart.lua): `[qty] total Buy` left of Watch. `T:DrawBuyTotal` (on typing and every
-  `DrawDepth`) = `FI.Ladder.ForQty(levels, n)` (cheapest first, own excluded; `~` when not live);
-  `T:BuyQty` (Buy click / Enter) calls `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
+- Chart Buy pane (UI/Chart.lua, see Custom sell above): `T:BuyUpdate` = `FI.Ladder.ForQty(levels, n, maxUnit)`
+  (cheapest first, own excluded, stops past maxUnit; `~` when not live); `T:BuyQty` (Buy click / Enter) calls
+  `FI.Ladder:Buy(id, nil, n, maxUnit)` straight away (no reload first). With maxUnit (3.20.0) qty = what the
+  ladder has at or under it (refused "Nothing listed ... or less" at 0), `o.upTo = o.maxUnit = maxUnit`, and a
+  commodity quote whose average unit > maxUnit is cancelled ("Nothing bought"); items pass it to `planItem` as
+  `upTo` with `want = n`. `L:Buy`
   plans on `L:BuyLevels(id)`: live listings if current (`LIVE` 120 s), else the last ones seen this AH visit,
   else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
   listed" only on live listings; on an older ladder that is short it asks for n anyway with `est = nil`. A
@@ -565,7 +576,11 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
   live ladder's lowest (else the scan's `mkt`) (`atLowest`). A row click (your auctions, mail on the way) = `FI.UI:ShowItem(id)`; shift-click links it.
 - Rare find pop-ups (Terminal/Deals.lua) are off unless `FI.settings.rareAlerts == true` (`/axt rare on`), and the
   "N new deals worth X" pop-ups unless `dealAlerts == true` (`/axt deals alert on`, 3.2.9);
-  the Deals page still lists Rare finds, and Price Alerts (Alerts.lua) are separate.
+  the Deals page still lists Rare finds. Per-item price alerts were removed in 3.20.0 (Alerts.lua `SetAlert`/
+  `Check`, the Chart's Price Alerts box, ChartView right-click/drag alert lines, `/axt alert`, Profile "Alert
+  below/above", setting `chatAlerts`); Core.lua ADDON_LOADED clears `chatAlerts` and every `watch[id]`
+  `below/above/belowFired/aboveFired`. Alerts.lua keeps the watchlist, `A:Toast`/`Flash` (deal and rare
+  pop-ups) and `/axt post`. Don't bring price alerts back.
 - Page data cache (Core.lua): `AX.Cached(key, fn, ...)` keeps a panel's rows until `AX.DataChanged()` (StoreScan,
   RebuildLatest, BAG_UPDATE_DELAYED) or 15 s; used by Inventory, Vendor, Raid (both), Crates, Writs and
   Craft Deals (`AX.Deals` per skill/days; `DealList` copies the rows before adding fields).

@@ -1863,6 +1863,7 @@ do
   eq(cost, 3 * 10 + 3 * 12, "cheapest first, own skipped")
   eq(top, 12, "highest price paid")
   q = T.Ladder.ForQty(lv, 100)
+  eq((T.Ladder.ForQty(lv, 100, 12)), 7, "up to 12 each: 3 own skipped, 4 at 12")
   eq(q, 57, "only what is listed")
   -- Chart Buy / ladder loads: a refresh only refreshes the AH's current search
   do
@@ -1924,6 +1925,23 @@ do
     local ok2, why = L:Buy(8831, nil, 500)
     eq(ok2, false, "live and short: not started")
     eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
+    -- Buy pane: a quantity up to a price buys what is listed at or under it
+    started = nil
+    eq(L:Buy(8831, nil, 500, 3156), true, "up to a price: started")
+    eq(started and started[2], 56, "only the 56 at or under 3156")
+    eq(L.order.upTo, 3156, "the cap is shown on the quote")
+    fire("COMMODITY_PRICE_UPDATED", 3300, 3300 * 56)
+    eq(L.order, nil, "a quote over the cap is let go")
+    started = nil
+    local ok3, why3 = L:Buy(8831, nil, 5, 3000)
+    eq(ok3, false, "nothing at or under the cap: not started")
+    eq(why3 ~= nil and why3:find("Nothing listed") ~= nil, true, "says so")
+    eq(started, nil, "nothing asked of the game")
+    eq(L:Buy(8831, nil, 10, 3200), true, "cap above the cheapest level")
+    eq(started and started[2], 10, "all 10 fit under it")
+    fire("COMMODITY_PRICE_UPDATED", 3156, 31560)
+    eq(L.order and L.order.state, "ready", "a quote under the cap waits on your click")
+    L:Cancel()
     -- live listings go into the item's history: the cheap ones that sold are gone from
     -- the price and the depth (Refresh / Market Depth click on the Chart page)
     do
@@ -2162,6 +2180,23 @@ do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
   end
   eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
+  -- the Chart's Buy/Sell pane is always there: Buy by default, Sell from Custom sell
+  do
+    local CT = AX.Terminal.ChartTab
+    local realDraw = CT.DrawDepth
+    CT.DrawDepth = function() end -- (the mock frames have no sizes)
+    eq(CT.sell ~= nil, true, "Buy/Sell pane built")
+    eq(CT.sell.st.mode, "Buy", "pane starts on Buy")
+    CT.itemID = 2771
+    CT:PaneItem(2771)
+    eq(CT.sell.st.id, 2771, "pane follows the item")
+    CT:SetMode("Sell")
+    eq(CT:Selling(), true, "Sell mode: depth clicks price the post")
+    CT:SetMode("Buy")
+    eq(CT:Selling(), false, "Buy mode: depth clicks buy")
+    CT.itemID = nil
+    CT.DrawDepth = realDraw
+  end
   -- no terminal file may lean on a global AX: there isn't one in the game
   local toc = assert(io.open(ADDON_DIR .. "/AuctionX.toc")):read("*a")
   for line in toc:gmatch("[^\r\n]+") do

@@ -1,5 +1,5 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
--- AuctionX: chart tab (watchlist, candlestick chart, market depth, alerts)
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-06, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- AuctionX: chart tab (watchlist, candlestick chart, market depth, Buy/Sell pane)
 -- AuctionX: AX is the addon's namespace (the Custom sell box calls AX.Post). It must be
 -- a local here: there is no global AX, and a missing one stopped the whole window building.
 local AX = select(2, ...)
@@ -14,6 +14,9 @@ local H
 
 local LEFT_W, RIGHT_W = 214, 256
 local PAD = 18
+-- AuctionX: the Buy/Sell pane's height (bottom of the right column); Market Depth shows
+-- as many levels as fit above it
+local PANE_H = 236
 -- Shift-clicking an item while one of our edit boxes has focus puts the link there
 local focused
 local function trackFocus(e)
@@ -184,33 +187,6 @@ local function buildCenter(tab)
   watchBtn:SetPoint("TOPRIGHT", -PAD, -PAD)
   tab.watchBtn = watchBtn
 
-  -- [qty] total Buy: that many at the cheapest listings (the game's quote then
-  -- waits on a second click, in the Buy box over the alerts)
-  local buyBtn = W.Button(center, "Buy", 60, 24, "gold")
-  buyBtn:SetPoint("RIGHT", watchBtn, "LEFT", -14, 0)
-  buyBtn:SetScript("OnClick", function() T:BuyQty() end)
-  local total = W.Text(center, 12, C.text, true)
-  total:SetPoint("RIGHT", buyBtn, "LEFT", -8, 0)
-  total:SetJustifyH("RIGHT")
-  tab.buyTotal = total
-  local qty = W.EditBox(center, 56, "Qty", true)
-  qty:SetNumeric(true)
-  qty:SetPoint("RIGHT", total, "LEFT", -8, 0)
-  qty:HookScript("OnTextChanged", function() T:DrawBuyTotal() end)
-  qty:SetScript("OnEnterPressed", function(self)
-    self:ClearFocus()
-    T:BuyQty()
-  end)
-  tab.buyQty = qty
-
-  -- AuctionX: Sell opens the Sell panel (right side) for this item
-  local sellBtn = W.Button(center, "Sell", 60, 24, "gold")
-  sellBtn:SetPoint("RIGHT", qty, "LEFT", -12, 0)
-  sellBtn:SetScript("OnClick", function()
-    if T.itemID then T:OpenSell(T.itemID) end
-  end)
-  tab.sellBtn = sellBtn
-
   -- Chart | Profile (UI/Profile.lua)
   local views = W.Choice(center, { "Chart", "Profile" }, "seg", function(v) T.view = v; T:Refresh() end, 26)
   -- (on the "past 7 days" line, so the item's name keeps the title row)
@@ -220,7 +196,7 @@ local function buildCenter(tab)
   tab.tfLabel:SetPoint("RIGHT", views, "LEFT", -12, 0)
 
   -- (timeframes live in the chart's own top bar, so the title row never overlaps)
-  tab.name:SetPoint("RIGHT", sellBtn, "LEFT", -12, 0)
+  tab.name:SetPoint("RIGHT", watchBtn, "LEFT", -12, 0)
 
   -- Interactive chart (UI/ChartView.lua)
   local view = FI.ChartView:Create(center, { preset = T.tf, onDraw = function(info) T:OnChartDrawn(info) end })
@@ -249,7 +225,7 @@ local function buildCenter(tab)
 end
 
 -- ---------------------------------------------------------------------------
--- Right: depth and alerts
+-- Right: depth, and the Buy/Sell pane under it
 -- ---------------------------------------------------------------------------
 local function buildRight(tab)
   local side = W.Box(tab, C.side, C.border)
@@ -321,6 +297,19 @@ local function buildRight(tab)
     r.cum:SetJustifyH("RIGHT")
     tab.depthRows[i] = r
   end
+  -- as many levels as fit above the Buy/Sell pane (3 to 10), the wall text under the last
+  tab.depthN = #tab.depthRows
+  local function fitDepth(h)
+    if not h or h <= 0 then return end
+    local n = math.max(3, math.min(#tab.depthRows, math.floor((h - 52 - 56 - PANE_H - 14) / 24)))
+    if n == tab.depthN and tab.wallAt then return end
+    tab.depthN, tab.wallAt = n, true
+    tab.wall:ClearAllPoints()
+    tab.wall:SetPoint("TOPLEFT", 14, -52 - n * 24 - 6)
+    tab.wall:SetPoint("RIGHT", -14, 0)
+    if T.itemID and tab:IsShown() then T:DrawDepth(FI:Item(T.itemID)) end
+  end
+  side:SetScript("OnSizeChanged", function(_, _, h) fitDepth(h) end)
   -- while the AH is open, redraw every 10 s: keeps the listings loading (every 30 s at
   -- most) and drops "Live" once they're out of date
   local since = 0
@@ -334,16 +323,9 @@ local function buildRight(tab)
   tab.wall:SetPoint("TOPLEFT", 14, -52 - 10 * 24 - 6)
   tab.wall:SetPoint("RIGHT", -14, 0)
   tab.wall:SetWordWrap(true)
+  fitDepth(side:GetHeight())
 
-  -- Alerts
-  local box = W.Box(side, C.panel, C.border)
-  box:SetPoint("BOTTOMLEFT", 14, 14)
-  box:SetPoint("BOTTOMRIGHT", -14, 14)
-  box:SetHeight(176)
-  local ah = W.Heading(box, "Price Alerts")
-  ah:SetPoint("TOPLEFT", 12, -12)
-
-  -- a ladder purchase waiting on your click: a solid dialog in the middle of the screen,
+  -- a ladder or Buy pane purchase waiting on your click: a solid dialog in the middle of the screen,
   -- above everything (on UIParent, so the window's opacity doesn't see through it)
   local ob = W.Box(UIParent, { 0.06, 0.06, 0.06 }, C.gold, 1)
   ob:SetSize(320, 132)
@@ -373,41 +355,7 @@ local function buildRight(tab)
   ob.cancel:SetScript("OnClick", function() FI.Ladder:Cancel() end)
   ob:Hide()
   tab.orderBox = ob
-  T:BuildSell(side, box)
-
-  local function alertRow(label, dir, y)
-    local fs = W.Text(box, 12, C.text)
-    fs:SetText(FI.Tr(label))
-    fs:SetPoint("TOPLEFT", 12, y - 6)
-    local e = W.EditBox(box, 96, "e.g. 3g50s", true)
-    e:SetPoint("TOPRIGHT", -12, y)
-    e:SetScript("OnEnterPressed", function(self)
-      self:ClearFocus()
-      if not T.itemID then return end
-      local text = self:GetText()
-      if text == "" then
-        FI.Alerts:SetAlert(T.itemID, dir, nil)
-      else
-        local copper = FI.ParseMoney(text)
-        if not copper then FI:Print("Couldn't read \"%s\". Try 3g50s or 3.5.", text); return end
-        FI.Alerts:SetAlert(T.itemID, dir, copper)
-      end
-      T:Refresh()
-    end)
-    return e
-  end
-  tab.belowBox = alertRow("Notify below", "below", -34)
-  tab.aboveBox = alertRow("Notify above", "above", -66)
-
-  tab.alertState = W.Text(box, 11, C.muted)
-  tab.alertState:SetPoint("TOPLEFT", 12, -102)
-  tab.alertState:SetPoint("RIGHT", -12, 0)
-  tab.alertState:SetWordWrap(true)
-  local hint = W.Text(box, 10, C.muted)
-  hint:SetPoint("BOTTOMLEFT", 12, 12)
-  hint:SetPoint("RIGHT", -12, 0)
-  hint:SetWordWrap(true)
-  hint:SetText(FI.Tr("Checked on every scan against the lowest price. Enter to save, clear the box to remove."))
+  T:BuildPane(side)
 end
 
 -- ---------------------------------------------------------------------------
@@ -427,7 +375,7 @@ end
 
 function T:SetItem(itemID)
   self.itemID = itemID
-  if self.sell and self.sell.id ~= itemID then self.sell:Hide() end
+  if self.sell and self.sell.st.id ~= itemID then self:PaneItem(itemID) end
   if self.frame and self.frame:IsShown() then self:Refresh() end
   -- another item on the Chart page is a step Back can return from
   if FI.UI.current == "chart" then FI.UI:Note("chart") end
@@ -498,12 +446,12 @@ function T:DrawDepth(it)
   end
   local qmax, wallI = 0, nil
   for i, lv in ipairs(levels) do
-    if i > #tab.depthRows then break end
+    if i > (tab.depthN or #tab.depthRows) then break end
     if lv.qty > qmax then qmax, wallI = lv.qty, i end
   end
   local cum, below = 0, 0
   for i, r in ipairs(tab.depthRows) do
-    local lv = levels[i]
+    local lv = i <= (tab.depthN or #tab.depthRows) and levels[i]
     if lv then
       cum = cum + lv.qty
       if wallI and i < wallI then below = below + lv.qty end
@@ -534,38 +482,14 @@ function T:DrawDepth(it)
   end
   if FI.ahOpen and id then
     -- AuctionX: live listings load on a click of the Market Depth title, never by themselves
-    text = text .. "\n|cff9e998f" .. (live and "Click a price to buy up to it, right-click to post under it. Click Market Depth to refresh."
-      or "Click a price to buy up to it (the game quotes first). Click Market Depth to load live listings.") .. "|r"
+    local click = self:Selling() and "Click a price to sell just under it (in the pane below)"
+      or "Click a price to buy up to it" .. (live and "" or " (the game quotes first)")
+    text = text .. "\n|cff9e998f" .. click .. (live and ", right-click to post under it. Click Market Depth to refresh."
+      or ". Click Market Depth to load live listings.") .. "|r"
   end
   tab.wall:SetText(FI.Tr(text))
   self:DrawOrder()
-  self:DrawBuyTotal()
-end
-
--- the header's total for the quantity typed: live listings, or the last scan's (~)
-function T:DrawBuyTotal()
-  local tab = self.frame
-  local id = self.itemID
-  local n = tonumber(tab.buyQty:GetText())
-  if not (id and n and n > 0) then return tab.buyTotal:SetText("") end
-  local levels, _, live = FI.Ladder:Levels(id, FI:Item(id))
-  local qty, cost = FI.Ladder.ForQty(levels, n)
-  if qty == 0 then return tab.buyTotal:SetText("|cff9e998fnone listed|r") end
-  local text = (live and "" or "~") .. FI.Money(cost) .. " total"
-  if qty < n then text = text .. (" |cffffb34d(only %s)|r"):format(FI.Number(qty)) end
-  tab.buyTotal:SetText(text)
-end
-
--- the header's Buy button (or Enter in its box)
-function T:BuyQty()
-  local id = self.itemID
-  if not id then return end
-  local n = tonumber(self.frame.buyQty:GetText())
-  if not (n and n > 0) then return FI:Print("Type how many to buy first.") end
-  if not FI.ahOpen then return FI:Print("Open the Auction House to buy.") end
-  -- no reload first: the game quotes the real price before anything is bought
-  local ok, why = FI.Ladder:Buy(id, nil, n)
-  if not ok and why then FI:Print(why) end
+  self:BuyUpdate()
 end
 
 -- the purchase waiting on your click, if any
@@ -630,7 +554,7 @@ function T:LadderTip(row)
     local qty, cost = L.UpTo(live.levels, row.index)
     GameTooltip:AddLine(" ")
     if self:Selling() then
-      GameTooltip:AddLine(("Click: sell at %s (in the Sell panel)"):format(FI.Money(L.PostPrice(live.levels, row.index))), 0.94, 0.78, 0.3, true)
+      GameTooltip:AddLine(("Click: sell at %s (in the Sell pane)"):format(FI.Money(L.PostPrice(live.levels, row.index))), 0.94, 0.78, 0.3, true)
     elseif qty > 0 then
       GameTooltip:AddLine(("Click: buy all %s up to here for %s (%s each on average)"):format(FI.Number(qty), FI.Money(cost), FI.Money(math.floor(cost / qty + 0.5))), 0.4, 0.78, 0.38, true)
     end
@@ -645,7 +569,6 @@ end
 function T:Refresh()
   local tab = self.frame
   if not tab then return end
-  local realm = FI:Realm()
   -- the watchlist, in the order picked by its headers
   local wrows, now = {}, time()
   for _, wid in ipairs(FI.Alerts:List()) do
@@ -690,17 +613,7 @@ function T:Refresh()
   tab.icon:SetTexture(FI:ItemIcon(id))
   tab.name:SetText(FI.Tr(FI:ItemName(id)))
   tab.name:SetTextColor(FI:ItemQualityColor(id))
-
-  local w = realm.watch[id]
-  tab.belowBox:SetText(w and w.below and FI.Money(w.below, true):gsub(" ", "") or "")
-  tab.aboveBox:SetText(w and w.above and FI.Money(w.above, true):gsub(" ", "") or "")
-  if w and (w.belowFired or w.aboveFired) then
-    tab.alertState:SetText(FI.Tr("|c" .. FI.hex.gold .. "Triggered.|r Re-arms when the price moves back."))
-  elseif w and (w.below or w.above) then
-    tab.alertState:SetText(FI.Tr("|cff66c761Armed.|r"))
-  else
-    tab.alertState:SetText(FI.Tr("No alert set for this item."))
-  end
+  if self.sell and self.sell.st.id ~= id then self:PaneItem(id) end
 
   if not it or not it.mkt then
     tab.price:SetText("-")
@@ -741,11 +654,15 @@ FI:On("FI_ITEM_LOADED", function()
 end)
 
 -- ---------------------------------------------------------------------------
--- AuctionX: Sell panel (Post from bags' Custom sell opens it). Over the price alerts,
--- beside Market Depth: quantity, price each (a click on a depth level sets it just
--- under that level), duration, total, deposit, vs usual, then Post (AX.PostCustom).
--- Commodities and items that don't stack go up in one post; items in several partial
--- stacks one stack per click, the panel counting down what is left.
+-- AuctionX: the Buy/Sell pane, always at the bottom of the right column under Market
+-- Depth, with a Buy | Sell switch at its top.
+--   Buy: quantity and (optional) most each; Buy asks the game to price that many at the
+--     cheapest listings at or under it (FI.Ladder:Buy), and the purchase waits on your
+--     click on the game's quote, like a Market Depth click.
+--   Sell: quantity, price each (a click on a depth level sets it just under that level),
+--     duration, total, deposit, vs usual, then Post (AX.PostCustom). Commodities and
+--     items that don't stack go up in one post; items in several partial stacks one stack
+--     per click, the pane counting down what is left. Post from bags' Custom sell opens it.
 -- ---------------------------------------------------------------------------
 local function money(c)
   c = math.floor(c or 0)
@@ -757,89 +674,6 @@ local function money(c)
   return table.concat(t, " ")
 end
 
-function T:BuildSell(side, alerts)
-  -- solid (the alerts must not show through) and in the alerts' place: they hide while it shows
-  local box = W.Box(side, { 0.06, 0.06, 0.06 }, C.gold, 1)
-  box:SetPoint("BOTTOMLEFT", alerts, "BOTTOMLEFT")
-  box:SetPoint("BOTTOMRIGHT", alerts, "BOTTOMRIGHT")
-  box:SetHeight(256)
-  box:SetFrameLevel(alerts:GetFrameLevel() + 30)
-  box:EnableMouse(true)
-  box:Hide()
-  box:SetScript("OnShow", function() alerts:Hide() end)
-  box:SetScript("OnHide", function() alerts:Show() end)
-  self.sell = box
-  -- every control fits the panel's inner width: label column, input column, button on the right
-  local X = 72
-
-  local head = W.Heading(box, "Sell")
-  head:SetPoint("TOPLEFT", 12, -12)
-  box.have = W.Text(box, 11, C.muted)
-  box.have:SetPoint("TOPRIGHT", -12, -14)
-  box.have:SetJustifyH("RIGHT")
-
-  local function label(text, y)
-    local fs = W.Text(box, 12, C.soft)
-    fs:SetText(text)
-    fs:SetPoint("TOPLEFT", 12, y - 6)
-  end
-  label("Quantity", -34)
-  box.qty = W.EditBox(box, 64, "Qty", true)
-  box.qty:SetPoint("TOPLEFT", X, -34)
-  local maxB = W.Button(box, "Max", 44, 20)
-  maxB:SetPoint("TOPRIGHT", -12, -37)
-  maxB:SetScript("OnClick", function()
-    if box.e then box.qty:SetText(tostring(box.e.count)); T:SellUpdate() end
-  end)
-
-  label("Each", -64)
-  box.price = W.EditBox(box, 80, "1g20s", true)
-  box.price:SetPoint("TOPLEFT", X, -64)
-  local lowB = W.Button(box, "Lowest", 54, 20)
-  lowB:SetPoint("TOPRIGHT", -12, -67)
-  lowB:SetScript("OnClick", function()
-    if box.e and box.e.unit then box.price:SetText(money(box.e.unit)); T:SellUpdate() end
-  end)
-
-  box.durs = {}
-  local prev
-  for i = 1, 3 do
-    local b = W.Button(box, AX.Post.DurationLabel(i), 42, 22, "pill")
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", X, -96) end
-    b:SetScript("OnClick", function() box.dur = i; T:SellUpdate() end)
-    box.durs[i], prev = b, b
-  end
-  label("Duration", -96)
-
-  box.info = W.Text(box, 11, C.text)
-  box.info:SetPoint("TOPLEFT", 12, -126)
-  box.info:SetPoint("RIGHT", -12, 0)
-  box.info:SetJustifyH("LEFT")
-  box.info:SetWordWrap(true)
-
-  box.post = W.Button(box, "Post", 110, 28, "gold")
-  box.post:SetPoint("BOTTOMLEFT", 12, 12)
-  box.post:SetScript("OnClick", function() T:SellPost() end)
-  local close = W.Button(box, "Close", 80, 28, "pill")
-  close:SetPoint("BOTTOMRIGHT", -12, 12)
-  close:SetScript("OnClick", function() box:Hide(); T:DrawDepth(FI:Item(T.itemID)) end)
-
-  for _, e in ipairs({ box.qty, box.price }) do
-    e:HookScript("OnTextChanged", function() T:SellUpdate() end)
-    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  end
-  -- the bags change as posts land
-  local prevChange = AX.Post.onSellChange
-  AX.Post.onSellChange = function()
-    if prevChange then prevChange() end
-    if box:IsVisible() then T:SellUpdate() end
-  end
-end
-
-function T:Selling()
-  return self.sell and self.sell:IsShown() and self.sell.id == self.itemID
-end
-
 local function bagEntry(id)
   local P = AX.Post
   if #P.items == 0 or P.stale then P.Rebuild() end
@@ -848,18 +682,222 @@ local function bagEntry(id)
   end
 end
 
--- the Chart page for id, with its Sell panel open
+-- an edit box's text ("" when empty)
+local function textOf(e)
+  local t = e:GetText()
+  return type(t) == "string" and t or ""
+end
+
+local function label(box, text, y)
+  local fs = W.Text(box, 12, C.soft)
+  fs:SetText(text)
+  fs:SetPoint("TOPLEFT", 12, y - 6)
+end
+
+local function info(box, y)
+  local fs = W.Text(box, 11, C.text)
+  fs:SetPoint("TOPLEFT", 12, y)
+  fs:SetPoint("RIGHT", -12, 0)
+  fs:SetJustifyH("LEFT")
+  fs:SetWordWrap(true)
+  return fs
+end
+
+function T:BuildPane(side)
+  local pane = W.Box(side, C.panel, C.border)
+  pane:SetPoint("BOTTOMLEFT", 14, 14)
+  pane:SetPoint("BOTTOMRIGHT", -14, 14)
+  pane:SetHeight(PANE_H)
+  pane:EnableMouse(true)
+  -- (state in a plain table: mode "Buy"/"Sell", id, e = bag entry, left = still to post, dur)
+  pane.st = { mode = "Buy" }
+  self.sell = pane
+  -- every control fits the pane's inner width: label column, input column, button on the right
+  local X = 72
+
+  pane.modes = W.Choice(pane, { "Buy", "Sell" }, "seg", function(v) T:SetMode(v) end, 22)
+  pane.modes:SetPoint("TOPLEFT", 10, -8)
+  pane.have = W.Text(pane, 11, C.muted)
+  pane.have:SetPoint("TOPRIGHT", -12, -14)
+  pane.have:SetJustifyH("RIGHT")
+
+  -- Buy
+  local buy = CreateFrame("Frame", nil, pane)
+  buy:SetAllPoints()
+  pane.buyF = buy
+  label(buy, "Quantity", -38)
+  buy.qty = W.EditBox(buy, 64, "Qty", true)
+  buy.qty:SetNumeric(true)
+  buy.qty:SetPoint("TOPLEFT", X, -38)
+  label(buy, "Most each", -68)
+  buy.price = W.EditBox(buy, 80, "any", true)
+  buy.price:SetPoint("TOPLEFT", X, -68)
+  local lowB = W.Button(buy, "Lowest", 54, 20)
+  lowB:SetPoint("TOPRIGHT", -12, -71)
+  lowB:SetScript("OnClick", function()
+    local lv = T.ladder and T.ladder[1]
+    if lv then buy.price:SetText(money(lv.price)) end
+  end)
+  buy.info = info(buy, -100)
+  buy.go = W.Button(buy, "Buy", 110, 28, "gold")
+  buy.go:SetPoint("BOTTOMLEFT", 12, 12)
+  buy.go:SetScript("OnClick", function() T:BuyQty() end)
+  for _, e in ipairs({ buy.qty, buy.price }) do
+    e:HookScript("OnTextChanged", function() T:BuyUpdate() end)
+    e:SetScript("OnEnterPressed", function(self)
+      self:ClearFocus()
+      T:BuyQty()
+    end)
+  end
+
+  -- Sell
+  local box = CreateFrame("Frame", nil, pane)
+  box:SetAllPoints()
+  box:Hide()
+  pane.sellF = box
+  label(box, "Quantity", -38)
+  pane.qty = W.EditBox(box, 64, "Qty", true)
+  pane.qty:SetPoint("TOPLEFT", X, -38)
+  local maxB = W.Button(box, "Max", 44, 20)
+  maxB:SetPoint("TOPRIGHT", -12, -41)
+  maxB:SetScript("OnClick", function()
+    if pane.st.e then pane.qty:SetText(tostring(pane.st.e.count)); T:SellUpdate() end
+  end)
+
+  label(box, "Each", -68)
+  pane.price = W.EditBox(box, 80, "1g20s", true)
+  pane.price:SetPoint("TOPLEFT", X, -68)
+  local lowS = W.Button(box, "Lowest", 54, 20)
+  lowS:SetPoint("TOPRIGHT", -12, -71)
+  lowS:SetScript("OnClick", function()
+    if pane.st.e and pane.st.e.unit then pane.price:SetText(money(pane.st.e.unit)); T:SellUpdate() end
+  end)
+
+  pane.durs = {}
+  local prev
+  for i = 1, 3 do
+    local b = W.Button(box, AX.Post.DurationLabel(i), 42, 22, "pill")
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", X, -98) end
+    b:SetScript("OnClick", function() pane.st.dur = i; T:SellUpdate() end)
+    pane.durs[i], prev = b, b
+  end
+  label(box, "Duration", -98)
+
+  pane.info = info(box, -128)
+  pane.post = W.Button(box, "Post", 110, 28, "gold")
+  pane.post:SetPoint("BOTTOMLEFT", 12, 12)
+  pane.post:SetScript("OnClick", function() T:SellPost() end)
+
+  for _, e in ipairs({ pane.qty, pane.price }) do
+    e:HookScript("OnTextChanged", function() T:SellUpdate() end)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  end
+  -- the bags change as posts land
+  local prevChange = AX.Post.onSellChange
+  AX.Post.onSellChange = function()
+    if prevChange then prevChange() end
+    if pane:IsVisible() then T:SellUpdate() end
+  end
+  pane.modes:Select(pane.st.mode)
+end
+
+-- Buy | Sell
+function T:SetMode(mode)
+  local pane = self.sell
+  if not pane then return end
+  pane.st.mode = mode == "Sell" and "Sell" or "Buy"
+  pane.modes:Select(pane.st.mode)
+  pane.buyF:SetShown(pane.st.mode == "Buy")
+  pane.sellF:SetShown(pane.st.mode == "Sell")
+  if pane.st.mode == "Sell" then self:SellUpdate() else self:BuyUpdate() end
+  -- the depth hint and tooltips say what a click on a level does in this mode
+  if self.itemID and self.frame then self:DrawDepth(FI:Item(self.itemID)) end
+end
+
+-- what the Buy side would cost: live listings, or the last ones seen (~)
+function T:BuyUpdate()
+  local pane = self.sell
+  if not (pane and pane.st.mode == "Buy") then return end
+  local buy, id = pane.buyF, self.itemID
+  local have = id and FI.GetItemCount and FI.GetItemCount(id)
+  pane.have:SetText(have and ("%s in bags"):format(FI.Number(have)) or "")
+  local n = tonumber(textOf(buy.qty))
+  local maxText = textOf(buy.price)
+  local maxUnit = maxText ~= "" and FI.ParseMoney(maxText) or nil
+  local lines, ok = {}, false
+  if not id then
+    lines[1] = "Pick an item."
+  elseif maxText ~= "" and not (maxUnit and maxUnit >= 1) then
+    lines[1] = "|cffff6666Most each: like 1g 20s 5c, 35s or 1.5 (gold), or leave it empty for any price.|r"
+  elseif not (n and n > 0) then
+    lines[1] = "Type how many to buy" .. (maxUnit and "." or ", and the most to pay each if you like.")
+  else
+    local levels, _, live = FI.Ladder:Levels(id, FI:Item(id))
+    local qty, cost, top = FI.Ladder.ForQty(levels, n, maxUnit)
+    if qty == 0 then
+      lines[1] = maxUnit and ("|cffffb34dNothing listed at %s or less.|r"):format(FI.Coins(maxUnit)) or "|cff9e998fNone listed.|r"
+    else
+      ok = true
+      local tilde = live and "" or "~"
+      lines[1] = ("Total %s%s for %s"):format(tilde, FI.Coins(cost), FI.Number(qty))
+      lines[2] = ("%s%s each on average, up to %s"):format(tilde, FI.Coins(math.floor(cost / qty + 0.5)), FI.Coins(top))
+      if qty < n then
+        lines[#lines + 1] = ("|cffffb34dOnly %s listed%s: buys those.|r"):format(FI.Number(qty), maxUnit and (" at %s or less"):format(FI.Coins(maxUnit)) or "")
+        -- with no price cap, buying more than is listed is refused while the listings are live
+        if not maxUnit and live then ok = false end
+      end
+      local usual = AX.Usual and AX.Usual(id)
+      if usual and usual > 0 then
+        lines[#lines + 1] = ("%s vs usual (%s)"):format(FI.ColoredPercent(cost / qty / usual - 1), FI.Coins(usual))
+      end
+    end
+    if not live and FI.ahOpen then lines[#lines + 1] = "|cff9e998fThe game quotes the real price before anything is bought.|r" end
+  end
+  if not FI.ahOpen then lines[#lines + 1] = "Open the Auction House to buy." end
+  buy.info:SetText(table.concat(lines, "\n"))
+  buy.go:SetEnabled(ok and FI.ahOpen and true or false)
+end
+
+-- the pane's Buy button (or Enter in its boxes): first click of the game's two
+function T:BuyQty()
+  local id = self.itemID
+  local buy = self.sell and self.sell.buyF
+  if not (id and buy) then return end
+  local n = tonumber(textOf(buy.qty))
+  if not (n and n > 0) then return FI:Print("Type how many to buy first.") end
+  local maxText = textOf(buy.price)
+  local maxUnit = maxText ~= "" and FI.ParseMoney(maxText) or nil
+  if maxText ~= "" and not maxUnit then return FI:Print("Couldn't read \"%s\". Try 3g50s or 3.5.", maxText) end
+  if not FI.ahOpen then return FI:Print("Open the Auction House to buy.") end
+  -- no reload first: the game quotes the real price before anything is bought
+  local ok, why = FI.Ladder:Buy(id, nil, n, maxUnit)
+  if not ok and why then FI:Print(why) end
+end
+
+-- another item on the page: the pane follows it (sell fields from your bags, buy fields empty)
+function T:PaneItem(id)
+  local pane = self.sell
+  if not pane then return end
+  local e = id and bagEntry(id)
+  pane.st.id, pane.st.e, pane.st.left, pane.st.dur = id, e, nil, pane.st.dur or AX.Post.Duration()
+  pane.qty:SetText(e and tostring(e.count) or "")
+  pane.price:SetText(e and e.unit and money(e.unit) or "")
+  pane.buyF.qty:SetText("")
+  pane.buyF.price:SetText("")
+  if pane.st.mode == "Sell" then self:SellUpdate() else self:BuyUpdate() end
+end
+
+function T:Selling()
+  return self.sell and self.sell.st.mode == "Sell" and self.sell.st.id == self.itemID
+end
+
+-- the Chart page for id, its pane on Sell with your bags' count and the lowest price
 function T:OpenSell(id)
   FI.UI:ShowItem(id)
-  local box = self.sell
-  if not box then return end
-  local e = bagEntry(id)
-  box.id, box.e, box.left, box.dur = id, e, nil, AX.Post.Duration()
-  box.qty:SetText(e and tostring(e.count) or "")
-  box.price:SetText(e and e.unit and money(e.unit) or "")
-  box:Show()
-  self:SellUpdate()
-  if self.itemID then self:DrawDepth(FI:Item(self.itemID)) end
+  if not self.sell then return end
+  self.sell.st.dur = AX.Post.Duration()
+  self:PaneItem(id)
+  self:SetMode("Sell")
 end
 
 -- a depth level clicked while selling: post 1c under it (at it, when it is all yours)
@@ -873,17 +911,17 @@ function T:SellAtLevel(i)
 end
 
 local function sellValues(box)
-  local q = tonumber(box.qty:GetText() or "")
-  return q and math.floor(q) or nil, FI.ParseMoney(box.price:GetText())
+  local q = tonumber(textOf(box.qty))
+  return q and math.floor(q) or nil, FI.ParseMoney(textOf(box.price))
 end
 
 function T:SellUpdate()
   local box = self.sell
-  if not (box and box:IsShown()) then return end
-  if box.id ~= self.itemID then return box:Hide() end
-  local e = bagEntry(box.id)
-  box.e = e
-  for i, b in pairs(box.durs) do b:SetSelected(i == box.dur) end
+  if not (box and box.st.mode == "Sell") then return end
+  if box.st.id ~= self.itemID then return self:PaneItem(self.itemID) end
+  local e = bagEntry(box.st.id)
+  box.st.e = e
+  for i, b in pairs(box.durs) do b:SetSelected(i == box.st.dur) end
   if not e then
     box.have:SetText("none in bags")
     box.info:SetText(FI.ahOpen and "You have none of this in your bags." or "Open the Auction House to sell.")
@@ -891,9 +929,9 @@ function T:SellUpdate()
     return
   end
   box.have:SetText(("%s in bags"):format(FI.Number(e.count)))
-  if box.left then box.left = math.min(box.left, e.count) end
+  if box.st.left then box.st.left = math.min(box.st.left, e.count) end
   local q, unit = sellValues(box)
-  if box.left then q = box.left end
+  if box.st.left then q = box.st.left end
   local lines = {}
   local ok = q and q >= 1 and q <= e.count and unit and unit >= 1
   if not q or q < 1 or q > e.count then
@@ -906,7 +944,7 @@ function T:SellUpdate()
       if (l.count or 1) ~= 1 then singles = false end
     end
     local whole = e.commodity or singles
-    local dep = AX.PostDeposit(e, box.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
+    local dep = AX.PostDeposit(e, box.st.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
     lines[1] = ("Total %s for %s"):format(FI.Coins(unit * q), FI.Number(q))
     if dep then lines[2] = ("Deposit %s%s"):format(FI.Coins(dep), whole and "" or " per stack") end
     local usual = AX.Usual and AX.Usual(e.id)
@@ -917,15 +955,15 @@ function T:SellUpdate()
     if low then lines[#lines + 1] = ("Lowest listing %s"):format(FI.Coins(low)) end
     if not whole and #e.locs > 1 then lines[#lines + 1] = "In several stacks: one stack per click." end
   end
-  if box.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.left) end
+  if box.st.left then lines[#lines + 1] = ("|cffffd100%d left to post.|r"):format(box.st.left) end
   box.info:SetText(table.concat(lines, "\n"))
   box.post:SetEnabled(ok and FI.ahOpen and true or false)
-  box.post:SetLabel(AX.Post.Confirming() and "Confirm post" or box.left and ("Post (%d left)"):format(box.left) or "Post")
+  box.post:SetLabel(AX.Post.Confirming() and "Confirm post" or box.st.left and ("Post (%d left)"):format(box.st.left) or "Post")
 end
 
 function T:SellPost()
   local box = self.sell
-  local e = box and box.e
+  local e = box and box.st.e
   if not e then return end
   if AX.Post.Confirming() then
     AX.PostStep()
@@ -933,12 +971,12 @@ function T:SellPost()
   end
   local q, unit = sellValues(box)
   if not (q and unit) then return end
-  local want = box.left or q
-  local sent = AX.PostCustom(e.id, want, unit, box.dur)
+  local want = box.st.left or q
+  local sent = AX.PostCustom(e.id, want, unit, box.st.dur)
   if sent > 0 then
     local left = want - sent
-    box.left = left > 0 and left or nil
-    if not box.left then
+    box.st.left = left > 0 and left or nil
+    if not box.st.left then
       FI:Print("Posting %s x%s at %s each.", FI:ItemLink(e.id) or FI:ItemName(e.id), FI.Number(sent), FI.Money(unit))
     end
     C_Timer.After(1.5, function()

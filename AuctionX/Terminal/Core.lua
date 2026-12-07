@@ -510,7 +510,6 @@ end
 ---@field dock boolean
 ---@field sound boolean
 ---@field flash boolean
----@field chatAlerts boolean
 ---@field buyMinQty number   the smallest listing the quick-buy key takes (/axt quant); 1 takes any
 ---@field guildSync boolean?
 ---@field importAuctionator boolean?
@@ -552,13 +551,9 @@ end
 ---@field marketBuilt integer?          0.46.0 saved Blizzard's prices in this market (Pack.lua removes them)
 ---@field seedBuilt integer?
 
----A watched item. Alert levels are in copper; nil means no alert that way.
+---A watched item (the Chart page's watchlist).
 ---@class AXT.Watch
 ---@field added integer
----@field below integer?
----@field above integer?
----@field belowFired boolean?
----@field aboveFired boolean?
 
 local defaults = {
   settings = {
@@ -567,7 +562,6 @@ local defaults = {
     dock = true,       -- open the window beside the AH
     sound = true,
     flash = true,
-    chatAlerts = true,
     -- the smallest listing the quick-buy key takes (/axt quant 20); 1 takes any
     buyMinQty = 1,
   },
@@ -741,6 +735,13 @@ FI:On("ADDON_LOADED", function(_, name)
   -- (item histories saved as strings unpack when first read: History.lua)
   if FI.History and FI.History.WatchPacked then FI.History.WatchPacked() end
   FI.settings.pnlHideOld = nil -- the "leave out trades from before 0.25" toggle is gone: they always count
+  -- AuctionX 3.20.0: price alerts are gone; drop their setting and the levels saved on watched items
+  FI.settings.chatAlerts = nil
+  for _, realm in pairs(db.realms) do
+    for _, w in pairs(type(realm) == "table" and realm.watch or {}) do
+      if type(w) == "table" then w.below, w.above, w.belowFired, w.aboveFired = nil, nil, nil, nil end
+    end
+  end
 end)
 
 FI:On("PLAYER_LOGIN", function()
@@ -800,8 +801,6 @@ local help = {
   "/axt2 (or /axt craft)  - crafting profit for your professions",
   "/axt scan  - full Auction House scan (AH must be open)",
   "/axt watch <item>  |  /axt unwatch <item>",
-  "/axt alert <item> below|above <price>  (e.g. 3g50s)",
-  "/axt alert <item> clear",
   "/axt post <item> [guild|party|raid|say]  - share a price",
   "/axt loot  - dungeon drops worth selling: where they drop, chance and value",
   "/axt autoscan|autorefresh|dock|sound on|off  (autorefresh: the Auctions page reads your auctions every 15 s at the AH)",
@@ -1055,20 +1054,6 @@ SlashCmdList.AXTERMINAL = function(msg)
     local id = FI:FindItem(rest)
     if not id then return FI:Print("Usage: /axt price [item]  (shift-click the item in)") end
     FI:ExplainPrice(id, forget)
-  elseif cmd == "alert" then
-    local itemText, dir, priceText = rest:match("^(.-)%s+(below)%s+(.+)$")
-    if not itemText then itemText, dir, priceText = rest:match("^(.-)%s+(above)%s+(.+)$") end
-    if not itemText then itemText, dir = rest:match("^(.-)%s+(clear)$") end
-    local id = itemText and FI:FindItem(itemText)
-    if not id then return FI:Print("Usage: /axt alert <item> below|above <price>, or /axt alert <item> clear") end
-    if dir == "clear" then
-      FI.Alerts:SetAlert(id, "below", nil)
-      FI.Alerts:SetAlert(id, "above", nil)
-      return FI:Print("Alerts cleared for %s.", FI:ItemName(id))
-    end
-    local copper = FI.ParseMoney(priceText)
-    if not copper then return FI:Print("Couldn't read the price \"%s\". Try 3g50s or 3.5.", priceText) end
-    FI.Alerts:SetAlert(id, dir, copper)
   elseif cmd == "post" then
     local itemText, channel = rest:match("^(.-)%s+(%a+)$")
     local chan = channel and channel:upper()

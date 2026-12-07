@@ -171,7 +171,7 @@ shared price database (below) brings both PCs' history back into the item page c
 ## Terminal (`/axt`)
 
 A trading terminal that opens beside the auction house: market overview with movers, candle charts with
-market depth and price alerts, deals, crafting, loot, a strategy lab, auctions, P&L and a ledger. Full scans
+market depth with a Buy / Sell pane, deals, crafting, loot, a strategy lab, auctions, P&L and a ledger. Full scans
 only run when you click **Full scan ready**. `/axt help` lists its commands.
 
 ## Plan string (what Claude writes)

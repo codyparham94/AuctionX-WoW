@@ -1,5 +1,6 @@
 -- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
--- AuctionX: watchlist, price alerts (toast, sound, chat) and sharing prices
+-- AuctionX: watchlist, the pop-up toast (deal and rare-find pop-ups use it) and sharing prices.
+-- AuctionX: price alerts were removed (3.20.0); Core.lua clears the levels old versions saved.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 ---@class AXT.Alerts
@@ -34,42 +35,6 @@ function A:List()
   for itemID in pairs(FI:Realm().watch) do list[#list + 1] = itemID end
   table.sort(list, function(a, b) return FI:ItemName(a) < FI:ItemName(b) end)
   return list
-end
-
--- Your watch list and alerts are your faction's auction house's (scans there set them
--- off, FI_SCAN_DONE below), whichever market is on screen: they're set, armed and
--- pointed against its prices, never the neutral AH's.
-local function home() return FI:Market("home") end
-
----Which way an alert at `copper` points: "below" when it's under the item's lowest
----price at your faction's AH now (or its market price), else "above".
-function A:Direction(itemID, copper)
-  local it = home().items[itemID]
-  local ref = it and (it.min or it.mkt)
-  return (ref and copper < ref) and "below" or "above"
-end
-
--- dir: "below" or "above"; copper nil clears it
-function A:SetAlert(itemID, dir, copper)
-  local realm = home()
-  local w = realm.watch[itemID]
-  if not w then
-    if not copper then return end
-    w = { added = time() }
-    realm.watch[itemID] = w
-  end
-  w[dir] = copper
-  w[dir .. "Fired"] = nil
-  if copper then
-    FI:Print("Alert set: %s %s %s.", FI:ItemName(itemID), dir, FI.Money(copper))
-    if FI.market == "neutral" then
-      FI:Print("Alerts watch the %s's prices (its scans set them off), not the neutral AH's.", FI:MarketName("home"))
-    end
-    -- check right away against the data we already have (an alert already crossed
-    -- doesn't go off at the next scan)
-    self:Check(itemID, w, realm.items[itemID], true)
-  end
-  FI:Fire("FI_WATCH_CHANGED")
 end
 
 -- ---------------------------------------------------------------------------
@@ -162,48 +127,6 @@ function A:Flash()
   flash:SetAlpha(1)
   flash:Show()
 end
-
--- ---------------------------------------------------------------------------
--- Checking alerts. Each alert fires once when the price crosses, and re-arms
--- when the price moves back.
--- ---------------------------------------------------------------------------
-function A:Check(itemID, w, it, quiet)
-  if not it or not it.min then return end
-  local price = it.min
-  local name = FI:ItemName(itemID)
-  local fired = false
-  for _, dir in ipairs({ "below", "above" }) do
-    local target = w[dir]
-    if target then
-      local hit = (dir == "below" and price <= target) or (dir == "above" and price >= target)
-      if hit and not w[dir .. "Fired"] then
-        w[dir .. "Fired"] = true
-        fired = true
-        if not quiet then
-          local s = FI.History.Stats(it, time())
-          local title = ("%s is %s your alert"):format(name, dir == "below" and "below" or "above")
-          local body = ("|c%s%s|r  -  alert at %s  -  24h %s"):format(FI.hex.gold, FI.Coins(price), FI.Coins(target), FI.ColoredPercent(s.c24))
-          self:Toast(itemID, title, body)
-          if FI.settings.chatAlerts then
-            FI:Print("%s %s %s (lowest now %s).", FI:ItemLink(itemID) or name, dir == "below" and "dropped below" or "rose above", FI.Money(target), FI.Money(price))
-          end
-        end
-      elseif not hit then
-        w[dir .. "Fired"] = nil
-      end
-    end
-  end
-  return fired
-end
-
--- (your alerts are about your faction's auction house: neutral scans don't fire them)
-FI:On("FI_SCAN_DONE", function(_, _, _, market)
-  if market == "neutral" then return end
-  local realm = FI:Market("home")
-  for itemID, w in pairs(realm.watch) do
-    A:Check(itemID, w, realm.items[itemID], false)
-  end
-end)
 
 -- ---------------------------------------------------------------------------
 -- /axt post: one line to chat. Every share puts the addon's name in front of
