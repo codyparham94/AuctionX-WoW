@@ -2320,18 +2320,21 @@ do
     -- the summary: labels left, values right, notes under them
     local sum = CT.sell.buyF.sum
     local got = {}
-    sum.l.SetText = function(_, t)
-      got.l = t
-    end
-    sum.r.SetText = function(_, t)
-      got.r = t
+    for k, fs in ipairs(sum.rows) do
+      fs.l.SetText = function(_, t)
+        got["l" .. k] = t
+      end
+      fs.r.SetText = function(_, t)
+        got["r" .. k] = t
+      end
     end
     sum.notes.SetText = function(_, t)
       got.n = t
     end
-    sum:Set({ { "Total for 2", "9999g 99s 99c" }, { "Up to", "5g" } }, { "a note" })
-    eq(got.l, "Total for 2\nUp to", "summary labels column")
-    eq(got.r, "9999g 99s 99c\n5g", "summary values column")
+    sum:Set({ { "Total (2)", "9999g 99s 99c" }, { "Up to", "5g" } }, { "a note" })
+    eq(got.l1 .. "|" .. got.r1, "Total (2)|9999g 99s 99c", "summary row 1: label | value")
+    eq(got.l2 .. "|" .. got.r2, "Up to|5g", "summary row 2")
+    eq(got.l3 .. "|" .. got.r3, "|", "unused rows cleared")
     eq(got.n, "a note", "summary notes")
     CT.itemID = nil
     CT.DrawDepth = realDraw
