@@ -307,6 +307,19 @@ end
 -- ---------------------------------------------------------------------------
 -- Items
 -- ---------------------------------------------------------------------------
+---The lowest listing of an item now (FI:Item's): its price; false when none are listed
+---(the latest count, a scan's or a price pack's, is 0); nil when some are listed but the
+---lowest isn't known (a shared scan or a price pack carries no lowest price). Used by the
+---item's Profile. (AuctionX 3.20.1: the upstream sync called it, but it lived in the item
+---tooltip file AuctionX doesn't ship, so the Profile stopped after its first line.)
+function FI.LowestNow(it)
+  if not it then return nil end
+  -- (an imported price from after the scan that found none says it was listed then)
+  if it.qty == 0 and (it.packT or not (it.imported and it.imported > FI.History.StockTime(it))) then return false end
+  if (it.qty or 0) > 0 and it.min then return it.min end
+  return nil
+end
+
 local pendingNames = {}
 
 -- While the game is still loading an item it returns "Item <id>" and true; anything
@@ -1105,7 +1118,7 @@ SlashCmdList.AXTERMINAL = function(msg)
     local sub, subArg = rest:match("^(%S+)%s*(.*)$")
     sub = (sub or ""):lower()
     if sub == "debug" then
-      FI.QuickBuy:Debug()
+      if FI.QuickBuy.Debug then FI.QuickBuy:Debug() else FI:Print("No quick buy debug output in this version.") end
     elseif sub == "mode" then
       FI.QuickBuy:SetMode(subArg)
     elseif sub == "sweep" then

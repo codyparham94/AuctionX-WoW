@@ -2197,6 +2197,23 @@ do
     CT.itemID = nil
     CT.DrawDepth = realDraw
   end
+  -- the item's Profile draws every panel (3.20.1: FI.LowestNow was missing and it stopped
+  -- after "Market")
+  do
+    local CT = AX.Terminal.ChartTab
+    local home = AX.Terminal:Market("home")
+    local now = time()
+    local h = {}
+    for k = 1, 12 do
+      h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = now - (13 - k) * 3600, 10000, 5, 0
+    end
+    home.items[990201] = { h = h, mkt = 10000, min = 9500, seen = now - 60, qty = 5 }
+    eq(AX.Terminal.LowestNow(home.items[990201]), 9500, "lowest listing now")
+    eq(AX.Terminal.LowestNow({ qty = 0 }), false, "none listed")
+    local ok, err = pcall(CT.DrawProfile, CT, 990201)
+    eq(ok, true, "Profile drew without an error: " .. tostring(err))
+    home.items[990201] = nil
+  end
   -- no terminal file may lean on a global AX: there isn't one in the game
   local toc = assert(io.open(ADDON_DIR .. "/AuctionX.toc")):read("*a")
   for line in toc:gmatch("[^\r\n]+") do
