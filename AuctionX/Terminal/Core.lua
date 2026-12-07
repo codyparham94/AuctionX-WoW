@@ -434,6 +434,10 @@ end
 -- The portrait's texture: AuctionX's logo, or your own picture from a separate local
 -- addon (AuctionX_Custom, never shipped) that sets AuctionX_Portrait to its path.
 FI.LOGO = "Interface\\AddOns\\AuctionX\\Media\\Logo"
+-- The portrait backgrounds behind the logo, in click order (tools/gen_logo.py BACKGROUNDS):
+-- charcoal with gold dust (default), gold to black, midnight blue, deep red, purple.
+-- The pick is saved in FI.settings.logoBg (nil = the first).
+FI.LOGO_BGS = { "LogoBG", "LogoBG_Gold", "LogoBG_Blue", "LogoBG_Red", "LogoBG_Purple" }
 function FI.PortraitTexture()
   local own = _G.AuctionX_Portrait
   return type(own) == "string" and own ~= "" and own or FI.LOGO
