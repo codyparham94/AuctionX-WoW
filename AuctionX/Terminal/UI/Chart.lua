@@ -409,7 +409,7 @@ local function soldYesterday(id)
   return soldText(AX.SoldYesterday and AX.SoldYesterday(id))
 end
 
--- AuctionX 3.20.3: Est. Sold Today card, since local midnight, whatever range the chart
+-- AuctionX 3.20.3: Sold Today card, since local midnight, whatever range the chart
 -- shows: AX.SoldToday (real sales), else this item's scans (H.SoldSince, an estimate)
 function T.SoldToday(id, it, now)
   now = now or time()
