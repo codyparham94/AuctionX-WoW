@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -389,13 +389,16 @@ pop-over Sell panel and the header's `[qty] total Buy` / Sell buttons). State li
 item (SetItem/Refresh when `st.id ~= itemID`: sell qty/price from bags, buy fields cleared). A `W.Choice` Buy |
 Sell switch at the top (`T:SetMode`, redraws depth so its hint matches). Market Depth shows `tab.depthN` levels
 (3-10) that fit above the pane (`fitDepth` on the side's OnSizeChanged), the wall text under the last one.
-Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity + Most each (empty = any; Lowest = `T.ladder[1].price`);
-`T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n, maxUnit)` total / average /
-top, "only N", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter) -> `FI.Ladder:Buy(id, nil, n, maxUnit)`.
+Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity only, at market (the "Most each" cap was removed in 3.20.2
+at the user's request); `T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n)`
+total / average / top, "only N", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter) -> `FI.Ladder:Buy(id, nil, n)`.
 Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowest), duration pills (`st.dur`);
 info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. `T:Selling()` = Sell mode
 for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
-(right-click still posts from the ladder); in Buy mode a left-click buys up to the level. Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
+(right-click still posts from the ladder); in Buy mode a left-click buys up to the level.
+Chart stats row (Chart.lua `buildCenter`, `tab.stats`): High, Low, Listed Now, Est. Sold, and (3.20.2) **Sold
+Yesterday** = `soldYesterday(id)` over `AX.SoldYesterday(id)` (whole number when exact API sales, grey `~` when
+estimated, `-` when unknown), set in `T:Refresh`; cards share the width (`#stats`). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
 multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
 next stack not in flight, `min(stack, qty)`, one per click (`st.left` counts down). Custom posts never untick.
 The panel redraws on `AX.Post.onSellChange`; it hides when the Chart shows another item.
@@ -534,12 +537,9 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   shows "..." for 10 s; `AUCTION_CANCELED` -> `A:OnCanceled` drops the row. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
   Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
-- Chart Buy pane (UI/Chart.lua, see Custom sell above): `T:BuyUpdate` = `FI.Ladder.ForQty(levels, n, maxUnit)`
-  (cheapest first, own excluded, stops past maxUnit; `~` when not live); `T:BuyQty` (Buy click / Enter) calls
-  `FI.Ladder:Buy(id, nil, n, maxUnit)` straight away (no reload first). With maxUnit (3.20.0) qty = what the
-  ladder has at or under it (refused "Nothing listed ... or less" at 0), `o.upTo = o.maxUnit = maxUnit`, and a
-  commodity quote whose average unit > maxUnit is cancelled ("Nothing bought"); items pass it to `planItem` as
-  `upTo` with `want = n`. `L:Buy`
+- Chart Buy pane (UI/Chart.lua, see Custom sell above): `T:BuyUpdate` = `FI.Ladder.ForQty(levels, n)`
+  (cheapest first, own excluded; `~` when not live); `T:BuyQty` (Buy click / Enter) calls
+  `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
   plans on `L:BuyLevels(id)`: live listings if current (`LIVE` 120 s), else the last ones seen this AH visit,
   else the scan depth; the game's `COMMODITY_PRICE_UPDATED` quote is the price either way. It refuses "only N
   listed" only on live listings; on an older ladder that is short it asks for n anyway with `est = nil`. A
@@ -550,6 +550,13 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   (also makes item listings live on the ladder) -> `planItem` picks others' auctions cheapest first (up to the
   level's price or n) into `o.list`; each Confirm click `PlaceBid`s one auction (`unit * q`), the next waits
   for another click (`AUCTION_HOUSE_PURCHASE_COMPLETED`); `AUCTION_HOUSE_SHOW_ERROR` clears and reloads.
+  Grouped rows (3.20.2): the game groups same-priced listings of an item that doesn't stack (`L.StackSize(id) ==
+  1`, e.g. cards) into one result with quantity N (`buyoutAmount` per unit). `planItem` takes such a row as
+  `{ each = true, q = min(N, left) }`: Confirm bids `unit` for one (`o.buyingQ`), and after it completes, if more
+  of that row is wanted, the order is re-searched (`L:BuyItem(id, want, upTo)`, the next listing has another
+  id) and the next Buy click waits on the fresh quote. Before 3.20.2 such a row never fit `want` and every Buy
+  printed "those listings are gone". An item that stacks keeps whole-auction buys; when only stacks bigger than
+  wanted are left, the cheapest is offered whole (`whole = true`, the quote box says "Only sold as a stack of N").
   The quote/confirm box (`tab.orderBox`) is a solid dialog on UIParent (FULLSCREEN_DIALOG, centre of the
   screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
 - `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last

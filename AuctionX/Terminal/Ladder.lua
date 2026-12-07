@@ -83,12 +83,11 @@ function L.UpTo(levels, i)
 end
 
 -- What buying n takes, cheapest first (others' listings only): how many there are
--- (at most n), what they cost, and the highest price paid. maxUnit (optional): only
--- listings at or under that price each.
-function L.ForQty(levels, n, maxUnit)
+-- (at most n), what they cost, and the highest price paid.
+function L.ForQty(levels, n)
   local qty, cost, top = 0, 0, nil
   for _, lv in ipairs(levels) do
-    if qty >= n or (maxUnit and lv.price > maxUnit) then break end
+    if qty >= n then break end
     local k = math.min(lv.qty - lv.own, n - qty)
     if k > 0 then qty, cost, top = qty + k, cost + k * lv.price, lv.price end
   end
@@ -292,12 +291,11 @@ function L:BuyLevels(id)
 end
 
 -- First click: ask the game to price n at the cheapest listings, or (no n) everything
--- up to ladder level i. maxUnit (with n): no more than that each, so n shrinks to what
--- is listed at or under it. Returns false and a reason it can't.
+-- up to ladder level i. Returns false and a reason it can't.
 -- The ladder only plans the purchase: the game's quote is the price, and nothing is
 -- bought until you click Buy on it. So an older ladder (live listings are current for
 -- LIVE seconds) is still fine to start from, and a Buy needs no reload first.
-function L:Buy(id, i, n, maxUnit)
+function L:Buy(id, i, n)
   local ca = CA()
   if not FI.ahOpen then return false, "Open the Auction House to buy from the ladder." end
   local commodity = L.IsCommodity(id)
@@ -307,14 +305,7 @@ function L:Buy(id, i, n, maxUnit)
   end
   local levels, live = self:BuyLevels(id)
   local qty, cost, upTo
-  if n and maxUnit then
-    -- up to a price: the ladder says how many are at or under it; the quote is checked too
-    qty, cost = L.ForQty(levels, n, maxUnit)
-    upTo = maxUnit
-    if qty <= 0 then
-      return false, ("Nothing listed by others at %s or less%s."):format(FI.Money(maxUnit), live and "" or " in the last listings seen")
-    end
-  elseif n then
+  if n then
     qty, cost, upTo = L.ForQty(levels, n)
     if qty < n then
       if live then return false, ("Only %s listed by others right now."):format(FI.Number(qty)) end
@@ -332,10 +323,10 @@ function L:Buy(id, i, n, maxUnit)
     return false, ("That's %s for %s, more than you have (%s)."):format(FI.Money(cost), FI.Number(qty), FI.Money(GetMoney()))
   end
   if self.order then self:Cancel() end
-  if not commodity then return self:BuyItem(id, n, (n == nil or maxUnit) and upTo or nil, qty, cost) end
+  if not commodity then return self:BuyItem(id, n, n == nil and upTo or nil, qty, cost) end
   local ok = pcall(ca.StartCommoditiesPurchase, id, qty)
   if not ok then return false, "The game wouldn't price that purchase. Try again." end
-  local o = { id = id, qty = qty, upTo = upTo, maxUnit = maxUnit, est = cost, t = GetTime(), state = "pricing" }
+  local o = { id = id, qty = qty, upTo = upTo, est = cost, t = GetTime(), state = "pricing" }
   self.order = o
   FI:Fire("FI_LADDER", "pricing")
   -- a quote that sits unconfirmed is let go, so a later click can't buy at it
@@ -391,16 +382,38 @@ local function itemQuote(o)
   o.quote = { unit = o.list[1].unit, total = total }
 end
 
--- the listings an item order buys: cheapest first, others' only, up to its price or count
+-- an item's stack size (nil when the game hasn't loaded it)
+local function stackSize(id)
+  local info = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
+  return info and select(8, info(id)) or nil
+end
+L.StackSize = stackSize
+
+-- the listings an item order buys: cheapest first, others' only, up to its price or count.
+-- AuctionX 3.20.2: the game groups same-priced listings of an item that doesn't stack (cards,
+-- gear) into one result of quantity N. Such a row is N listings: one Buy click buys one
+-- (`each`, at its unit price), so a row bigger than what is left to buy is fine. A real
+-- stack (an item that stacks) is bought whole; when only stacks bigger than wanted are
+-- left, the cheapest is offered whole and the quote says so (`whole`).
 function planItem(o, auctions, key)
-  local pick, qty = {}, 0
+  local pick, qty, bigger = {}, 0, nil
+  local singles = L.StackSize(o.id) == 1
   for _, a in ipairs(auctions) do
     if o.want and qty >= o.want then break end
     if o.upTo and a.unit > o.upTo then break end
-    if not o.want or qty + a.q <= o.want then
+    if singles and a.q > 1 then
+      local k = o.want and math.min(a.q, o.want - qty) or a.q
+      pick[#pick + 1] = { auctionID = a.auctionID, unit = a.unit, q = k, each = true }
+      qty = qty + k
+    elseif not o.want or qty + a.q <= o.want then
       pick[#pick + 1] = a
       qty = qty + a.q
+    elseif not bigger then
+      bigger = a
     end
+  end
+  if #pick == 0 and bigger then
+    pick[1] = { auctionID = bigger.auctionID, unit = bigger.unit, q = bigger.q, whole = true }
   end
   if #pick == 0 then
     -- more results may still come (ITEM_SEARCH_RESULTS_ADDED); else they're gone
@@ -427,7 +440,9 @@ function L:Confirm()
   local ca = CA()
   if o.item then
     local a = o.list[1]
-    local price = a.unit * a.q
+    -- one listing out of a grouped row, or the whole auction
+    local q = a.each and 1 or a.q
+    local price = a.unit * q
     if GetMoney and GetMoney() < price then
       FI:Print("That's %s, more than you have (%s).", FI.Money(price), FI.Money(GetMoney()))
       clear("failed")
@@ -438,7 +453,7 @@ function L:Confirm()
       clear("failed")
       return false
     end
-    o.state, o.buying = "buying", a.auctionID
+    o.state, o.buying, o.buyingQ = "buying", a.auctionID, q
     FI:Fire("FI_LADDER", "buying")
     return true
   end
@@ -460,12 +475,6 @@ end
 FI:On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   local o = L.order
   if not o or o.item or o.state == "buying" or type(unit) ~= "number" then return end
-  -- bought up to a price, the game's average is over it: the cheap listings went
-  if o.maxUnit and unit > o.maxUnit then
-    FI:Print("%s now costs %s each on average, over your %s. Nothing bought.", FI:ItemLink(o.id) or FI:ItemName(o.id),
-      FI.Money(unit), FI.Money(o.maxUnit))
-    return L:Cancel()
-  end
   o.quote = { unit = unit, total = type(total) == "number" and total or unit * o.qty }
   o.state = "ready"
   FI:Fire("FI_LADDER", "quote")
@@ -498,10 +507,23 @@ FI:On("COMMODITY_PURCHASE_FAILED", done)
 FI:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
   local o = L.order
   if not (o and o.item and o.state == "buying" and o.buying == auctionID) then return end
-  local a = table.remove(o.list, 1)
-  FI:Print("Bought %s x%s for %s.", FI:ItemLink(o.id) or FI:ItemName(o.id), FI.Number(a.q), FI.Money(a.unit * a.q))
-  o.buying = nil
-  if #o.list > 0 then
+  local a = o.list[1]
+  local q = o.buyingQ or a.q
+  FI:Print("Bought %s x%s for %s.", FI:ItemLink(o.id) or FI:ItemName(o.id), FI.Number(q), FI.Money(a.unit * q))
+  o.buying, o.buyingQ = nil, nil
+  if o.want then o.want = o.want - q end
+  a.q = a.q - q
+  if a.q <= 0 then table.remove(o.list, 1) end
+  if a.q > 0 and (not o.want or o.want > 0) then
+    -- more of a grouped row: its next listing has another id, so look them up again (the
+    -- next Buy click waits on that, like the first)
+    local id, want, upTo = o.id, o.want, (not o.want) and o.upTo or nil
+    clear("bought")
+    local ok, why = L:BuyItem(id, want, upTo)
+    if not ok then FI:Print("%s Click Buy again for the rest.", why or "The Auction House is busy.") end
+    return
+  end
+  if #o.list > 0 and (not o.want or o.want > 0) then
     itemQuote(o)
     o.est = nil -- the quote is the search's, nothing to compare it with
     o.state = "ready"
