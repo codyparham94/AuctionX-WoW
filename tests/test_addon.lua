@@ -622,6 +622,10 @@ do
   eq(y, 40, "column value")
   eq(exact, true, "counted from ids")
   eq(AX.Sold(7791).yesterday, 0, "covered but none sold = 0")
+  -- Est. Sold Today (Chart): since local midnight, counted hours unscaled
+  local td, tExact = AX.SoldToday(7790, now)
+  eq(td, 50, "sold today: the last hour's 50, not yesterday's")
+  eq(tExact, true, "every hour today counted")
   -- 4 hours of yesterday missing, 12 estimated: scaled up, not exact
   local c2 = {}
   for h = s, nowH do
@@ -631,6 +635,8 @@ do
   y, exact = AX.SoldYesterday(7790)
   eq(exact, false, "estimated hours: not exact")
   eq(y, 40 * 24 / 20, "scaled from the 20 hours we have")
+  AuctionX_History = nil
+  eq(AX.SoldToday(7790), nil, "no sales data: no count today")
   AuctionX_History = nil
   eq(AX.Sold(7790), nil, "no sales data")
 end
@@ -2203,6 +2209,16 @@ do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
   end
   eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
+  -- the Chart's fallback: the item's own scans since midnight, as an estimate
+  do
+    local T = AX.Terminal
+    local d0 = date("*t", now)
+    local mid = time({ year = d0.year, month = d0.month, day = d0.day, hour = 0 })
+    local it = { h = { mid - 3600, 100, 50, 5, mid + 60, 100, 40, 10 } }
+    local est, ex = T.ChartTab.SoldToday(7790, it, mid + 120)
+    eq(est, 10, "only today's scan counts")
+    eq(ex, false, "an estimate")
+  end
   -- the Chart's Buy/Sell pane is always there: Buy by default, Sell from Custom sell
   do
     local CT = AX.Terminal.ChartTab

@@ -396,9 +396,14 @@ Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowes
 info: total, deposit (`AX.PostDeposit(e, dur, qty)`), % vs `AX.Usual`, lowest listing. `T:Selling()` = Sell mode
 for the shown item: a left-click on a depth level then sets the price to `FI.Ladder.PostPrice(levels, i)`
 (right-click still posts from the ladder); in Buy mode a left-click buys up to the level.
-Chart stats row (Chart.lua `buildCenter`, `tab.stats`): High, Low, Listed Now, Est. Sold, and (3.20.2) **Sold
-Yesterday** = `soldYesterday(id)` over `AX.SoldYesterday(id)` (whole number when exact API sales, grey `~` when
-estimated, `-` when unknown), set in `T:Refresh`; cards share the width (`#stats`). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
+Chart stats row (Chart.lua `buildCenter`, `tab.stats`): High, Low (both over the chart's visible window, set in
+`T:OnChartDrawn`), Listed Now, **Est. Sold Today** (3.20.3; was "Est. Sold" = the visible window's candle volume,
+which the user read as today) = `T.SoldToday(id, it, now)`: `AX.SoldToday(id, now)` (Core.lua; `AX.Sold` window
+`t` = local midnight to now: `today`, `tHours`, `tElapsed`, `tEst`; exact when every hour so far but one is
+counted from auction ids, unscaled; else scaled to `tElapsed`), falling back to `H.SoldSince(it, midnight, now)`
+(the item's scans, same count as `H.SoldListed`) as an estimate; and (3.20.2) **Sold Yesterday** =
+`AX.SoldYesterday(id)`. Both via `soldText` (whole number when exact, grey `~` when estimated, `-` unknown), set
+in `T:Refresh`, independent of the chart's range; cards share the width (`#stats`). Post calls `AX.PostCustom(id, qty, unit, dur)` -> shared `Send(e, l, qty, unit, dur, timed, custom,
 multi)`: commodity = one `PostCommodity` of qty; `Singles` = one multisell of `min(qty, n)`; other items = the
 next stack not in flight, `min(stack, qty)`, one per click (`st.left` counts down). Custom posts never untick.
 The panel redraws on `AX.Post.onSellChange`; it hides when the Chart shows another item.
