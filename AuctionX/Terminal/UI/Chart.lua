@@ -887,7 +887,7 @@ function T:SetMode(mode)
   if self.itemID and self.frame then self:DrawDepth(FI:Item(self.itemID)) end
 end
 
--- what the Buy side would cost: live listings, or the last ones seen (~)
+-- what the Buy side would cost: live listings, or the last ones seen
 function T:BuyUpdate()
   local pane = self.sell
   if not (pane and pane.st.mode == "Buy") then return end
@@ -903,10 +903,10 @@ function T:BuyUpdate()
       lines[1] = "|cff9e998fNone listed.|r"
     else
       ok = true
-      local tilde = live and "" or "~"
-      rows[1] = { "Total (" .. FI.Number(qty) .. ")", tilde .. FI.Coins(cost) }
-      rows[2] = { "Each (avg)", tilde .. FI.Coins(math.floor(cost / qty + 0.5)) }
-      rows[3] = { "Up to", tilde .. FI.Coins(top) }
+      -- (no "~" on last-seen listings since 3.20.24, the user's ask)
+      rows[1] = { "Total (" .. FI.Number(qty) .. ")", FI.Coins(cost) }
+      rows[2] = { "Each (avg)", FI.Coins(math.floor(cost / qty + 0.5)) }
+      rows[3] = { "Up to", FI.Coins(top) }
       if qty < n then
         lines[#lines + 1] = ("|cffffb34dOnly %s listed.|r"):format(FI.Number(qty))
         -- more than is listed is refused while the listings are live
