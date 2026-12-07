@@ -1133,10 +1133,26 @@ FI:On("BANKFRAME_OPENED", function()
   L.bankOpen = true
   C_Timer.After(0.3, function() L:SnapshotBank() end) -- (its slots fill in a moment after)
 end)
-FI:On("BANKFRAME_CLOSED", function() L.bankOpen = false end)
+-- A change waiting for its (debounced) copy is copied as the bank closes: the bank can
+-- still be read then, but not half a second later, so taking things out and walking off
+-- left them in the saved bank and Net Worth counted them twice (bank and bags). 3.18.1.
+FI:On("BANKFRAME_CLOSED", function()
+  if L.bankOpen and L.bankDirty then
+    L.bankDirty = nil
+    L:SnapshotBank()
+  end
+  L.bankOpen = false
+end)
 for _, e in ipairs({ "PLAYERBANKSLOTS_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED", "BAG_UPDATE_DELAYED" }) do
   FI:On(e, function()
-    if L.bankOpen then FI:Debounce("bankSnapshot", 0.5, function() L:SnapshotBank() end) end
+    if not L.bankOpen then return end
+    L.bankDirty = true
+    FI:Debounce("bankSnapshot", 0.5, function()
+      if L.bankOpen then
+        L.bankDirty = nil
+        L:SnapshotBank()
+      end
+    end)
   end)
 end
 

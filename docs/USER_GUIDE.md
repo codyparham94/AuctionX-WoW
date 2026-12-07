@@ -581,6 +581,11 @@ again after each auction house visit. It has a sidebar of pages:
   haven't sold at today's price against its cost, and a line tracks your total over time (one point an hour you
   play). Log in on each alt once, and open your bank and mailbox once, so it can count them. Item tooltips get a
   **Worth (usual price)** line when the market right now is far above normal; the bag and bank totals use it.
+  **Mail** is what's on its way from the Auction House: gold from sales (after the 5% cut, with the deposit
+  back) and items from auctions that ran out. It drops as soon as you take that mail, so gold you've collected
+  isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.18.1 logging out no
+  longer saves it as 0). The bank is the copy from your last visit; since 3.18.1 something you take out just before walking
+  away is no longer left in it.
 - **Gains** (under Portfolio, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
   craft or purchase you haven't sold yet, on all your characters: what it makes (or holds), the materials it
   came from, what it cost you, what it's worth now after the AH cut, and the gain in gold and percent. Click a
@@ -599,6 +604,8 @@ again after each auction house visit. It has a sidebar of pages:
   Each auction on the Auctions page has a **Cancel** button at the right end of its row: one click cancels that
   one auction (the game needs a click for each). It works while you're at the Auction House the auction is on,
   the item comes back by mail, and the deposit isn't refunded. The button shows "..." until the game confirms.
+  While the Auctions page is open at the auction house it reads your auctions again every 15 seconds, so sold
+  and cancelled auctions drop off without clicking Refresh (`/axt autorefresh off` to stop it).
   When one of your auctions sells, AuctionX puts a short line in chat in place of the game's, such as
   "Sold [Elixir of Greater Strength] 94s96c" (the price each for a stack; how many went shows once your
   auction list is read). Turn it off with `/axt sales off`.
@@ -616,7 +623,9 @@ The button at the top right shows the time to the next full scan and turns into 
 you can run one. The terminal runs a full scan by itself when the auction house opens and again every 15
 minutes while it stays open (the server allows one each 15 minutes); `/axt autoscan off` turns that off and
 you click the button instead. `/ax scan` fills it too. Your auctions refresh when you open the game's Auctions tab or click Refresh on
-the terminal's Auctions page. `/axt help` lists the terminal's commands.
+the terminal's Auctions page, and by themselves every 15 seconds while the Auctions page is open at the auction
+house (it stops when you switch pages, close the window or leave the auction house); `/axt autorefresh off`
+turns that off. `/axt help` lists the terminal's commands.
 
 ## 10. Everywhere else in the game
 

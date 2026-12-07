@@ -2504,6 +2504,47 @@ do
   C_AuctionHouse.CancelAuction, C_AuctionHouse.CanCancelAuction = savedCancel, savedCan
   T.ahOpen, T.ahMarket = wasOpen, wasMarket
 end
+-- Auctions page auto refresh (UI/Auctions.lua T:AutoRefresh): one owned-list query every
+-- 15 s, only while the page is visible at the AH and the setting is on
+do
+  local T = AX.Terminal
+  local P, A = T.AuctionsTab, T.Auctions
+  local wasOpen, wasFrame, wasQ, wasBusy = T.ahOpen, P.frame, A.queryT, A.cancelBusy
+  local savedQuery = C_AuctionHouse.QueryOwnedAuctions
+  local savedOwner = GetOwnerAuctionItems
+  GetOwnerAuctionItems = nil
+  local queries = 0
+  C_AuctionHouse.QueryOwnedAuctions = function()
+    queries = queries + 1
+  end
+  local visible = true
+  P.frame = {
+    IsVisible = function()
+      return visible
+    end,
+  }
+  A.queryT, A.cancelBusy = nil, nil
+  T.ahOpen = false
+  eq(P:AutoRefresh(100), false, "no query away from the AH")
+  T.ahOpen = true
+  eq(P:AutoRefresh(100), true, "first query when the page shows at the AH")
+  A.queryT = 100
+  eq(P:AutoRefresh(110), false, "not again inside 15 s")
+  eq(P:AutoRefresh(115), true, "again after 15 s")
+  A.queryT = 115
+  visible = false
+  eq(P:AutoRefresh(200), false, "page hidden: stops")
+  visible = true
+  A.cancelBusy = true
+  eq(P:AutoRefresh(200), false, "waits while a cancel is going through")
+  A.cancelBusy = nil
+  T.settings.autoRefreshAuctions = false
+  eq(P:AutoRefresh(200), false, "off with /axt autorefresh off")
+  T.settings.autoRefreshAuctions = nil
+  eq(queries, 2, "two queries sent")
+  C_AuctionHouse.QueryOwnedAuctions, GetOwnerAuctionItems = savedQuery, savedOwner
+  T.ahOpen, P.frame, A.queryT, A.cancelBusy = wasOpen, wasFrame, wasQ, wasBusy
+end
 -- Light away from the AH (3.18.0): frame timers only at the AH, no bag post list out in
 -- the world, the usual price kept per item, Net Worth's log without per-item tables
 do
@@ -2579,6 +2620,66 @@ do
     eq(next(lean.held), nil, "lean: no held table")
   end
 end
+-- Net Worth fixes (3.18.1): taking an AH mail settles it (no gold counted twice), gold
+-- isn't saved as 0 at logout
+do
+  local T = AX.Terminal
+  local A, Pf = T.Auctions, T.Portfolio
+  local d = A:Data()
+  local saved = d.incoming
+  d.incoming = {}
+  local sale = A:AddIncoming({ id = 2771, n = "Tin Ore", q = 20, buy = 2000, m = "home" }, time())
+  A:AddIncoming({ id = 2771, n = "Tin Ore", q = 5, buy = 600, m = "home" }, time())
+  A:AddIncoming({ id = 3576, n = "Tin Bar", q = 1, buy = 100, m = "home" }, nil, true)
+  local who = UnitName("player")
+  local before = Pf:Character(who, "home").mailGold
+  eq(sale.net, 1900, "sale mail: price less the cut")
+  -- the gold of the 6s sale taken from the mailbox before it was "due"
+  local mail = { inv = "seller", name = "Tin Ore", bid = 600 }
+  eq(A:MailTaken(mail), true, "sale mail taken")
+  eq(#d.incoming, 2, "that sale is no longer on the way")
+  eq(d.incoming[1], sale, "the sale with the same amount went, not the first of the item")
+  eq(A:MailTaken(mail), false, "the same mail clicked twice settles one entry")
+  eq(Pf:Character(who, "home").mailGold, before - 570, "Net Worth's mail drops by that sale")
+  eq(A:MailTaken({ subject = "Auction expired: Tin Bar", item = "Tin Bar" }), true, "returned item taken")
+  eq(A:MailTaken({ subject = "Hello", item = "Tin Ore" }), false, "a player's mail settles nothing")
+  eq(A:MailTaken({ inv = "buyer", name = "Tin Ore", bid = 2000 }), false, "a purchase settles no sale")
+  eq(#d.incoming, 1, "one sale left on the way")
+  d.incoming = saved
+  -- logout: GetMoney reads 0 then; the gold saved while playing stays
+  local home = T:Market("home")
+  home.wealth = home.wealth or {}
+  home.wealth[who] = home.wealth[who] or {}
+  local w = home.wealth[who]
+  w.gold = 320000
+  local realMoney = GetMoney
+  GetMoney = function()
+    return 0
+  end
+  fire("PLAYER_LOGOUT")
+  eq(w.gold, 320000, "gold kept at logout")
+  GetMoney = realMoney
+  -- the bank: something taken out just before walking off is gone from the saved copy
+  local L = T.Ledger
+  local bank = { [1] = { itemID = 13512, stackCount = 4 }, [2] = { itemID = 3575, stackCount = 60 } }
+  local realSlots, realInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
+  C_Container.GetContainerNumSlots = function(bag)
+    return bag == -1 and 2 or 0
+  end
+  C_Container.GetContainerItemInfo = function(bag, slot)
+    return bag == -1 and bank[slot] or nil
+  end
+  L.bankOpen = true
+  L:SnapshotBank()
+  eq(home.bank[who].items[13512], 4, "bank copied while open")
+  bank[1] = nil -- taken out...
+  fire("PLAYERBANKSLOTS_CHANGED")
+  fire("BANKFRAME_CLOSED") -- ...and the bank closed before the copy's half second
+  eq(home.bank[who].items[13512], nil, "what was taken out isn't left in the bank")
+  eq(home.bank[who].items[3575], 60, "the rest stays")
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = realSlots, realInfo
+end
+
 -- Gains page (Terminal/UI/Gains.lua): open positions in full, mats and product kept apart
 do
   local T = AX.Terminal
