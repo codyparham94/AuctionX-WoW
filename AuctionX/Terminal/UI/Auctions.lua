@@ -256,7 +256,7 @@ function T:Build(parent)
   self.refresh:HookScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine("Read your auctions again")
-    GameTooltip:AddLine("Works at the Auction House. AuctionX also reads them each time you open it.", 0.76, 0.79, 0.83, true)
+    GameTooltip:AddLine("Works at the Auction House. While this page is open there, AuctionX also reads them every 15 seconds.", 0.76, 0.79, 0.83, true)
     GameTooltip:Show()
   end)
   self.refresh:HookScript("OnLeave", GameTooltip_Hide)
@@ -307,12 +307,15 @@ function T:Build(parent)
   self.mailEmpty:SetWordWrap(true)
   self.mailEmpty:SetText("Nothing on the way. When an auction sells, its money shows here with the time it reaches your mailbox.")
 
-  -- countdowns tick while the tab is open
+  -- countdowns tick while the tab is open; OnUpdate runs only while the page is
+  -- shown, so the auto refresh stops by itself when the page or window is hidden
   local tick = 0
   f:SetScript("OnUpdate", function(_, dt)
     tick = tick + dt
     if tick >= 5 then tick = 0; T:Refresh() end
+    T:AutoRefresh()
   end)
+  f:SetScript("OnShow", function() T:AutoRefresh() end)
   self.rows, self.mail = {}, {}
   return f
 end
@@ -375,8 +378,25 @@ function T:Refresh()
   else
     self.empty:SetText("No auctions up right now.")
   end
-  self.footer:SetText(seen > 0 and ("Read at the Auction House %s. An auction moves to Mail on the way the moment it sells."):format(FI.Ago(seen))
-    or "Not read yet: open the Auction House.")
+  local auto = self:AutoOn() and "  Refreshes every 15 s while this page is open." or ""
+  self.footer:SetText((seen > 0 and ("Read at the Auction House %s. An auction moves to Mail on the way the moment it sells."):format(FI.Ago(seen))
+    or "Not read yet: open the Auction House.") .. auto)
+end
+
+-- Auto refresh (the user's choice, 2026-12-07): while this page is visible at the
+-- Auction House, ask for your auctions again every AUTO_EVERY s (one light owned-list
+-- query, never more often, a manual Refresh counts too). Off with /axt autorefresh off.
+T.AUTO_EVERY = 15
+function T:AutoOn()
+  return FI.settings.autoRefreshAuctions ~= false and FI.ahOpen and self.frame and self.frame:IsVisible() and true or false
+end
+function T:AutoRefresh(now)
+  if not self:AutoOn() then return false end
+  local A = FI.Auctions
+  if A.cancelBusy then return false end -- the classic list renumbers after a cancel: wait for it
+  now = now or GetTime()
+  if A.queryT and now - A.queryT < self.AUTO_EVERY then return false end
+  return A:Query()
 end
 
 local function refreshIfShown()
