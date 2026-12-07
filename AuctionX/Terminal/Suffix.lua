@@ -40,16 +40,25 @@ end
 ---@param link any
 ---@return integer? suffix
 ---@return string? name
-function SX.FromLink(link)
+-- Read once per gear auction of a full scan, so it makes no strings but the suffix's:
+-- the first "item:" followed by its numbers, then the 7th field straight from there.
+-- (It used to copy all the fields, split them into a string each and copy the name
+-- too: some 0.7 KB of garbage per auction, tens of MB a scan.)
+local SEVENTH = "^item:[%-%d]*:[%-%d]*:[%-%d]*:[%-%d]*:[%-%d]*:[%-%d]*:([%-%d]*)"
+local function suffixOf(link)
   if type(link) ~= "string" then return nil end
-  local fields = link:match("item:([%-%d:]+)")
-  if not fields then return nil end
-  local i, suffix = 0, nil
-  for f in (fields .. ":"):gmatch("([^:]*):") do
-    i = i + 1
-    if i == 7 then suffix = tonumber(f); break end
-  end
+  local at = link:find("item:[%-%d:]")
+  if not at then return nil end
+  local field = link:match(SEVENTH, at) -- (nil: fewer than 7 fields)
+  local suffix = field and tonumber(field)
   if not suffix or suffix == 0 then return nil end
+  return suffix
+end
+SX.SuffixOf = suffixOf
+
+function SX.FromLink(link)
+  local suffix = suffixOf(link)
+  if not suffix then return nil end
   return suffix, link:match("%[(.-)%]")
 end
 
@@ -91,9 +100,12 @@ end
 -- ---------------------------------------------------------------------------
 -- Full scans: one auction at a time, then each suffix's listings saved at the end
 -- ---------------------------------------------------------------------------
--- acc: { [itemID] = { [suffix] = { unit price, count, ... } } }, names: suffix names
+-- acc: { [itemID] = { [suffix] = { unit price, count, ... } } },
+-- names: { [itemID] = { [suffix] = its name } }, read from the first link that has one
+-- (every auction of an item and suffix has the same name: reading it off each one, and
+-- building an "item:suffix" key for it, was most of the garbage a scan's gear made)
 function SX.Read(acc, names, itemID, link, unit, count)
-  local suffix, name = SX.FromLink(link)
+  local suffix = suffixOf(link)
   if not suffix then return end
   local byItem = acc[itemID]
   if not byItem then byItem = {}; acc[itemID] = byItem end
@@ -101,24 +113,25 @@ function SX.Read(acc, names, itemID, link, unit, count)
   if not e then e = {}; byItem[suffix] = e end
   e[#e + 1] = unit
   e[#e + 1] = count
-  if name then names[itemID .. ":" .. suffix] = name end
-  -- AuctionX: the item string too, so Gear Upgrades can read this suffix's stats
-  local str = link:match("item:[%-%d:]+")
-  if str then names["l:" .. itemID .. ":" .. suffix] = str end
+  local named = names[itemID]
+  if not named then named = {}; names[itemID] = named end
+  if named[suffix] == nil then
+    named[suffix] = link:match("%[(.-)%]")
+    -- AuctionX: the item string too, so Gear Upgrades can read this suffix's stats
+    named["l" .. suffix] = link:match("item:[%-%d:]+")
+  end
 end
 
 local function byPrice(a, b) return a[1] < b[1] end
--- Saves one scan's suffix listings. With markGone (a complete scan), suffixes that
--- weren't listed in it are marked as none listed now.
-function SX:Save(realm, acc, names, now, markGone)
-  if not next(acc) and not realm.sfx then return end
+-- Update and prune one item's variants so saving the book can span frames.
+function SX:SaveItem(realm, itemID, bySuffix, names, now, markGone)
   realm.sfx = realm.sfx or {}
+  local item = realm.sfx[itemID] or {}
   local H = FI.History
   local today = math.floor(now / DAY)
   local keepFrom = today - SX.KEEP_DAYS
-  for itemID, bySuffix in pairs(acc) do
-    local item = realm.sfx[itemID]
-    if not item then item = {}; realm.sfx[itemID] = item end
+  if bySuffix then
+    realm.sfx[itemID] = item
     for suffix, e in pairs(bySuffix) do
       local pairsList = {}
       for i = 1, #e, 2 do pairsList[#pairsList + 1] = { e[i], e[i + 1] } end
@@ -127,8 +140,8 @@ function SX:Save(realm, acc, names, now, markGone)
       for i, p in ipairs(pairsList) do flat[i * 2 - 1], flat[i * 2] = p[1], p[2]; qty = qty + p[2] end
       local v = item[suffix]
       if not v then v = { h = {} }; item[suffix] = v end
-      v.n = names[itemID .. ":" .. suffix] or v.n
-      v.l = names["l:" .. itemID .. ":" .. suffix] or v.l
+      v.n = (names[itemID] and names[itemID][suffix]) or v.n
+      v.l = (names[itemID] and names[itemID]["l" .. suffix]) or v.l
       v.mkt, v.min, v.qty, v.seen = H.MarketPrice(flat, qty), flat[1], qty, now
       v.d = H.Depth(flat, 10)
       -- one point a day: the day's latest market price
@@ -145,15 +158,13 @@ function SX:Save(realm, acc, names, now, markGone)
       end
     end
   end
-  -- suffixes not in this scan: none listed now
-  for itemID, item in pairs(realm.sfx) do
-    for suffix, v in pairs(item) do
-      if markGone and v.seen ~= now and (v.qty or 0) > 0 then
-        v.qty, v.d = 0, nil
-      end
-      -- a suffix not listed in KEEP_DAYS days goes
-      if not v.h or not v.h[#v.h - 1] or v.h[#v.h - 1] <= keepFrom then item[suffix] = nil end
+  -- Suffixes absent from a complete scan are no longer listed.
+  for suffix, v in pairs(item) do
+    if markGone and v.seen ~= now and (v.qty or 0) > 0 then
+      v.qty, v.d = 0, nil
     end
-    if not next(item) then realm.sfx[itemID] = nil end
+    -- a suffix not listed in KEEP_DAYS days goes
+    if not v.h or not v.h[#v.h - 1] or v.h[#v.h - 1] <= keepFrom then item[suffix] = nil end
   end
+  if not next(item) then realm.sfx[itemID] = nil end
 end

@@ -43,8 +43,10 @@ function P:Market(which)
   if ruleset == "Hardcore" then return nil end -- (there's no data for it)
   local faction = UnitFactionGroup("player")
   if not region or not ruleset or (faction ~= "Alliance" and faction ~= "Horde") then return nil end
-  if which == "neutral" then faction = "Neutral" end
-  return ("%s %s - %s"):format(region, ruleset, faction)
+  if which == "neutral" then faction = "Neutral"
+  elseif which == "other" then faction = faction == "Horde" and "Alliance" or "Horde" end
+  return ("%s %s - %s"):format(region, ruleset, faction),
+    ("AuctionXData_%s_%s_%s"):format(region, (ruleset:gsub(" ", "")), faction)
 end
 
 -- ---------------------------------------------------------------------------
@@ -90,6 +92,7 @@ local function anyInstalled()
   end
   return false
 end
+P.Installed = anyInstalled
 
 -- Loads a market's prices. Returns true when there are any.
 function P:Load(which)
@@ -130,7 +133,7 @@ local function changed()
 end
 function P:Drop(why)
   self.packs, self.why = {}, why
-  self.tried.neutral = true
+  self.tried.neutral, self.tried.other = true, true
   changed()
 end
 
@@ -171,7 +174,9 @@ local function fill(out, pk, s, h, from)
     if from and t < from then return end
     own(t)
     if (prev and t - prev < (i > nh and closeTo or near)) or (i <= nh and h[i] - t < near) then return end
-    out[n + 1], out[n + 2], out[n + 3], out[n + 4] = t, p, q, 0
+    -- (marked like a daily import: a snapshot can't see sales, and the time between
+    -- two of them isn't time your scans watched the market)
+    out[n + 1], out[n + 2], out[n + 3], out[n + 4] = t, p, q, H.DAILY
     n = n + STRIDE
   end
   for day, p, q in s:gmatch(";(%w+),(%w+),(%w+)") do
@@ -192,9 +197,16 @@ P.tried = {}
 -- A market's loaded pack, or nil. The neutral one is loaded the first time it's asked for.
 local function packOf(realm)
   if realm == FI:Market("home") then return P.packs.home end
-  if realm ~= FI:Market("neutral") then return nil end
-  if not P.tried.neutral and P.tried.home then P:Load("neutral") end
-  return P.packs.neutral
+  if realm == FI:Market("neutral") then
+    if not P.tried.neutral and P.tried.home then P:Load("neutral") end
+    return P.packs.neutral
+  end
+  -- the other faction's (Arbitrage's cross-faction routes), the first time it's asked for
+  if FI.OtherMarket and realm == FI:OtherMarket() then
+    if not P.tried.other and P.tried.home then P:Load("other") end
+    return P.packs.other
+  end
+  return nil
 end
 
 -- The pack, and its string for an item
@@ -220,26 +232,13 @@ end
 local VIEW = { __index = function(v, k)
   if k ~= "h" then return nil end
   local own = rawget(v, "own")
-  local h = fill({}, rawget(v, "pack"), rawget(v, "packed"), own and own.h or {})
+  local oh = own and own.h -- (unpacks a saved history: see current)
+  local h = fill({}, rawget(v, "pack"), rawget(v, "packed"), oh or {})
   v.h = h
+  -- built from the history as it is now, unpacked or not: still current
+  if own then v.ofH, v.ofHs, v.ofN = rawget(own, "h"), rawget(own, "hs"), oh and #oh or 0 end
   return h
 end }
-
--- When your own data last knew how many were listed: the last scan that saw some, or
--- one since that saw none (older saves: a "none listed" point after it in the history)
-local function stockTime(it)
-  if not it then return 0 end
-  local seen = it.seen or 0
-  if (it.qty or 0) == 0 then
-    if it.goneAt then return math.max(seen, it.goneAt) end
-    local h = it.h or {}
-    for i = #h - 3, 1, -4 do
-      if h[i] <= seen then break end
-      if h[i + 1] == 0 and h[i + 2] == 0 then return h[i] end
-    end
-  end
-  return seen
-end
 
 local function build(realm, id, pk, s)
   local own = realm.items[id]
@@ -252,20 +251,33 @@ local function build(realm, id, pk, s)
     v.mkt, v.imported, v.src, v.packT = p, t, P.SOURCE, t
     v.shared = nil
   end
-  -- How many are listed is judged on its own: a scan of yours that found it sold out
-  -- is newer than the pack's last price, so "none listed" stands (it used to show the
-  -- pack's older count). (No lowest listing from the pack: your scan's isn't current.)
-  if p and t > stockTime(own) then
+  -- The count is from the pack's snapshot even when its last price is older:
+  -- a newer snapshot with none listed clears the old count and lowest listing.
+  if pk.data.t > H.StockTime(own) then
     v.qty, v.min, v.cnt = q or 0, nil, nil
   end
   return setmetatable(v, VIEW)
 end
 
+-- Is a view still the item's? Its history is looked at without reading `h`: a saved
+-- history is unpacked the first time `h` is read (History.lua), and most callers only
+-- want the price, so this used to unpack every history it was asked about. A history
+-- unpacked, replaced or added to since makes a new view.
 local function current(v, own)
   if v.own ~= own then return false end
   if not own then return true end
-  return v.ofH == own.h and v.ofN == #own.h and v.ofSeen == own.seen and v.ofImported == own.imported
+  local h = rawget(own, "h")
+  return v.ofH == h and v.ofHs == rawget(own, "hs") and v.ofN == (h and #h or 0)
+    and v.ofSeen == own.seen and v.ofImported == own.imported
     and v.ofMkt == own.mkt and v.ofQty == own.qty and v.ofGone == own.goneAt
+    and v.ofMin == own.min and v.ofCnt == own.cnt
+end
+
+local function remember(v, own)
+  local h = rawget(own, "h")
+  v.ofH, v.ofHs, v.ofN = h, rawget(own, "hs"), h and #h or 0
+  v.ofSeen, v.ofImported, v.ofMkt, v.ofQty = own.seen, own.imported, own.mkt, own.qty
+  v.ofGone, v.ofMin, v.ofCnt = own.goneAt, own.min, own.cnt
 end
 
 ---An item's price data: its own, or (with a price pack) a read-only view of it with the
@@ -282,10 +294,7 @@ function FI:Item(itemID, realm)
   if v and current(v, own) then return v end
   v = build(realm, itemID, pk, s)
   if not v then return own end
-  if own then
-    v.ofH, v.ofN, v.ofSeen, v.ofImported, v.ofMkt, v.ofQty = own.h, #own.h, own.seen, own.imported, own.mkt, own.qty
-    v.ofGone = own.goneAt
-  end
+  if own then remember(v, own) end
   pk.views[itemID] = v
   return v
 end
@@ -317,10 +326,6 @@ function FI:Price(itemID, realm)
   return own and own.mkt
 end
 
--- item -> { n = #h, hour, last = newest point's time, v = usual price } (weak: items
--- that go away take their entry with them)
-local usualCache = setmetatable({}, { __mode = "k" })
-
 ---What one is worth when you own it (Net Worth: bags, bank, mail, auctions up). The
 ---market price is the cheapest listings right now, and on a thin market that can be a
 ---single listing at ten times what it ever sells for: one such item made a bag "worth"
@@ -328,29 +333,43 @@ local usualCache = setmetatable({}, { __mode = "k" })
 ---3 days (daily averages, troll prices left out), or its 14-day value when there's no
 ---recent one. A price that has just dropped is used as it is.
 ---@return number?
+-- (worked out once per item until its prices change: Net Worth, the P&L and the bag
+-- total ask for the same items over and over)
+-- The cache is looked at first, with what it needs to know about the item's history
+-- read without unpacking it or building its view: its own history (the saved string
+-- while it's packed, else its length and newest time) and the pack in use. Looked at
+-- after FI:Item and its history, a cached answer cost a pack view's fill every time.
+local valueCache = setmetatable({}, { __mode = "k" })
 function FI:ValuePrice(itemID, realm)
   realm = realm or self:Realm()
   local now = self:Price(itemID, realm)
   if not now or now <= 0 then return nil end
+  local byRealm = valueCache[realm]
+  if not byRealm then byRealm = {}; valueCache[realm] = byRealm end
+  local hour = math.floor(time() / 3600) -- (its 3-day window moves on slowly)
+  local own = realm.items[itemID]
+  local pk = entry(realm, itemID)
+  local oh = own and rawget(own, "h")
+  local hs = own and rawget(own, "hs")
+  local n = type(oh) == "table" and #oh or 0
+  local last = n > 0 and oh[n - 3] or nil
+  local seen = own and own.seen
+  local c = byRealm[itemID]
+  if c and c.now == now and c.hour == hour and c.own == own and c.pk == pk and c.hs == hs
+    and c.n == n and c.last == last and c.seen == seen then return c.v end
   local it = self:Item(itemID, realm)
   if not it then return now end
   local t = time()
-  -- The usual price only moves when the item's history grows or the hour turns, so it's
-  -- kept per item till then: Net Worth asks for every item you own after each loot,
-  -- and a hovered bag tooltip asks five times a second (AuctionX 3.18.0).
-  local h = it.h
-  local n = h and #h or 0
-  local hour = math.floor(t / 3600)
-  local c = usualCache[it]
-  local usual
-  if c and c.n == n and c.hour == hour and c.last == (h and h[n - 3]) then
-    usual = c.v
-  else
-    usual = FI.History.RecentValue(it, t, 3) or FI.History.FairValue(it, t)
-    usualCache[it] = { n = n, hour = hour, last = h and h[n - 3], v = usual }
-  end
-  if usual and usual > 0 and usual < now then return usual end
-  return now
+  local usual = FI.History.RecentValue(it, t, 3) or FI.History.FairValue(it, t)
+  local v = (usual and usual > 0 and usual < now) and usual or now
+  -- (read again: building the view may have unpacked the history)
+  oh, hs = own and rawget(own, "h"), own and rawget(own, "hs")
+  n = type(oh) == "table" and #oh or 0
+  last = n > 0 and oh[n - 3] or nil
+  c = c or {}
+  c.now, c.hour, c.own, c.pk, c.hs, c.n, c.last, c.seen, c.v = now, hour, own, pk, hs, n, last, seen, v
+  byRealm[itemID] = c
+  return v
 end
 
 ---Is the item's price one from the pack? (Then `imported` says when it's from.)
@@ -395,7 +414,7 @@ function P:Command(arg)
     end
     if not named then
       FI.db.rulesets = FI.db.rulesets or {}
-      FI.db.rulesets[UnitName("player") or "?"] = RULESETS[arg] -- (auto: forgotten)
+      FI.db.rulesets[FI:Me()] = RULESETS[arg] -- (auto: forgotten)
     end
     if self.packs.home and self:Market() ~= self.market then
       -- the other ruleset's prices go at once, not at the next /reload
@@ -410,7 +429,7 @@ function P:Command(arg)
     -- dropped from memory too: /axt data on needs a /reload to bring it back
     self:Drop("turned off (/axt data on)")
   elseif arg ~= "" and not self.packs.home and not (self.why or ""):find("/reload", 1, true) then
-    self.tried.neutral = nil
+    self.tried.neutral, self.tried.other = nil, nil
     if self:Load("home") then changed() end
     if not self.packs.home and arg == "on" then return FI:Print("Daily prices are on. Type /reload to load them.") end
   end
@@ -463,4 +482,6 @@ FI:On("PLAYER_LOGIN", function()
   P.Clean(FI:Market("neutral"))
   FI.settings.market, FI.settings.marketHint = nil, nil -- 0.46.0's, for every realm at once
   if P:Load("home") then changed() end
+  -- (the neutral AH's prices load the first time something asks for them: loading them
+  -- after login was a freeze felt while the game was still busy loading)
 end)

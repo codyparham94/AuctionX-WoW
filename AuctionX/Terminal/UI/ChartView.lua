@@ -118,7 +118,7 @@ function V:Create(parent, opts)
   view.drawBtn = W.Toggle(box, "Draw", function(on)
     view.drawing = on
     view.drawFrom = nil
-    view.hint:SetText(on and DRAW_HINT or HINT)
+    view.hint:SetText(FI.Tr(on and DRAW_HINT or HINT))
     view:Draw()
   end)
   view.drawBtn:SetPoint("LEFT", view.rawBtn, "RIGHT", 6, 0)
@@ -207,7 +207,7 @@ function V:Create(parent, opts)
   view.hint:SetPoint("RIGHT", view.slotText, "LEFT", -12, 0)
   view.hint:SetJustifyH("LEFT")
   view.hint:SetWordWrap(false)
-  view.hint:SetText(HINT)
+  view.hint:SetText(FI.Tr(HINT))
   view.tags = W.Pool(function()
     local f = W.Box(box, C.up, C.up, nil, true)
     f:SetHeight(18)
@@ -311,11 +311,11 @@ function V:Draw()
   if self.showRaw then maSeries = (it and it.h) and FI.History.CandleSeries(it, slot, self.tz) or {} end
   local maCandles, maFirst = FI.History.CandleRange(maSeries, startT - slot, endT + slot, slot)
   self.series, self.seriesFirst, self.maCount = maSeries, maFirst, #maCandles
-  self.slotText:SetText(slotName(slot) .. " candles")
+  self.slotText:SetText(FI.Tr(slotName(slot) .. " candles"))
 
   local info = { span = span, offset = self.offset, candles = #candles }
   if #candles == 0 then
-    self.empty:SetText(it and "No price history in this window.\nScroll to zoom out, or drag to look further back." or "Pick an item to chart.")
+    self.empty:SetText(FI.Tr(it and "No price history in this window.\nScroll to zoom out, or drag to look further back." or "Pick an item to chart."))
     self.empty:Show()
     self.legend:SetText("")
     if self.opts.onDraw then self.opts.onDraw(info) end
@@ -377,7 +377,7 @@ function V:Draw()
     local l = self.labels:Get()
     l:ClearAllPoints()
     l:SetPoint("LEFT", plot, "BOTTOMRIGHT", 8, y(p))
-    l:SetText(FI.Coins(p))
+    l:SetText(FI.Tr(FI.Coins(p)))
   end
   -- Time axis: labels on round times (midnight, 6:00...), sliding with the chart
   local tick = TICKS[#TICKS]
@@ -390,7 +390,7 @@ function V:Draw()
       local l = self.xlabels:Get()
       l:ClearAllPoints()
       l:SetPoint("TOP", self.vol, "BOTTOMLEFT", x, -4)
-      l:SetText(timeLabel(t, span, tick))
+      l:SetText(FI.Tr(timeLabel(t, span, tick)))
       local g = self.grid:Get()
       setTex(g, C.border, 0.35)
       g:ClearAllPoints()
@@ -484,7 +484,7 @@ function V:Draw()
     g:SetHeight(1)
     local tag = self.tags:Get()
     tag:ClearAllPoints()
-    tag.text:SetText(label)
+    tag.text:SetText(FI.Tr(label))
     tag:SetWidth(tag.text:GetStringWidth() + 12)
     if left then
       tag:SetPoint("LEFT", plot, "BOTTOMLEFT", 4, y(price))
@@ -525,7 +525,7 @@ function V:Draw()
         l:ClearAllPoints()
         l:SetPoint(x2 > PW - 60 and "BOTTOMRIGHT" or "BOTTOMLEFT", self.plot, "BOTTOMLEFT", x2 + (x2 > PW - 60 and -4 or 4), y2 + 2)
         local pct = (m[4] - m[2]) / m[2] * 100
-        l:SetText(FI.Percent(pct) .. (pct >= 50 and "  to the moon" or pct <= -50 and "  it's so over" or ""))
+        l:SetText(FI.Tr(FI.Percent(pct) .. (pct >= 50 and "  to the moon" or pct <= -50 and "  it's so over" or "")))
       end
     end
   end
@@ -599,7 +599,7 @@ function V:Legend(c)
     if self.maNow[1] then parts[#parts + 1] = ("|cff66adffMA7 %s|r"):format(FI.Coins(self.maNow[1])) end
     if self.maNow[2] then parts[#parts + 1] = ("|cffbf8cfaMA25 %s|r"):format(FI.Coins(self.maNow[2])) end
   end
-  self.legend:SetText(table.concat(parts, "   "))
+  self.legend:SetText(FI.Tr(table.concat(parts, "   ")))
 end
 
 -- ---------------------------------------------------------------------------
@@ -671,12 +671,12 @@ function V:UpdateCrosshair(force)
   self.hline:ClearAllPoints()
   self.hline:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", 0, py)
   self.hline:SetPoint("BOTTOMRIGHT", plot, "BOTTOMRIGHT", 0, py)
-  self.priceTag.text:SetText(FI.Coins(self:PriceAtY(py)))
+  self.priceTag.text:SetText(FI.Tr(FI.Coins(self:PriceAtY(py))))
   self.priceTag:SetWidth(self.priceTag.text:GetStringWidth() + 12)
   self.priceTag:ClearAllPoints()
   self.priceTag:SetPoint("LEFT", plot, "BOTTOMRIGHT", 4, py)
   if self.hover ~= best then
-    self.timeTag.text:SetText(date(self.slot < 86400 and "%b %d %H:%M" or "%a %b %d", best.t))
+    self.timeTag.text:SetText(FI.Tr(date(self.slot < 86400 and "%b %d %H:%M" or "%a %b %d", best.t)))
     self.timeTag:SetWidth(self.timeTag.text:GetStringWidth() + 12)
   end
   self.timeTag:ClearAllPoints()
@@ -773,8 +773,8 @@ function V:Hook()
   end)
   axis:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:AddLine("Price axis", 1, 0.82, 0)
-    GameTooltip:AddLine("Scroll: zoom prices in or out\nDrag up or down: move prices\nDouble-click: fit the candles again\n(Ctrl-scroll on the chart does the same zoom.)", 1, 1, 1, true)
+    GameTooltip:AddLine(FI.Tr("Price axis"), 1, 0.82, 0)
+    GameTooltip:AddLine(FI.Tr("Scroll: zoom prices in or out\nDrag up or down: move prices\nDouble-click: fit the candles again\n(Ctrl-scroll on the chart does the same zoom.)"), 1, 1, 1, true)
     GameTooltip:Show()
   end)
   axis:SetScript("OnLeave", GameTooltip_Hide)
@@ -797,11 +797,11 @@ function V:Hook()
       return
     end
     if button == "RightButton" then
-      -- set an alert at this price: below the current price = "below", else "above"
+      -- set an alert at this price: under the current price = "below", else "above".
+      -- (the price at your faction's AH, whose scans set alerts off, even with the
+      -- neutral AH on screen: against the neutral price one went off at the next scan)
       local price = math.floor(view:PriceAtY(py) + 0.5)
-      local it = view:Item()
-      local dir = (it and it.mkt and price < it.mkt) and "below" or "above"
-      FI.Alerts:SetAlert(view.itemID, dir, price)
+      FI.Alerts:SetAlert(view.itemID, FI.Alerts:Direction(view.itemID, price), price)
       view:Draw()
       return
     end

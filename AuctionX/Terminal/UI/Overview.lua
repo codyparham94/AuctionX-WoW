@@ -3,7 +3,12 @@
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 ---@class AXT.OverviewTab
-local O = { cat = "All", move = "All", tf = "24h", sort = "sold", dir = -1, search = "", minP = nil, maxP = nil }
+local O = { cat = "All", move = "All", tf = "24h", sort = "sold", dir = -1, search = "", minP = nil, maxP = nil, mode = "Table", minSold = "Any" }
+-- How many must sell a day (est., over the week) to be shown: the Deals tab's choices.
+-- Sorted by % move, an item nobody buys tops the list on one odd listing otherwise.
+local SOLD_ENTRIES = { "Any", "1+", "5+", "20+", "50+" }
+local MIN_SOLD = { Any = 0, ["1+"] = 1, ["5+"] = 5, ["20+"] = 20, ["50+"] = 50 }
+O.MIN_SOLD = MIN_SOLD
 -- Timeframes: which change and sales figures each one uses
 local TF = {
   ["15m"] = { chg = "c15", sold = "sold15", win = 900, label = "15m", long = "past 15 minutes" },
@@ -17,6 +22,7 @@ local TF_ENTRIES = {
   { "15 min", "15m" }, { "1 hour", "1h" }, { "6 hours", "6h" }, { "12 hours", "12h" }, { "24 hours", "24h" }, { "7 days", "7d" },
 }
 FI.OverviewTab = O
+O.TF = TF
 local W = FI.Widgets
 local C = FI.colors
 local H
@@ -107,7 +113,7 @@ local function makeRow(parent, i)
     if not self.itemID then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
     GameTooltip:SetItemByID(self.itemID)
-    GameTooltip:AddLine("|cff9e998fClick to open the chart. Shift-click to link.|r")
+    GameTooltip:AddLine(FI.Tr("|cff9e998fClick to open the chart. Shift-click to link.|r"))
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", GameTooltip_Hide)
@@ -125,27 +131,27 @@ end
 local function updateRow(r, i)
   local row = O.rows[i]
   r.itemID = row.id
-  r.cells.rank:SetText(i)
+  r.cells.rank:SetText(FI.Tr(i))
   r.icon:SetTexture(FI:ItemIcon(row.id))
-  if row.loading then row.name, row.loading = FI:ItemName(row.id); row.lname = nil end
-  r.name:SetText(row.name)
+  if not row.name or row.loading then row.name, row.loading = FI:ItemName(row.id); row.lname = nil end
+  r.name:SetText(FI.Tr(row.name))
   r.name:SetTextColor(FI:ItemQualityColor(row.id))
   r.cat:ClearAllPoints()
   local room = r.name:GetWidth() or 200
   r.cat:SetPoint("LEFT", r.name, "LEFT", math.min(r.name:GetStringWidth(), room) + 8, 0)
   r.cat:SetShown(r.name:GetStringWidth() + 70 < room)
-  r.cat:SetText(row.cat)
+  r.cat:SetText(FI.Tr(row.cat))
   r.cells.price:SetMoney(row.price)
   local aKey = O:ColAKey()
   local cA, c7 = FI.ChangeColor(row[aKey]), FI.ChangeColor(row.c7)
-  r.cells.chgA:SetText(FI.Percent(row[aKey]))
+  r.cells.chgA:SetText(FI.Tr(FI.Percent(row[aKey])))
   if row.thin then cA = C.muted end -- 1-2 listings: shown, but greyed (could be one seller)
   r.cells.chgA:SetTextColor(cA[1], cA[2], cA[3])
-  r.cells.chg7:SetText(FI.Percent(row.c7))
+  r.cells.chg7:SetText(FI.Tr(FI.Percent(row.c7)))
   if row.thin then c7 = C.muted end
   r.cells.chg7:SetTextColor(c7[1], c7[2], c7[3])
-  r.cells.qty:SetText(FI.Number(row.qty))
-  r.cells.sold:SetText(FI.Number(row[TF[O.tf].sold]))
+  r.cells.qty:SetText(FI.Tr(FI.Number(row.qty)))
+  r.cells.sold:SetText(FI.Tr(FI.Number(row[TF[O.tf].sold])))
 end
 
 function O:Build(parent)
@@ -177,7 +183,7 @@ function O:Build(parent)
   local ROW_Y = -122
   local function above(ctrl, text)
     local fs = W.Text(tab, 11, C.soft)
-    fs:SetText(text)
+    fs:SetText(FI.Tr(text))
     fs:SetPoint("BOTTOMLEFT", ctrl, "TOPLEFT", 2, 3)
     return fs
   end
@@ -213,10 +219,21 @@ function O:Build(parent)
     end)
   hide:SetPoint("RIGHT", cats, "LEFT", -12, 0)
   above(hide, "Hide")
+  -- items that sell less than this a day are left out (of the list, the heat map and the
+  -- top gainer/loser), kept between sessions
+  if MIN_SOLD[FI.settings.ovMinSold] then self.minSold = FI.settings.ovMinSold end
+  local sold = W.Dropdown(tab, SOLD_ENTRIES, function(v)
+    O.minSold = v
+    FI.settings.ovMinSold = v ~= "Any" and v or nil
+    O:Refresh()
+  end, 62)
+  sold:SetPoint("RIGHT", hide, "LEFT", -12, 0)
+  sold:Select(self.minSold)
+  above(sold, "Volume")
 
   -- price range per unit (1g50s, 75s, 1.5 = gold); either box may be blank
   local function priceBox(hint, field)
-    local e = W.EditBox(tab, 70, hint, true)
+    local e = W.EditBox(tab, 58, hint, true)
     e:HookScript("OnTextChanged", function(self)
       local t = self:GetText()
       local v = FI.ParseMoney(t)
@@ -230,27 +247,36 @@ function O:Build(parent)
     e:SetScript("OnEnterPressed", e.ClearFocus)
     e:HookScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-      GameTooltip:AddLine("Price per unit")
-      GameTooltip:AddLine("Type 1g50s, 75s or 1.5 (gold). Leave a box blank for no limit.", 1, 1, 1, true)
+      GameTooltip:AddLine(FI.Tr("Price per unit"))
+      GameTooltip:AddLine(FI.Tr("Type 1g50s, 75s or 1.5 (gold). Leave a box blank for no limit."), 1, 1, 1, true)
       GameTooltip:Show()
     end)
     e:HookScript("OnLeave", GameTooltip_Hide)
     return e
   end
   local maxBox = priceBox("max", "maxP")
-  maxBox:SetPoint("RIGHT", hide, "LEFT", -20, 0)
+  -- (the price boxes and the gaps were narrowed to make room for Volume: at the
+  -- narrowest window the search box still gets about 75)
+  maxBox:SetPoint("RIGHT", sold, "LEFT", -14, 0)
   local to = W.Text(tab, 12, C.soft)
-  to:SetText("to")
-  to:SetPoint("RIGHT", maxBox, "LEFT", -6, 0)
+  to:SetText(FI.Tr("to"))
+  to:SetPoint("RIGHT", maxBox, "LEFT", -4, 0)
   local minBox = priceBox("min", "minP")
-  minBox:SetPoint("RIGHT", to, "LEFT", -6, 0)
+  minBox:SetPoint("RIGHT", to, "LEFT", -4, 0)
   above(minBox, "Price")
 
-  local search = W.EditBox(tab, 240, "Search items")
+  -- Table | Heat map (UI/Heatmap.lua)
+  -- (small, above the search box: the filter row has no room to spare at the narrowest)
+  local modes = W.Choice(tab, { "Table", "Heat map" }, "seg", function(v) O.mode = v; O:Refresh() end, 18)
+  modes:SetPoint("BOTTOMLEFT", tab, "TOPLEFT", 16, ROW_Y + 4)
+  modes:Select(self.mode)
+  self.modeChoice = modes
+  local search = W.EditBox(tab, 240, "Search")
   search:SetPoint("TOPLEFT", 16, ROW_Y)
-  search:SetPoint("RIGHT", minBox, "LEFT", -20, 0)
+  search:SetPoint("RIGHT", minBox, "LEFT", -14, 0)
   search:HookScript("OnTextChanged", function(self)
     O.search = self:GetText():lower()
+    O.searchGen = (O.searchGen or 0) + 1
     FI:Debounce("ovsearch", 0.2, function() O:Refresh() end)
   end)
   search:SetScript("OnEnterPressed", search.ClearFocus)
@@ -304,7 +330,15 @@ function O:Build(parent)
   local note = W.Text(tbl, 10, C.muted)
   note:SetPoint("BOTTOMRIGHT", -14, 8)
   note:SetJustifyH("RIGHT")
-  note:SetText("Grey % = only 1-2 listed (could be one seller)   ·   Est. sold = units gone between scans")
+  note:SetText(FI.Tr("Grey % = only 1-2 listed (could be one seller)   ·   Est. sold = units gone between scans"))
+
+  -- the heat map takes the table's place
+  local heat = W.Box(tab, C.panel, C.border)
+  heat:SetPoint("TOPLEFT", 16, ROW_Y - 36)
+  heat:SetPoint("BOTTOMRIGHT", -16, 16)
+  heat:Hide()
+  self.tbl, self.heat = tbl, heat
+  FI.Heatmap:Build(heat)
 
   tab.Refresh = function() O:Refresh() end
   return tab
@@ -325,10 +359,10 @@ function O:UpdateHeaders()
       end
     end
     if b.col.key == "sold" then
-      b.text:SetText("Est. Sold " .. TF[self.tf].label)
+      b.text:SetText(FI.Tr("Est. Sold " .. TF[self.tf].label))
       b:SetWidth(b.text:GetStringWidth() + 2)
     elseif b.col.key == "chgA" then
-      b.text:SetText((self.tf == "7d" and "24h" or TF[self.tf].label) .. " %")
+      b.text:SetText(FI.Tr((self.tf == "7d" and "24h" or TF[self.tf].label) .. " %"))
       b:SetWidth(b.text:GetStringWidth() + 2)
     end
   end
@@ -340,13 +374,90 @@ function O:ColAKey()
 end
 
 local function setCard(c, value, extra, extraValue, sub)
-  c.value:SetText(value or "-")
+  c.value:SetText(FI.Tr(value or "-"))
   c.extra:ClearAllPoints()
   c.extra:SetPoint("LEFT", c.value, "LEFT", c.value:GetStringWidth() + 8, -1)
-  c.extra:SetText(extra or "")
+  c.extra:SetText(FI.Tr(extra or ""))
   local col = FI.ChangeColor(extraValue)
   c.extra:SetTextColor(col[1], col[2], col[3])
-  c.sub:SetText(sub or "")
+  c.sub:SetText(FI.Tr(sub or ""))
+end
+
+-- Sorts `rows` in place by val(row), biggest first when dir < 0; equal values in item
+-- order, rows with no value last (in item order).
+-- Plain numbers sort many times faster than rows with a comparison function (7,000+
+-- rows took ~10 ms), so each row gets one whole number to sort by: the place of its
+-- value among all the values (those sorted on their own, also as plain numbers) times
+-- a step above every item number, plus its item number. Whole numbers this size are
+-- exact, so two values can never swap or share a key and lose a row (value * 1e6 + item
+-- number did both, for values less than a millionth apart per item number).
+function O.SortRows(rows, val, dir)
+  local n = #rows
+  local signed, place, vals, maxId, plain = {}, {}, {}, 0, true
+  for i = 1, n do
+    local r = rows[i]
+    local v = val(r)
+    if v == nil or v ~= v then
+      v = false
+    else
+      if dir < 0 then v = -v end
+      if v == 0 then v = 0 end -- (-0 is 0)
+      if not place[v] then place[v] = true; vals[#vals + 1] = v end
+    end
+    signed[i] = v
+    local id = r.id
+    if type(id) ~= "number" or id < 0 or id % 1 ~= 0 then plain = false elseif id > maxId then maxId = id end
+  end
+  local step, last = maxId + 1, #vals + 1
+  if not plain or (last + 1) * step >= 2 ^ 52 then
+    -- (item numbers that aren't whole numbers: never, but not worth a wrong order)
+    local order = {}
+    for i = 1, n do order[i] = i end
+    table.sort(order, function(a, b)
+      local va, vb = signed[a], signed[b]
+      if va ~= vb then
+        if va == false then return false elseif vb == false then return true end
+        return va < vb
+      end
+      local ia, ib = rows[a].id, rows[b].id
+      if ia ~= ib then
+        if type(ia) == "number" and type(ib) == "number" then return ia < ib end
+        return tostring(ia) < tostring(ib)
+      end
+      return a < b
+    end)
+    local copy = {}
+    for i = 1, n do copy[i] = rows[order[i]] end
+    for i = 1, n do rows[i] = copy[i] end
+    return rows
+  end
+  table.sort(vals)
+  for i = 1, #vals do place[vals[i]] = i end
+  local keys, byKey, more = {}, {}, nil
+  for i = 1, n do
+    local r, v = rows[i], signed[i]
+    local k = (v and place[v] or last) * step + r.id
+    if byKey[k] == nil then
+      keys[#keys + 1] = k
+      byKey[k] = r
+    else
+      -- (the same item twice with the same value: both kept)
+      more = more or {}
+      local m = more[k]
+      if not m then m = {}; more[k] = m end
+      m[#m + 1] = r
+    end
+  end
+  table.sort(keys)
+  local j = 0
+  for i = 1, #keys do
+    local k = keys[i]
+    j = j + 1
+    rows[j] = byKey[k]
+    local m = more and more[k]
+    if m then for x = 1, #m do j = j + 1; rows[j] = m[x] end end
+  end
+  return rows
 end
 
 function O:Hidden()
@@ -373,15 +484,36 @@ function O:Refresh()
   setCard(self.cards[3], FI.Number(data.listed), nil, nil, ("%s items tracked"):format(FI.Number(#data.rows)))
 
   local key = tf.chg
-  local up, down
-  for _, s in ipairs(data.rows) do
+  -- the filtered, sorted rows and the top movers only change with the data or the
+  -- filters: worked out again only then (sorting thousands of rows took ~10 ms)
+  local hiddenSig = {}
+  for c in pairs(hidden) do hiddenSig[#hiddenSig + 1] = c end
+  table.sort(hiddenSig)
+  local memo = table.concat({ tostring(data), self.cat, self.move, self.tf, self.sort, self.dir, self.search,
+    self.minP or "", self.maxP or "", self.minSold, table.concat(hiddenSig, ",") }, "|")
+  -- est. sales a day, over the week: under the floor (or not measured yet) is left out
+  local floor = MIN_SOLD[self.minSold] or 0
+  local function sells(s) return floor <= 0 or (s.soldPerDay ~= nil and s.soldPerDay >= floor) end
+  local same = self.memo == memo
+  self.memo = memo
+  -- (the top movers depend only on the data, the time frame and what's hidden; the
+  -- filtered rows not on the sort: each is kept on its own, so changing the sort or the
+  -- time frame redoes only what it must)
+  local hiddenKey = table.concat(hiddenSig, ",")
+  local cardsKey = tostring(data) .. "|" .. self.tf .. "|" .. hiddenKey .. "|" .. self.minSold
+  local cardsSame = self.cardsMemo == cardsKey
+  self.cardsMemo = cardsKey
+  local up, down = self.up, self.down
+  if not cardsSame then up, down = nil, nil end
+  for _, s in ipairs(cardsSame and {} or data.rows) do
     -- ignore thin markets so one odd listing can't top the list
     -- top gainer/loser: on the AH now with a real market (5+ listed), not one seller
-    if s[key] and s.onAH and s.qty >= 5 and not hidden[s.cat] then
+    if s[key] and s.onAH and s.qty >= 5 and not hidden[s.cat] and sells(s) then
       if not up or s[key] > up[key] then up = s end
       if not down or s[key] < down[key] then down = s end
     end
   end
+  self.up, self.down = up, down
   setCard(self.cards[4], up and FI:ItemName(up.id) or "-", nil, nil, up and FI.Percent(up[key]) or "")
   setCard(self.cards[5], down and FI:ItemName(down.id) or "-", nil, nil, down and FI.Percent(down[key]) or "")
   self.cards[4].value:SetFont(W.FONT, 14, ""); self.cards[5].value:SetFont(W.FONT, 14, "")
@@ -389,10 +521,23 @@ function O:Refresh()
   self.cards[5].sub:SetTextColor(C.down[1], C.down[2], C.down[3])
 
   -- Rows
+  local filterKey2 = table.concat({ tostring(data), self.cat, self.move, self.move ~= "All" and self.tf or "", self.search,
+    self.minP or "", self.maxP or "", self.minSold, hiddenKey }, "|")
+  local filterSame = not same and self.filterMemo == filterKey2 and self.filtered
   local rows = {}
-  for _, s in ipairs(data.rows) do
+  if filterSame then for i, r in ipairs(self.filtered) do rows[i] = r end end
+  -- Names to search are looked up a few ms a frame: the first letter typed used to look
+  -- up every name at once. Until they're all in, the list stays as it was (so it doesn't
+  -- fill in bit by bit), then shows the same rows it would have.
+  local stopAt, pending, looked = nil, nil, 0
+  if self.search ~= "" and not same and not filterSame then
+    if self.lookedFor ~= filterKey2 then self.lookedFor, self.looked = filterKey2, {} end
+    stopAt = FI:WorkUntil(4)
+  end
+  for _, s in ipairs((same or filterSame) and {} or data.rows) do
     -- picking a category by name shows it even if it's also hidden
     local ok = (self.cat == "All" and not hidden[s.cat]) or s.cat == self.cat
+    if ok then ok = sells(s) end
     if ok and (self.minP or self.maxP) then
       local p = s.price
       ok = p and (not self.minP or p >= self.minP) and (not self.maxP or p <= self.maxP) or false
@@ -401,15 +546,47 @@ function O:Refresh()
       local v = s[key]
       ok = v and not s.thin and ((self.move == "Gainers" and v > 0) or (self.move == "Losers" and v < 0))
     end
-    if ok then
-      -- looked up once per scan, not every refresh (again if the game was still loading it)
-      if not s.name or s.loading then s.name, s.loading = FI:ItemName(s.id); s.lname = nil end
-      if self.search ~= "" then
+    if ok and self.search ~= "" then
+      -- (a name is looked up only to search it, or when its row is shown: looking up
+      -- all ten thousand at once was most of a 40 ms frame. Once per scan, and again
+      -- if the game was still loading it.)
+      if (not s.name or s.loading) and not self.looked[s] then
+        -- (at least a few a frame, however busy the frame)
+        if pending or (looked >= 50 and debugprofilestop() > stopAt) then
+          pending = true -- (the rest next frame)
+        else
+          looked = looked + 1
+          s.name, s.loading = FI:ItemName(s.id); s.lname = nil
+          self.looked[s] = true -- (still loading: not asked again for this search)
+        end
+      end
+      if pending then
+        ok = false
+      else
         s.lname = s.lname or s.name:lower()
         if not s.lname:find(self.search, 1, true) then ok = false end
       end
     end
     if ok then rows[#rows + 1] = s end
+  end
+  if pending then
+    self.memo = nil -- (not done: worked out again next time)
+    local gen = self.searchGen or 0
+    if self.searchingGen ~= gen then -- (one next frame per search)
+      self.searchingGen = gen
+      C_Timer.After(0, function()
+        if self.searchingGen == gen then self.searchingGen = nil end
+        -- (a new letter typed starts over, after its own short wait)
+        if (self.searchGen or 0) == gen and self.frame:IsVisible() then self:Refresh() end
+      end)
+    end
+    return
+  end
+  if not same and not filterSame then
+    self.filterMemo = filterKey2
+    local copy = {}
+    for i, r in ipairs(rows) do copy[i] = r end
+    self.filtered = copy
   end
   local sk, dir = self.sort, self.dir
   local function val(s)
@@ -421,21 +598,17 @@ function O:Refresh()
     else return s[tf.sold] end
   end
   -- work out each row's sort value once, not on every comparison
-  for i = 1, #rows do local r = rows[i]; r._sv = val(r) or false end
-  table.sort(rows, function(a, b)
-    local va, vb = a._sv, b._sv
-    if va == false then va = nil end
-    if vb == false then vb = nil end
-    if va == nil and vb == nil then return a.name < b.name end
-    if va == nil then return false end -- missing values always last
-    if vb == nil then return true end
-    if va == vb then return a.name < b.name end
-    if dir < 0 then return va > vb else return va < vb end
-  end)
+  if same then rows = self.rows end
+  if not same then O.SortRows(rows, val, dir) end
   self.rows = rows
-  PRICE:Fit(rows, "price")
+  local heat = self.mode == "Heat map"
+  self.modeChoice:Select(self.mode)
+  self.tbl:SetShown(not heat)
+  self.heat:SetShown(heat)
+  if heat then FI.Heatmap:Show(rows, key, self.tf) end
+  if not same then PRICE:Fit(rows, "price") end
   local filterKey = table.concat({ self.cat, self.move, self.tf, self.sort, self.dir, self.search,
-    self.minP or "", self.maxP or "" }, "|")
+    self.minP or "", self.maxP or "", self.minSold }, "|")
   if self.lastFilter ~= filterKey then
     self.list.offset = 0
     self.lastFilter = filterKey
@@ -444,15 +617,15 @@ function O:Refresh()
   self:UpdateHeaders()
 
   if #data.rows == 0 then
-    self.empty:SetText("No market data yet.\nOpen the Auction House: AuctionX scans it automatically.")
+    self.empty:SetText(FI.Tr("No market data yet.\nOpen the Auction House: AuctionX scans it automatically."))
     self.empty:Show()
   elseif #rows == 0 then
-    self.empty:SetText("No items match these filters.")
+    self.empty:SetText(FI.Tr("No items match these filters."))
     self.empty:Show()
   else
     self.empty:Hide()
   end
-  self.footer:SetText(("Showing %s of %s items  ·  scroll for more, shift-scroll pages"):format(FI.Number(#rows), FI.Number(#data.rows)))
+  self.footer:SetText(FI.Tr(("Showing %s of %s items  ·  scroll for more, shift-scroll pages"):format(FI.Number(#rows), FI.Number(#data.rows))))
 end
 
 function O:SetBuilding(on)
@@ -460,18 +633,26 @@ function O:SetBuilding(on)
   if not self.busy then
     self.busy = self.frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     self.busy:SetPoint("BOTTOMRIGHT", self.frame, "BOTTOMRIGHT", -12, 6)
-    self.busy:SetText("Updating market data...")
+    self.busy:SetText(FI.Tr("Updating market data..."))
   end
   self.busy:SetShown(on)
 end
 
+-- (The Overview's rows used to be made ready in the background right after login; that
+-- added work to every frame while the game was busiest. They're made on first open.)
+
 FI:On("FI_OVERVIEW_READY", function()
   O:SetBuilding(false)
-  if O.frame and O.frame:IsVisible() then O:Refresh() end
+  -- (on the next frame: the build's last slice and the sort of every row in one frame
+  -- was the longest frame the Overview had)
+  C_Timer.After(0, function()
+    if O.frame and O.frame:IsVisible() then O:Refresh() end
+  end)
 end)
 
 FI:On("FI_ITEM_LOADED", function()
   FI:Debounce("overview", 0.5, function()
-    if O.frame and O.frame:IsShown() then O.list:Refresh() end
+    -- (IsVisible: the tab stays "shown" inside the closed window; opening it refreshes)
+    if O.frame and O.frame:IsVisible() then O.list:Refresh() end
   end)
 end)

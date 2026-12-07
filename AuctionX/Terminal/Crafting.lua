@@ -17,7 +17,7 @@ function K:Cut() return FI:CutRate() end
 function K:CharData()
   local realm = FI:Realm()
   realm.recipes = realm.recipes or {}
-  local who = UnitName("player") or "?"
+  local who = FI:Me()
   realm.recipes[who] = realm.recipes[who] or {}
   return realm.recipes[who]
 end
@@ -103,6 +103,56 @@ FI:On("NEW_RECIPE_LEARNED", function() pending = true end)
 -- ---------------------------------------------------------------------------
 -- Vendor prices: anything an NPC sells without limit
 -- ---------------------------------------------------------------------------
+-- Standard crafting materials sold by NPCs (copper for one, no reputation discount).
+-- A merchant read in FI.db.vendor overrides this; false in FI.db.vendor hides it.
+K.VENDOR_BASE = {
+  [2320] = 10,      -- Coarse Thread
+  [2321] = 100,     -- Fine Thread
+  [4291] = 500,     -- Silken Thread
+  [8343] = 2000,    -- Heavy Silken Thread
+  [14341] = 5000,   -- Rune Thread
+  [2880] = 100,     -- Weak Flux
+  [3466] = 2000,    -- Strong Flux
+  [18567] = 150000, -- Elemental Flux
+  [3857] = 500,     -- Coal
+  [3371] = 4,       -- Empty Vial
+  [3372] = 40,      -- Leaded Vial
+  [8925] = 500,     -- Crystal Vial
+  [2324] = 25,      -- Bleach
+  [2604] = 50,      -- Red Dye
+  [2605] = 100,     -- Green Dye
+  [6260] = 50,      -- Blue Dye
+  [4340] = 350,     -- Gray Dye
+  [4341] = 500,     -- Yellow Dye
+  [4342] = 2500,    -- Purple Dye
+  [2325] = 1000,    -- Black Dye
+  [6261] = 1000,    -- Orange Dye
+  [10290] = 2500,   -- Pink Dye
+  [4289] = 50,      -- Salt
+  [2678] = 2,       -- Mild Spices
+  [2692] = 40,      -- Hot Spices
+  [3713] = 160,     -- Soothing Spices
+  [2665] = 20,      -- Stormwind Seasoning Herbs
+  [2894] = 50,      -- Rhapsody Malt
+  [159] = 5,        -- Refreshing Spring Water
+  [1179] = 25,      -- Ice Cold Milk
+  [4399] = 200,     -- Wooden Stock
+  [4400] = 2000,    -- Heavy Stock
+  [6217] = 124,     -- Copper Rod
+  [11291] = 4500,   -- Star Wood
+  [10647] = 2000,   -- Engineer's Ink
+  [10648] = 500,    -- Blank Parchment
+}
+
+function K:VendorPrice(itemID)
+  local saved = FI.db and FI.db.vendor and FI.db.vendor[itemID]
+  if type(saved) == "number" then return saved, "seen" end
+  if saved == false then return nil end
+  local base = K.VENDOR_BASE[itemID]
+  if base then return base, "listed" end
+  return nil
+end
+
 FI:On("MERCHANT_SHOW", function()
   if not GetMerchantNumItems then return end
   FI.db.vendor = FI.db.vendor or {}
@@ -154,7 +204,9 @@ local function ahBuyPrice(it, qty)
   if not mkt then return nil end
   qty = math.max(1, qty or 1)
   local d = it.d
-  if d and #d >= 2 and it.dt and time() - it.dt < LISTINGS_FRESH and (it.qty or 0) > 0 then
+  -- (the levels only of the scan the price is from: a guildmate's newer scan or a newer
+  -- import has none, and the older levels may be long gone)
+  if d and #d >= 2 and it.dt and it.dt == t and time() - it.dt < LISTINGS_FRESH and (it.qty or 0) > 0 then
     local got, cost, last = 0, 0, nil
     for i = 1, #d, 2 do
       local take = math.min(d[i + 1], qty - got)
@@ -168,6 +220,16 @@ local function ahBuyPrice(it, qty)
   return mkt, t, from == "scan" and "market" or from
 end
 
+-- (own: for what gets saved, your faction's AH, whichever market is on screen)
+function K:AHPrice(itemID, qty, own)
+  local ah, t, how = ahBuyPrice(own and (FI:Market("home").items or {})[itemID] or not own and FI:Item(itemID) or nil, qty)
+  if not ah and not own then
+    ah = FI.TSM and FI.TSM:Price(itemID) or nil
+    if ah then how = "TSM" end
+  end
+  return ah, t, how
+end
+
 -- Best price to get a reagent: the cheaper of an NPC vendor and buying it on the AH.
 -- qty: how many you need (the AH price depends on it). Returns unit price,
 -- source ("vendor" | "ah"), dataTime, how — or nil when unknown.
@@ -175,12 +237,8 @@ end
 -- With no recent AH price of AuctionX's own, TradeSkillMaster's (if installed) stands
 -- in: how = "TSM", and no dataTime.
 function K:ReagentPrice(itemID, qty, own)
-  local vendor = FI.db.vendor and FI.db.vendor[itemID]
-  local ah, t, how = ahBuyPrice(own and FI:Realm().items[itemID] or not own and FI:Item(itemID) or nil, qty)
-  if not ah and not own then
-    ah = FI.TSM:Price(itemID)
-    if ah then how = "TSM" end
-  end
+  local vendor = self:VendorPrice(itemID)
+  local ah, t, how = self:AHPrice(itemID, qty, own)
   if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
   if ah then return ah, "ah", t, how end
 end
@@ -276,17 +334,31 @@ end
 -- ---------------------------------------------------------------------------
 -- Performance over time: the same maths with prices as they were at time t
 -- ---------------------------------------------------------------------------
-function K:ProfitAt(rec, t)
+-- An item's market price at time t (none over 2 days old). memo: a table kept for one
+-- pass over many recipes, so a reagent they share is looked up once per time.
+local function priceAt(id, t, memo)
+  if not memo then return FI.History.PriceAt(FI:Item(id), t, 2 * 86400) end
+  local at = memo[t]
+  if not at then at = {}; memo[t] = at end
+  local p = at[id]
+  if p == nil then
+    p = FI.History.PriceAt(FI:Item(id), t, 2 * 86400) or false
+    at[id] = p
+  end
+  return p or nil
+end
+
+function K:ProfitAt(rec, t, memo)
   local cost = 0
   for i = 1, #rec.r, 2 do
     local id, qty = rec.r[i], rec.r[i + 1]
-    local vendor = FI.db.vendor and FI.db.vendor[id]
-    local ah = FI.History.PriceAt(FI:Item(id), t, 2 * 86400)
+    local vendor = self:VendorPrice(id)
+    local ah = priceAt(id, t, memo)
     local p = vendor and ah and math.min(vendor, ah) or vendor or ah
     if not p then return nil end
     cost = cost + p * qty
   end
-  local out = FI.History.PriceAt(FI:Item(rec.o), t, 2 * 86400)
+  local out = priceAt(rec.o, t, memo)
   if not out then return nil end
   local profit = out * rec.n * (1 - self:Cut()) - cost
   return profit, cost > 0 and (profit / cost * 100) or nil
@@ -304,8 +376,25 @@ end
 -- The overview is cached until something it depends on changes (or 5 minutes pass:
 -- its "7 days ago" moves on), so switching tabs and sorting don't redo the work.
 local OVERVIEW_TTL = 300
-for _, e in ipairs({ "FI_SCAN_DONE", "FI_DATA_MERGED", "FI_RECIPES_CHANGED", "FI_LEDGER_CHANGED", "MERCHANT_SHOW" }) do
+for _, e in ipairs({ "FI_SCAN_DONE", "FI_DATA_MERGED", "FI_RECIPES_CHANGED", "MERCHANT_SHOW" }) do
   FI:On(e, function() K.ovCache = nil end)
+end
+-- a sale or a purchase changes only what crafted items earned you: that alone is redone
+FI:On("FI_LEDGER_CHANGED", function()
+  local c = K.ovCache
+  if c then c.data.sold7 = K:Sold7(c.data.craftable, time()) end
+end)
+
+-- What crafted items actually earned you in the last 7 days (AH sales of things you
+-- can craft). craftable: item names, as the ledger keeps them.
+function K:Sold7(craftable, now)
+  local sold = 0
+  for _, e in ipairs(FI.Ledger:Data().entries) do
+    if e.k == "sale" and e.t >= now - 7 * 86400 and craftable[e.i] then
+      sold = sold + e.g - e.f
+    end
+  end
+  return sold
 end
 
 function K:Overview()
@@ -322,6 +411,7 @@ function K:BuildOverview()
   local o = { known = #rows, priced = 0, profitable = 0, pool = 0, profs = {}, movers = {}, days = {} }
   local margins = {}
   local profList = {}
+  local memo = {} -- (prices at a time, shared by the recipes that use them)
   for _, r in ipairs(rows) do
     local p = o.profs[r.prof]
     if not p then
@@ -344,8 +434,8 @@ function K:BuildOverview()
         if not o.best or (r.margin or 0) > (o.best.margin or 0) then o.best = r end
       end
       -- compare like with like: both sides use market prices from the history
-      local then7 = self:ProfitAt(r.rec, now - 7 * 86400)
-      local nowP = self:ProfitAt(r.rec, now)
+      local then7 = self:ProfitAt(r.rec, now - 7 * 86400, memo)
+      local nowP = self:ProfitAt(r.rec, now, memo)
       if then7 and nowP then
         o.movers[#o.movers + 1] = { row = r, delta = nowP - then7, before = then7 }
       end
@@ -362,7 +452,7 @@ function K:BuildOverview()
     local t = now - d * 86400
     local ms = {}
     for _, r in ipairs(rows) do
-      local _, m = self:ProfitAt(r.rec, t)
+      local _, m = self:ProfitAt(r.rec, t, memo)
       if m then ms[#ms + 1] = m end
     end
     o.days[#o.days + 1] = { t = t, margin = median(ms), n = #ms }
@@ -371,11 +461,7 @@ function K:BuildOverview()
   -- what crafted items actually earned you (AH sales of things you can craft)
   local craftable = {}
   for _, r in ipairs(rows) do craftable[r.name] = true end
-  o.sold7 = 0
-  for _, e in ipairs(FI.Ledger:Data().entries) do
-    if e.k == "sale" and e.t >= now - 7 * 86400 and craftable[e.i] then
-      o.sold7 = o.sold7 + e.g - e.f
-    end
-  end
+  o.craftable = craftable
+  o.sold7 = self:Sold7(craftable, now)
   return o
 end

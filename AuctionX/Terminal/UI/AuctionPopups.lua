@@ -137,20 +137,14 @@ local function grabbed()
   return f
 end
 
+-- Alt + click is used for plenty else at the AH (AuctionX's quick buy, other addons'
+-- shortcuts), so a click never says anything: only a drag (the mouse held and moved
+-- a few pixels) moves a popup, and a drag that started on a button or on nothing does
+-- nothing, quietly.
 local moving
 local function startMove()
-  local f, why = grabbed()
-  if not f then
-    if why == "button" then
-      FI:Print("Grab the popup by its background, not a button, to move it (or use /axt buypopup move).")
-    elseif not P.toldNothing then
-      P.toldNothing = true
-      local focus = mouseFocus()
-      FI:Print("Found no popup to move there (under the cursor: %s).",
-        focus and (focus.GetDebugName and focus:GetDebugName() or tostring(focus)) or "nothing")
-    end
-    return
-  end
+  local f = grabbed()
+  if not f then return end
   local key = keyOf(f)
   if not key then return end
   if not f:IsMovable() then f:SetMovable(true) end
@@ -183,18 +177,51 @@ local function ahShowing()
   return FI.ahOpen or (ah and ah:IsShown())
 end
 local watch = CreateFrame("Frame")
-local wasDown = false
--- (runs while an AH window shows or a move is under way, then hides itself till the AH
--- opens again: shown at load for a /reload at the AH)
-FI:On("FI_AH_OPEN", function() watch:Show() end)
-watch:SetScript("OnUpdate", function()
-  if not moving and not ahShowing() then wasDown, P.restored = false, false; watch:Hide(); return end
+local wasDown, pressAt = false, nil
+local DRAG = 6 -- pixels the mouse moves, held, before it's a drag and not a click
+local function cursor()
+  local x, y = GetCursorPosition()
+  return x or 0, y or 0
+end
+watch:SetScript("OnUpdate", function(self)
+  if not moving and not ahShowing() then
+    wasDown, P.restored, pressAt = false, false, nil
+    self:Hide() -- (asleep until an AH window shows again: it ran every frame all session)
+    return
+  end
   if not P.restored then P.restored = true; P:Restore() end
   local down = IsMouseButtonDown("LeftButton")
-  if down and not wasDown and IsAltKeyDown() and not moving then startMove()
-  elseif not down and moving then stopMove() end
+  if down and not wasDown then
+    -- Alt held as the button went down: maybe a drag, maybe just a click
+    pressAt = (IsAltKeyDown() and not moving) and { cursor() } or nil
+  elseif down and pressAt then
+    local x, y = cursor()
+    local scale = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
+    if math.abs(x - pressAt[1]) + math.abs(y - pressAt[2]) > DRAG * scale then
+      pressAt = nil
+      startMove()
+    end
+  elseif not down then
+    pressAt = nil
+    if moving then stopMove() end
+  end
   wasDown = down
 end)
+-- Woken when an AH window shows: the AH-open event, and the window's own OnShow (that
+-- also covers a /reload at the AH, when the event has already passed). The window is
+-- the game's load-on-demand add-on, so it's looked for again as add-ons load.
+local hookedAH = {}
+local function wakeForAH()
+  local ah = _G.AuctionHouseFrame or _G.AuctionFrame
+  if ah and not hookedAH[ah] and ah.HookScript then
+    hookedAH[ah] = true
+    ah:HookScript("OnShow", function() watch:Show() end)
+  end
+  if ahShowing() then watch:Show() end
+end
+watch:Hide()
+wakeForAH()
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "FI_AH_OPEN" }) do FI:On(e, wakeForAH) end
 
 -- the game's shared popups: back to the saved spot each time one asks the same thing
 function P:SetupPopups()
@@ -249,11 +276,11 @@ function P:ShowPlacer()
     local text = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     text:SetPoint("TOP", 0, -16)
     text:SetWidth(350)
-    text:SetText("|cffffd100AuctionX|r\nDrag this box to where the Buy popup should open.")
+    text:SetText(FI.Tr("|cffffd100AuctionX|r\nDrag this box to where the Buy popup should open."))
     local done = CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
     done:SetSize(110, 24)
     done:SetPoint("BOTTOM", 0, 12)
-    done:SetText("Done")
+    done:SetText(FI.Tr("Done"))
     done:SetScript("OnClick", function() P:SavePlacer() end)
     self.placer = box
   end

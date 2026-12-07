@@ -2775,4 +2775,43 @@ do
   home.bank, T.market = savedBank, savedMarket
   home.items[990101] = nil
 end
+-- Terminal upstream merge (2026-12-07): new pages, packed history, market price, quick buy
+do
+  local T = AX.Terminal
+  local UI = T.UI
+  for _, k in ipairs({ "arbitrage", "darkmoon", "income" }) do
+    eq(UI.sidebar.buttons[k] ~= nil, true, k .. " in the sidebar")
+  end
+  eq(UI.tabs.arbitrage ~= nil and UI.tabs.arbitrage == T.ArbitrageTab.frame, true, "Arbitrage page built")
+  eq(UI.tabs.darkmoon ~= nil and UI.tabs.darkmoon == T.DarkmoonTab.frame, true, "Darkmoon page built")
+  eq(UI.tabs.income ~= nil and UI.tabs.income == T.IncomeTab.frame, true, "Income page built")
+  eq(UI.sidebar.used <= T.Widgets.SIDEBAR_FIT, true, "sidebar still fits the smallest window")
+  eq(T.Tr("Deals"), "Deals", "English text passes through")
+
+  -- packed history: a round trip keeps every number
+  local H = T.History
+  local h = { 1700000000, 12345, 20, 0, 1700000900, 12000, 18, 2, 1700001800, 0, 0, 0 }
+  local back = H.Unpack(H.Pack(h))
+  eq(#back, #h, "packed history keeps its length")
+  for i = 1, #h do
+    eq(back[i], h[i], "packed history point " .. i)
+  end
+  eq(H.FirstTime({ hs = H.Pack(h) }), 1700000000, "first time read without unpacking")
+
+  -- market price: a stray cheap head is still dropped, and bait under the usual price too
+  eq(H.MarketPrice({ 5, 1, 600, 3000 }, 3001), 600, "one cheap unit under a deep market is left out")
+  eq(
+    H.MarketPrice({ 100, 5, 1000, 100 }, 105, function()
+      return 1000
+    end),
+    1000,
+    "bait under the usual price is left out"
+  )
+  eq(H.MarketPrice({ 100, 5, 1000, 100 }, 105), 100, "without a usual price the cheap listings stand")
+
+  -- quick buy never buys and confirms from one press
+  eq(T.QuickBuy:Mode(), "popup", "quick buy stays in popup mode")
+  T.QuickBuy:SetMode("direct")
+  eq(T.QuickBuy:Mode(), "popup", "direct mode is refused")
+end
 print("all addon tests passed")

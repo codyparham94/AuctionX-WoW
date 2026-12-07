@@ -127,6 +127,8 @@ def main():
             f.write('-- pack\nMarketPack = { market = "US X - Alliance", base = %d, items = {\n'
                     '[2771]="9,1;0,%s,5",\n[777]="0,0;0,a,2",\n}}' % (day - 3, ax.b36(160)))
         assert ax.history_files(os.path.dirname(gsv)) == [gsv]
+        # packed history ("hs"): times as gaps in base 36, "-" for a sign, "!" for a number in full
+        assert ax.unpack_history("a,b,c,0,5,-1,!2.5,1") == [10, 11, 12, 0, 15, -1, 2.5, 1]
         assert ax.import_history(db, gsv) == 3  # 2771 day-3 (pack) and day-2 (SV); 777 day-3; T0 day is own
         assert ax.import_history(db, gsv) == 0
         imp = db.execute("SELECT t, kind, items FROM scans WHERE kind IN ('import', 'api') ORDER BY t").fetchall()

@@ -655,6 +655,51 @@ price alerts, the Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua
 - Tests: `tests/test_addon.lua` "terminal" block loads every `Terminal\` file listed in the toc, fires
   `ADDON_LOADED`/`PLAYER_LOGIN` and fails on any error from the files or their event handlers.
 
+### Terminal upstream sync to 0.69.0 (2026-12-07)
+The terminal was 3-way merged again (base = upstream v0.60.1, the last sync, PR #147; new = v0.69.0) after
+renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/AuctionXTerminal, its buy button
+-> `AXTBuy`, its slash command -> `/axt`). Never write the upstream addon's name anywhere.
+- Added files: `Locale.lua` (stub: `FI.Tr(s)` returns `s`, `FI:Language()` "enUS"; upstream wraps all shown
+  text in `FI.Tr`), `Log.lua` + `UI/Log.lua` (`FI:Log`, `/axt log`, ring buffer `db.diagLog`), `Gold.lua`
+  (`FI.Gold`, gold per character for the whole account, `/axt gold`, minimap tooltip, Net Worth's fallback gold
+  for alts), `Arbitrage.lua` + `UI/Arbitrage.lua` (page `arbitrage`, `FI.ArbitrageTab`: faction AH <-> neutral
+  AH routes only), `Darkmoon.lua` + `UI/Darkmoon.lua` (page `darkmoon`, `FI.DarkmoonTab`), `Books.lua` +
+  `UI/Income.lua` (page `income`, `FI.Books`/`FI.IncomeTab`: Income/Trades/Players/Week, trade watchlist,
+  target-frame dealings panel, `/axt income|report|player`), `UI/Heatmap.lua` (`FI.Heatmap`, Overview's
+  Table | Heat map). Sidebar: Arbitrage and Darkmoon after Timed Trades in Market, Income after Ledger in
+  Portfolio (30 entries: `W.Sidebar` may now shrink a step to 15, buttons 14 px).
+- Packed history (History.lua): `it.hs` = `H.Pack(h)` (base 36, time as the gap from the previous point,
+  "-" sign, "!" full number). `H.WatchPacked()` (Core ADDON_LOADED) sets a metatable so `it.h` unpacks on first
+  read; `H.PackAll()` at PLAYER_LOGOUT (registered at PLAYER_LOGIN so it runs last). Use `it.h` (never
+  `rawget(it, "h")`) or `H.FirstTime(it)` / `H.HasHistory(it)`. `changed(h)` marks a history changed so it is
+  packed again. Only `AuctionXDB.terminal` is packed; the parser never reads it.
+- `H.MarketPrice(pairs, total, usual)`: after a 1.5x jump, a head under `MARKET_HEAD` (2%) is dropped (ours);
+  a bigger head under 15% is dropped as bait when it averages > 1.5x under `usual()` (3-day price) and the
+  listing above the jump is <= 1.5x it (upstream). `H.Bad(h, i, asOf)`; `CandleSeries(it, slot, tz, raw, asOf)`
+  (Lab passes `asOf` 5th). `H.Record` merges a point older than the newest via `H.Merge`, takes the previous
+  scan from `it.seen`, and keeps ours `exact` (Ladder live reads skip `confirmRise`).
+- Kept ours on purpose: Ladder.lua whole (upstream added automatic live loads every 30 s, gear ladders with
+  follow-up searches and page requests: breaks invariant 1), Chart's click-to-load Market Depth (no
+  `Ladder:Load(id, true)`; the Buy box now shows the average each), Widgets.lua (upstream skins; ours has
+  Theme.lua; `W.List` ignores the 6th `onDemand` arg), Seed.lua (upstream moved the seed into its own addon),
+  the eager page building in `UI:Build` (`UI:Tab(name)` just returns `UI.tabs[name]`), the Options button
+  (no Settings page), the Auctions page rows (no hover lines), no requery after a cancel.
+- QuickBuy.lua is upstream's, but `Q:Mode()` always returns "popup" and `/axt quickbuy mode direct` is refused:
+  upstream's direct mode starts a commodity purchase and confirms it from `COMMODITY_PRICE_UPDATED` in one
+  press (invariant 2). Gear (`kind == "item"`): one press = one `PlaceBid` of the cheapest buyout <= cap.
+  `A:Query` waits (1 s retries, up to 30) while `Q:Busy()`.
+- Deals alerts stay off unless turned on: `dealsOn = settings.dealAlerts == true`, `rareOn = rareAlerts == true`.
+- Bank close (Ledger.lua): ours still copies a pending change on BANKFRAME_CLOSED, and now also sets
+  `bank.changed`, so the P&L check (`L:Check`) writes nothing off by that copy until the next bank visit.
+- Suffix.lua: names are `names[itemID][suffix]`; ours keeps the item string as `names[itemID]["l" .. suffix]`
+  -> `v.l` (Gear Upgrades).
+- Not ported (and why): casino, slots, roulette, blackjack, goblin cards (not AH); guild sync, guild
+  leaderboard, price-history sharing and the data-pack feed (guild/feed); languages and skins (English only, one
+  look); the Settings page (AuctionX keeps its Options button; most of its switches are for parts not ported);
+  Looking for Group filters (not AH); Waylaid Crates tab and crate auto turn-in (AuctionX has its own Crates
+  page); the Quick search panel (it lives beside, and searches through, the game's AH window, which AuctionX
+  keeps out of sight); the item tooltip block (removed 2026-12-06 at the user's request).
+
 ### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
 AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence
 is all rights reserved). Warrior only (Arms, Fury, Protection); other classes see a note.

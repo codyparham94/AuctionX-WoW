@@ -36,9 +36,22 @@ function A:List()
   return list
 end
 
+-- Your watch list and alerts are your faction's auction house's (scans there set them
+-- off, FI_SCAN_DONE below), whichever market is on screen: they're set, armed and
+-- pointed against its prices, never the neutral AH's.
+local function home() return FI:Market("home") end
+
+---Which way an alert at `copper` points: "below" when it's under the item's lowest
+---price at your faction's AH now (or its market price), else "above".
+function A:Direction(itemID, copper)
+  local it = home().items[itemID]
+  local ref = it and (it.min or it.mkt)
+  return (ref and copper < ref) and "below" or "above"
+end
+
 -- dir: "below" or "above"; copper nil clears it
 function A:SetAlert(itemID, dir, copper)
-  local realm = FI:Realm()
+  local realm = home()
   local w = realm.watch[itemID]
   if not w then
     if not copper then return end
@@ -49,7 +62,11 @@ function A:SetAlert(itemID, dir, copper)
   w[dir .. "Fired"] = nil
   if copper then
     FI:Print("Alert set: %s %s %s.", FI:ItemName(itemID), dir, FI.Money(copper))
-    -- check right away against the data we already have
+    if FI.market == "neutral" then
+      FI:Print("Alerts watch the %s's prices (its scans set them off), not the neutral AH's.", FI:MarketName("home"))
+    end
+    -- check right away against the data we already have (an alert already crossed
+    -- doesn't go off at the next scan)
     self:Check(itemID, w, realm.items[itemID], true)
   end
   FI:Fire("FI_WATCH_CHANGED")
@@ -104,8 +121,8 @@ function A:Toast(itemID, title, body, onClick)
   toast.itemID = itemID
   toast.onClick = onClick
   toast.icon:SetTexture(FI:ItemIcon(itemID))
-  toast.title:SetText(title)
-  toast.body:SetText(body)
+  toast.title:SetText(FI.Tr(title))
+  toast.body:SetText(FI.Tr(body))
   toast.shown = GetTime()
   toast:SetAlpha(1)
   toast:Show()
@@ -199,7 +216,8 @@ function A:Post(itemID, channel)
   local s = FI.History.Stats(it, time())
   local parts = { ("[AuctionX] %s %s"):format(FI:ItemLink(itemID) or FI:ItemName(itemID), FI.Money(it.mkt)) }
   if s.c7 then parts[#parts + 1] = ("%s this week"):format(FI.Percent(s.c7)) end
-  if it.d and it.d[1] then
+  -- (only the listings of the scan the price is from: a guildmate's newer scan has none)
+  if it.d and it.d[1] and it.dt == it.seen then
     local wallP, wallQ = it.d[1], it.d[2]
     for i = 1, #it.d, 2 do if it.d[i + 1] > wallQ then wallP, wallQ = it.d[i], it.d[i + 1] end end
     parts[#parts + 1] = ("wall of %d at %s"):format(wallQ, FI.Money(wallP))

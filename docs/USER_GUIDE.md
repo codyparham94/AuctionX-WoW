@@ -546,7 +546,13 @@ AuctionX's price history (your scans and the shared history), added a little at 
 again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
   every item with its price, 24h % and 7d % change, listings and how many sold. Filter by name, price,
-  category and movers.
+  category and movers. **Volume** (1+, 5+, 20+ or 50+ beside the price range) keeps only items that sell at
+  least that many a day over the last 7 days, in the table, the heat map and the Top Gainer / Top Loser cards,
+  so one odd listing can't put an item nobody buys at the top (your pick is remembered). **Table | Heat map**
+  above the search box switches to a heat map: the market as tiles grouped by category, sized by the gold each
+  item traded in the last 7 days and coloured by its move over the time frame (green up, red down). Only moves
+  that can be trusted are coloured (scans with 5+ listed, spikes left out); the rest are grey. Hover a tile for
+  the numbers, click it for the chart.
 - **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; scroll on the price
   axis at the right, or Ctrl-scroll on the chart, to zoom prices on their own, drag the axis up or down to move
   them, double-click it to fit the candles again; where the data is thin, like a few prices a day, each candle
@@ -575,6 +581,30 @@ again after each auction house visit. It has a sidebar of pages:
   deals sit under their gear's category. **Est. sold** reads both scans' listings: only units gone from the
   cheap end count as sold, so listings posted and cancelled above the market no longer look like sales. The Lab
   judges each day only against the two weeks before it (it can't peek at later prices).
+  Every number on Deals explains itself: hover a column heading for what it means, or a flip or rare find for
+  how its price was reached step by step (its 14-day value, the lower price used when it's falling, the
+  listings you'd leave below you, the relist price, the AH cut and what you keep), how long the units take to
+  sell and how many days of prices back it. Units and Total Profit count only what the AH buys in 3 days at the
+  item's sales pace (`6/200` in orange). An amber **!** after a name is a risk flag (Unusual price, Falling,
+  Volatile, Low volume, Thin history; red for an unusual price): hover the row for the numbers, and **Hide
+  flagged** under the table leaves them out. A flip's relist price goes under every cheaper listing you
+  wouldn't buy. Ctrl-click a deal to open it at the AH with its quick-buy cap set to the deal's price. Market
+  prices ignore bait: a few units posted far under the usual price, with the market going on at its usual
+  price above them, no longer set the price.
+- **Arbitrage** (under Market): items cheaper on one auction house than they sell for on the other, your
+  faction's or the neutral one (Booty Bay, Gadgetzan, Everlook), both ways. Each route shows the **Nominal**
+  spread, the **Actual** spread after the selling AH's cut (5% at your faction's, 15% at the neutral one),
+  **Net** (every unit worth buying, up to what the other AH buys in 3 days), **Capital** (what it ties up,
+  deposit included) and **Data** (how old the older side's price is). Filter by route, minimum margin and how
+  fresh the prices must be; hover a row for the full breakdown. It needs your own scans of both auction
+  houses. Routes need measured sales on the selling side, so a seller posting and pulling stock doesn't look
+  like buyers.
+- **Darkmoon** (under Market): the four Darkmoon card decks (Beasts, Portals, Elementals, Warlords): what the
+  eight cards cost on the AH against what the deck sells for after the cut, with profit and margin (hover a
+  deck for every card's price and the trinket it turns in for). Below it, every prize-ticket turn-in at the
+  Faire with what it costs at AH prices and the cost per ticket, cheapest first. A bundle is priced at what
+  buying that many off the listings costs, not the market price times the quantity, and says "not enough
+  listed" when there aren't enough. Click a row to find it on the AH.
 - **Net Worth** (under Portfolio): what you own across your characters on this faction: gold, plus what your
   bags, bank, auctions up and mail on the way would bring, less the AH cut. **Characters** shows a row per
   character (or pick one in the dropdown); **Holdings** shows every item you own, where it is and what it's
@@ -619,7 +649,34 @@ again after each auction house visit. It has a sidebar of pages:
   at (walk to another AH mid-scan and it's dropped, not saved as the wrong market's prices). Click an
   auction (or one on its way by mail) to open its chart. A green check in the Lowest column means your
   auction is the cheapest one listed.
+- **Income** (under Portfolio, `/axt income`): your gold in and out by where it came from (quests, loot,
+  vendors, the Auction House, mail, player trades, repairs, training, flights; anything else is Other) for
+  Today, This week, Last week, 30 days or All time. **Trades** lists every trade with another player: the gold
+  and items each way, what each side was worth at AH prices, and a rating (**Fair**, **Check** when you gave
+  20%+ more or an item had no price, **Lopsided** when you gave 50%+ more and 10g or over); hover a row for the
+  reason. Items you hand over for gold count as a sale in the P&L ("Sold by trade"). **Players** is your own
+  watchlist with a note per player: a trade window with one of them warns you in chat and on screen (add one
+  there, by right-clicking a trade, or `/axt player add Name: why`). **Week** shows this week and last week
+  side by side (weeks start Tuesday); last week's report prints at your first login of a new week (`/axt report
+  off` stops it). Hovering or targeting a player you've traded with shows your dealings with them on their
+  tooltip and in a small panel under the target frame (Alt + drag moves it; `/axt player target off|on|reset`,
+  `/axt player stats off`). Everything stays on your computer.
+- **P&L and Positions**: something you bought and mailed to another of your characters moves to it with what
+  it cost ("Sent to <name>": no loss), and its sale there counts as a flip. Right-click a position (or `/axt pnl
+  use <item> [count]`) to mark something you bought as kept for yourself: it leaves your open positions without
+  counting as a loss (right-click its "kept for yourself" line to undo). A cancelled auction stays in your
+  holdings as mail on the way and its lost deposit shows once as a **Deposit** line (**AH Fees** holds cuts and
+  lost deposits). Gear with a random suffix, part-sold stacks and auctions that ended while you were away are
+  no longer written off while you still have them.
 - **Post from bags**: see above.
+
+**Quick buy** (`/axt quickbuy`): open an item at the auction house, set a cap with `/axt buycap 1g50s`, and press
+your quick-buy key (`/click AXTBuy` in a macro, with the three lines `/axt quickbuy` prints). For stackable
+goods a press opens the game's Buy popup for everything listed at or under your cap and the next press
+confirms it: one purchase step per press, and the key never confirms a total above what it showed you. For
+gear, recipes and other single items a press buys the cheapest buyout at or under your cap. The key waits
+while the Chart's ladder is buying (and the ladder while the key is). `/axt log` shows a copyable log of what
+quick buy and your auction reads did, for tracking down a missed buy.
 
 The button at the top right shows the time to the next full scan and turns into **Full scan ready** when
 you can run one. The terminal runs a full scan by itself when the auction house opens and again every 15
@@ -676,6 +733,9 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax craftwin reset` | profession windows back to their default spot (drag them to move them) |
 | `/ax prices` | where prices come from (your scans, shared history, TSM) and the TSM download tip |
 | `/ax import` | paste a plan |
+| `/axt income` / `/axt report` / `/axt player add <name>: <note>` | the Income page, last week's report, your player watchlist |
+| `/axt gold` (`/axt gold forget <name>`) | your gold on every character and the total |
+| `/axt log` | a copyable log of quick buy and auction reads |
 | anything else | prints the list of commands |
 
 **Key binding**: in the game's Key Bindings, under AddOns > AuctionX: "Cart: Buy all (one step per press)".
