@@ -381,7 +381,7 @@ function UI:Build()
   sell:HookScript("OnLeave", GameTooltip_Hide)
   self.sellButton = sell
 
-  -- AuctionX 3.20.27 (the user's ask): Live Auctions, left of Sell: your auctions up now
+  -- AuctionX 3.20.28 (the user's ask): Live Auctions, left of Sell: your auctions up now
   local live = W.Button(f, "Live Auctions", 92, 20)
   live:SetFrameLevel(top)
   live:SetPoint("RIGHT", sell, "LEFT", -4, 0)

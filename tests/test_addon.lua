@@ -2932,7 +2932,7 @@ do
   C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = realSlots, realInfo
 end
 
--- 3.20.27: bag items the client hasn't loaded yet stay listed; Sell / Undercut prices;
+-- 3.20.28: bag items the client hasn't loaded yet stay listed; Sell / Undercut prices;
 -- a right-click on a bag item at the AH opens its chart
 do
   local T = AX.Terminal

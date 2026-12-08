@@ -11,7 +11,7 @@ local W = FI.Widgets
 local C = FI.colors
 
 local ROW_H = 28
-local SELL_W = 150 -- the Sell and Undercut buttons at the right of each row (3.20.27)
+local SELL_W = 150 -- the Sell and Undercut buttons at the right of each row (3.20.28)
 local NAME_RIGHT = -570 - SELL_W
 local COLS = {
   { key = "q", label = "Qty", r = -500 - SELL_W, dir = -1 },
@@ -58,7 +58,7 @@ local function makeRow(parent)
     end
   end
   r.check:SetScript("OnClick", toggle)
-  -- AuctionX 3.20.27 (the user's ask): Sell posts the row at the lowest listing, Undercut
+  -- AuctionX 3.20.28 (the user's ask): Sell posts the row at the lowest listing, Undercut
   -- 1c under it, for the page's duration; one click = one post (AX.PostCustom: the whole
   -- item where the API allows, else one stack per click). They replaced Custom sell.
   r.cut = W.Button(r, "Undercut", 74, 22)

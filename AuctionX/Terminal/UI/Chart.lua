@@ -961,7 +961,7 @@ function T:OpenSell(id)
   self:SetMode("Sell")
 end
 
--- AuctionX 3.20.27 (the user's ask): with the Auction House open, right-clicking an item
+-- AuctionX 3.20.28 (the user's ask): with the Auction House open, right-clicking an item
 -- in your bags opens its Chart page, the pane on Sell. A hook only: the game's own
 -- right-click (the item into the AH's sell slot) still happens.
 function T.BagRightClick(bag, slot)

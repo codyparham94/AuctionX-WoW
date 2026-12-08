@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.27**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.28**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -404,13 +404,13 @@ the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolut
 0. `AUCTION_MULTISELL_FAILURE` -> `Refused`. `Prune` gives a multisell 2 s per auction left. Installed AH
 addons post the same way (one call per hardware event; the "many at once" comes from a single call's
 quantity), none chains posts on a timer.
-**Sell / Undercut** (3.20.27, replaced the row's Custom sell button): each Post from bags row has **Sell** and
+**Sell / Undercut** (3.20.28, replaced the row's Custom sell button): each Post from bags row has **Sell** and
 **Undercut** (`SELL_W` 150 column at the right) calling `PostTab:SellRow(e, undercut)` = `AX.PostCustom(e.id,
 e.count, PostTab.RowPrice(e, undercut), Duration())` (`RowPrice`: `e.unit`, or `max(1, e.unit - 1)`); enabled with a
 price at the AH. **Custom sell** (3.9.0, Chart page since 3.12.0) is now a right-click on a bag item while the AH is
 open: `hooksecurefunc(C_Container, "UseContainerItem")` -> `ChartTab.BagRightClick(bag, slot)` (right button,
 `FI.ahOpen`, not bound) -> `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`, `T:SetMode("Sell")`
-(a hook: the game's own right-click still runs). `AX.BagItems` (3.20.27) walks bags 0..`AX.LastBag()` (reagent bag
+(a hook: the game's own right-click still runs). `AX.BagItems` (3.20.28) walks bags 0..`AX.LastBag()` (reagent bag
 included) and keeps an item `IsSellItemValid` refuses while `C_Item.IsItemDataCachedByID` is false (asks
 `RequestLoadItemDataByID` once, `P.loading`; `ITEM_DATA_LOAD_RESULT` rebuilds, 0.3 s debounce); AUCTION_HOUSE_SHOW
 rebuilds again 1 s later. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
@@ -523,7 +523,7 @@ shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and set
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
 **Refresh** left of the close X (`UI.refreshButton`: on the Chart page at the AH first `FI.Ladder:Load(ChartTab.itemID)`
-(3.15.0; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`; **Live Auctions** left of Sell (`UI.liveButton`, 3.20.27) = `UI:Show("auctions")`; the update note sits left of them (-250). Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
+(3.15.0; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`; **Live Auctions** left of Sell (`UI.liveButton`, 3.20.28) = `UI:Show("auctions")`; the update note sits left of them (-250). Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
 Portfolio (Post from bags, Auctions, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Item tooltips: the terminal adds NOTHING (its
 "AuctionX ... scanned N ago" block, Terminal/Tooltip.lua with `settings.tooltip`/`tooltipLines`, the Options

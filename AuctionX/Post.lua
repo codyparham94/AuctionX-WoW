@@ -84,7 +84,7 @@ end
 
 -- Items left out because the client hadn't loaded them yet: IsSellItemValid says no
 -- until it has, which dropped items from Post from bags until a few refreshes later
--- (3.20.27). Their data is asked for once and the list rebuilt when it arrives.
+-- (3.20.28). Their data is asked for once and the list rebuilt when it arrives.
 P.loading = {}
 local function NotLoaded(id)
   local C = C_Item
