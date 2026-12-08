@@ -103,7 +103,7 @@ end
 
 -- the last bag: the backpack, the bag slots and (on clients with one) the reagent bag
 function AX.LastBag()
-  return (NUM_BAG_SLOTS or 4) + (NUM_REAGENTBAG_SLOTS or 0)
+  return (NUM_BAG_SLOTS or 4) + (_G.NUM_REAGENTBAG_SLOTS or 0)
 end
 
 -- Everything in the bags that can go on the auction house, grouped by item.
