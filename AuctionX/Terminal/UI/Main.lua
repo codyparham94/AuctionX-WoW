@@ -267,7 +267,7 @@ function UI:Build()
   -- "Update available" in the title bar, left of the close button, when a guildmate
   -- runs a newer AuctionX (Sync.lua); hover for how to update
   local upd = CreateFrame("Frame", nil, f)
-  upd:SetPoint("TOPRIGHT", f, "TOPRIGHT", -100, -3)
+  upd:SetPoint("TOPRIGHT", f, "TOPRIGHT", -250, -3) -- (left of Live Auctions, Sell, Refresh)
   upd:SetSize(170, 16)
   upd:SetFrameLevel(titleBar:GetFrameLevel() + 2)
   local updText = W.Text(upd, 11, C.up)
@@ -380,6 +380,20 @@ function UI:Build()
   end)
   sell:HookScript("OnLeave", GameTooltip_Hide)
   self.sellButton = sell
+
+  -- AuctionX 3.20.27 (the user's ask): Live Auctions, left of Sell: your auctions up now
+  local live = W.Button(f, "Live Auctions", 92, 20)
+  live:SetFrameLevel(top)
+  live:SetPoint("RIGHT", sell, "LEFT", -4, 0)
+  live:SetScript("OnClick", function() UI:Show("auctions") end)
+  live:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Live Auctions")
+    GameTooltip:AddLine("Your auctions up now.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  live:HookScript("OnLeave", GameTooltip_Hide)
+  self.liveButton = live
 
   -- The sidebar, down the left side: which tab to show
   if type(FI.db.sidebarFolded) ~= "table" then FI.db.sidebarFolded = {} end

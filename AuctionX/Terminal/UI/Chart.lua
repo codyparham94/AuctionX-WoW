@@ -961,6 +961,20 @@ function T:OpenSell(id)
   self:SetMode("Sell")
 end
 
+-- AuctionX 3.20.27 (the user's ask): with the Auction House open, right-clicking an item
+-- in your bags opens its Chart page, the pane on Sell. A hook only: the game's own
+-- right-click (the item into the AH's sell slot) still happens.
+function T.BagRightClick(bag, slot)
+  if not FI.ahOpen then return end
+  if GetMouseButtonClicked and GetMouseButtonClicked() ~= "RightButton" then return end
+  local info = C_Container.GetContainerItemInfo(bag, slot)
+  local id = info and info.itemID
+  if id and not info.isBound then T:OpenSell(id) end
+end
+if hooksecurefunc and C_Container and C_Container.UseContainerItem then
+  hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot) T.BagRightClick(bag, slot) end)
+end
+
 -- a depth level clicked while selling: post 1c under it (at it, when it is all yours)
 -- the Undercut price: 1c under the cheapest level with others' listings (levels are
 -- Market Depth's, own counted per level); without levels, 1c under the bag entry's
