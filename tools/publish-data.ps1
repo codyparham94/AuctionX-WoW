@@ -62,8 +62,9 @@ try {
   $ver = $zip.BaseName.Substring("AuctionX_Data-".Length)
   Write-Log "$msg ($([math]::Round($zip.Length / 1MB, 2)) MB zipped)"
 
-  & $gh release view $tag -R $gh_repo --json tagName 2>$null | Out-Null
-  if ($LASTEXITCODE -ne 0) {
+  $tags = & $gh release list -R $gh_repo --limit 200 --json tagName --jq ".[].tagName"
+  if ($LASTEXITCODE -ne 0) { throw "could not list releases (is gh signed in?)" }
+  if ($tags -notcontains $tag) {
     & $gh release create $tag -R $gh_repo --prerelease --latest=false --title "AuctionX Data (price history pack)" `
       --notes "The AuctionX Data pack: the last 30 days of auction house prices for WoW Forever US, RP-PvP, Alliance. Updated twice a day. Unzip into Interface\AddOns next to AuctionX, or install AuctionX Data from CurseForge."
     if ($LASTEXITCODE -ne 0) { throw "could not create the $tag release" }
