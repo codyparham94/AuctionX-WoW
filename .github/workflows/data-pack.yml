@@ -1,0 +1,36 @@
+# The AuctionX Data pack (shared 30-day price history). tools/publish-data.ps1 on the PC that holds
+# the price database uploads AuctionX_Data-<version>.zip to the rolling "data-pack" pre-release and
+# starts this workflow, which uploads the same zip to the "AuctionX Data" CurseForge project.
+# Needs the CF_API_KEY secret and the CF_DATA_PROJECT_ID repository variable (skips CurseForge without it).
+name: Data pack
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Pack version (AuctionX_Data-<version>.zip on the data-pack release)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  curseforge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Upload to CurseForge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ inputs.version }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          CF_PROJECT_ID: ${{ vars.CF_DATA_PROJECT_ID }}
+        run: |
+          if [ -z "$CF_PROJECT_ID" ]; then
+            echo "CF_DATA_PROJECT_ID not set: skipping CurseForge upload"
+            exit 0
+          fi
+          zip="AuctionX_Data-$V.zip"
+          gh release download data-pack -p "$zip"
+          unzip -q "$zip" AuctionX_Data/AuctionX_Data.toc -d pack
+          NOTES="Price history for AuctionX: the last 30 days of WoW Forever US, RP-PvP, Alliance, as of $V UTC." \
+            bash tools/curseforge_upload.sh "$zip" "$V" pack/AuctionX_Data/AuctionX_Data.toc "AuctionX Data $V"

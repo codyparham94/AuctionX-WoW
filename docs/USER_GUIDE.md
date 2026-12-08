@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.25**.
+covers every feature of version **3.20.26**.
 
 Contents
 
@@ -53,6 +53,15 @@ updated. Every new version goes to CurseForge automatically. To install by hand 
 2. Start the game, and make sure AuctionX is ticked in the AddOns list on the character screen.
 3. Type `/ax` in game. The AuctionX window opens.
 
+**Recommended: AuctionX Data.** A separate small addon on CurseForge (search for **AuctionX Data**) with the
+last 30 days of auction house prices, quantities and units sold for WoW Forever US, RP-PvP, Alliance. It is
+updated twice a day. Install it next to AuctionX and your charts, usual prices, sold counts and Timed Trades
+start with a month of history instead of empty. Your own scans always come first; the pack fills in the rest,
+and TSM still fills whatever is left. AuctionX loads the pack only when it needs it, and not at all when you
+run the shared price database yourself. Manual install: download `AuctionX_Data-<version>.zip` from the
+`data-pack` release on GitHub and unzip it into `AddOns\` so that you have `AddOns\AuctionX_Data\AuctionX_Data.toc`.
+It is only for that realm and faction; elsewhere it does nothing.
+
 **Recommended: TradeSkillMaster and the TSM desktop app.** AuctionX works on its own: it prices everything
 from your own scans. Those only know what you have scanned, though, so we suggest installing the free
 **TradeSkillMaster** addon *and* the **TSM desktop app** (get both at https://tradeskillmaster.com/install).
@@ -99,7 +108,8 @@ under 2 hours old. Older than that, and TSM is installed, TSM's lowest buyout is
 **T** or **TSM** in the tables; it has no ladder, so unit counts show "?"). With no TSM, the older scan is used.
 
 **Where prices come from.** Your own data first, TSM second. "Your own data" is your scans plus, if you
-have it, the shared price history addon (`AuctionX_History`, made by the optional off-game sync tools).
+have it, the shared price history addon (`AuctionX_History`, made by the optional off-game sync tools), or else
+the **AuctionX Data** pack from CurseForge (section 2).
 TSM fills in only for items you have no history of.
 
 **Usual price.** What the item normally costs. In order of preference: the median of the lowest price over
@@ -824,6 +834,9 @@ auction house; they only read files the game already wrote.
   web request outside the game, so it cannot trip the auction house's limits. Blizzard only allows its data to
   be kept 30 days, so these snapshots are deleted after that; your own scans are kept. The database also
   keeps a price per item per hour for 8 days, which feeds **Timed Trades** (section 7.2b).
+- **Publishing the AuctionX Data pack** (database PC): `tools\publish-data.ps1 -Install` publishes the pack
+  (section 2) at 6 AM and 6 PM: the last 30 days of the database, with prices, quantities and units sold only.
+  No character names, gold or PC details are in it, and scan times are rounded to 6-hour blocks.
 - **Updater** (`tools/update.ps1`): installs the latest release if it is newer.
 
 ## 16. Troubleshooting and FAQ

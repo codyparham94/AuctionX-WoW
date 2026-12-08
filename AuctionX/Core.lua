@@ -97,12 +97,33 @@ function AX.Decode(s)
   return out
 end
 
+-- The shared price history: the AuctionX_History addon axparse.py writes on PCs that run the
+-- sync (both PCs' scans), else the AuctionX Data pack (AuctionX_Data, a 30-day export of that
+-- database that players get from CurseForge). The pack is LoadOnDemand, so it's only loaded
+-- (once, on first use) when there is no AuctionX_History. nil when neither is installed.
+-- Both have the same format; your own scans still come first wherever they're read with it.
+AX.packTried = false -- LoadAddOn("AuctionX_Data") is tried once
+function AX.HistoryData()
+  local h = _G.AuctionX_History
+  if h then
+    return h
+  end
+  if _G.AuctionX_Data == nil and not AX.packTried then
+    AX.packTried = true
+    local load = (C_AddOns and C_AddOns.LoadAddOn) or _G.LoadAddOn
+    if load then
+      pcall(load, "AuctionX_Data")
+    end
+  end
+  return _G.AuctionX_Data
+end
+
 -- History from the shared price database (both PCs), written by axparse.py into the
 -- AuctionX_History addon: per item "dt,min,qty,median;..." in base 36, dt = seconds
 -- since the previous point. Decoded on first use: { { t, min, qty, median }, ... }.
 local histCache = {}
 function AX.HistoryPoints(id)
-  local h = _G.AuctionX_History
+  local h = AX.HistoryData()
   local house = h and h.houses and h.houses[AX.HouseKey()]
   local s = house and house[id]
   if not s then
@@ -157,7 +178,7 @@ end
 -- perDay (over the last 7 days' hours with data; nil under 12 h) }, or nil
 -- without sales data for this realm (no shared history, or an old one).
 function AX.Sold(id, now)
-  local h = _G.AuctionX_History
+  local h = AX.HistoryData()
   local house = h and h.sold and h.sold[AX.HouseKey()]
   if not (house and house.s and house.c) then
     return nil
@@ -598,6 +619,7 @@ AX.On("ADDON_LOADED", function(name)
     db.settings.watchRecipes = true
   end
   AX.db = db
+  AX.HistoryData() -- loads the AuctionX Data pack now (when it's the one we use), not mid-click
 end)
 
 -- One-time tip when TradeSkillMaster is missing, or installed without its

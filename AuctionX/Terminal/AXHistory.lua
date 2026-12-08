@@ -46,7 +46,7 @@ local function collect(sinceScan)
       list[#list + 1] = { t, mn, q or 0 }
     end
   end
-  local h = _G.AuctionX_History
+  local h = AX.HistoryData()
   local house = h and h.houses and AX.HouseKey and h.houses[AX.HouseKey()]
   local histT = h and h.t
   if house and histT ~= FI.db.axHistoryT then

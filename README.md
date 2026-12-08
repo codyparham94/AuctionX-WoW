@@ -20,6 +20,11 @@ By hand:
 2. Optional, for the desktop window: download `AuctionX.exe` from the
    [latest release](https://github.com/codyparham94/AuctionX-WoW/releases/latest) (see `app/README.md`).
 
+Recommended (optional): **AuctionX Data** from CurseForge (or `AuctionX_Data-<version>.zip` from the
+[data-pack release](https://github.com/codyparham94/AuctionX-WoW/releases/tag/data-pack)), the last 30 days of
+auction house prices for WoW Forever US, RP-PvP, Alliance, updated twice a day. AuctionX loads it when present.
+The database PC publishes it with `tools\publish-data.ps1 -Install` (see the user guide, section 15).
+
 Recommended (optional): the free **TradeSkillMaster** addon *and* the **TSM desktop app**
 (https://tradeskillmaster.com/install). AuctionX prices from your own scans first; TSM fills in items you
 haven't scanned and adds region sale rates. If TSM or its app's prices are missing, the addon shows a

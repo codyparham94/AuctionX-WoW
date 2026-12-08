@@ -583,6 +583,29 @@ do
   AuctionX_History, TSM_API = nil, nil
   advance(61)
   eq(AX.Usual(7778), nil, "history gone: nothing")
+  -- the AuctionX Data pack (same format, global AuctionX_Data) stands in when there is no
+  -- AuctionX_History; it's loaded on demand, once
+  local loads = 0
+  _G.C_AddOns = _G.C_AddOns or {}
+  local oldLoad = C_AddOns.LoadAddOn
+  C_AddOns.LoadAddOn = function(name)
+    loads = loads + 1
+    if name == "AuctionX_Data" then
+      AuctionX_Data = { t = 43, houses = { [AX.HouseKey()] = { [7778] = table.concat(pts, ";") } } }
+    end
+    return true
+  end
+  AX.packTried = false
+  advance(61)
+  eq(AX.Usual(7778), 330, "pack median when there's no AuctionX_History")
+  eq(loads, 1, "pack loaded on demand")
+  AuctionX_History = { t = 44, houses = { [AX.HouseKey()] = {} } }
+  eq(AX.HistoryData().t, 44, "AuctionX_History wins over the pack")
+  AuctionX_History = nil
+  AX.HistoryData()
+  eq(loads, 1, "pack loaded once")
+  AuctionX_Data, C_AddOns.LoadAddOn = nil, oldLoad
+  advance(61)
 end
 -- units sold, counted from Blizzard API snapshots (AuctionX_History.sold): yesterday in local time,
 -- last 24 h, a 7-day rate; partial or estimated days are estimates; no data -> per-day fallback
