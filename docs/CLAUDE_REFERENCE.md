@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.25**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.26**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -163,6 +163,11 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 `dbnumauctions`, `dbregionmarketavg`, `dbregionsoldperday`, `dbregionsalerate`, `dbhistorical`.
 `AuctionMasterDB.global.scan.data.lastScan` (throttle only). BootyBay Broker is no longer read by the addon
 (2.8.1, user does not run it); the desktop app (`app/data.go`) still reads its SavedVariables if present.
+Read it only through `AX.HistoryData()` (Core.lua): `_G.AuctionX_History` when present, else the AuctionX Data
+pack `_G.AuctionX_Data` (same format, plus `realm`, `days`; addon `AuctionX_Data`, `## LoadOnDemand: 1`,
+`## Dependencies: AuctionX`, loaded once with `C_AddOns.LoadAddOn` from the ADDON_LOADED handler; `AX.packTried`).
+Callers: Core `AX.HistoryPoints`/`AX.Sold`, Crafts `Sync`/`AX.PriceSources`, Timed `FromHistory`/`T.Rows`,
+Terminal/AXHistory `collect`. Own scans still come first in each; TSM stays the fallback.
 `_G.AuctionX_History` (generated addon, optional dep): `{v, t, timed={[house]={s, a, i}}, houses={[house]={[id]="dt,min,qty,med;..." base36}}}`.
 `timed` (3.13.0, Timed Trades): `s` = first UTC hour index (t // 3600) of the last 7 days, `a` = listings
 (auction count) per hour from `s` on, base 36, comma separated, empty = no count; `i[id]` = "hourGap,price,qty;..."
@@ -956,6 +961,19 @@ start A-Z); `missing` rows always last; nil values last.
   `S<mkt>:<qty>:<mkt>:1`, never written to `latest` (`_store_scan(latest=False)`); an item-day already
   covered by a non-import scan is skipped. They feed `daily`, `history_points`/`AuctionX_History` and the
   7-day usual in `export`. Its "market price" = average of the cheapest 15 %, slightly above our min.
+- **AuctionX Data pack** (3.20.26): `pack_lua`/`write_pack(db, folder)` (`--pack FOLDER`, read-only db,
+  then exit) -> `FOLDER/AuctionX_Data/{AuctionX_Data.toc, Data.lua}` + `AuctionX_Data-<ver>.zip`, ver =
+  `pack_version` = UTC `YYYY.MM.DD.HHMM`. Same text as `history_lua(name=PACK_ADDON, houses=PACK_HOUSES)`
+  (`Alliance-18` only), `history_points(recent=PACK_RECENT 7 d, daily=PACK_DAYS 30 d, weekly=0, slot_all=True)`:
+  every scan kind in `HIST_SLOT` (6 h) points at the slot START (no scan times leak, never after a later scan),
+  then daily points; `timed`/`sold` filtered to the house. `PACK_MAX` 5 MB: drops recent days until it fits
+  (~5 MB / 1.5 MB zipped, 7.3k items, Dec 2026). No chars/gold/PCs. **tools/publish-data.ps1** (`-Install`
+  registers task "AuctionX Data publish" 6 AM + 6 PM on the database PC, `-Remove`; log `data/publish.log`):
+  `--pack` into %TEMP%, uploads the zip to the rolling GitHub pre-release `data-pack` (`--latest=false`, older
+  zips deleted; `tools/update.ps1` uses /releases/latest so it never sees it), then `gh workflow run
+  data-pack.yml -f version=<ver>`: `.github/workflows/data-pack.yml` downloads the zip and runs
+  `curseforge_upload.sh <zip> <ver> <pack toc> "AuctionX Data <ver>"` to project `vars.CF_DATA_PROJECT_ID`
+  (skipped while unset). `curseforge_upload.sh` args 3/4 (toc, display name) and env `NOTES` are optional.
 - **tools/install-sync.ps1** (`-Role Server|Client`, `-Server` required for Client, `-Remove`) registers the "AuctionX Sync" logon task;
   **axsync-client.ps1** (`-Server` mandatory, `-Wow`, `-Once`) uploads `AuctionX.lua` after each save, downloads History when newer, 15 s poll.
 - **tools/update.ps1**: installs the latest GitHub release if newer (skips a junctioned dev install).

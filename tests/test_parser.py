@@ -113,6 +113,22 @@ def main():
         assert ax.b36(0) == "0" and ax.b36(1295) == "zz"
         assert ax.write_history(db, [d]) > 0
         assert os.path.exists(os.path.join(d, "AuctionX_History", "AuctionX_History.toc"))
+        # AuctionX Data pack: one house, last 30 days, scans in 6-hour slots, no character data
+        pack = ax.pack_lua(db, T0 + 5 * 3600)
+        assert pack.count("AuctionX_Data = { v = 1") == 1 and '["Alliance-18"]' in pack and "Tester" not in pack
+        assert ax.pack_lua(db, T0 + 5 * 3600, houses=("Horde-1",)).count('[2771]="') == 0
+        pp = ax.history_points(db, "Alliance-18", T0 + 5 * 3600, recent=ax.PACK_RECENT,
+                               daily=ax.PACK_DAYS * 86400, weekly=0, slot_all=True)[2771]
+        assert all(p[0] % ax.HIST_SLOT == 0 or p[0] % 86400 == 43200 for p in pp), pp  # no scan times
+        assert pp[0][0] >= T0 + 5 * 3600 - 31 * 86400, pp  # the 10-day-old scan is a daily point, nothing older
+        ver, size = ax.write_pack(db, d, T0)
+        assert size > 0 and ver == ax.pack_version(T0)
+        with open(os.path.join(d, "AuctionX_Data", "AuctionX_Data.toc"), encoding="utf-8") as f:
+            toc = f.read()
+        assert "## LoadOnDemand: 1" in toc and "## Version: %s" % ver in toc
+        import zipfile
+        with zipfile.ZipFile(os.path.join(d, "AuctionX_Data-%s.zip" % ver)) as z:
+            assert sorted(z.namelist()) == ["AuctionX_Data/AuctionX_Data.toc", "AuctionX_Data/Data.lua"]
         # other addon's history import: SV history + its data pack; own item-days win; re-running adds nothing
         gsv = os.path.join(d, "WTF", "Account", "A", "SavedVariables", "Market.lua")
         pack = os.path.join(d, "Interface", "AddOns", "MarketData_X", "Data.lua")

@@ -184,7 +184,7 @@ local SAME_SCAN = 600 -- a history point this close to one of our scans is that 
 -- Resets the cache when the scans or the history addon changed.
 local function Sync(now)
   local scans = AX.House().scans
-  local h = _G.AuctionX_History
+  local h = AX.HistoryData()
   local key = #scans .. ":" .. (scans[#scans] and scans[#scans].t or 0) .. ":" .. tostring(h and h.t or 0)
   if hist.key ~= key then
     hist.key, hist.usual, hist.gone, hist.mins, hist.fulls = key, {}, {}, {}, nil
@@ -344,7 +344,7 @@ function AX.PriceSources()
       end
     end
   end
-  local h = _G.AuctionX_History
+  local h = AX.HistoryData()
   local house = h and h.houses and h.houses[AX.HouseKey()]
   return { tsm = tsm, history = house ~= nil, historyT = house and h.t or nil }
 end

@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# Upload a release zip to CurseForge. Called by .github/workflows/release.yml.
-# Usage: curseforge_upload.sh <zip> <version>   (env: CF_API_KEY, CF_PROJECT_ID, GH_TOKEN)
+# Upload a zip to CurseForge. Called by .github/workflows/release.yml (AuctionX) and
+# .github/workflows/data-pack.yml (the AuctionX Data pack).
+# Usage: curseforge_upload.sh <zip> <version> [toc] [display name]
+#   toc: the .toc whose "## Interface" picks the game versions (default AuctionX/AuctionX.toc)
+#   env: CF_API_KEY, CF_PROJECT_ID, GH_TOKEN; NOTES = changelog (default: the v<version> GitHub release notes)
 set -euo pipefail
 zip=$1
 ver=$2
+toc=${3:-AuctionX/AuctionX.toc}
+title=${4:-AuctionX $ver}
 api=https://wow.curseforge.com/api
 forever_type=88568 # "WoW Forever" game version type on CurseForge
 
@@ -12,7 +17,7 @@ if [ -z "${CF_API_KEY:-}" ]; then
   exit 0
 fi
 
-interfaces=$(sed -n 's/^## Interface: *//p' AuctionX/AuctionX.toc | tr -d '\r' | tr ',' ' ')
+interfaces=$(sed -n 's/^## Interface: *//p' "$toc" | tr -d '\r' | tr ',' ' ')
 names=$(for i in $interfaces; do
   i=$(printf '%06d' "$i") # 16001 -> 016001 -> 1.60.1
   echo "$((10#${i:0:2})).$((10#${i:2:2})).$((10#${i:4:2}))"
@@ -26,9 +31,10 @@ if [ "$ids" = "[]" ]; then
 fi
 echo "Interfaces: $interfaces -> CurseForge names $names -> game version ids $ids"
 
-notes=$(gh release view "v$ver" --json body --jq .body 2>/dev/null || true)
-[ -n "$notes" ] || notes="AuctionX $ver"
-meta=$(jq -nc --arg c "$notes" --arg d "AuctionX $ver" --argjson g "$ids" \
+notes=${NOTES:-}
+[ -n "$notes" ] || notes=$(gh release view "v$ver" --json body --jq .body 2>/dev/null || true)
+[ -n "$notes" ] || notes="$title"
+meta=$(jq -nc --arg c "$notes" --arg d "$title" --argjson g "$ids" \
   '{changelog: $c, changelogType: "markdown", displayName: $d, gameVersions: $g, releaseType: "release"}')
 
 curl -sSf -H "X-Api-Token: $CF_API_KEY" \
