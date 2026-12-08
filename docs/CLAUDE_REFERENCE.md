@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.26**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.27**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -683,11 +683,17 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
     Bank copy (`L:SnapshotBank`, `realm.bank[who]`): changes while open set `L.bankDirty` and debounce 0.5 s;
     `BANKFRAME_CLOSED` copies a pending change at once (3.20.0: items taken out right before closing stayed in
     the copy and Net Worth counted them in bank and bags).
-  - UI/Gains.lua (`FI.GainsTab`, sidebar Money > Gains, 2026-12-07): every open position from `P:Gains` over
-    all `P:Characters()` (the Net Worth "Unrealized gains" box shows the top few of the same list; never compute
-    gains separately). Columns Makes / holds, From (materials, or "bought"), Character, Units, Cost, Worth now,
-    Gain, Gain %; sortable, search, Show = All / Crafts / Bought (`settings.gainsKind`). Product icon/chart via
-    `L:PriceByName(product[1])`. Redraws on `FI_LEDGER_CHANGED`, scans, market change. `L:Data(who)` and `L:Summary(since, who)` take a character.
+  - UI/Gains.lua (`FI.GainsTab`, sidebar Money > Gains; reworked 2026-12-08 into a ledger of every flip and craft):
+    `T.Data(since)` = `L:Positions(since, who)` for every character in `FI:Market("home").ledger`, open and closed,
+    minus `L.SentOnly(g)` (mailed off whole: the receiver carries it, so no double count); `T.Row(g, who)` makes a
+    row: `state` sold / part / open / used (`L.UsedOnly`) / lost (written off), `cost`, `proceeds`, `worth`
+    (`openValue`, open only), `realized` (`g.realized`), `unrealized` (`g.unrealized`, open only), `profit` = sum,
+    `pct` = profit / cost. Never compute P&L here: everything comes off the position. Columns Date, Status,
+    Made / bought (+ "from <mats>" line), Character, Cost, Sold for, Held worth, Profit, %; filters Show All /
+    Crafts / Flips (`settings.gainsKind`), Status All / Sold / Open (`gainsStatus`), period = `FI.PnLTab.PERIODS`
+    (`gainsPeriod`, default All time), search; summary + tooltip totals (realized, unrealized, wins/losses, best,
+    worst). Product id via `L:PriceByName(product[1])`, cached on the row. `L.UsedOnly` / `L.SentOnly` live in
+    Ledger.lua (UI/Positions.lua uses them too). Redraws on `FI_LEDGER_CHANGED`, scans, market change. `L:Data(who)` and `L:Summary(since, who)` take a character.
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
