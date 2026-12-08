@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.26**.
+covers every feature of version **3.20.27**.
 
 Contents
 
@@ -654,12 +654,15 @@ again after each auction house visit. It has a sidebar of pages:
   isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.20.0 logging out no
   longer saves it as 0). The bank is the copy from your last visit; since 3.20.0 something you take out just before walking
   away is no longer left in it.
-- **Gains** (under Money, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
-  craft or purchase you haven't sold yet, on all your characters: what it makes (or holds), the materials it
-  came from, what it cost you, what it's worth now after the AH cut, and the gain in gold and percent. Click a
-  column heading to sort (biggest gain first by default), pick **Show: Crafts** to see only your crafts, or
-  search by item or character. Hover a row for the full materials list and what's still held; click it for
-  the item's chart. Once a position sells it leaves this page and shows under P&L > Positions.
+- **Gains** (under Money, below Net Worth): a ledger of every flip and craft you've made, on all your
+  characters, from the first one AuctionX recorded. Each row is one trade: when, whether it's sold, still open
+  or part sold, what you made (or bought) and the materials it came from, which character, what it cost, what
+  it sold for after the AH cut, what's still held and its worth today, and the profit or loss in gold and
+  percent. A craft's cost includes your own materials at their market price. Sort by any column (newest first
+  by default), pick **Show: Crafts** or **Flips**, **Status: Sold** or **Open**, a period (all time by
+  default), or search by item or character. The line at the top adds up the rows shown; hover it for the
+  split, wins and losses, and the best and worst trade. Hover a row for the full materials list, the AH cut,
+  deposits lost and what's still held; click it for the item's chart. P&L > Positions shows each step.
 - **Bank** (under Money, below Gold): what every character keeps in the bank, grouped by character (pick
   one in the dropdown, or click a character's heading row). Each item shows how many you have, its value each and
   in all (after the AH cut, the same value Net Worth counts), today's market price, how its usual price moved over

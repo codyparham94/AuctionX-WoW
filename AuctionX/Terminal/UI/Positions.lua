@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-08 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: Positions (inside the P&L tab)
 -- Every chain from buying to selling, like a broker's trade history: what you
 -- bought and at what price, what you crafted or disenchanted it into, what you sold
@@ -32,13 +32,8 @@ end
 local function setColor(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 local function each(total, n) return FI.Coins(math.floor(total / math.max(1, n) + 0.5)) end
 local function key(g) return g.opened .. "|" .. g.name end
-local function usedOnly(g)
-  return g.status == "closed" and (g.usedCost or 0) > 0 and (g.proceeds or 0) == 0 and (g.soldCost or 0) == 0
-end
--- closed by mailing it all to another of your characters (it goes on there)
-local function sentOnly(g)
-  return g.status == "closed" and (g.sentCost or 0) > 0 and (g.usedCost or 0) == 0 and (g.proceeds or 0) == 0 and (g.soldCost or 0) == 0
-end
+-- (AuctionX: in Ledger.lua, shared with the Gains page)
+local usedOnly, sentOnly = FI.Ledger.UsedOnly, FI.Ledger.SentOnly
 local function closedLabel(g) return usedOnly(g) and "Used" or (sentOnly(g) and "Sent" or "Closed") end
 
 -- what one step says (plain labels: the money columns carry the green and red)
