@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.27**.
+covers every feature of version **3.20.28**.
 
 Contents
 
@@ -544,7 +544,12 @@ clicks too. (Where the game lets an addon post on a timer, the button reads **Po
 everything, one every 2 seconds; click **Stop** to stop. AuctionX tries that once and remembers if your game
 says no.)
 
-**Custom sell.** Each row has a **Custom sell** button on the right. It opens that item's **Chart** page with
+**Sell and Undercut.** Each row has two buttons on the right: **Sell** posts it at the lowest listing, **Undercut**
+1 copper under it, for the duration picked at the top (hover either for the price). Stackable goods and gear that
+doesn't stack go up in one click; an item in several partial stacks one stack per click. Items the game hadn't
+loaded yet no longer drop off the list until a few refreshes later, and the reagent bag counts too.
+
+**Custom sell.** With the auction house open, right-click an item in your bags to open its **Chart** page with
 its **Buy / Sell** pane switched to **Sell**, so you see the price history, the listings and your post together.
 Type the quantity (**Max** for everything you have) and the price each (like `1g 20s 5c`, `35s` or `1.5` for
 gold; **Lowest** puts back the lowest listing, **Undercut** sets it 1 copper under the cheapest listing that
@@ -574,7 +579,8 @@ every page: the market pages below and AuctionX's own (crafting profit, favorite
 the cart, raid items, vendor flips, gold and inventory; see section 7). `/ax` opens it on the last AuctionX
 page you used, anywhere. **Refresh** (next to the close button) pulls in
 AuctionX's newest prices, reads your auctions again and redraws the page; on the Chart page at the auction house
-it also loads the item's live listings. The terminal starts with all of
+it also loads the item's live listings. **Live Auctions** beside it opens the Auctions page (your auctions up
+now). The terminal starts with all of
 AuctionX's price history (your scans and the shared history), added a little at a time after you log in and
 again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
@@ -603,7 +609,7 @@ again after each auction house visit. It has a sidebar of pages:
   right-click to post under it. **Buy** in the pane: type a quantity and it buys at market, the cheapest
   listings first. It shows the total, the average and highest price and how that compares to usual, and
   **Buy** buys that many (two clicks again). **Sell** in the pane: quantity, price each (or click a Market Depth price
-  to sell just under it), duration, then **Post**, the same as **Custom sell** in Post from bags. When the window
+  to sell just under it), duration, then **Post**, the same as right-clicking the item in your bags. When the window
   is short, Market Depth shows fewer price levels so the pane always fits. Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
   **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Each is a plain number when it comes from real sales and a grey number when it is estimated (from your scans, when there is no sales data). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows

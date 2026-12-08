@@ -82,10 +82,34 @@ local function IsCommodity(loc, stack)
   return (stack or 1) > 1
 end
 
+-- Items left out because the client hadn't loaded them yet: IsSellItemValid says no
+-- until it has, which dropped items from Post from bags until a few refreshes later
+-- (3.20.28). Their data is asked for once and the list rebuilt when it arrives.
+P.loading = {}
+local function NotLoaded(id)
+  local C = C_Item
+  if not (C and C.IsItemDataCachedByID) then
+    return false
+  end
+  if C.IsItemDataCachedByID(id) then
+    return false
+  end
+  if not P.loading[id] and C.RequestLoadItemDataByID then
+    P.loading[id] = true
+    C.RequestLoadItemDataByID(id)
+  end
+  return true
+end
+
+-- the last bag: the backpack, the bag slots and (on clients with one) the reagent bag
+function AX.LastBag()
+  return (NUM_BAG_SLOTS or 4) + (_G.NUM_REAGENTBAG_SLOTS or 0)
+end
+
 -- Everything in the bags that can go on the auction house, grouped by item.
 function AX.BagItems()
   local byId, list = {}, {}
-  for bag = 0, NUM_BAG_SLOTS or 4 do
+  for bag = 0, AX.LastBag() do
     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       local id = info and info.itemID
@@ -94,6 +118,10 @@ function AX.BagItems()
         local ok, valid = true, true
         if loc and C_AuctionHouse.IsSellItemValid then
           ok, valid = pcall(C_AuctionHouse.IsSellItemValid, loc, false)
+        end
+        -- (not loaded yet: kept for now, checked again once it is)
+        if ok and not valid and NotLoaded(id) then
+          valid = true
         end
         if not ok or valid then
           local e = byId[id]
@@ -596,6 +624,29 @@ AX.On("AUCTION_HOUSE_SHOW", function()
   wipe(inflight)
   P.confirm, P.batch, P.pending = nil, false, nil
   P.Rebuild()
+  -- the game can still be setting the AH up at SHOW (sell checks and commodity status
+  -- not answering yet): one more look a moment later, so the list is right the first time
+  C_Timer.After(1, function()
+    if AtAH() then
+      P.Rebuild()
+    end
+  end)
 end)
 AX.On("BAG_UPDATE_DELAYED", Settle)
+-- an item the list was waiting on has loaded: list it properly (one rebuild per burst)
+local reloadQueued = false
+AX.On("ITEM_DATA_LOAD_RESULT", function(id)
+  if not (id and P.loading[id]) then
+    return
+  end
+  P.loading[id] = nil
+  if reloadQueued then
+    return
+  end
+  reloadQueued = true
+  C_Timer.After(0.3, function()
+    reloadQueued = false
+    Settle()
+  end)
+end)
 AX.On("AUCTION_HOUSE_AUCTION_CREATED", Created)
