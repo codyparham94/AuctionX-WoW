@@ -254,7 +254,7 @@ end
 -- The shared database's hourly prices for this house, decoded once per History.lua.
 local decoded
 local function FromHistory()
-  local h = _G.AuctionX_History
+  local h = AX.HistoryData()
   local td = h and h.timed and h.timed[AX.HouseKey()]
   if not td then
     return nil
@@ -308,7 +308,7 @@ local result
 function T.Rows(now)
   now = now or time()
   local data = FromHistory()
-  local key = data and ("db" .. _G.AuctionX_History.t) or "scans"
+  local key = data and ("db" .. AX.HistoryData().t) or "scans"
   if result and result.key == key and now - result.at < T.REUSE then
     return result.rows, result.info
   end
