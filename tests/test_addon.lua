@@ -2932,7 +2932,7 @@ do
   C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = realSlots, realInfo
 end
 
--- Gains page (Terminal/UI/Gains.lua): open positions in full, mats and product kept apart
+-- Gains page (Terminal/UI/Gains.lua): every flip and craft, mats and product kept apart
 do
   local T = AX.Terminal
   eq(type(T.GainsTab), "table", "Gains page module")
@@ -2975,6 +2975,27 @@ do
   end
   eq(p ~= nil and #p.mats, 2, "Gains passes the materials on")
   eq(p.product[1], "Arcanite Bar", "and the product")
+  -- the Gains page: every position, sold ones too
+  local entries = markets.ledger.Tester.entries
+  entries[#entries + 1] = { t = t0 + 4, k = "sale", i = "Arcanite Bar", q = 1, g = 200000, f = 10000, v = 2 }
+  local rows = T.GainsTab.Data(0)
+  local craftRow, flipRow
+  for _, d in ipairs(rows) do
+    if d.who == "Tester" and d.crafted then
+      craftRow = d
+    end
+    if d.who == "Tester" and not d.crafted then
+      flipRow = d
+    end
+  end
+  eq(craftRow ~= nil, true, "the sold craft is on the Gains page")
+  eq(craftRow.proceeds, 190000, "sold for, after the AH cut")
+  eq(craftRow.realized, 130000, "made on the bar: 190000 less 60000 of materials")
+  eq(craftRow.productText, "Arcanite Bar", "what it made")
+  eq(craftRow.matsText, "from Arcane Crystal, Thorium Bar", "from what")
+  eq(flipRow ~= nil and flipRow.state, "open", "the unsold buy is open")
+  eq(flipRow.productText, "Mithril Bar", "a buy holds what it bought")
+  eq(T.Ledger.SentOnly({ status = "closed", sentCost = 5, proceeds = 0, soldCost = 0 }), true, "mailed off whole")
   markets.ledger.Tester = saved
   T.Realm = realRealm
 end
