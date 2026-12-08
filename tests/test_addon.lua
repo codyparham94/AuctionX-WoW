@@ -2932,6 +2932,62 @@ do
   C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = realSlots, realInfo
 end
 
+-- 3.20.28: bag items the client hasn't loaded yet stay listed; Sell / Undercut prices;
+-- a right-click on a bag item at the AH opens its chart
+do
+  local T = AX.Terminal
+  local realValid = C_AuctionHouse.IsSellItemValid
+  local realCached, realLoad = C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID
+  local asked = {}
+  local realLoc = ItemLocation
+  ItemLocation = {
+    CreateFromBagAndSlot = function()
+      return {}
+    end,
+  }
+  C_AuctionHouse.IsSellItemValid = function()
+    return false
+  end
+  C_Item.IsItemDataCachedByID = function()
+    return false
+  end
+  C_Item.RequestLoadItemDataByID = function(id)
+    asked[#asked + 1] = id
+  end
+  AX.Post.loading = {}
+  local items = AX.BagItems()
+  eq(#items, 1, "not loaded yet: still listed")
+  eq(asked[1], 2771, "its data asked for")
+  AX.BagItems()
+  eq(#asked, 1, "asked once")
+  C_Item.IsItemDataCachedByID = function()
+    return true
+  end
+  eq(#AX.BagItems(), 0, "loaded and not sellable: left out")
+  C_AuctionHouse.IsSellItemValid, C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = realValid, realCached, realLoad
+  ItemLocation = realLoc
+  AX.Post.loading = {}
+  eq(AX.LastBag() >= 4, true, "bags 0-4 at least")
+  local PT = T.PostTab
+  eq(PT.RowPrice({ unit = 499 }, false), 499, "Sell at the lowest listing")
+  eq(PT.RowPrice({ unit = 499 }, true), 498, "Undercut 1c under it")
+  eq(PT.RowPrice({ unit = 1 }, true), 1, "never under 1c")
+  eq(PT.RowPrice({}, false), nil, "no price, no post")
+  local CT = T.ChartTab
+  local realOpen, opened = CT.OpenSell, nil
+  CT.OpenSell = function(_, id)
+    opened = id
+  end
+  local wasOpen = T.ahOpen
+  T.ahOpen = false
+  CT.BagRightClick(0, 1)
+  eq(opened, nil, "AH closed: nothing")
+  T.ahOpen = true
+  CT.BagRightClick(0, 1)
+  eq(opened, 2771, "AH open: the item's chart")
+  T.ahOpen, CT.OpenSell = wasOpen, realOpen
+end
+
 -- Gains page (Terminal/UI/Gains.lua): every flip and craft, mats and product kept apart
 do
   local T = AX.Terminal
