@@ -70,8 +70,79 @@ local function collect(sinceScan)
   return out, histT, newest
 end
 
+-- AuctionX 3.20.25: AuctionX's own full scans (Scan.lua, in AuctionXDB) count as scans of
+-- this market, so the header doesn't say "Scanned never · 0 scans" on an install that
+-- only ever scanned that way. One within SAME_SCAN of a scan already counted is the same
+-- scan read twice (the terminal and the core both read every full scan), so it isn't
+-- counted again. Counted ones are kept in db.axCountedT (scan time -> true). The first
+-- time, the stored scans are counted only when the market has no scans of its own: an
+-- older install already counted them when the terminal read them.
+I.SAME_SCAN = 600
+function I.CountFullScans(realm, scans, db)
+  if not (realm and db) then return 0 end
+  local first = db.axCountedT == nil
+  local counted = db.axCountedT or {}
+  db.axCountedT = counted
+  local full = {}
+  for _, scan in ipairs(scans or {}) do
+    if scan.t and (scan.kind == nil or scan.kind == "full") then full[#full + 1] = scan end
+  end
+  table.sort(full, function(a, b) return a.t < b.t end)
+  local keep, n = {}, 0
+  local countAll = first and (realm.scans or 0) == 0
+  local function near(t)
+    if realm.lastScan and math.abs(realm.lastScan - t) < I.SAME_SCAN then return true end
+    for c in pairs(counted) do
+      if math.abs(c - t) < I.SAME_SCAN then return true end
+    end
+    return false
+  end
+  for _, scan in ipairs(full) do
+    local t = scan.t
+    keep[t] = true
+    if not counted[t] then
+      if (first and not countAll) or near(t) then
+        counted[t] = true -- (seen, not counted)
+      else
+        local items = 0
+        for _ in pairs(scan.items or {}) do items = items + 1 end
+        counted[t] = true
+        n = n + 1
+        realm.scans = (realm.scans or 0) + 1
+        if t > (realm.lastScan or 0) then realm.lastScan = t end
+        if t > (realm.lastFull or 0) then
+          realm.lastFull = t
+          realm.fullItems = items
+        end
+        realm.scanDays = realm.scanDays or {}
+        realm.scanDays[math.floor(t / 86400)] = true
+      end
+    end
+  end
+  -- forget scans AuctionX no longer stores, but keep the last few (the Scanner checks them)
+  for t in pairs(counted) do
+    if not keep[t] and time() - t > 86400 then counted[t] = nil end
+  end
+  return n
+end
+
+-- true when AuctionX's copy of the scan at t was already counted (Scanner.lua)
+function I.Counted(t, db)
+  for c in pairs(db and db.axCountedT or {}) do
+    if math.abs(c - t) < I.SAME_SCAN then return true end
+  end
+  return false
+end
+
 function I:Run()
   if self.running or not (FI.db and AX.db) then return end
+  if AX.House then
+    local realm = FI:Market("home")
+    if I.CountFullScans(realm, AX.House().scans, FI.db) > 0 then
+      FI.History.cache = nil
+      FI:Fire("FI_DATA_MERGED", "AuctionX")
+    end
+  end
   local points, histT, newest = collect(FI.db.axScanT)
   local ids = {}
   for id in pairs(points) do ids[#ids + 1] = id end

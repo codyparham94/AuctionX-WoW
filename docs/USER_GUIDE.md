@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.24**.
+covers every feature of version **3.20.25**.
 
 Contents
 
@@ -710,7 +710,10 @@ quick buy and your auction reads did, for tracking down a missed buy.
 The button at the top right shows the time to the next full scan and turns into **Full scan ready** when
 you can run one. The terminal runs a full scan by itself when the auction house opens and again every 15
 minutes while it stays open (the server allows one each 15 minutes); `/axt autoscan off` turns that off and
-you click the button instead. `/ax scan` fills it too. Your auctions refresh when you open the game's Auctions tab or click Refresh on
+you click the button instead. `/ax scan` fills it too: its full scans count in the header's "Scanned … ·
+N scans", and the terminal won't ask for a scan inside the 15 minutes one of them (or another addon's)
+already used, or while the auction house is still busy opening. `/axt log` shows SCAN lines for each request
+and answer. Your auctions refresh when you open the game's Auctions tab or click Refresh on
 the terminal's Auctions page, and by themselves every 15 seconds while the Auctions page is open at the auction
 house (it stops when you switch pages, close the window or leave the auction house); `/axt autorefresh off`
 turns that off. `/axt help` lists the terminal's commands.
