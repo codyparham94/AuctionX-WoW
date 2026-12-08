@@ -1816,6 +1816,32 @@ do
   T.AXHistory:Run()
   eq(T.AXHistory.running, false, "nothing new: no second pass")
   AuctionX_History = nil
+  -- AuctionX's own full scans count as the market's scans (the header said "0 scans")
+  do
+    local AH = T.AXHistory
+    local base = 1700000000
+    local scans = {}
+    for k = 1, 6 do
+      scans[k] = { t = base + k * 86400, kind = "full", items = { [1] = "x", [2] = "y" } }
+    end
+    scans[7] = { t = base + 6 * 86400 + 120, kind = "watch", items = {} }
+    local realm, db = { items = {}, lastScan = 0, scans = 0 }, {}
+    eq(AH.CountFullScans(realm, scans, db), 6, "fresh install: all six stored full scans counted")
+    eq(realm.scans, 6, "six scans")
+    eq(realm.lastScan, base + 6 * 86400, "last scan = newest full scan")
+    eq(realm.lastFull, base + 6 * 86400, "last full scan")
+    eq(realm.fullItems, 2, "items in the last full scan")
+    eq(AH.CountFullScans(realm, scans, db), 0, "nothing counted twice")
+    scans[8] = { t = base + 6 * 86400 + 300, kind = "full", items = {} }
+    eq(AH.CountFullScans(realm, scans, db), 0, "the same scan read twice (within 10 min): not counted")
+    eq(AH.Counted(base + 6 * 86400 + 100, db), true, "the terminal's copy sees it was counted")
+    eq(AH.Counted(base + 9 * 86400, db), false, "a later scan wasn't")
+    local old, odb = { items = {}, lastScan = base, scans = 4 }, {}
+    eq(AH.CountFullScans(old, scans, odb), 0, "existing install: stored scans already counted by the terminal")
+    eq(old.scans, 4, "count unchanged")
+    scans[9] = { t = base + 9 * 86400, kind = "full", items = {} }
+    eq(AH.CountFullScans(old, scans, odb), 1, "a new core scan afterwards is counted")
+  end
   -- Money: a loss reads as one, not as wrapped-around silver
   eq(AX.Money(-150), "-1s 50c", "negative silver")
   eq(AX.Money(-25), "-25c", "negative copper")

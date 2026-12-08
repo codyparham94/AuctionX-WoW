@@ -1,16 +1,22 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: full Auction House scans
 -- Uses C_AuctionHouse.ReplicateItems (modern AH: one full dump, Blizzard allows one
 -- every 15 minutes per account). Falls back to the classic "getAll" query if the
 -- client only has the old AH API.
----@type string, AuctionXTerminal
-local FI = select(2, ...).Terminal
+local AX = select(2, ...)
+---@type AuctionXTerminal
+local FI = AX.Terminal
 ---@class AXT.Scanner
 local S = { state = "idle" }
 FI.Scanner = S
 
 S.COOLDOWN = 15 * 60
 local H -- History, set on first use
+
+-- AuctionX 3.20.25: SCAN lines in /axt log
+local function log(fmt, ...)
+  if FI.Log then FI:Log("SCAN", fmt, ...) end
+end
 
 function S:Mode()
   if C_AuctionHouse and C_AuctionHouse.ReplicateItems then return "replicate" end
@@ -24,6 +30,9 @@ function S:CooldownLeft()
   end
   -- Blizzard's 15 minutes start when the scan is asked for, not when it arrives
   local last = math.max(FI.db and FI.db.lastFullScan or 0, FI.db and FI.db.lastScanRequest or 0)
+  -- (3.20.25) AuctionX's own full scan and other addons' share the same 15 minutes: a
+  -- request inside them is dropped by the server without an answer
+  if AX.LastReplicate and AX.db then last = math.max(last, (AX.LastReplicate())) end
   return math.max(0, last + self.COOLDOWN - time())
 end
 
@@ -33,6 +42,7 @@ function S:Progress()
 end
 
 local function setState(state)
+  if S.state ~= state then log("STATE %s -> %s", tostring(S.state), state) end
   S.state = state
   FI:Fire("FI_SCAN_STATE", state)
 end
@@ -58,6 +68,26 @@ function S:Start(manual)
     return
   end
 
+  -- (3.20.25) a request sent while the AH's message system is still busy (just opened) is
+  -- dropped without an answer: wait for it, up to 30 s, once per Start
+  if mode == "replicate" and C_AuctionHouse.IsThrottledMessageSystemReady
+    and not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    self.readyWait = (self.readyWait or 0) + 1
+    if self.readyWait <= 30 then
+      if self.readyWait == 1 then log("REQUEST_WAIT the AH is busy, waiting to send") end
+      self.state = "starting"
+      C_Timer.After(1, function()
+        if S.state == "starting" then
+          S.state = "idle"
+          S:Start(manual)
+        end
+      end)
+      return
+    end
+    log("REQUEST_BUSY the AH stayed busy for 30 s, sending anyway")
+  end
+  self.readyWait = nil
+
   self.mode = mode
   self.requested = GetTime()
   -- the auction house asked: the answer is only read as that market's (see below)
@@ -66,10 +96,14 @@ function S:Start(manual)
   local ok, err
   if mode == "replicate" then
     ok, err = pcall(C_AuctionHouse.ReplicateItems)
-    if ok then FI.db.lastScanRequest = time() end -- (a refused request doesn't start the 15 minutes)
+    if ok then
+      FI.db.lastScanRequest = time() -- (a refused request doesn't start the 15 minutes)
+      if AX.db then AX.db.lastReplicate = time() end
+    end
   else
     ok, err = pcall(QueryAuctionItems, "", nil, nil, 0, nil, nil, true, false, nil)
   end
+  log("REQUEST mode=%s market=%s ok=%s", mode, tostring(self.requestMarket), tostring(ok))
   if not ok then
     self.requestMarket = nil
     setState("idle")
@@ -79,6 +113,7 @@ function S:Start(manual)
   -- busy realms can take a few minutes to send everything
   C_Timer.After(180, function()
     if S.state == "waiting" and S.requested == token then
+      log("NO_ANSWER after 180 s")
       setState("idle")
       FI:Print("The Auction House hasn't sent the scan yet. If it arrives while the AH is open it will still be read.")
     end
@@ -116,6 +151,7 @@ local function stop(why)
   worker:Hide()
   S.acc, S.soon, S.sacc, S.snames, S.fin = nil, nil, nil, nil, nil
   setState("idle")
+  log("STOP %s", tostring(why))
   FI:Print("Scan stopped: %s. Try /axt scan again.", tostring(why))
 end
 
@@ -262,7 +298,8 @@ local function finishStep()
     H.SaveIndex(realm, job.candidates, now)
     realm.lastScan = now
   end
-  realm.scans = (realm.scans or 0) + 1
+  -- (3.20.25) not when AuctionX's copy of this same scan was counted already (AXHistory)
+  if not (FI.AXHistory and FI.AXHistory.Counted(now, FI.db)) then realm.scans = (realm.scans or 0) + 1 end
   -- (a cut-off scan barely lowers what the next one is measured against)
   realm.fullItems = job.cutOff and math.floor(job.lastCount * 0.9) or #job.ids
   -- our last full view of this market (a cut-off scan isn't one)
@@ -276,6 +313,7 @@ local function finishStep()
 
   S.lastFinished = now
   setState("idle")
+  log("DONE auctions=%d items=%d", job.auctions or 0, #job.ids)
   FI:Print("Scan done: %s auctions, %s items in %.1fs.", FI.Number(job.auctions), FI.Number(#job.ids), GetTime() - (S.requested or GetTime()))
   FI:Fire("FI_SCAN_DONE", now, nil, job.market)
 end
@@ -339,6 +377,7 @@ local function begin(total, market)
   S.sacc, S.snames = {}, {}
   S.snapshotTime = time() -- the listing snapshot arrived before the sliced reads and writes
   S.market = market -- which auction house this scan belongs to
+  log("READING total=%d market=%s", S.total, tostring(market))
   setState("processing")
   if S.total == 0 then
     local ok, err = pcall(startFinish)
@@ -356,6 +395,7 @@ FI:On("REPLICATE_ITEM_LIST_UPDATE", function()
   -- it was asked at: walked from Orgrimmar's to Booty Bay's (or closed it) while it came,
   -- it's not saved as the wrong market's prices.
   local here = FI.ahMarket or FI.market or "home"
+  log("LIST total=%d state=%s here=%s asked=%s", total, S.state, here, tostring(S.requestMarket))
   if S.state == "waiting" and S.mode == "replicate" then
     if FI.ahOpen and S.requestMarket == here then begin(total, here) end
   elseif S.state == "idle" and FI.ahOpen and time() - (FI.db.lastScanRequest or 0) < S.COOLDOWN
