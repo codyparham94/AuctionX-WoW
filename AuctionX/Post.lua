@@ -113,7 +113,8 @@ function AX.BagItems()
     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       local id = info and info.itemID
-      if id and not info.isBound then
+      -- (3.20.29, the user's ask: junk, poor quality grey items, is left out)
+      if id and not info.isBound and info.quality ~= 0 then
         local loc = Loc(bag, slot)
         local ok, valid = true, true
         if loc and C_AuctionHouse.IsSellItemValid then

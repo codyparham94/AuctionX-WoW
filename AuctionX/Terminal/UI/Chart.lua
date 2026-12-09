@@ -962,18 +962,77 @@ function T:OpenSell(id)
 end
 
 -- AuctionX 3.20.28 (the user's ask): with the Auction House open, right-clicking an item
--- in your bags opens its Chart page, the pane on Sell. A hook only: the game's own
+-- in your bags opens its Chart page, the pane on Sell. Hooks only: the game's own
 -- right-click (the item into the AH's sell slot) still happens.
-function T.BagRightClick(bag, slot)
-  if not FI.ahOpen then return end
-  if GetMouseButtonClicked and GetMouseButtonClicked() ~= "RightButton" then return end
+-- 3.20.29: the 3.20.28 hook on C_Container.UseContainerItem alone never fired here (at
+-- the AH the game's bag button hands the item to the AH's sell frame instead), so the
+-- click is caught three ways, the first to see it wins (one open per item per second):
+-- the right button coming up over a bag button (GLOBAL_MOUSE_UP: the game's buttons say
+-- their bag with GetBagID, most bag addons' keep the bag number on the parent), the AH's
+-- SetPostItem, and UseContainerItem.
+local lastOpen = { id = nil, t = 0 }
+local function openFromBag(id, how)
+  if not (id and FI.ahOpen) then return end
+  local now = GetTime()
+  if lastOpen.id == id and now - lastOpen.t < 1 then return end
+  lastOpen.id, lastOpen.t = id, now
+  if FI.Log then FI:Log("UI", "BAG_RIGHTCLICK id=%d via %s", id, how) end
+  T:OpenSell(id)
+end
+
+local function sellable(bag, slot)
+  if type(bag) ~= "number" or type(slot) ~= "number" or slot < 1 then return nil end
   local info = C_Container.GetContainerItemInfo(bag, slot)
-  local id = info and info.itemID
-  if id and not info.isBound then T:OpenSell(id) end
+  return info and not info.isBound and info.itemID or nil
 end
+
+function T.BagRightClick(bag, slot, how)
+  if not FI.ahOpen then return end
+  openFromBag(sellable(bag, slot), how or "use")
+end
+
+-- the bag slot under the mouse, if it is a bag button
+function T.BagSlotUnderMouse()
+  local focus
+  if GetMouseFoci then
+    local list = GetMouseFoci()
+    focus = list and list[1]
+  elseif GetMouseFocus then
+    focus = GetMouseFocus()
+  end
+  if type(focus) ~= "table" or not focus.GetID then return nil end
+  local bag
+  if focus.GetBagID then
+    bag = focus:GetBagID()
+  elseif focus.GetParent and focus:GetParent() and focus:GetParent().GetID then
+    bag = focus:GetParent():GetID()
+  end
+  return bag, focus:GetID()
+end
+
+FI:On("GLOBAL_MOUSE_UP", function(_, button)
+  if button ~= "RightButton" or not FI.ahOpen then return end
+  local ok, bag, slot = pcall(T.BagSlotUnderMouse)
+  if ok and bag then T.BagRightClick(bag, slot, "mouse") end
+end)
 if hooksecurefunc and C_Container and C_Container.UseContainerItem then
-  hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot) T.BagRightClick(bag, slot) end)
+  hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
+    if GetMouseButtonClicked and GetMouseButtonClicked() == "LeftButton" then return end
+    T.BagRightClick(bag, slot, "use")
+  end)
 end
+-- the AH's own sell frame taking the item (its frame loads with the AH: hooked on first open)
+local postHooked = false
+FI:On("FI_AH_OPEN", function()
+  local ah = _G.AuctionHouseFrame
+  if postHooked or not (hooksecurefunc and ah and ah.SetPostItem) then return end
+  postHooked = true
+  hooksecurefunc(ah, "SetPostItem", function(_, loc)
+    if not (loc and loc.GetBagAndSlot) then return end
+    local ok, bag, slot = pcall(loc.GetBagAndSlot, loc)
+    if ok then T.BagRightClick(bag, slot, "post") end
+  end)
+end)
 
 -- a depth level clicked while selling: post 1c under it (at it, when it is all yours)
 -- the Undercut price: 1c under the cheapest level with others' listings (levels are

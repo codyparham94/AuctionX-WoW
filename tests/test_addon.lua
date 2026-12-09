@@ -2967,6 +2967,13 @@ do
   C_AuctionHouse.IsSellItemValid, C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = realValid, realCached, realLoad
   ItemLocation = realLoc
   AX.Post.loading = {}
+  -- junk (poor quality) is left out
+  local realInfo = C_Container.GetContainerItemInfo
+  C_Container.GetContainerItemInfo = function()
+    return { itemID = 3300, stackCount = 1, quality = 0 }
+  end
+  eq(#AX.BagItems(), 0, "junk isn't listed")
+  C_Container.GetContainerItemInfo = realInfo
   eq(AX.LastBag() >= 4, true, "bags 0-4 at least")
   local PT = T.PostTab
   eq(PT.RowPrice({ unit = 499 }, false), 499, "Sell at the lowest listing")
@@ -2985,6 +2992,43 @@ do
   T.ahOpen = true
   CT.BagRightClick(0, 1)
   eq(opened, 2771, "AH open: the item's chart")
+  -- 3.20.29: the right button coming up over a bag button (the hook alone never fired)
+  opened = nil
+  CT.BagRightClick(0, 1)
+  eq(opened, nil, "the same click seen twice opens once")
+  local realTime, realFocus, realFoci = GetTime, GetMouseFocus, GetMouseFoci
+  local clock = realTime() + 10
+  GetTime = function()
+    return clock
+  end
+  GetMouseFoci = nil
+  local btn = {
+    GetID = function()
+      return 1
+    end,
+    GetBagID = function()
+      return 0
+    end,
+  }
+  GetMouseFocus = function()
+    return btn
+  end
+  fire("GLOBAL_MOUSE_UP", "LeftButton")
+  eq(opened, nil, "left button: nothing")
+  fire("GLOBAL_MOUSE_UP", "RightButton")
+  eq(opened, 2771, "right button over a bag button: the item's chart")
+  opened, clock = nil, clock + 10
+  btn.GetBagID = nil
+  btn.GetParent = function()
+    return {
+      GetID = function()
+        return 0
+      end,
+    }
+  end
+  fire("GLOBAL_MOUSE_UP", "RightButton")
+  eq(opened, 2771, "a bag addon's button (bag number on the parent)")
+  GetTime, GetMouseFocus, GetMouseFoci = realTime, realFocus, realFoci
   T.ahOpen, CT.OpenSell = wasOpen, realOpen
 end
 
