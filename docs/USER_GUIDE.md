@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.28**.
+covers every feature of version **3.20.29**.
 
 Contents
 
@@ -547,7 +547,7 @@ says no.)
 **Sell and Undercut.** Each row has two buttons on the right: **Sell** posts it at the lowest listing, **Undercut**
 1 copper under it, for the duration picked at the top (hover either for the price). Stackable goods and gear that
 doesn't stack go up in one click; an item in several partial stacks one stack per click. Items the game hadn't
-loaded yet no longer drop off the list until a few refreshes later, and the reagent bag counts too.
+loaded yet no longer drop off the list until a few refreshes later, and the reagent bag counts too. Junk (grey, poor quality items) isn't listed.
 
 **Custom sell.** With the auction house open, right-click an item in your bags to open its **Chart** page with
 its **Buy / Sell** pane switched to **Sell**, so you see the price history, the listings and your post together.

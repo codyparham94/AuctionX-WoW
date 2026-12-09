@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.28**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.29**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -408,10 +408,14 @@ quantity), none chains posts on a timer.
 **Undercut** (`SELL_W` 150 column at the right) calling `PostTab:SellRow(e, undercut)` = `AX.PostCustom(e.id,
 e.count, PostTab.RowPrice(e, undercut), Duration())` (`RowPrice`: `e.unit`, or `max(1, e.unit - 1)`); enabled with a
 price at the AH. **Custom sell** (3.9.0, Chart page since 3.12.0) is now a right-click on a bag item while the AH is
-open: `hooksecurefunc(C_Container, "UseContainerItem")` -> `ChartTab.BagRightClick(bag, slot)` (right button,
-`FI.ahOpen`, not bound) -> `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`, `T:SetMode("Sell")`
+open, caught three ways (3.20.29: the UseContainerItem hook alone never fired at the AH): `GLOBAL_MOUSE_UP`
+RightButton over a bag button (`ChartTab.BagSlotUnderMouse`: `GetBagID`, else the parent's `GetID`, like
+Disenchant.lua), `hooksecurefunc(AuctionHouseFrame, "SetPostItem")` (hooked on the first `FI_AH_OPEN`,
+`loc:GetBagAndSlot()`) and `hooksecurefunc(C_Container, "UseContainerItem")`, each -> `ChartTab.BagRightClick(bag,
+slot, how)` (`FI.ahOpen`, not bound; one open per item per second; `/axt log` UI BAG_RIGHTCLICK) ->
+`FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`, `T:SetMode("Sell")`
 (a hook: the game's own right-click still runs). `AX.BagItems` (3.20.28) walks bags 0..`AX.LastBag()` (reagent bag
-included) and keeps an item `IsSellItemValid` refuses while `C_Item.IsItemDataCachedByID` is false (asks
+included; junk, `info.quality == 0`, left out since 3.20.29) and keeps an item `IsSellItemValid` refuses while `C_Item.IsItemDataCachedByID` is false (asks
 `RequestLoadItemDataByID` once, `P.loading`; `ITEM_DATA_LOAD_RESULT` rebuilds, 0.3 s debounce); AUCTION_HOUSE_SHOW
 rebuilds again 1 s later. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
 at the bottom of the right column (`PANE_H` 300 / `PANE_W` 228 since 3.20.22, under Market Depth). Layout (3.20.21): one
