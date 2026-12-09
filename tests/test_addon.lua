@@ -2967,6 +2967,13 @@ do
   C_AuctionHouse.IsSellItemValid, C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = realValid, realCached, realLoad
   ItemLocation = realLoc
   AX.Post.loading = {}
+  -- junk (poor quality) is left out
+  local realInfo = C_Container.GetContainerItemInfo
+  C_Container.GetContainerItemInfo = function()
+    return { itemID = 3300, stackCount = 1, quality = 0 }
+  end
+  eq(#AX.BagItems(), 0, "junk isn't listed")
+  C_Container.GetContainerItemInfo = realInfo
   eq(AX.LastBag() >= 4, true, "bags 0-4 at least")
   local PT = T.PostTab
   eq(PT.RowPrice({ unit = 499 }, false), 499, "Sell at the lowest listing")

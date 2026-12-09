@@ -415,7 +415,7 @@ Disenchant.lua), `hooksecurefunc(AuctionHouseFrame, "SetPostItem")` (hooked on t
 slot, how)` (`FI.ahOpen`, not bound; one open per item per second; `/axt log` UI BAG_RIGHTCLICK) ->
 `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`, `T:SetMode("Sell")`
 (a hook: the game's own right-click still runs). `AX.BagItems` (3.20.28) walks bags 0..`AX.LastBag()` (reagent bag
-included) and keeps an item `IsSellItemValid` refuses while `C_Item.IsItemDataCachedByID` is false (asks
+included; junk, `info.quality == 0`, left out since 3.20.29) and keeps an item `IsSellItemValid` refuses while `C_Item.IsItemDataCachedByID` is false (asks
 `RequestLoadItemDataByID` once, `P.loading`; `ITEM_DATA_LOAD_RESULT` rebuilds, 0.3 s debounce); AUCTION_HOUSE_SHOW
 rebuilds again 1 s later. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
 at the bottom of the right column (`PANE_H` 300 / `PANE_W` 228 since 3.20.22, under Market Depth). Layout (3.20.21): one
