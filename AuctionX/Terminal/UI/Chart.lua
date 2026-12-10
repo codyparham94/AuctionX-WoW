@@ -798,8 +798,19 @@ function T:BuildPane(side)
   buy.qty = W.EditBox(buy, 64, "Qty", true)
   buy.qty:SetNumeric(true)
   buy.qty:SetPoint("TOPLEFT", X, row(1))
-  -- (at market: the cheapest listings; the "Most each" cap went in 3.20.2)
-  buy.sum = summary(buy, row(2) + 2)
+  -- AuctionX 3.20.30 (the user's ask): Max = as many as your gold buys, cheapest first
+  -- (at or under the limit); Limit = a limit order, nothing above that price each
+  -- (empty: at market)
+  local buyMax = W.Button(buy, "Max", 50, 22)
+  buyMax:SetPoint("TOPRIGHT", -12, row(1) + 1)
+  buyMax:SetScript("OnClick", function() T:BuyMax() end)
+  label(buy, "Limit", row(2))
+  buy.limit = W.EditBox(buy, IN, "market", true)
+  buy.limit:SetPoint("TOPLEFT", X, row(2))
+  buy.limit:SetPoint("RIGHT", buy, "RIGHT", -12, 0)
+  buy.limit:HookScript("OnTextChanged", function() T:BuyUpdate() end)
+  buy.limit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  buy.sum = summary(buy, row(3) + 2)
   buy.go = wideButton(buy, "Buy", "gold")
   buy.go:SetScript("OnClick", function() T:BuyQty() end)
   buy.qty:HookScript("OnTextChanged", function() T:BuyUpdate() end)
@@ -896,21 +907,32 @@ function T:BuyUpdate()
   pane.have:SetText(have and ("%s in bags"):format(FI.Number(have)) or "")
   local n = tonumber(textOf(buy.qty))
   local rows, lines, ok = {}, {}, false
-  if id and n and n > 0 then
+  local limitText = textOf(buy.limit)
+  local limit = limitText ~= "" and FI.ParseMoney(limitText) or nil
+  if limitText ~= "" and not (limit and limit >= 1) then
+    lines[1] = "|cffff6666Limit: 1g 20s 5c, 35s or 1.5.|r"
+  elseif id and n and n > 0 then
     local levels, _, live = FI.Ladder:Levels(id, FI:Item(id))
-    local qty, cost, top = FI.Ladder.ForQty(levels, n)
+    local qty, cost, top = FI.Ladder.ForQty(FI.Ladder.UnderLimit(levels, limit), n)
     if qty == 0 then
-      lines[1] = "|cff9e998fNone listed.|r"
+      lines[1] = limit and ("|cff9e998fNone at or under %s.|r"):format(FI.Coins(limit)) or "|cff9e998fNone listed.|r"
     else
       ok = true
       -- (no "~" on last-seen listings since 3.20.24, the user's ask)
       rows[1] = { "Total (" .. FI.Number(qty) .. ")", FI.Coins(cost) }
       rows[2] = { "Each (avg)", FI.Coins(math.floor(cost / qty + 0.5)) }
       rows[3] = { "Up to", FI.Coins(top) }
-      if qty < n then
+      if qty < n and limit then
+        -- a limit order buys what is there at or under the limit
+        lines[#lines + 1] = ("|cffffb34dOnly %s at or under %s.|r"):format(FI.Number(qty), FI.Coins(limit))
+      elseif qty < n then
         lines[#lines + 1] = ("|cffffb34dOnly %s listed.|r"):format(FI.Number(qty))
         -- more than is listed is refused while the listings are live
         if live then ok = false end
+      end
+      if GetMoney and cost > GetMoney() then
+        lines[#lines + 1] = "|cffff6666More than your gold.|r"
+        ok = false
       end
       local usual = AX.Usual and AX.Usual(id)
       if usual and usual > 0 then
@@ -931,9 +953,27 @@ function T:BuyQty()
   local n = tonumber(textOf(buy.qty))
   if not (n and n > 0) then return FI:Print("Type how many to buy first.") end
   if not FI.ahOpen then return FI:Print("Open the Auction House to buy.") end
+  local limitText = textOf(buy.limit)
+  local limit = limitText ~= "" and FI.ParseMoney(limitText) or nil
+  if limitText ~= "" and not (limit and limit >= 1) then return FI:Print("Limit: like 1g 20s 5c, 35s or 1.5.") end
   -- no reload first: the game quotes the real price before anything is bought
-  local ok, why = FI.Ladder:Buy(id, nil, n)
+  local ok, why = FI.Ladder:Buy(id, nil, n, limit)
   if not ok and why then FI:Print(why) end
+end
+
+-- the Buy side's Max: as many as the gold in your bags buys, cheapest first, at or
+-- under the limit
+function T:BuyMax()
+  local id = self.itemID
+  local buy = self.sell and self.sell.buyF
+  if not (id and buy) then return end
+  local limitText = textOf(buy.limit)
+  local limit = limitText ~= "" and FI.ParseMoney(limitText) or nil
+  local levels = FI.Ladder:Levels(id, FI:Item(id))
+  local n = FI.Ladder.MaxAffordable(levels or {}, GetMoney and GetMoney() or 0, limit)
+  buy.qty:SetText(n > 0 and tostring(n) or "")
+  if n == 0 then FI:Print("Your gold doesn't buy any of what is listed.") end
+  self:BuyUpdate()
 end
 
 -- another item on the page: the pane follows it (sell fields from your bags, buy fields empty)
@@ -945,6 +985,7 @@ function T:PaneItem(id)
   pane.qty:SetText(e and tostring(e.count) or "")
   pane.price:SetText(e and e.unit and money(e.unit) or "")
   pane.buyF.qty:SetText("")
+  pane.buyF.limit:SetText("")
   if pane.st.mode == "Sell" then self:SellUpdate() else self:BuyUpdate() end
 end
 
