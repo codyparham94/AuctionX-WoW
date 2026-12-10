@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.29**.
+covers every feature of version **3.20.30**.
 
 Contents
 
@@ -607,8 +607,11 @@ again after each auction house visit. It has a sidebar of pages:
   listings ("Live" shows while they are under 2 minutes old). They update the whole page: the price, the chart,
   the stats and Market Depth show what is listed right now, so listings that sold since the last scan drop out; then click a price to buy up to it (two clicks: price, then confirm) or
   right-click to post under it. **Buy** in the pane: type a quantity and it buys at market, the cheapest
-  listings first. It shows the total, the average and highest price and how that compares to usual, and
-  **Buy** buys that many (two clicks again). **Sell** in the pane: quantity, price each (or click a Market Depth price
+  listings first. **Max** fills in as many as the gold in your bags buys. Type a price in **Limit** for a limit
+  order: nothing is bought above that price each, and if fewer are listed at or under it you get those (if the
+  game's price comes back over the limit, nothing is bought). Leave it empty to buy at market. It shows the
+  total, the average and highest price and how that compares to usual, and **Buy** buys that many (two clicks
+  again). **Sell** in the pane: quantity, price each (or click a Market Depth price
   to sell just under it), duration, then **Post**, the same as right-clicking the item in your bags. When the window
   is short, Market Depth shows fewer price levels so the pane always fits. Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
