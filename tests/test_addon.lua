@@ -1994,6 +1994,13 @@ do
   eq(top, 12, "highest price paid")
   q = T.Ladder.ForQty(lv, 100)
   eq(q, 57, "only what is listed")
+  -- 3.20.30: Max (what your gold buys) and limit orders
+  eq(#T.Ladder.UnderLimit(lv, 12), 2, "limit 12: the 10 and 12 levels")
+  eq(T.Ladder.UnderLimit(lv, nil), lv, "no limit: every level")
+  eq(T.Ladder.MaxAffordable(lv, 3 * 10 + 4 * 12 + 2 * 20 + 5, nil), 9, "3 at 10, 4 at 12, 2 at 20 (5c left over)")
+  eq(T.Ladder.MaxAffordable(lv, 100000, 12), 7, "limit 12: only the two cheap levels")
+  eq(T.Ladder.MaxAffordable(lv, 25, nil), 2, "2 at 10 and not one at 12")
+  eq(T.Ladder.MaxAffordable(lv, 0, nil), 0, "no gold")
   -- Chart Buy / ladder loads: a refresh only refreshes the AH's current search
   do
     local L, CA = T.Ladder, C_AuctionHouse
@@ -2054,6 +2061,15 @@ do
     local ok2, why = L:Buy(8831, nil, 500)
     eq(ok2, false, "live and short: not started")
     eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
+    -- 3.20.30 limit order: only what is listed at or under the limit, the quote checked
+    started = nil
+    local ok3, why3 = L:Buy(8831, nil, 500, 3000)
+    eq(ok3, false, "limit under every listing: not started")
+    eq(why3 ~= nil and why3:find("at or under") ~= nil, true, "says nothing at or under the limit")
+    eq(L:Buy(8831, nil, 500, 3156), true, "limit at the cheapest: starts")
+    eq(started and started[2] <= 290, true, "only what is at or under the limit")
+    fire("COMMODITY_PRICE_UPDATED", 3200, 3200 * started[2])
+    eq(L.order, nil, "a quote over the limit: cancelled, nothing bought")
     -- live listings go into the item's history: the cheap ones that sold are gone from
     -- the price and the depth (Refresh / Market Depth click on the Chart page)
     do

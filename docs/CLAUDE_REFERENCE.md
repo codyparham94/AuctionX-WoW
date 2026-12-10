@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.29**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.20.30**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -432,9 +432,15 @@ pop-over Sell panel and the header's `[qty] total Buy` / Sell buttons). State li
 item (SetItem/Refresh when `st.id ~= itemID`: sell qty/price from bags, buy fields cleared). A `W.Choice` Buy |
 Sell switch at the top (`T:SetMode`, redraws depth so its tooltips match). The wall line under Market Depth has no "Click a price to..." hint since 3.20.23. Market Depth shows `tab.depthN` levels
 (3-10) that fit above the pane (`fitDepth` on the side's OnSizeChanged), the wall text under the last one.
-Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity only, at market (the "Most each" cap was removed in 3.20.2
-at the user's request); `T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n)`
-total / average / top, "only N", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter) -> `FI.Ladder:Buy(id, nil, n)`.
+Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity + **Max**, **Limit** (3.20.30, the user's ask; the old "Most
+each" cap went in 3.20.2): `buy.limit` (`FI.ParseMoney`, empty = market) makes it a limit order; Max (`T:BuyMax`)
+fills `L.MaxAffordable(levels, GetMoney(), limit)` (cheapest first, others' only, at or under the limit, what your
+gold buys). `T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(L.UnderLimit(levels, limit), n)`
+total / average / top, "only N (at or under limit)", "more than your gold", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter)
+-> `FI.Ladder:Buy(id, nil, n, limit)`. `L:Buy` with a limit plans on the levels at or under it (live and none: refused;
+fewer than n: buys those), item orders get `upTo = limit` (planItem stops above it, kept on the re-search between
+grouped rows), commodity orders keep `o.limit` and `COMMODITY_PRICE_UPDATED` with a unit price over it cancels
+(`L:Cancel`, nothing bought).
 Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowest, + **Undercut** (3.20.4, under
 Lowest) = `T.UndercutPrice(T.ladder, e.unit)`: 1c under the cheapest depth level with others' listings (`qty >
 own`), nil when every level is yours, `e.unit - 1` without depth), duration pills (`st.dur`);
