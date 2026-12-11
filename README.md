@@ -149,7 +149,7 @@ button on a profession window, which also selects that profession) opens it on t
     reagents (oils) are broken down, vendor goods are left out. Columns: how many raid recipes use it, now, usual
     (7-day median), vs usual, TSM market and whether the lowest ask is above or below it, buy/sell hours, sold per
     day and Buy/Sell/Hold. Click a material to list the raid crafts that use it.
-- Run `python tools/gen_recipes.py` after a game patch to rebuild `Recipes.lua` (delete `tools\db2cache` first).
+- Run `python tools/gen_recipes.py` after a game patch to rebuild `Recipes.lua` (delete `tools\db2cache` first; it also applies the live recipe hotfixes).
 
 ## Scanning and other commands
 

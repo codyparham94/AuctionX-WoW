@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.30**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.21.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -1004,7 +1004,13 @@ start A-Z); `missing` rows always last; nil values last.
   exports; `-serve :8765`, `-wow <path>`; rereads every 5 s. Ports the maths to `web/app.js` (its tab
   names are older: Restock, Shopping, History, Finds, Plan). **Only update it for data-format changes**,
   plus the `RAID` list copy. Not for addon UI changes.
-- Generators: `gen_recipes.py` (wago.tools DB2, product `wowf`; delete `tools/db2cache` after a patch),
+- Generators: `gen_recipes.py` (wago.tools DB2, product `wowf`; delete `tools/db2cache` after a patch or a
+  hotfix push). The DB2 CSV is the shipped build only, so `hotfixed("SpellReagents")` also pulls that build's
+  SpellReagents hotfixes from the wago.tools hotfixes listing (Inertia `data-page` JSON, cached as
+  `db2cache/SpellReagents.hotfixes.json`), keeps region 91 / enUS and applies them in push order (status 1
+  replace, 2 delete). Only SpellReagents gets hotfixes (other tables would take thousands of pages).
+  3.21.0 picked up the Forever crafting-cost hotfixes (190 recipes, mostly BS/LW/Tailoring/Enchanting).
+  Enchants that create no item are not in Recipes.lua.
   `gen_sources.py` (needs `tools/forever_lists.json` + `forever_crawl.json` from `forever_collect.js` run in
   a browser on wowhead.com/forever), `gen_items.py` -> `app/web/items.json`, `gen_icon.py`.
 
