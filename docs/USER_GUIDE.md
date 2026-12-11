@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.30**.
+covers every feature of version **3.21.0**.
 
 Contents
 
@@ -222,6 +222,9 @@ sales and purchases are the terminal's own **Auctions** and **Ledger** pages.
 ### 7.1 Crafts
 
 The heart of AuctionX: every recipe of the selected profession, best profit first.
+
+Material amounts come from the game's own recipe data, including Blizzard's live fixes: 3.21.0 has the
+WoW Forever crafting-cost cuts (about 190 recipes need fewer materials, so their costs and profits changed).
 
 Toolbar: **Full Scan**, **Scan profession**, **Stop**, **Expand all / Collapse all**, **Track crafts / All
 crafts** (show only tracked crafts), **Known only / All recipes** (only recipes you or an alt know; this
