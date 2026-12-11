@@ -74,7 +74,7 @@ def main():
                               {500: 1000}, ax.VENDOR_SEED, {}, {500: 35}, {500: 0.9})["Test"][0]
         assert d2["deposit"] == 42 and d2["profit"] == round(1900 - 310 - 42 * 0.1 / 0.9), d2
         assert ax.post_price("100:1,150:50") == 149
-        assert sum(map(len, ax.load_recipes().values())) == 2336
+        assert sum(map(len, ax.load_recipes().values())) == 2337
         assert "crafts" in out["houses"]["Alliance-18"]
         # TSM AppData: base-32 values, variants skipped, region rates / 1000
         app = os.path.join(d, "AppData.lua")

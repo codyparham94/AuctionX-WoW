@@ -5,8 +5,11 @@ wago.tools for the `wowf` product. Run again after a game patch.
     python tools/gen_recipes.py
 """
 import csv
+import html
 import io
+import json
 import os
+import re
 import urllib.request
 from collections import defaultdict
 
@@ -30,6 +33,44 @@ def table(name):
         return list(csv.DictReader(f))
 
 
+def wago_get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "auctionx-dbgen/0.1"})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return r.read()
+
+
+def hotfixed(name, region=91, locale="enUS"):
+    """The table with the live hotfixes for the current wowf build applied: the
+    plain DB2 CSV is the shipped build only, crafting-cost hotfixes ride on top."""
+    rows = table(name)
+    path = os.path.join(CACHE, name + ".hotfixes.json")
+    if not os.path.exists(path):
+        build = json.loads(wago_get("https://wago.tools/api/builds"))[PRODUCT][0]["version"].split(".")[-1]
+        fixes, page, last = [], 1, 1
+        while page <= last:
+            s = wago_get(f"https://wago.tools/hotfixes?product={PRODUCT}&search={build}+{name.lower()}&page={page}").decode("utf-8")
+            h = json.loads(html.unescape(re.search(r'data-page="([^"]+)"', s).group(1)))["props"]["hotfixes"]
+            fixes += [f for f in h["data"] if f["table_name"] == name and str(f["build"]) == build]
+            last, page = h["last_page"], page + 1
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(fixes, f)
+    with open(path, encoding="utf-8") as f:
+        fixes = [x for x in json.load(f) if x["region_id"] == region and x["locale"] == locale]
+    if not rows:
+        return rows
+    cols = list(rows[0].keys())
+    by_id = {r["ID"]: r for r in rows}
+    for fx in sorted(fixes, key=lambda x: (x["push_id"], x["id"])):
+        rid = str(fx["record_id"])
+        if fx["status"] == 2:
+            by_id.pop(rid, None)
+        elif fx["status"] == 1 and fx["data"]:
+            flat = [v for d in fx["data"] for v in (d if isinstance(d, list) else [d])]
+            if len(flat) == len(cols):
+                by_id[rid] = {c: str(v) for c, v in zip(cols, flat)}
+    return list(by_id.values())
+
+
 def lua_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -40,7 +81,7 @@ def build():
               and "[" not in r["DisplayName_lang"] and r["DisplayName_lang"] != "Comprehension"}
     names = {int(r["ID"]): r["Name_lang"] for r in table("SpellName")}
     reagents = {}
-    for r in table("SpellReagents"):
+    for r in hotfixed("SpellReagents"):
         parts = []
         for i in range(8):
             item, qty = int(r[f"Reagent_{i}"] or 0), int(r[f"ReagentCount_{i}"] or 0)
