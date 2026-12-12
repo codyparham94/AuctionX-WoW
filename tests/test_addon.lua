@@ -895,6 +895,22 @@ AX.SOURCES[30] = { 20, 0, 20, 30, 40, "trainer", 0 }
 local giz = AX.SkillPlan(996, 1, 30)
 eq(giz[1] and giz[1].from, 1, "starter recipe plans from skill 1")
 eq(giz[1] and giz[1].learn, 1, "starter recipe learned at 1")
+-- orange beats a slightly cheaper yellow recipe; yellow steps plan for bad luck
+AX.RECIPES[995] = {
+  name = "Oddcraft",
+  recipes = {
+    [40] = { "Yellow Cheap", 9004, 1, "2320:3", 1, 30 },
+    [41] = { "Orange Dear", 9005, 1, "2320:5", 20, 40 },
+  },
+}
+AX.SOURCES[40] = { 1, 1, 1, 15, 30, "trainer", 0 }
+AX.SOURCES[41] = { 1, 1, 20, 30, 40, "trainer", 0 }
+local odd = AX.SkillPlan(995, 10, 15)
+eq(odd[1].name, "Orange Dear", "orange preferred over a slightly cheaper yellow")
+local yel = AX.SkillPlan(995, 25, 28)
+eq(yel[1].name, "Orange Dear", "still the safer one at 25")
+local only = AX.SkillPlan(995, 35, 38)
+eq(only[1].crafts > only[1].mean, true, "yellow step plans more crafts than the average")
 local mats = AX.PlanMaterials(plan)
 eq(mats[1].id, 2320, "plan material")
 eq(mats[1].need > 0, true, "plan material count")
