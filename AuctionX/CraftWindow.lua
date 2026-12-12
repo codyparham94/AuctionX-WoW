@@ -12,6 +12,34 @@ AX.CRAFT_WINDOWS = { "TradeSkillFrame", "CraftFrame", "ProfessionsFrame" }
 
 local freed = {}
 
+local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
+
+-- Parts the game draws in a strata above their window (the profession book's rank bars, HIGH on a
+-- MEDIUM window): once the window itself is HIGH they share its strata and land under the book
+-- page (frame level 100). Found before the strata change.
+local function AboveKids(f, base, out, depth)
+  if depth > 8 then
+    return out
+  end
+  for _, c in ipairs({ f:GetChildren() }) do
+    if (STRATA[c:GetFrameStrata()] or 0) > base then
+      out[#out + 1] = c
+    end
+    AboveKids(c, base, out, depth + 1)
+  end
+  return out
+end
+
+-- Keeps those parts over whatever they sit on.
+local function Lift(list)
+  for _, c in ipairs(list) do
+    local p = c:GetParent()
+    if p and c:GetFrameLevel() <= p:GetFrameLevel() + 10 then
+      c:SetFrameLevel(math.min(p:GetFrameLevel() + 20, 9000))
+    end
+  end
+end
+
 local function Settings()
   local s = AX.db and AX.db.settings
   if not s then
@@ -75,8 +103,20 @@ function AX.FreeCraftWindow(name)
   f:SetClampedToScreen(true)
   f:EnableMouse(true)
   -- the terminal is HIGH: same strata, and a click brings either one to the front
+  local above = AboveKids(f, STRATA[f:GetFrameStrata()] or 0, {}, 1)
   f:SetFrameStrata("HIGH")
   f:SetToplevel(true)
+  if #above > 0 then
+    Lift(above)
+    f:HookScript("OnShow", function()
+      Lift(above)
+    end)
+    f:HookScript("OnMouseDown", function()
+      Lift(above)
+    end)
+  end
+  AX.liftedKids = AX.liftedKids or {}
+  AX.liftedKids[name] = above
   f:RegisterForDrag("LeftButton")
   f:HookScript("OnDragStart", function(self)
     self:StartMoving()

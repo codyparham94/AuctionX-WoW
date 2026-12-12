@@ -553,6 +553,11 @@ local function Thresholds(spell, r)
   local s = AX.SOURCES and AX.SOURCES[spell]
   if s then
     local learn = math.max(1, s[1])
+    -- a recipe you know can be crafted at any skill; a free trainer recipe with no orange level is
+    -- one the profession teaches at once (the source lists its yellow level as "learned at")
+    if r.known == "me" or (s[2] == 0 and s[6] == "trainer" and (s[7] or 0) == 0 and not s[8]) then
+      learn = 1
+    end
     local yellow = math.max(s[3], learn)
     return learn, yellow, math.max(s[5], yellow + 1), s
   end

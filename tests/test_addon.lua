@@ -486,6 +486,15 @@ AX.StockUp({ r })
 eq(AX.db.plan.raw, "AX1;B:2771:120:6;S:500:1000:4", "stock-up plan")
 AX.StockUp({ r })
 eq(AX.PlanFor(2771).q, 12, "second stock-up adds to the buy")
+-- Shop all / Shop open (buyOnly): pressing twice sets the amounts again, no doubling
+AX.db.plan = nil
+local cartBefore = AX.CartItems()[2771] and AX.CartItems()[2771].q
+AX.CartItems()[2771] = nil
+AX.StockUp({ r }, true)
+AX.StockUp({ r }, true)
+eq(AX.PlanFor(2771).q, 6, "shop all twice: plan buy set, not doubled")
+eq(AX.CartItems()[2771].q, 6, "shop all twice: cart set, not doubled")
+AX.CartItems()[2771] = cartBefore and { q = cartBefore, got = 0 } or nil
 AX.db.vendor = { [2771] = 100 }
 eq(AX.RankProfession(999, 2)[1].cost, 2 * 90 + 4 * 100 + 20, "vendor caps the ladder")
 AX.db.vendor = nil
@@ -880,6 +889,12 @@ eq(mote.craft, "Dust to Motes", "unlisted reagent priced as its craft")
 local glowMats = AX.PlanMaterials({ glow[#glow] })
 eq(glowMats[1].id, 2320, "crafted reagent shopped as what makes it")
 eq(AX.SkillPlan(997, 1, 50)[1].from, 1, "plan starts at the rank")
+-- a recipe the profession teaches at once: the source lists its yellow level as "learned at", orange 0
+AX.RECIPES[996] = { name = "Gizmos", recipes = { [30] = { "Blasting Powder", 9003, 1, "2320:1", 20, 40 } } }
+AX.SOURCES[30] = { 20, 0, 20, 30, 40, "trainer", 0 }
+local giz = AX.SkillPlan(996, 1, 30)
+eq(giz[1] and giz[1].from, 1, "starter recipe plans from skill 1")
+eq(giz[1] and giz[1].learn, 1, "starter recipe learned at 1")
 local mats = AX.PlanMaterials(plan)
 eq(mats[1].id, 2320, "plan material")
 eq(mats[1].need > 0, true, "plan material count")
@@ -1691,6 +1706,46 @@ do
   eq(AX.db.settings.craftWin, nil, "craft window: reset clears the spot")
   SlashCmdList.AUCTIONX("craftwin reset")
   TradeSkillFrame, UIParent = nil, realUIParent
+  -- the profession book's rank bars (HIGH on a MEDIUM window) stay over the book page once the window is HIGH
+  local pf, bar, card = CreateFrame(), CreateFrame(), CreateFrame()
+  local strata, lvl = "MEDIUM", 3
+  pf.GetFrameStrata = function()
+    return strata
+  end
+  pf.SetFrameStrata = function(_, s)
+    strata = s
+  end
+  pf.GetChildren = function()
+    return card
+  end
+  card.GetChildren = function()
+    return bar
+  end
+  card.GetFrameStrata = pf.GetFrameStrata
+  card.GetFrameLevel = function()
+    return 101
+  end
+  bar.GetChildren = function() end
+  bar.GetFrameStrata = function()
+    return "HIGH"
+  end
+  bar.GetParent = function()
+    return card
+  end
+  bar.GetFrameLevel = function()
+    return lvl
+  end
+  bar.SetFrameLevel = function(_, l)
+    lvl = l
+  end
+  pf.GetName = function()
+    return "ProfessionsFrame"
+  end
+  ProfessionsFrame = pf
+  AX.FreeCraftWindow("ProfessionsFrame")
+  eq(#AX.liftedKids.ProfessionsFrame, 1, "profession book: rank bar found")
+  eq(lvl, 121, "profession book: rank bar lifted over its card")
+  ProfessionsFrame = nil
 end
 -- The terminal (AuctionX/Terminal): every file loads, and login runs without errors
 do

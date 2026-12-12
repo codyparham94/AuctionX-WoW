@@ -629,26 +629,35 @@ local function PlanText(list)
 end
 
 -- rows: priced recipes (each with its own crafts count).
+-- buyOnly (the Shop all / Shop open buttons): their materials are already what you are short
+-- of after your holdings, so they set the plan's and the Cart's amounts; pressing again doesn't
+-- add them twice. Crafts' Stock up adds.
 function AX.StockUp(rows, buyOnly)
   local list = {}
   for _, e in ipairs(AX.db.plan and AX.db.plan.list or {}) do
     list[#list + 1] = e
   end
+  local set = {}
   local function put(a, id, p, q)
     for _, e in ipairs(list) do
       if e.a == a and e.id == id then
-        e.p, e.q = p, (a == "B" and (e.q or 0) + q or q)
+        local add = a == "B" and (not buyOnly or set[id])
+        e.p, e.q = p, (add and (e.q or 0) + q or q)
+        set[id] = true
         return
       end
     end
+    set[id] = true
     list[#list + 1] = { a = a, id = id, p = p, q = q }
   end
-  local vendor, names = {}, {}
+  local vendor, names, cart = {}, {}, {}
   for _, r in ipairs(rows) do
     for _, m in ipairs(r.mats) do
       if m.ah > 0 then
         put("B", m.id, m.top, m.ah)
-        if AX.CartAdd then
+        if buyOnly then
+          cart[m.id] = (cart[m.id] or 0) + m.ah
+        elseif AX.CartAdd then
           AX.CartAdd(m.id, m.ah)
         end
       end
@@ -660,6 +669,11 @@ function AX.StockUp(rows, buyOnly)
       put("S", r.out, math.floor(r.unit), r.units)
     end
     names[#names + 1] = r.name
+  end
+  for id, q in pairs(cart) do
+    if AX.CartSet then
+      AX.CartSet(id, q)
+    end
   end
   local ok, res = AX.SetPlan(PlanText(list))
   if not ok then
