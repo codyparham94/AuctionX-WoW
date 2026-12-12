@@ -861,6 +861,25 @@ local gated = AX.SkillPlan(998, 1, 60, nil, 2 * 3600)
 eq(gated[1].name, "Cheap", "cooldown recipe used with time")
 eq(gated[1].crafts, 3, "one now plus one per hour")
 AX.COOLDOWN[10] = nil
+-- an item nobody prices still skills up; enchants (no item) count; an unlisted reagent is priced as its craft
+AX.RECIPES[997] = {
+  name = "Glowcraft",
+  recipes = { [20] = { "Unsold Rod", 9001, 1, "2320:1", 10, 20 }, [21] = { "Dust to Motes", 9002, 2, "2320:1", 10, 20 } },
+}
+AX.SKILL_SPELLS = AX.SKILL_SPELLS or {}
+AX.SKILL_SPELLS[997] = { [22] = { "Enchant Thing", "9002:1", 30, 60 } }
+AX.SOURCES[20] = { 1, 1, 10, 15, 20, "trainer", 0 }
+AX.SOURCES[21] = { 5, 5, 10, 15, 20, "trainer", 0 }
+AX.SOURCES[22] = { 1, 1, 30, 45, 60, "trainer", 0 }
+local glow = AX.SkillPlan(997, 1, 50)
+eq(glow[1].name, "Unsold Rod", "a recipe whose item has no price still skills up")
+eq(glow[#glow].name, "Enchant Thing", "an enchant (no item) is in the plan")
+eq(glow[#glow].to, 50, "enchant carries the plan on")
+local mote = glow[#glow].mats[1]
+eq(mote.craft, "Dust to Motes", "unlisted reagent priced as its craft")
+local glowMats = AX.PlanMaterials({ glow[#glow] })
+eq(glowMats[1].id, 2320, "crafted reagent shopped as what makes it")
+eq(AX.SkillPlan(997, 1, 50)[1].from, 1, "plan starts at the rank")
 local mats = AX.PlanMaterials(plan)
 eq(mats[1].id, 2320, "plan material")
 eq(mats[1].need > 0, true, "plan material count")

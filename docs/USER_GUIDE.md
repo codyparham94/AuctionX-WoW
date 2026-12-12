@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.22.0**.
+covers every feature of version **3.22.1**.
 
 Contents
 
@@ -388,13 +388,16 @@ The cheapest way from your current skill in the selected profession to a target:
 How it chooses: for each skill point, the recipe with the lowest expected cost: materials divided by the
 chance to skill up (100% while orange, falling to 0% at grey), plus the recipe's own price spread over the
 points it can still give. Trainer and vendor recipes always count; drop recipes only when listed on the
-auction house. Forever-only recipes count once you know them.
+auction house. Forever-only recipes count once you know them. Enchants count too (they make no item), and
+a recipe counts whether or not its item has a price: only the materials matter. A material nobody lists
+that your profession makes (Mote from Strange Dust) is priced as that craft, and the plan waits for the
+skill that recipe needs; Shop all then buys what it is made from.
 
 Boxes: skill, materials total, recipes to learn, grand total. Columns: craft, skill range, crafts, chance,
 materials each, step cost, **Recipe from** (known, trainer, vendor with name, or AH), recipe cost, learn
 level, **Wait** (time-gated recipes).
 
-Click a step to open its materials (count, price each, total, AH or vendor); a vendor recipe also shows its
+Click a step to open its materials (count, price each, total, AH, vendor or craft); a vendor recipe also shows its
 vendor and location, and clicking that line sets a map pin (and a TomTom arrow when TomTom is loaded).
 
 **Cooldowns: skip / 1 day / 3 days / 1 week**: time-gated recipes (transmutes, Mooncloth) are skipped by

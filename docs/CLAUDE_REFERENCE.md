@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.22.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.22.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -98,7 +98,7 @@ Also 3.18.0: UI/Overview.lua row `OnEnter` returns when the row has no `itemID` 
 | Scan.lua | full scan, passive search capture, watch scan, own auctions | `LastReplicate`, `FullScanWait`, `status`, `StartFullScan`, `LoadNames`, `WatchItems`, `StartWatchScan`, `WatchNext`, `StopScans`, `IsWatchRunning` |
 | Character.lua | snapshot: gold, skills, bags, bank, stats, gold log, known recipes | `Snapshot`, `ReadStats` |
 | UI.lua | `AX.Refresh`, tooltips, import box, `/ax` slash handler | `Refresh`, `ShowImport` |
-| Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
+| Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.SKILL_SPELLS[skillLine] = {[spell] = {name, "id:qty,...", yellow, grey}}` (recipes that make no item, e.g. enchants; Skill Up only), `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `SelectTab`, `OpenTab`, `ToggleCrafts`, `CraftsDock`, `PANELS`, `UI` (shared widgets) |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
@@ -243,6 +243,13 @@ count there); `i[id]` = "hourGap,units;..." base 36; a gap's units go to the UTC
   usual; currency-only or unknown-price vendor recipes excluded), drop recipe only if its item is listed on
   the AH. Thresholds from `SOURCES`, else guessed `learn = 2*yellow - grey`. Cooldown recipes get
   `floor(wait/cd)+1` crafts (none when "skip").
+  Candidates come from `AX.SkillRecipes(skill, knownOnly)` (3.22.1), not `RankProfession`: every recipe in
+  `RECIPES[skill]` plus the no-item ones in `SKILL_SPELLS[skill]` (enchants), priced on materials only (the
+  product needs no price). `SkillMats` prices each reagent with `UnitCost`; one nobody lists that a recipe of
+  the same profession makes (`makers[item]`, lowest learn level) is priced as that craft (cost / count, 2
+  levels deep; mat gets `src = "craft"`, `craft`, `from`, `count`, `via`), and the step can't start before
+  that maker's learn level (`c.start = max(learn, needs)`). Unpriced or zero-cost recipes are left out.
+  `PlanMaterials` shops a crafted reagent as its own reagents.
 - Raid (`RAID` table in Panels.lua, 50 rows `{category, spell|nil, itemId}`): craft flip via PriceRecipe;
   timed flip Buy/Sell at -/+15% vs 7-day median (>= 3 points else Usual); buy/sell hour from `HourStats`.
   Raw view breaks crafted reagents down via `MakerOf` (not transmutes, depth 3), drops `VENDOR_GOODS` and
@@ -1028,7 +1035,9 @@ start A-Z); `missing` rows always last; nil values last.
   `db2cache/SpellReagents.hotfixes.json`), keeps region 91 / enUS and applies them in push order (status 1
   replace, 2 delete). Only SpellReagents gets hotfixes (other tables would take thousands of pages).
   3.21.0 picked up the Forever crafting-cost hotfixes (190 recipes, mostly BS/LW/Tailoring/Enchanting).
-  Enchants that create no item are not in Recipes.lua.
+  Enchants that create no item are not in `AX.RECIPES`; they go in `AX.SKILL_SPELLS` (only Skill Up reads
+  it). 3.22.1 added that block by hand-splicing the generator's output, so the existing recipe lines kept
+  their 3.21.0 data; a full regeneration also refreshes those.
   `gen_sources.py` (needs `tools/forever_lists.json` + `forever_crawl.json` from `forever_collect.js` run in
   a browser on wowhead.com/forever), `gen_items.py` -> `app/web/items.json`, `gen_icon.py`.
 
