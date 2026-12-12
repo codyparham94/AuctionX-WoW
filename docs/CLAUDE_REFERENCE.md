@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.22.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.22.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -243,7 +243,7 @@ count there); `i[id]` = "hourGap,units;..." base 36; a gap's units go to the UTC
   usual; currency-only or unknown-price vendor recipes excluded), drop recipe only if its item is listed on
   the AH. Thresholds from `SOURCES`, else guessed `learn = 2*yellow - grey`. Cooldown recipes get
   `floor(wait/cd)+1` crafts (none when "skip").
-  Candidates come from `AX.SkillRecipes(skill, knownOnly)` (3.22.1), not `RankProfession`: every recipe in
+  Candidates come from `AX.SkillRecipes(skill, knownOnly)` (3.22.2), not `RankProfession`: every recipe in
   `RECIPES[skill]` plus the no-item ones in `SKILL_SPELLS[skill]` (enchants), priced on materials only (the
   product needs no price). `SkillMats` prices each reagent with `UnitCost`; one nobody lists that a recipe of
   the same profession makes (`makers[item]`, lowest learn level) is priced as that craft (cost / count, 2
@@ -1042,7 +1042,7 @@ start A-Z); `missing` rows always last; nil values last.
   replace, 2 delete). Only SpellReagents gets hotfixes (other tables would take thousands of pages).
   3.21.0 picked up the Forever crafting-cost hotfixes (190 recipes, mostly BS/LW/Tailoring/Enchanting).
   Enchants that create no item are not in `AX.RECIPES`; they go in `AX.SKILL_SPELLS` (only Skill Up reads
-  it). 3.22.1 added that block by hand-splicing the generator's output, so the existing recipe lines kept
+  it). 3.22.2 added that block by hand-splicing the generator's output, so the existing recipe lines kept
   their 3.21.0 data; a full regeneration also refreshes those.
   `gen_sources.py` (needs `tools/forever_lists.json` + `forever_crawl.json` from `forever_collect.js` run in
   a browser on wowhead.com/forever), `gen_items.py` -> `app/web/items.json`, `gen_icon.py`.
