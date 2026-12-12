@@ -17,6 +17,7 @@ local PAD = 18
 -- AuctionX: the Buy/Sell pane's height (bottom of the right column); Market Depth shows
 -- as many levels as fit above it
 local PANE_H, PANE_W = 300, 228 -- PANE_W: RIGHT_W less the side's 14 px margins
+local FLOW_H = 54 -- the buys / listings bar under the stats
 -- Shift-clicking an item while one of our edit boxes has focus puts the link there
 local focused
 local function trackFocus(e)
@@ -223,6 +224,110 @@ local function buildCenter(tab)
     for i = 1, #stats do stats[i]:SetWidth(each) end
   end)
   tab.stats = stats
+
+  -- Flow: what was bought (green) against what was newly listed (red) in the chart's
+  -- window, in units and gold, with a bar split by their gold
+  local flow = W.Box(center, C.panel, C.border)
+  flow:SetHeight(FLOW_H)
+  flow:SetPoint("TOPLEFT", stats[1], "BOTTOMLEFT", 0, -10)
+  flow:SetPoint("RIGHT", center, "RIGHT", -PAD, 0)
+  local cols = {
+    { "Volume", "LEFT", 0.00, "Gold bought plus gold newly listed in the chart's window." },
+    { "Buys", "CENTER", 0.36, "Units bought (Est. sold) and what they cost: each at the price before it sold." },
+    { "Listings", "CENTER", 0.64, "Units newly listed and their gold at the price they were scanned at. An expiry at the same scan hides as many, so this is a floor." },
+    { "Change", "RIGHT", 1.00, "The price change over the chart's window." },
+  }
+  flow.cols = {}
+  for k, c in ipairs(cols) do
+    local col = CreateFrame("Frame", nil, flow)
+    col:SetSize(150, 36)
+    col.label = W.Heading(col, "")
+    col.label:SetText(FI.Tr(c[1]))
+    col.value = W.Text(col, 13, C.text, true)
+    local pt = c[2] == "LEFT" and "LEFT" or c[2] == "RIGHT" and "RIGHT" or ""
+    col.label:SetPoint("TOP" .. pt, col, "TOP" .. pt, 0, 0)
+    col.value:SetPoint("BOTTOM" .. pt, col, "BOTTOM" .. pt, 0, 0)
+    col.frac, col.anchor = c[3], c[2]
+    col:EnableMouse(true)
+    col:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine(FI.Tr(c[1]), 1, 1, 1)
+      GameTooltip:AddLine(FI.Tr(c[4]), nil, nil, nil, true)
+      GameTooltip:Show()
+    end)
+    col:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    flow.cols[k] = col
+  end
+  -- the split bar along the bottom: green from the left, red from the right
+  flow.buy = flow:CreateTexture(nil, "ARTWORK")
+  flow.buy:SetPoint("BOTTOMLEFT", 12, 8)
+  flow.buy:SetHeight(3)
+  flow.buy:SetColorTexture(C.up[1], C.up[2], C.up[3], 1)
+  flow.list = flow:CreateTexture(nil, "ARTWORK")
+  flow.list:SetPoint("BOTTOMRIGHT", -12, 8)
+  flow.list:SetHeight(3)
+  flow.list:SetColorTexture(C.down[1], C.down[2], C.down[3], 1)
+  flow:SetScript("OnSizeChanged", function(self) T:LayoutFlow() end)
+  tab.flow = flow
+end
+
+-- Gold in short: 177.4k, 2.35m, 950
+local function shortGold(copper)
+  local g = (copper or 0) / 10000
+  local txt
+  if g >= 1e6 then txt = ("%.2fm"):format(g / 1e6)
+  elseif g >= 1e3 then txt = ("%.1fk"):format(g / 1e3)
+  elseif g >= 10 then txt = ("%d"):format(math.floor(g + 0.5))
+  else txt = ("%.2f"):format(g) end
+  return txt .. FI.COIN.g
+end
+local function shortNumber(n)
+  if n >= 1e6 then return ("%.1fm"):format(n / 1e6) end
+  if n >= 1e4 then return ("%.1fk"):format(n / 1e3) end
+  return FI.Number(n)
+end
+
+-- Columns spread across the box; the bar split by bought and listed gold
+function T:LayoutFlow()
+  local flow = self.frame and self.frame.flow
+  if not flow then return end
+  local w = (flow:GetWidth() or 0) - 24
+  if w < 40 then return end
+  for _, col in ipairs(flow.cols) do
+    col:ClearAllPoints()
+    local x = 12 + w * col.frac
+    if col.anchor == "LEFT" then col:SetPoint("TOPLEFT", flow, "TOPLEFT", x, -8)
+    elseif col.anchor == "RIGHT" then col:SetPoint("TOPRIGHT", flow, "TOPLEFT", x, -8)
+    else col:SetPoint("TOP", flow, "TOPLEFT", x, -8) end
+  end
+  local b, l = flow.bought or 0, flow.listedG or 0
+  local share = (b + l) > 0 and b / (b + l) or 0.5
+  local gap = 2
+  flow.buy:SetWidth(math.max(1, w * share - gap / 2))
+  flow.list:SetWidth(math.max(1, w * (1 - share) - gap / 2))
+  local empty = (b + l) <= 0
+  flow.buy:SetAlpha(empty and 0.25 or 1)
+  flow.list:SetAlpha(empty and 0.25 or 1)
+end
+
+local function setFlow(tab, it, info)
+  local flow = tab.flow
+  if not flow then return end
+  local bU, bG, lU, lG = 0, 0, 0, 0
+  if it and info.startT then bU, bG, lU, lG = H.Flow(it, info.startT, info.endT) end
+  flow.bought, flow.listedG = bG, lG
+  local c = flow.cols
+  c[1].value:SetText(FI.Tr(shortGold(bG + lG)))
+  c[1].value:SetTextColor(C.text[1], C.text[2], C.text[3])
+  local x = "|cff" .. "8a8f98" .. " | |r"
+  c[2].value:SetText(FI.Tr(shortNumber(bU)) .. x .. FI.Tr(shortGold(bG)))
+  c[2].value:SetTextColor(C.up[1], C.up[2], C.up[3])
+  c[3].value:SetText(FI.Tr(shortNumber(lU)) .. x .. FI.Tr(shortGold(lG)))
+  c[3].value:SetTextColor(C.down[1], C.down[2], C.down[3])
+  local cc = FI.ChangeColor(info.change)
+  c[4].value:SetText(FI.Tr(info.change and FI.Percent(info.change) or "-"))
+  c[4].value:SetTextColor(cc[1], cc[2], cc[3])
+  T:LayoutFlow()
 end
 
 -- ---------------------------------------------------------------------------
@@ -433,7 +538,7 @@ function T:FitChart()
   local tab = self.frame
   local h = tab.center:GetHeight()
   if not h or h < 200 then return end
-  tab.box:SetHeight(math.max(240, h - 96 - 62 - 16))
+  tab.box:SetHeight(math.max(240, h - 96 - 62 - 16 - FLOW_H - 10))
 end
 
 -- Header and stats follow whatever window the chart shows (preset, zoom or pan)
@@ -455,6 +560,7 @@ function T:OnChartDrawn(info)
   setChange(tab, info.change)
   tab.stats[1].value:SetText(FI.Tr(info.hi and info.hi > -math.huge and FI.Coins(info.hi) or "-"))
   tab.stats[2].value:SetText(FI.Tr(info.lo and info.lo < math.huge and FI.Coins(info.lo) or "-"))
+  setFlow(tab, it, info)
 end
 
 -- Market Depth, as a price ladder: live listings while the AH is open (see Ladder.lua),
@@ -615,6 +721,7 @@ function T:Refresh()
   tab.viewChoice:Select(self.view)
   tab.box:SetShown(not profile)
   for _, s in ipairs(tab.stats) do s:SetShown(not profile) end
+  tab.flow:SetShown(not profile)
   tab.side:SetShown(not profile)
   tab.profile:SetShown(profile)
   if profile then self:DrawProfile(id) end

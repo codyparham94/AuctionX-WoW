@@ -3225,6 +3225,55 @@ do
   T.QuickBuy:SetMode("direct")
   eq(T.QuickBuy:Mode(), "popup", "direct mode is refused")
 end
+-- Terminal upstream merge (2026-12-12): Chart buys / listings bar, Darkmoon prizes, classic
+-- disenchant tables, the Looter overlay
+do
+  local T = AX.Terminal
+  local H = T.History
+  local G = 10000
+  -- stylua: ignore
+  local it = {
+    h = {
+      0, 100 * G, 100, 0, -- before the window: 100 listed at 100g
+      3600, 100 * G, 90, 10, -- 10 bought (at 100g)
+      18000, 110 * G, 120, 0, -- 30 newly listed at 110g
+      21600, 110 * G, 60, 60, -- a scan that missed half: not bought...
+      23400, 110 * G, 118, 0, -- ...they're back: not new listings either
+      25200, 120 * G, 118, H.DAILY, -- an imported daily point: neither
+      27000, 120 * G, 125, 0, -- 7 newly listed at 120g
+    },
+  }
+  local bU, bG, lU, lG = H.Flow(it, 1, 30000)
+  eq(bU, 10, "flow: units bought")
+  eq(bG, 10 * 100 * G, "flow: gold bought")
+  eq(lU, 37, "flow: units newly listed")
+  eq(lG, 30 * 110 * G + 7 * 120 * G, "flow: gold newly listed")
+  eq(H.Flow(nil, 0, 10), 0, "flow: no history")
+  eq(T.ChartTab.frame.flow ~= nil, true, "Chart has the buys / listings bar")
+
+  local DM = T.Darkmoon
+  eq(#DM.PRIZES, 10, "ten Darkmoon ticket prizes")
+  eq(#DM:Prizes(), 10, "every prize gets a row")
+
+  local data = T.DisenchantData
+  eq(data ~= nil and data.loot ~= nil, true, "classic disenchant tables loaded")
+  for _, kinds in pairs(data.rules) do
+    for _, ranges in pairs(kinds) do
+      for _, r in ipairs(ranges) do
+        eq(data.loot[r[2]] ~= nil, true, "a disenchant rule points at a table that exists")
+      end
+    end
+  end
+
+  local LT = T.Looter
+  local was, ui = T.settings.looter, T.LooterUI
+  T.LooterUI = nil -- the overlay's frames need a real client
+  LT:Command("on")
+  eq(LT:Enabled(), true, "looter on")
+  LT:Command("off")
+  eq(LT:Enabled(), false, "looter off")
+  T.settings.looter, T.LooterUI = was, ui
+end
 print("all addon tests passed")
 
 -- Sidebar grouped by task (2026-12-07): Market, Buy & Sell, Crafting, Money; no page lost

@@ -5,6 +5,8 @@
 --   on pickup). What the cards cost against what the deck sells for is the profit.
 --   Ticket turn-ins: what each Faire quest takes, and how many prize tickets it gives,
 --   with what the items cost on the AH, so the cheapest tickets show first.
+--   Ticket prizes: what Gelvas Grimegate gives for tickets, and the cheapest set of
+--   turn-ins that earns them (or the prize's own AH price, when that's less).
 -- Item and quest data from Wowhead Classic (1.15 era).
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -155,6 +157,96 @@ function DM:TurnIns()
       x.cost, x.short = bundleCost(FI.Item and FI:Item(t.id), p, pt, t.qty)
       x.perTicket = x.cost / t.tickets
     end
+    rows[#rows + 1] = x
+  end
+  return rows
+end
+
+-- ---------------------------------------------------------------------------
+-- Prizes: what Gelvas Grimegate gives for prize tickets (WoW Forever, Wowhead NPC 14828:
+-- his "N Tickets - ..." quests, and the Steam Tonk schematic he sells for tickets)
+-- ---------------------------------------------------------------------------
+DM.PRIZES = {
+  { id = 19295, name = "Darkmoon Flower",                  tickets = 5,    level = 6 },
+  { id = 19298, name = "Minor Darkmoon Prize",             tickets = 5,    level = 15 },
+  { id = 19292, name = "Last Month's Mutton",              tickets = 10,   level = 25 },
+  { id = 19297, name = "Lesser Darkmoon Prize",            tickets = 12,   level = 30 },
+  { id = 19296, name = "Greater Darkmoon Prize",           tickets = 40,   level = 45 },
+  { id = 22729, name = "Schematic: Steam Tonk Controller", tickets = 40,   level = 10 },
+  { id = 19291, name = "Darkmoon Storage Box",             tickets = 50,   level = 6 },
+  { id = 19293, name = "Last Year's Mutton",               tickets = 50,   level = 45 },
+  { id = 19426, name = "Orb of the Darkmoon",              tickets = 1200, level = 55 },
+  { id = 19491, name = "Amulet of the Darkmoon",           tickets = 1200, level = 55 },
+}
+
+---The cheapest way to earn at least n tickets from the priced turn-ins (DM:TurnIns()
+---rows): the repeatable ones as often as it takes, the others once (once a Faire visit).
+---Returns cost, plan ({ { turnin row, times } }, most tickets first), tickets earned;
+---nil when no turn-in has a price. Exact (a small knapsack), not tickets x the best rate:
+---turn-ins come in fixed lots, so a few tickets can be cheaper from a pricier small lot.
+function DM:CheapestTickets(n, turnins)
+  turnins = turnins or self:TurnIns()
+  local INF = math.huge
+  local cost, plan = { [0] = 0 }, { [0] = false }
+  for t = 1, n do cost[t] = INF end
+  for _, x in ipairs(turnins) do
+    if x.cost and x.tickets > 0 then
+      if x.repeatable then
+        for t = 0, n - 1 do
+          if cost[t] < INF then
+            local nt = math.min(n, t + x.tickets)
+            if cost[t] + x.cost < cost[nt] then cost[nt], plan[nt] = cost[t] + x.cost, { x = x, prev = plan[t] } end
+          end
+        end
+      else
+        local c2, p2 = {}, {}
+        for t = 0, n do c2[t], p2[t] = cost[t], plan[t] end
+        for t = 0, n - 1 do
+          if cost[t] < INF then
+            local nt = math.min(n, t + x.tickets)
+            if cost[t] + x.cost < c2[nt] then c2[nt], p2[nt] = cost[t] + x.cost, { x = x, prev = plan[t] } end
+          end
+        end
+        cost, plan = c2, p2
+      end
+    end
+  end
+  if n <= 0 then return 0, {}, 0 end
+  if cost[n] == INF then return nil end
+  local times, order, earned = {}, {}, 0
+  local node = plan[n]
+  while node do
+    if not times[node.x] then times[node.x] = 0; order[#order + 1] = node.x end
+    times[node.x] = times[node.x] + 1
+    earned = earned + node.x.tickets
+    node = node.prev
+  end
+  local out = {}
+  for _, x in ipairs(order) do out[#out + 1] = { turnin = x, times = times[x] } end
+  table.sort(out, function(a, b) return a.turnin.tickets * a.times > b.turnin.tickets * b.times end)
+  return cost[n], out, earned
+end
+
+---The prizes as rows: the prize's fields plus viaTickets (the cheapest turn-ins for its
+---tickets), plan and earned (what those turn-ins are, the tickets they give), ah (its own
+---AH price, if listed), cost (the cheaper of the two) and how ("tickets" or "ah").
+function DM:Prizes()
+  local turnins = self:TurnIns()
+  local memo, rows = {}, {}
+  for _, p in ipairs(self.PRIZES) do
+    local m = memo[p.tickets]
+    if not m then
+      local c, plan, earned = self:CheapestTickets(p.tickets, turnins)
+      m = { c = c, plan = plan, earned = earned }
+      memo[p.tickets] = m
+    end
+    local ah, ahT, ahLast, ahWhy = price(p.id, true)
+    local name, pending = FI:ItemName(p.id)
+    local x = { id = p.id, name = (not pending and name) or p.name, tickets = p.tickets, level = p.level,
+      viaTickets = m.c and math.floor(m.c + 0.5), plan = m.plan, earned = m.earned,
+      ah = ah, ahT = ahT, ahLast = ahLast, ahWhy = ahWhy }
+    if x.ah and (not x.viaTickets or x.ah < x.viaTickets) then x.cost, x.how = x.ah, "ah"
+    elseif x.viaTickets then x.cost, x.how = x.viaTickets, "tickets" end
     rows[#rows + 1] = x
   end
   return rows
