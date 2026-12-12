@@ -3274,6 +3274,32 @@ do
   eq(LT:Enabled(), false, "looter off")
   T.settings.looter, T.LooterUI = was, ui
 end
+-- Disenchanting page (3.22.1): an item the game can't load (success = false) or one the
+-- page isn't waiting for doesn't refresh it (that looped and re-sorted every second)
+do
+  local T = AX.Terminal
+  local DT = T.DisenchantingTab
+  local frame, refresh, cache = DT.frame, DT.Refresh, DT.cache
+  local refreshed = 0
+  DT.frame = {
+    IsShown = function()
+      return true
+    end,
+  }
+  DT.Refresh = function()
+    refreshed = refreshed + 1
+  end
+  local waiting = { cache = { pending = 1, pendingIDs = { [555] = true } } }
+  DT.cache = waiting.cache
+  T:Fire("GET_ITEM_INFO_RECEIVED", 555, false)
+  eq(DT.cache ~= nil, true, "a failed load doesn't refresh the page")
+  T:Fire("GET_ITEM_INFO_RECEIVED", 777, true)
+  eq(DT.cache ~= nil, true, "an item the page isn't waiting for doesn't refresh it")
+  T:Fire("GET_ITEM_INFO_RECEIVED", 555, true)
+  eq(DT.cache, nil, "a waited-for item that loaded refreshes the page")
+  eq(waiting.cache.pendingIDs[555], nil, "and is no longer waited for")
+  DT.frame, DT.Refresh, DT.cache = frame, refresh, cache
+end
 print("all addon tests passed")
 
 -- Sidebar grouped by task (2026-12-07): Market, Buy & Sell, Crafting, Money; no page lost

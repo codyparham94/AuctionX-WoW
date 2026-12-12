@@ -227,8 +227,8 @@ function T:Data()
   local key = tostring(realm.lastScan) .. "|" .. tostring(FI.market) .. "|" .. tostring(self.learned or 0)
   local now = time()
   if not self.cache or self.cache.key ~= key or now - self.cache.at > 60 then
-    local rows, pending = FI.DEShop:Find(now)
-    self.cache = { key = key, at = now, rows = rows, pending = pending }
+    local rows, pending, pendingIDs = FI.DEShop:Find(now)
+    self.cache = { key = key, at = now, rows = rows, pending = pending, pendingIDs = pendingIDs }
   end
   return self.cache.rows, self.cache.pending
 end
@@ -247,8 +247,10 @@ function T:Refresh()
     or "|cffff7366You don't have Enchanting: a character with it does the disenchanting.|r")
 
   local all, pending = self:Data()
+  local waiting = self.cache.pendingIDs or {}
   for _, d in ipairs(all) do
     if d.loading then d.name, d.loading = FI:ItemName(d.id) end
+    if d.loading then waiting[d.id] = true end
   end
   local q = T.QUALITIES[self.quality]
   local minMargin = T.MARGINS[self.margin] * 100
@@ -300,6 +302,12 @@ FI:On("FI_DATA_MERGED", later)
 FI:On("FI_MARKET_CHANGED", later)
 FI:On("SKILL_LINES_CHANGED", function() if T.frame and T.frame:IsShown() then later() end end)
 FI:On("FI_DISENCHANT_LEARNED", function() T.learned = (T.learned or 0) + 1; later() end)
-FI:On("GET_ITEM_INFO_RECEIVED", function()
-  if T.cache and T.cache.pending > 0 and T.frame and T.frame:IsShown() then later() end
+-- Only an item this page is waiting for, and only once it loaded: an item the game can't
+-- load answers every request with success = false, and refreshing on that asked again,
+-- which looped (the page redrew and re-sorted every second, 3.22.1).
+FI:On("GET_ITEM_INFO_RECEIVED", function(_, id, success)
+  local waiting = T.cache and T.cache.pendingIDs
+  if success == false or not (waiting and waiting[id]) then return end
+  waiting[id] = nil
+  if T.frame and T.frame:IsShown() then later() end
 end)
