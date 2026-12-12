@@ -654,11 +654,15 @@ local function SkillRecipes(skill, knownOnly)
 end
 AX.SkillRecipes = SkillRecipes
 
+-- How many standard deviations of bad luck the plan prices in when it picks a recipe
+-- for a point: 1 makes a 50% yellow craft count as 3.4 tries, not 2.
+local RISK = 1
+
 -- Greedy cheapest path from `rank` to `target`: each point goes to the recipe
 -- with the lowest expected cost for it: materials / chance, plus the recipe's
 -- price spread over the points it can still give. Trainer and vendor recipes
 -- are always available; drops only when their recipe is listed. Chance is 100%
--- below yellow and falls linearly to 0 at grey.
+-- below yellow (orange) and falls linearly to 0 at grey ((grey - skill) / (grey - yellow)).
 -- Time-gated recipes (AX.COOLDOWN) get as many crafts as fit in `wait`
 -- seconds (one now, one per cooldown after it); none when wait is nil.
 -- ponytail: greedy per point, not a global optimum; good enough while recipes are few per bracket.
@@ -692,7 +696,10 @@ function AX.SkillPlan(skill, rank, target, knownOnly, wait)
     for _, c in ipairs(cands) do
       local chance = at < c.yellow and 1 or (c.grey - at) / (c.grey - c.yellow)
       if at >= c.start and at < c.grey and (not c.left or c.left >= 1 / chance) then
-        local score = c.r.cost / chance + (c.bought and 0 or c.acquire / math.max(1, math.min(c.grey, target) - at))
+        -- risk-averse: the expected crafts plus RISK standard deviations, so a cheap yellow
+        -- recipe has to be clearly cheaper to beat an orange one
+        local crafts = (1 + RISK * math.sqrt(1 - chance)) / chance
+        local score = c.r.cost * crafts + (c.bought and 0 or c.acquire / math.max(1, math.min(c.grey, target) - at))
         if not bestScore or score < bestScore then
           best, bestScore, bestChance = c, score, chance
         end
@@ -701,12 +708,12 @@ function AX.SkillPlan(skill, rank, target, knownOnly, wait)
     if not best then
       break
     end
-    local cost = best.r.cost / bestChance
+    local mean, var = 1 / bestChance, (1 - bestChance) / bestChance ^ 2
     if best.left then
-      best.left = best.left - 1 / bestChance
+      best.left = best.left - mean
     end
     if cur and cur.c == best then
-      cur.to, cur.crafts, cur.cost, cur.chanceEnd = at + 1, cur.crafts + 1 / bestChance, cur.cost + cost, bestChance
+      cur.to, cur.mean, cur.var, cur.chanceEnd = at + 1, cur.mean + mean, cur.var + var, bestChance
     else
       cur = {
         c = best,
@@ -714,10 +721,10 @@ function AX.SkillPlan(skill, rank, target, knownOnly, wait)
         name = best.r.name,
         from = at,
         to = at + 1,
-        crafts = 1 / bestChance,
+        mean = mean,
+        var = var,
         chance = bestChance,
         each = best.r.cost,
-        cost = cost,
         how = best.how,
         npc = best.npc,
         learn = best.learn,
@@ -734,7 +741,13 @@ function AX.SkillPlan(skill, rank, target, knownOnly, wait)
       end
       best.bought = true
     end
-    mats = mats + cost
+  end
+  -- crafts to plan for: the expected number plus one standard deviation of the step (each
+  -- point is a run of tries at its chance), so the counts hold up on a run of bad luck
+  for _, e in ipairs(plan) do
+    e.crafts = e.mean + math.sqrt(e.var)
+    e.cost = e.each * e.crafts
+    mats = mats + e.cost
   end
   return plan, mats, recipes
 end
@@ -965,7 +978,8 @@ local function CreateSkillUp(parent, top)
     top - 92 - 22 - n * ROW - 8,
     "Click a step for its materials (and where to buy a vendor recipe; click that line for a map pin). Shop all ticks "
       .. "the plan's crafts and adds every material you are short of to the plan, so they go in the Cart and tint in the AH. "
-      .. "Cheapest expected cost per skill point at current prices (fresh scans, else TSM). "
+      .. "Cheapest cost per skill point at current prices (fresh scans, else TSM), counting bad luck: orange recipes "
+      .. "are preferred, and craft counts cover a run of failed skill-ups on yellow and green steps. "
       .. "Enchants count too, and a reagent nobody lists is priced as the craft that makes it. "
       .. "Trainer and vendor recipes always count; drop recipes only when listed on the AH. Learn levels from Wowhead Classic; "
       .. "WoW Forever-only recipes count only once you know them."
