@@ -809,6 +809,24 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
   hooks again. Price points it already added stay (source "Auctionator"; labels in Chart/Craft still read them).
   Not the same thing: Terminal/AXHistory.lua ("Added N price points ... from AuctionX's history"), which stays.
 
+### Terminal upstream sync to 0.70.1 (2026-12-12)
+Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "AuctionX Looter"). Next base: v0.70.1.
+- Chart: `H.Flow(it, from, to)` -> bought units, bought gold, newly listed units, listed gold in the window
+  (skips imported daily points and points after a gap over 12 h; a dip that comes back isn't a sale or a
+  listing). UI/Chart.lua `FLOW_H` box `tab.flow` under the stats (`setFlow`, `T:LayoutFlow`); `FitChart` takes
+  `FLOW_H + 10` off the chart. Ours stats row keeps Sold Today / Sold Yesterday.
+- Darkmoon: `DM.PRIZES` (10), `DM:Prizes()`, `DM:CheapestTickets(n, rows)` (exact knapsack: once-a-visit
+  turn-ins 0/1, repeatable ones any count); UI dropdown "Tickets" (`D.tickets` turnins|prizes).
+- Disenchant: `Disenchant/Tables.lua` (`FI.DisenchantData`: `loot`, `rules[quality][w|a]`, `items`,
+  `maxClassicID` 25818; generated from the cMaNGOS classic-db, GPL). `D:ClassicTable` picks the table by item
+  level for classic IDs; band key `"t<table>"`. WoW Forever items keep `GREEN`/`SHARD_BY_LEVEL` bands.
+  `D.IsMaterial(id)`; `FI_DISENCHANTED` fires with the item id (or nil).
+- Looter: `Looter.lua` (`FI.Looter`, `db.looter[charKey]` session, settings `looter*`) + `UI/Looter.lua`
+  (`FI.LooterUI`, overlay at `settings.looterPos`, Sell Greys on MerchantFrame, 12 per click; vendor only, no
+  AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
+  Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
+- Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+
 ### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
 AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence
 is all rights reserved). Warrior only (Arms, Fury, Protection); other classes see a note.
@@ -1058,7 +1076,7 @@ and open a single PR to integration (faster with strict protection).
 | Cart max price / buy rules | Cart.lua `CartMax`, `CartPlanCommodity`, `CartPlanItem` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
-| Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant.lua `GREEN`, `SHARD_BY_LEVEL` |
+| Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant.lua `GREEN`, `SHARD_BY_LEVEL` (WoW Forever items), Terminal/Disenchant/Tables.lua (classic items) |
 | Gear Upgrades weights / slots / BEST rule | Upgrades.lua `WEIGHTS`, `DPS_SHARE`, `SLOTS`, `WeaponLocs`, `USABLE`, `BaseCost` |
 | Window colors | Crafts.lua "palette" block (terminal colors) |
 
