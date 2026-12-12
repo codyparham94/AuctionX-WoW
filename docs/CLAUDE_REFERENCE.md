@@ -833,6 +833,9 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
   Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
 - Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+- 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
+  low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
+  their craft (see the Skill Up bullet in the pricing section).
 - 3.22.1: the Disenchanting page refreshed itself every second forever (rows kept re-sorting): its
   `GET_ITEM_INFO_RECEIVED` handler refreshed while any item was pending, and an item the game can't load
   answers every request with `success = false`, so each refresh asked again. Now `DEShop:Find` returns
