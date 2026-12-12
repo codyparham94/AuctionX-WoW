@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.22.2**.
+covers every feature of version **3.22.3**.
 
 Contents
 
@@ -495,7 +495,10 @@ and mail of every character), **Stock up**, **Shop all** and **Shop open**.
 
 **The Cart tab.** Per item: want, bought, left, **Max (market)** (the highest price per unit it will pay:
 the usual price, which is your own 7-day median, else TSM's market value), lowest now, estimated cost, and a status (filled, over market, none
-listed, how many are at or below market...). Boxes: items, still to buy, estimated cost, your gold. The Cart
+listed, how many are at market and how many over...). Boxes: items, still to buy, estimated cost to fill, your gold.
+The estimated cost is what filling every row costs at the cheapest listings now, over-market units included
+(Buy all buys those too), with any units past what is listed priced at the dearest one seen. It is an estimate
+from your latest scan; the Buy all prompt's total, from the price check, is the real one. The Cart
 is kept per auction house.
 
 Row controls: click to search; **Shift-click** +1, **Ctrl-Shift-click** +10, **Shift-right-click** -1,

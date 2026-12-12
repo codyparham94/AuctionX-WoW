@@ -1234,6 +1234,22 @@ do
   eq(AX.cartBuy.phase, nil, "idle again")
   local rows = AX.CartRows()
   eq(rows[1].left, 0, "filled")
+  -- the estimate costs every unit left, over market too, and units past the ladder
+  do
+    local realCurrent = AX.Current
+    AX.Current = function()
+      return { { 100, 3, 1 }, { 120, 2 }, { 300, 4 } }
+    end
+    AX.CartItems()[2771].q = 18 -- 10 left: 2 at 100, 2 at 120, 4 at 300 (over), 2 unlisted at 300
+    local r, total = AX.CartRows()
+    eq(r[1].cost, 2 * 100 + 2 * 120 + 6 * 300, "over market and unlisted units counted")
+    eq(total, r[1].cost, "box total")
+    eq(r[1].atMarket, 4, "units at market")
+    eq(r[1].overMarket, 4, "units over market")
+    assert(r[1].why:find("4 at market, 4 over"), r[1].why)
+    AX.Current = realCurrent
+    AX.CartItems()[2771].q = 8
+  end
   -- a price rise cancels
   AX.CartItems()[2771].q = 10
   advance(5)
