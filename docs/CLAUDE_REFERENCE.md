@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.22.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.22.5**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -238,8 +238,11 @@ count there); `i[id]` = "hourGap,units;..." base 36; a gap's units go to the UTC
   `tier[3]`) is <= 0.8 x `ScanUsual(days)` (or TSM dbmarket). `n`, `cost`, `listed` exclude own units.
 - `AX.CheapestFill` (Crates.lua): min of buy (UnitCost) vs craft with a known (me/alt) recipe, recursive
   3 levels, cycle guard; cheaper unknown recipe returned as `learn`. Used by Crates, Writs, chart stats box.
-- Skill Up (`AX.SkillPlan`, greedy per point): chance = 1 below yellow, linear to 0 at grey; score =
-  cost/chance + acquire / remaining points; acquire = 0 known, trainer cost, vendor price (+ cost item at
+- Skill Up (`AX.SkillPlan`, greedy per point): chance p = 1 below yellow (orange), else (grey - skill) /
+  (grey - yellow); score (3.22.5, risk-averse) = cost * (1 + RISK*sqrt(1-p))/p + acquire / remaining points
+  (`RISK` = 1: a 50% point counts 3.4 tries, so orange wins unless yellow is clearly cheaper). Each step sums
+  mean 1/p and variance (1-p)/p^2 over its points; `crafts` = mean + sqrt(var) (kept: `e.mean`, `e.var`), step
+  `cost` = each * crafts, plan materials = sum of step costs. Cooldown budget `left` uses the mean. acquire = 0 known, trainer cost, vendor price (+ cost item at
   usual; currency-only or unknown-price vendor recipes excluded), drop recipe only if its item is listed on
   the AH. Thresholds from `SOURCES`, else guessed `learn = 2*yellow - grey`. Cooldown recipes get
   `floor(wait/cd)+1` crafts (none when "skip"). `Thresholds` learn = 1 for a recipe you know (`r.known ==
@@ -845,6 +848,8 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
   Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
 - Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+- 3.22.5: Skill Up undercounted crafts and leaned on yellow recipes: it priced each point at the bare mean
+  1/p. Now picks with a one-sd risk margin and plans mean + 1 sd crafts per step.
 - 3.22.4: Skill Up was empty at low skill (starter recipes read as learned at their yellow level), and the
   Professions book lost its rank bars under the freed window (see CraftWindow). Shop all buttons set the Cart and plan amounts instead of adding (see StockUp).
 - 3.22.3: the Cart's est. cost stopped at the market cap, so units over market (which Buy all buys anyway, at up
