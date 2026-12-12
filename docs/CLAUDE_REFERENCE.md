@@ -833,6 +833,12 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
   Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
 - Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+- 3.22.1: the Disenchanting page refreshed itself every second forever (rows kept re-sorting): its
+  `GET_ITEM_INFO_RECEIVED` handler refreshed while any item was pending, and an item the game can't load
+  answers every request with `success = false`, so each refresh asked again. Now `DEShop:Find` returns
+  `pendingIDs` (3rd value) and the page refreshes only for a waited-for id that loaded (rows whose name is
+  still loading are waited for too). Upgrades ignores `success = false`. `W.SortRows` and `Find` break ties
+  by name, then id, so equal rows keep their order.
 
 ### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
 AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence

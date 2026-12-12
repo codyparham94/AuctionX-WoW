@@ -1384,12 +1384,19 @@ function W.SortRows(rows, key, dir, get)
     if v == nil then v = false end -- (a missing value; "v == nil and false or v" would give nil back)
     cache[rows[i]] = v
   end
+  -- ties go by name, then id, so equal rows keep one order from one refresh to the next
+  local function byName(a, b)
+    local na, nb = tostring(a.name or ""):lower(), tostring(b.name or ""):lower()
+    if na ~= nb then return na < nb end
+    local ia, ib = tonumber(a.id) or 0, tonumber(b.id) or 0
+    return ia < ib
+  end
   table.sort(rows, function(a, b)
     local va, vb = cache[a], cache[b]
-    if va == false and vb == false then return tostring(a.name or ""):lower() < tostring(b.name or ""):lower() end
+    if va == false and vb == false then return byName(a, b) end
     if va == false then return false end
     if vb == false then return true end
-    if va == vb then return tostring(a.name or ""):lower() < tostring(b.name or ""):lower() end
+    if va == vb then return byName(a, b) end
     if dir < 0 then return va > vb else return va < vb end
   end)
   return rows
