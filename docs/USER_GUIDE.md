@@ -405,7 +405,8 @@ vendor and location, and clicking that line sets a map pin (and a TomTom arrow w
 default; pick a time budget to let the plan use as many as fit (one now, one per cooldown after).
 
 **Shop all**: tracks the plan's crafts with their counts and adds every material you are short of (after what
-all your characters hold) to the plan and the Cart, then opens the Cart.
+all your characters hold) to the plan and the Cart, then opens the Cart. Pressing it again sets those amounts
+again rather than adding them a second time (the same goes for every Shop open button).
 
 ### 7.7 Favorites
 

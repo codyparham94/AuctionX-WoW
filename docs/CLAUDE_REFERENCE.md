@@ -341,7 +341,9 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
   Status "~N at market, M over" / "only ~N listed". Box "Est. cost to fill" = sum.
 - Cart tab rows: last column (40) holds an `x` button per row (removes `AX.CartItems()[id]`), left of the table's "?".
 - `StockUp` (Crafts Stock up, Skill Up Shop all, Raid/Crates/Writs Shop open) also writes B/S plan
-  entries and `CartAdd`s AH materials. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
+  entries and `CartAdd`s AH materials. With `buyOnly` (every Shop all / Shop open; their mats are already
+  short-after-holdings) it sets instead (3.22.4): plan B q = this call's total, `AX.CartSet(id, q)` (cart q =
+  got + q), so a second press doesn't double. Crafts' Stock up still adds. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
   all-character holdings, no vendor goods).
 - **Buy next** (`AX.CartStep`) phases: idle -> commodity the client knows (`GetItemCommodityStatus`): `AskPrice`
   = `price` straight away (StartCommoditiesPurchase for everything left, `plan.direct`, no search); else

@@ -486,6 +486,15 @@ AX.StockUp({ r })
 eq(AX.db.plan.raw, "AX1;B:2771:120:6;S:500:1000:4", "stock-up plan")
 AX.StockUp({ r })
 eq(AX.PlanFor(2771).q, 12, "second stock-up adds to the buy")
+-- Shop all / Shop open (buyOnly): pressing twice sets the amounts again, no doubling
+AX.db.plan = nil
+local cartBefore = AX.CartItems()[2771] and AX.CartItems()[2771].q
+AX.CartItems()[2771] = nil
+AX.StockUp({ r }, true)
+AX.StockUp({ r }, true)
+eq(AX.PlanFor(2771).q, 6, "shop all twice: plan buy set, not doubled")
+eq(AX.CartItems()[2771].q, 6, "shop all twice: cart set, not doubled")
+AX.CartItems()[2771] = cartBefore and { q = cartBefore, got = 0 } or nil
 AX.db.vendor = { [2771] = 100 }
 eq(AX.RankProfession(999, 2)[1].cost, 2 * 90 + 4 * 100 + 20, "vendor caps the ladder")
 AX.db.vendor = nil
