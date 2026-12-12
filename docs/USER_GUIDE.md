@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.22.3**.
+covers every feature of version **3.22.4**.
 
 Contents
 
@@ -388,7 +388,8 @@ The cheapest way from your current skill in the selected profession to a target:
 How it chooses: for each skill point, the recipe with the lowest expected cost: materials divided by the
 chance to skill up (100% while orange, falling to 0% at grey), plus the recipe's own price spread over the
 points it can still give. Trainer and vendor recipes always count; drop recipes only when listed on the
-auction house. Forever-only recipes count once you know them. Enchants count too (they make no item), and
+auction house. Forever-only recipes count once you know them. Recipes you know, and the ones the profession
+teaches as soon as you learn it, count from skill 1. Enchants count too (they make no item), and
 a recipe counts whether or not its item has a price: only the materials matter. A material nobody lists
 that your profession makes (Mote from Strange Dust) is priced as that craft, and the plan waits for the
 skill that recipe needs; Shop all then buys what it is made from.
@@ -536,8 +537,8 @@ now"). It won't buy while a watch scan is running.
 rest) open and stay open while the auction house is open, and opening one no longer closes the auction house.
 Drag a profession window by its title or border to move it; AuctionX remembers the spot. The first time, with
 the auction house open, it opens at the right side of the screen so it doesn't sit under the AuctionX window.
-Click either window to bring it to the front. `/ax craftwin reset` puts the profession windows back where they
-started.
+Click either window to bring it to the front (the Professions book keeps its skill bars). `/ax craftwin reset`
+puts the profession windows back where they started.
 
 **Post from bags** (a page of the terminal, first under Buy & Sell; `/ax post` or the **Sell** button at the
 top right, next to Refresh, opens it). Every item in your bags

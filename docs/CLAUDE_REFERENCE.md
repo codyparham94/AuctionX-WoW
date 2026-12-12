@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.22.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.22.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -242,7 +242,9 @@ count there); `i[id]` = "hourGap,units;..." base 36; a gap's units go to the UTC
   cost/chance + acquire / remaining points; acquire = 0 known, trainer cost, vendor price (+ cost item at
   usual; currency-only or unknown-price vendor recipes excluded), drop recipe only if its item is listed on
   the AH. Thresholds from `SOURCES`, else guessed `learn = 2*yellow - grey`. Cooldown recipes get
-  `floor(wait/cd)+1` crafts (none when "skip").
+  `floor(wait/cd)+1` crafts (none when "skip"). `Thresholds` learn = 1 for a recipe you know (`r.known ==
+  "me"`) and for a free trainer recipe with orange 0 and no recipe item (3.22.4): those are taught with the
+  profession, but the Forever source lists their yellow level as "learned at" (e.g. Rough Blasting Powder 20).
   Candidates come from `AX.SkillRecipes(skill, knownOnly)` (3.22.2), not `RankProfession`: every recipe in
   `RECIPES[skill]` plus the no-item ones in `SKILL_SPELLS[skill]` (enchants), priced on materials only (the
   product needs no price). `SkillMats` prices each reagent with `UnitCost`; one nobody lists that a recipe of
@@ -509,6 +511,11 @@ either), drag with left button on any empty part (OnDragStart/Stop hooks; `SetUs
 the right edge of the screen (`TOPRIGHT`, -20, `TOP_OFFSET`) when `AuctionXTerminalFrame` is shown, else the game's
 left-panel spot. `/ax craftwin reset` (`AX.ResetCraftWindows`) clears the spots. Not confirmed in game yet: if the
 client's panel manager ignores frame attributes, the fallback is a nil entry in `UIPanelWindows` (taint risk).
+3.22.4: before the strata change `AboveKids` (depth 8) lists descendants whose strata is above the window's own
+(the Forever profession book's rank bars, `StatusBar` `frameStrata="HIGH"` on MEDIUM `ProfessionsFrame`, whose
+`BookPage` is `frameLevel="100"`). Once the window is HIGH they shared its strata at a low level and drew under the
+book cards. `Lift` sets each to parent level + 20 when it is not already 10 above, at free time, OnShow and
+OnMouseDown (toplevel raise). Kept in `AX.liftedKids[frameName]`.
 
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
@@ -836,6 +843,8 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
   Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
 - Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+- 3.22.4: Skill Up was empty at low skill (starter recipes read as learned at their yellow level), and the
+  Professions book lost its rank bars under the freed window (see CraftWindow). Shop all buttons set the Cart and plan amounts instead of adding (see StockUp).
 - 3.22.3: the Cart's est. cost stopped at the market cap, so units over market (which Buy all buys anyway, at up
   to 1.5x lowest) and units past a short or TSM-only ladder cost nothing, so it quoted far under the spend. Now it
   costs every unit left (see Ticks and cart).
