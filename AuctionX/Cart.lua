@@ -1080,17 +1080,31 @@ function AX.CartRows()
     local left = math.max(0, c.q - c.got)
     local tiers = AX.Current(id)
     local r = { id = id, q = c.q, got = c.got, left = left, max = AX.CartMax(id), now = tiers[1] and tiers[1][1] }
-    if left > 0 and r.max then
-      local n, cost = 0, 0
+    if left > 0 then
+      -- What filling it costs: every unit left, cheapest listings first, over market too (Buy all
+      -- buys those as well, a round at a time). Units the ladder doesn't cover (fewer listed, or a
+      -- TSM fallback that only knows the auction count) are priced at the dearest unit seen, else market.
+      local n, cost, at, last = 0, 0, 0, nil
       for _, t in ipairs(tiers) do
-        if t[1] > r.max or n >= left then
+        if n >= left then
           break
         end
-        local take = math.min(left - n, t[2] - (t[3] or 0)) -- not your own listings
-        n, cost = n + take, cost + take * t[1]
+        local take = math.max(0, math.min(left - n, t[2] - (t[3] or 0))) -- not your own listings
+        if take > 0 then
+          n, cost, last = n + take, cost + take * t[1], t[1]
+          if r.max and t[1] <= r.max then
+            at = at + take
+          end
+        end
       end
-      r.cost, r.atMarket = cost, n
-      total = total + cost
+      local p = last or r.max
+      if n < left and p then
+        cost = cost + (left - n) * p
+      end
+      if n > 0 or p then
+        r.cost, r.atMarket, r.overMarket, r.listed = cost, at, n - at, n
+        total = total + cost
+      end
     end
     local runWhy = RunStatus(id)
     if left == 0 then
@@ -1103,6 +1117,10 @@ function AX.CartRows()
       r.why = "|cffff9933" .. c.why .. "|r"
     elseif not r.max then
       r.why = "|cffff6666no market price|r"
+    elseif (r.overMarket or 0) > 0 then
+      r.why = ("|cffff9933~%d at market, %d over|r"):format(r.atMarket, r.overMarket)
+    elseif r.listed and r.listed < left then
+      r.why = ("|cffff9933only ~%d listed|r"):format(r.listed)
     else
       r.why = ("|cff999999~%d at market or below|r"):format(r.atMarket or 0)
     end
@@ -1119,7 +1137,7 @@ end
 
 local function CreateCart(parent, top)
   local p = K.Panel(parent)
-  p.boxes = K.Boxes(p, top, { "Items in cart", "Still to buy", "Est. cost at market or below", "Your gold" })
+  p.boxes = K.Boxes(p, top, { "Items in cart", "Still to buy", "Est. cost to fill", "Your gold" })
   p.title = K.Title(p, top - 70, "Cart")
   p.buyBtn = U.Button(p, "Buy next", 200, function()
     AX.CartStep()

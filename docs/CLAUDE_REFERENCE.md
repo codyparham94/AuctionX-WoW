@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.22.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.22.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -334,6 +334,9 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 - Tick keys: Crafts rows `c:<spell>` (output, `r.units`) and `m:<spell>:<id>` (material qty); PanelKit
   tables with `t.pick` set (`raid`, `raw`, `skillup`, `crates`, `writs`) use `<pick>:<parent>:<id>` with
   qty `e.need or e.cartQty`. "Add to cart" (window ribbon) sums by item into the cart.
+- `AX.CartRows` est. cost (3.22.3): every unit left, walking `AX.Current` cheapest first with no max cap (own units
+  skipped), units past the ladder priced at the last tier (else max); `r.atMarket` / `r.overMarket` / `r.listed`;
+  Status "~N at market, M over" / "only ~N listed". Box "Est. cost to fill" = sum.
 - Cart tab rows: last column (40) holds an `x` button per row (removes `AX.CartItems()[id]`), left of the table's "?".
 - `StockUp` (Crafts Stock up, Skill Up Shop all, Raid/Crates/Writs Shop open) also writes B/S plan
   entries and `CartAdd`s AH materials. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
@@ -833,6 +836,9 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
   Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
 - Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+- 3.22.3: the Cart's est. cost stopped at the market cap, so units over market (which Buy all buys anyway, at up
+  to 1.5x lowest) and units past a short or TSM-only ladder cost nothing, so it quoted far under the spend. Now it
+  costs every unit left (see Ticks and cart).
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
