@@ -587,6 +587,68 @@ local function Acquire(r, s)
   end
 end
 
+-- What one craft of a recipe's reagents costs for the plan, and its materials.
+-- A reagent nobody lists that a recipe of this profession makes (Mote from
+-- Strange Dust) is priced as that craft; `needs` is the skill its recipe wants.
+local function SkillMats(reagents, makers, depth)
+  local cost, mats, missing, needs = 0, {}, false, 0
+  for id, qty in reagents:gmatch("(%d+):(%d+)") do
+    id, qty = tonumber(id), tonumber(qty)
+    local total, _, left = AX.UnitCost(id, qty)
+    local m = { id = id, qty = qty, vendor = AX.VendorPrice(id), src = select(2, AX.Current(id)) }
+    local mk = left > 0 and depth < 2 and makers[id]
+    if mk then
+      local each, sub, miss, need = SkillMats(mk.reagents, makers, depth + 1)
+      if not miss then
+        total, left = each * qty / mk.count, 0
+        m.src, m.craft, m.from, m.count, m.via = "craft", mk.name, sub, mk.count, mk.spell
+        needs = math.max(needs, mk.learn or 0, need)
+      end
+    end
+    m.cost = total
+    cost = cost + total
+    missing = missing or left > 0
+    mats[#mats + 1] = m
+  end
+  return cost, mats, missing, needs
+end
+
+-- Every recipe of a profession that gives skill, priced on its materials only
+-- (what it sells for doesn't matter here): the ones that make an item and the
+-- ones that make none (enchants, AX.SKILL_SPELLS).
+local function SkillRecipes(skill, knownOnly)
+  local mine, alts = AX.KnownSets()
+  local list, makers = {}, {}
+  for spell, rec in pairs(AX.RECIPES[skill].recipes) do
+    list[#list + 1] = { spell, rec[1], rec[2], rec[4], rec[5], rec[6] }
+    local s = AX.SOURCES and AX.SOURCES[spell]
+    local cur = makers[rec[2]]
+    if not cur or (s and s[1] or 0) < (cur.learn or 0) then
+      makers[rec[2]] = { name = rec[1], spell = spell, reagents = rec[4], count = rec[3], learn = s and s[1] or rec[5] }
+    end
+  end
+  for spell, rec in pairs(AX.SKILL_SPELLS and AX.SKILL_SPELLS[skill] or {}) do
+    list[#list + 1] = { spell, rec[1], nil, rec[2], rec[3], rec[4] }
+  end
+  local out = {}
+  for _, e in ipairs(list) do
+    local spell, name = e[1], e[2]
+    local known = (mine[spell] or mine[name]) and "me" or ((alts[spell] or alts[name]) and "alt") or nil
+    if known or not knownOnly then
+      local cost, mats, missing, needs = SkillMats(e[4], makers, 0)
+      if not missing and cost > 0 then
+        out[#out + 1] =
+          { spell = spell, name = name, out = e[3], cost = cost, mats = mats, yellow = e[5], grey = e[6], known = known, needs = needs }
+      end
+    end
+  end
+  table.sort(out, function(a, b)
+    return a.spell < b.spell
+  end)
+  return out
+end
+AX.SkillRecipes = SkillRecipes
+
 -- Greedy cheapest path from `rank` to `target`: each point goes to the recipe
 -- with the lowest expected cost for it: materials / chance, plus the recipe's
 -- price spread over the points it can still give. Trainer and vendor recipes
@@ -597,27 +659,26 @@ end
 -- ponytail: greedy per point, not a global optimum; good enough while recipes are few per bracket.
 function AX.SkillPlan(skill, rank, target, knownOnly, wait)
   local cands = {}
-  for _, r in ipairs(AX.RankProfession(skill, 1, knownOnly)) do
-    if not r.missing and r.cost > 0 then
-      local learn, yellow, grey, s = Thresholds(r.spell, r)
-      local acquire, how, npc, item = Acquire(r, s)
-      if learn and acquire then
-        local cd = AX.COOLDOWN and AX.COOLDOWN[r.spell]
-        cands[#cands + 1] = {
-          r = r,
-          learn = learn,
-          yellow = yellow,
-          grey = grey,
-          acquire = acquire,
-          how = how,
-          npc = npc,
-          item = item,
-          vendors = s and s[10],
-          costItem = s and s[11],
-          cd = cd,
-          left = cd and (wait and math.floor(wait / cd) + 1 or 0),
-        }
-      end
+  for _, r in ipairs(SkillRecipes(skill, knownOnly)) do
+    local learn, yellow, grey, s = Thresholds(r.spell, r)
+    local acquire, how, npc, item = Acquire(r, s)
+    if learn and acquire then
+      local cd = AX.COOLDOWN and AX.COOLDOWN[r.spell]
+      cands[#cands + 1] = {
+        r = r,
+        learn = learn,
+        start = math.max(learn, r.needs), -- a reagent made by a recipe learned later waits for it
+        yellow = yellow,
+        grey = grey,
+        acquire = acquire,
+        how = how,
+        npc = npc,
+        item = item,
+        vendors = s and s[10],
+        costItem = s and s[11],
+        cd = cd,
+        left = cd and (wait and math.floor(wait / cd) + 1 or 0),
+      }
     end
   end
   local plan, mats, recipes, cur = {}, 0, 0, nil
@@ -625,7 +686,7 @@ function AX.SkillPlan(skill, rank, target, knownOnly, wait)
     local best, bestScore, bestChance
     for _, c in ipairs(cands) do
       local chance = at < c.yellow and 1 or (c.grey - at) / (c.grey - c.yellow)
-      if at >= c.learn and at < c.grey and (not c.left or c.left >= 1 / chance) then
+      if at >= c.start and at < c.grey and (not c.left or c.left >= 1 / chance) then
         local score = c.r.cost / chance + (c.bought and 0 or c.acquire / math.max(1, math.min(c.grey, target) - at))
         if not bestScore or score < bestScore then
           best, bestScore, bestChance = c, score, chance
@@ -680,12 +741,21 @@ end
 -- every character on this house holds; priced up the real listings.
 function AX.PlanMaterials(plan)
   local need, order = {}, {}
+  local function add(m, n)
+    if m.from then -- made by another recipe: shop for what that recipe uses
+      for _, sub in ipairs(m.from) do
+        add(sub, math.ceil(m.qty * n / m.count))
+      end
+      return
+    end
+    if not need[m.id] then
+      order[#order + 1] = m.id
+    end
+    need[m.id] = (need[m.id] or 0) + m.qty * n
+  end
   for _, e in ipairs(plan) do
     for _, m in ipairs(e.mats or {}) do
-      if not need[m.id] then
-        order[#order + 1] = m.id
-      end
-      need[m.id] = (need[m.id] or 0) + m.qty * math.ceil(e.crafts)
+      add(m, math.ceil(e.crafts))
     end
   end
   local held, out = AX.Holdings(), {}
@@ -891,6 +961,7 @@ local function CreateSkillUp(parent, top)
     "Click a step for its materials (and where to buy a vendor recipe; click that line for a map pin). Shop all ticks "
       .. "the plan's crafts and adds every material you are short of to the plan, so they go in the Cart and tint in the AH. "
       .. "Cheapest expected cost per skill point at current prices (fresh scans, else TSM). "
+      .. "Enchants count too, and a reagent nobody lists is priced as the craft that makes it. "
       .. "Trainer and vendor recipes always count; drop recipes only when listed on the AH. Learn levels from Wowhead Classic; "
       .. "WoW Forever-only recipes count only once you know them."
   )
@@ -931,9 +1002,17 @@ local function RefreshSkillUp(p)
       local n = math.ceil(e.crafts)
       for _, m in ipairs(e.mats or {}) do
         local need = m.qty * n
-        local cost = AX.UnitCost(m.id, need)
-        list[#list + 1] =
-          { id = m.id, parent = e.spell, mat = true, child = true, need = need, cost = cost, src = m.vendor and "vendor" or m.src }
+        local cost = m.from and m.cost * n or AX.UnitCost(m.id, need)
+        list[#list + 1] = {
+          id = m.id,
+          parent = e.spell,
+          mat = true,
+          child = true,
+          need = need,
+          cost = cost,
+          src = m.vendor and "vendor" or m.src,
+          craft = m.craft,
+        }
       end
       local v = e.how == "vendor" and AX.RecipeVendor(e.vendors)
       if v then
@@ -950,7 +1029,10 @@ local function RefreshSkillUp(p)
         "",
         M(e.need > 0 and e.cost / e.need or nil),
         M(e.cost),
-        e.src == "vendor" and "|cff66ccffvendor|r" or e.src == "TSM" and "AH (TSM price)" or "AH",
+        e.src == "vendor" and "|cff66ccffvendor|r"
+          or e.craft and ("|cffffd100craft|r " .. e.craft)
+          or e.src == "TSM" and "AH (TSM price)"
+          or "AH",
         "",
         "",
       }

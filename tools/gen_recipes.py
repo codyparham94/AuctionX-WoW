@@ -1,5 +1,5 @@
 """Builds AuctionX/Recipes.lua: every profession recipe of the WoW Forever client
-that creates an item, from the client's own game tables (DB2) as published by
+that creates an item (plus, for the Skill Up plan, the ones that make none), from the client's own game tables (DB2) as published by
 wago.tools for the `wowf` product. Run again after a game patch.
 
     python tools/gen_recipes.py
@@ -109,9 +109,15 @@ def build():
             learn_at[key] = min(rank, learn_at.get(key, rank))
 
     by_skill = defaultdict(dict)
+    no_item = defaultdict(dict)  # recipes that make no item (enchants): they still give skill
     for r in table("SkillLineAbility"):
         skill, spell = int(r["SkillLine"]), int(r["Spell"])
-        if skill not in skills or spell not in creates or spell not in reagents:
+        if skill not in skills or spell not in reagents:
+            continue
+        if spell not in creates:
+            low, high = int(r["TrivialSkillLineRankLow"] or 0), int(r["TrivialSkillLineRankHigh"] or 0)
+            if high > 0:
+                no_item[skill][spell] = (names.get(spell, str(spell)), reagents[spell], low, high)
             continue
         item, count = creates[spell]
         low, high = int(r["TrivialSkillLineRankLow"] or 0), int(r["TrivialSkillLineRankHigh"] or 0)
@@ -133,6 +139,16 @@ def build():
             lines.append(f"    [{spell}] = {{ {lua_str(n)}, {item}, {count}, \"{reg}\", {low}, {high}, {learn} }},")
         lines.append("  } },")
     lines.append("}")
+    lines.append("-- Recipes that make no item (enchants): only the Skill Up plan uses them.")
+    lines.append("-- [skillLine] = { [spell] = { name, reagents, yellow, grey } }")
+    lines.append("AX.SKILL_SPELLS = {")
+    for skill in sorted(no_item):
+        lines.append(f"  [{skill}] = {{")
+        for spell in sorted(no_item[skill]):
+            n, reg, low, high = no_item[skill][spell]
+            lines.append(f"    [{spell}] = {{ {lua_str(n)}, \"{reg}\", {low}, {high} }},")
+        lines.append("  },")
+    lines.append("}")
     # time-gated recipes (transmutes, Mooncloth...): cooldown in seconds, the longer of spell and category
     known = {spell for recipes in by_skill.values() for spell in recipes}
     lines.append("-- [spell] = cooldown in seconds (time-gated recipes only)")
@@ -147,7 +163,7 @@ def build():
         f.write("\n".join(lines) + "\n")
     for skill in sorted(by_skill, key=lambda s: -len(by_skill[s])):
         print(f"{skills[skill]['DisplayName_lang']:<20} {len(by_skill[skill])}")
-    print(f"{total} recipes -> {OUT}")
+    print(f"{total} recipes, {sum(len(v) for v in no_item.values())} no-item recipes -> {OUT}")
 
 
 if __name__ == "__main__":
