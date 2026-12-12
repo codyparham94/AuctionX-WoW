@@ -555,6 +555,7 @@ FI:On("FI_SCAN_DONE", later)
 FI:On("FI_DATA_MERGED", later)
 FI:On("PLAYER_EQUIPMENT_CHANGED", later)
 FI:On("PLAYER_LEVEL_UP", function() T.level = nil; later() end)
-FI:On("GET_ITEM_INFO_RECEIVED", function()
-  if T.res and T.res.pending and T.res.pending > 0 then later() end
+FI:On("GET_ITEM_INFO_RECEIVED", function(_, _, success)
+  -- (success = false: the game can't load it, and asking again would loop)
+  if success ~= false and T.res and T.res.pending and T.res.pending > 0 then later() end
 end)
