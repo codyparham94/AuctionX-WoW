@@ -45,6 +45,18 @@ function AX.CartAdd(id, q)
   c.q = c.q + q
 end
 
+-- Sets how many more of an item the cart buys (what is already bought stays counted).
+function AX.CartSet(id, q)
+  q = math.floor(q or 0)
+  if not id then
+    return
+  end
+  local cart = AX.CartItems()
+  local c = cart[id] or { q = 0, got = 0 }
+  cart[id] = c
+  c.q = (c.got or 0) + math.max(0, q)
+end
+
 -- Highest unit price the cart pays: the usual price (our own history first, then TSM).
 function AX.CartMax(id)
   return AX.Usual(id)
