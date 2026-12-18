@@ -241,20 +241,32 @@ def sales():
             {"id": 3, "item": {"id": 3576, "bonus_lists": [1]}, "quantity": 1, "buyout": 900, "time_left": "LONG"},
             {"id": 4, "item": {"id": 3576}, "quantity": 1, "buyout": 950, "time_left": "MEDIUM"}]
     a1 = ax.api_auctions(rows)
-    assert a1[1] == "2771,20,VERY_LONG" and a1[3] == "3576,1,LONG", a1
+    assert a1[1] == "2771,20,VERY_LONG,100,1" and a1[3] == "3576,1,LONG,900,0", a1
     assert ax.api_auctions([{"item": {"id": 5}, "quantity": 1}]) == {}  # no ids: nothing to compare
     # an hour later: 8 of auction 1 bought, 2 (SHORT) gone = expired, 3 (LONG) gone = sold, 4 (MEDIUM) gone =
     # may have expired after an hour; a new auction 5 doesn't count
     later = {1: "2771,12,VERY_LONG", 5: "2771,10,VERY_LONG"}
     assert ax.sold_between(a1, later, 3600) == {2771: 8, 3576: 1}
     assert ax.sold_between(a1, later, 900) == {2771: 8, 3576: 2}  # 15 min: MEDIUM (30 min+) can't have expired
+    # commodities sell cheapest first: a gone auction priced over one still listed was cancelled; a gone one
+    # replaced by a new auction of the same size at the same or a lower price was reposted
+    book = {10: "13446,5,VERY_LONG,3000,1", 11: "13446,20,VERY_LONG,3100,1", 12: "13446,40,VERY_LONG,3500,1",
+            13: "13446,10,VERY_LONG,3600,1", 14: "13446,7,VERY_LONG,3050,1"}
+    nxt = {11: "13446,15,VERY_LONG,3100,1", 13: "13446,10,VERY_LONG,3600,1", 20: "13446,7,VERY_LONG,3040,1"}
+    # 10 (3000, under the 3100 still listed) bought; 11 partly bought (5); 12 (3500, over 3100) cancelled;
+    # 14 (3050) gone with a new 7 at 3040 = reposted
+    assert ax.sold_between(book, nxt, 3600) == {13446: 10}, ax.sold_between(book, nxt, 3600)
+    # the whole book gone: only the cheapest gone price counts
+    assert ax.sold_between({1: "5,4,LONG,10,1", 2: "5,6,LONG,10,1", 3: "5,9,LONG,30,1"}, {}, 3600) == {5: 10}
+    # snapshots stored before prices were kept: every gone auction counts, like before
+    assert ax.sold_between({1: "5,4,LONG", 2: "5,6,LONG"}, {}, 3600) == {5: 10}
     with tempfile.TemporaryDirectory() as d:
         db = ax.connect(os.path.join(d, "s.db"))
         lad = ax.api_ladders(rows)
         now = T0 + 10 * 3600
         # two snapshots without ids, then two with: estimate for the first pair, exact for the last
         ax.store_api(db, "H-1", T0 + 3600, {2771: "100:20,120:5"}, 2, now=now)
-        ax.store_api(db, "H-1", T0 + 7200, {2771: "100:20"}, 1, now=now)
+        ax.store_api(db, "H-1", T0 + 7200, {2771: "100:15,120:5"}, 1, now=now)
         ax.store_api(db, "H-1", T0 + 3 * 3600, lad, 4, now=now, auctions=a1)
         ax.store_api(db, "H-1", T0 + 4 * 3600, {2771: "100:22"}, 2, now=now, auctions=later)
         exact = db.execute("SELECT t, dt, exact, data FROM sales").fetchall()
@@ -262,7 +274,11 @@ def sales():
         assert ax.unpack(exact[0][3]) == {2771: "8", 3576: "1"}
         assert ax.backfill_sales(db, now) == 2 and ax.backfill_sales(db, now) == 0  # 1h->2h and 2h->3h pairs
         est = db.execute("SELECT data FROM sales WHERE t=?", (T0 + 7200,)).fetchone()[0]
-        assert ax.unpack(est) == {2771: "5"}  # the expired SHORT 5 count: an estimate
+        assert ax.unpack(est) == {2771: "5"}  # 5 gone from the cheapest tier: an estimate
+        # tier estimates: a drop over the cheapest tier still listed is a cancel, not a sale
+        assert ax.bought_units("100:20,120:5", "100:20") == 0
+        assert ax.bought_units("100:20,120:5", "100:12,120:1") == 8
+        assert ax.bought_units("100:20,120:5", "") == 20  # all gone: the cheapest tier only
         lua = "\n".join(ax.sold_lua(db, now))
         start = (now - ax.SALES_DAYS * 86400) // 3600
         h1 = (T0 + 3600) // 3600
@@ -271,6 +287,13 @@ def sales():
         # each gap's sales sit in the hour of its middle (1h30 -> h1, 3h30 -> h1 + 2)
         assert '[2771]="%s,5;%s,8",' % (ax.b36(h1 - start), ax.b36(2)) in lua, lua
         assert "sold = {" in ax.history_lua(db, now)
+        # a database from before the cheapest-first rule: its sales rows go once, to be re-estimated
+        db.execute("PRAGMA user_version = 0")
+        db.commit()
+        db.close()
+        db = ax.connect(os.path.join(d, "s.db"))
+        assert db.execute("SELECT COUNT(*) FROM sales").fetchone()[0] == 0
+        assert ax.backfill_sales(db, now) == 3  # every pair, the id-counted one too, as estimates
         db.close()
 
 

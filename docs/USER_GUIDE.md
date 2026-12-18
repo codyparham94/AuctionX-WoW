@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.22.5**.
+covers every feature of version **3.23.0**.
 
 Contents
 
@@ -126,7 +126,11 @@ price is more than 1.5 times the usual price, it is a **spike** (marked `!`) and
 **Sold yesterday / sold per day.** With the shared price history from a sync server (it pulls the
 Blizzard auction data about hourly), AuctionX counts real purchases: every auction has an id, so an auction
 whose quantity dropped, or that vanished while it still had time left, was bought. Your own sales count like
-anyone's. Cancelled auctions can't be told apart from sales, so a heavy canceller nudges the count up. The
+anyone's. The game always sells the cheapest listing first, so a listing that vanished while a cheaper one
+stayed was cancelled, not bought, and a listing pulled and put back up at the same size and the same or a lower
+price is a repost; neither counts (before 3.23.0 they did, and busy potions showed several times their real
+sales). Counts from before that fix were redone from the price tiers and show grey until a day of new counts
+has built up. The
 Crafts table shows **Sold yday**: units bought yesterday (your local calendar day). Each hour's purchases
 are placed in the hour they happened in (the middle of the gap between two snapshots), and an hour or two
 missing from an otherwise counted day is scaled in. A grey number is an
@@ -619,17 +623,20 @@ again after each auction house visit. It has a sidebar of pages:
   cloth listed at 5 copper among thousands at 6 silver. Tick **Show raw** to see every scan's price,
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
   chart. Market Depth sits at the top right, and under it the **Buy / Sell** pane, always there, with a
-  **Buy | Sell** switch at its top. Click **Market Depth** (or **Refresh** at the top right) at the AH to load the item's live
-  listings ("Live" shows while they are under 2 minutes old). They update the whole page: the price, the chart,
-  the stats and Market Depth show what is listed right now, so listings that sold since the last scan drop out; then click a price to buy up to it (two clicks: price, then confirm) or
+  **Buy | Sell** switch at its top. At the AH the page keeps the item's listings live by itself: it asks for them again every
+  5 seconds while the Chart page is open (`/axt chartlive off` stops that; clicking **Market Depth** or **Refresh**
+  at the top right still loads them at once). While they are current, the big price at the top is the cheapest
+  listing right now, with a green **Live** next to it, and **Listed Now** counts what is listed right now. Market
+  Depth lists every price level, not just the first ten: scroll it with the mouse wheel or its bar. The chart takes
+  a new point from the live listings once a minute. The price, the chart, the stats and Market Depth show what is
+  listed right now, so listings that sold since the last scan drop out; then click a price to buy up to it (two clicks: price, then confirm) or
   right-click to post under it. **Buy** in the pane: type a quantity and it buys at market, the cheapest
   listings first. **Max** fills in as many as the gold in your bags buys. Type a price in **Limit** for a limit
   order: nothing is bought above that price each, and if fewer are listed at or under it you get those (if the
   game's price comes back over the limit, nothing is bought). Leave it empty to buy at market. It shows the
   total, the average and highest price and how that compares to usual, and **Buy** buys that many (two clicks
   again). **Sell** in the pane: quantity, price each (or click a Market Depth price
-  to sell just under it), duration, then **Post**, the same as right-clicking the item in your bags. When the window
-  is short, Market Depth shows fewer price levels so the pane always fits. Buying never waits for a reload: the first
+  to sell just under it), duration, then **Post**, the same as right-clicking the item in your bags. Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
   **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Each is a plain number when it comes from real sales and a grey number when it is estimated (from your scans, when there is no sales data). Below those, a **buys and listings bar** covers whatever range
   the chart shows: **Volume** (gold bought plus gold newly listed), **Buys** in green (units bought and their
@@ -771,7 +778,8 @@ already used, or while the auction house is still busy opening. `/axt log` shows
 and answer. Your auctions refresh when you open the game's Auctions tab or click Refresh on
 the terminal's Auctions page, and by themselves every 15 seconds while the Auctions page is open at the auction
 house (it stops when you switch pages, close the window or leave the auction house); `/axt autorefresh off`
-turns that off. `/axt help` lists the terminal's commands.
+turns that off. The Chart page likewise reloads its item's listings every 5 seconds while it is open at the
+auction house; `/axt chartlive off` turns that off. `/axt help` lists the terminal's commands.
 
 ## 10. Everywhere else in the game
 

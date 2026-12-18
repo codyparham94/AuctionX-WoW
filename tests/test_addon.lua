@@ -2205,6 +2205,71 @@ do
       CA.HasFullCommoditySearchResults = wasFull
       realm.items[8831] = nil
     end
+    -- 3.23.0: the Chart keeps its item live (automatic loads every AUTO_EVERY s), asks for
+    -- every page of listings, and an automatic load goes into history once a RECORD_EVERY
+    do
+      local realm = T:Market("home")
+      wipe(L.sent)
+      wipe(L.asked)
+      wipe(L.recorded)
+      L.order = nil
+      T.Scanner.state = "idle"
+      commodity[8831] = { { unitPrice = 5000, quantity = 10, numOwnerItems = 0 } }
+      calls.search = nil
+      eq(L:AutoLoad(8831), true, "an automatic load is sent")
+      eq(L.auto[8831], true, "marked automatic")
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      local n = #realm.items[8831].h
+      eq(L:AutoLoad(8831), false, "not again inside AUTO_EVERY")
+      advance(L.AUTO_EVERY + 1)
+      eq(L:AutoLoad(8831), true, "again after AUTO_EVERY")
+      commodity[8831] = { { unitPrice = 4900, quantity = 12, numOwnerItems = 0 } }
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#realm.items[8831].h, n, "automatic load inside RECORD_EVERY: not a new history point")
+      eq(L:Live(8831).levels[1].price, 4900, "but the live ladder has it")
+      advance(L.RECORD_EVERY)
+      L:AutoLoad(8831)
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#realm.items[8831].h, n + 4, "after RECORD_EVERY: recorded")
+      -- not while a purchase waits, a full scan runs or the setting is off
+      advance(L.AUTO_EVERY + 1)
+      L.order = { id = 8831, state = "ready" }
+      eq(L:AutoLoad(8831), false, "not during a purchase")
+      L.order = nil
+      T.Scanner.state = "waiting"
+      eq(L:AutoLoad(8831), false, "not during a full scan")
+      T.Scanner.state = "idle"
+      T.settings.chartLive = false
+      eq(L:AutoLoad(8831), false, "off with /axt chartlive off")
+      T.settings.chartLive = nil
+      eq(L:AutoLoad(8831), true, "on by default")
+      -- a partial page: the rest is asked for (same load), and the full set is recorded
+      local more, full = 0, false
+      local wasFull, wasMore = CA.HasFullCommoditySearchResults, CA.RequestMoreCommoditySearchResults
+      CA.HasFullCommoditySearchResults = function()
+        return full
+      end
+      CA.RequestMoreCommoditySearchResults = function()
+        more = more + 1
+      end
+      L.auto[8831] = nil
+      advance(60)
+      n = #realm.items[8831].h
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(more, 1, "partial results: the next page asked for")
+      eq(#realm.items[8831].h, n, "partial: not recorded yet")
+      full = true
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(more, 1, "full: no more pages")
+      eq(#realm.items[8831].h, n + 4, "full set recorded")
+      full = false
+      L.more[8831] = L.MORE_PAGES
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(more, 1, "MORE_PAGES at most per load")
+      CA.HasFullCommoditySearchResults, CA.RequestMoreCommoditySearchResults = wasFull, wasMore
+      realm.items[8831] = nil
+      L.auto[8831] = nil
+    end
     commodity[8831] = nil
     wipe(L.live)
     wipe(L.sent)
@@ -2455,6 +2520,56 @@ do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
   end
   eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
+  -- 3.23.0: Market Depth lists every level (it scrolls), and the header shows the live price
+  do
+    local T = AX.Terminal
+    local CT, L = T.ChartTab, T.Ladder
+    local wasOpen, wasID = T.ahOpen, CT.itemID
+    T.ahOpen = true
+    CT.itemID = 8831
+    local levels = {}
+    for i = 1, 30 do
+      levels[i] = { price = 1000 + i, qty = i == 3 and 500 or 10, own = 0 }
+    end
+    L.live[8831] = { t = GetTime(), levels = levels, listed = 790 }
+    CT.frame.depthList.GetHeight = function()
+      return 240
+    end
+    CT.frame.depthList.Refresh = function() end -- (mock rows can't be drawn)
+    local priceText
+    local realPrice = CT.frame.price
+    CT.frame.price = {
+      SetText = function(_, t)
+        priceText = t
+      end,
+    }
+    CT:DrawDepth(T:Item(8831))
+    eq(#CT.ladder, 30, "every live level on the ladder")
+    eq(CT.frame.depthList.count, 30, "the depth list holds all 30")
+    eq(CT.depthCum[30], 790, "running total over every level")
+    eq(CT.depthWall, 3, "the wall")
+    eq(priceText ~= nil and priceText:find("10g") == nil and priceText ~= "", true, "header shows the live cheapest")
+    CT.frame.depthList:ScrollTo(100)
+    eq(CT.frame.depthList.offset, 30 - CT.frame.depthList.visible, "scrolls to the last level")
+    local row = { SetText = function() end }
+    local texts = {}
+    local function fs()
+      return {
+        SetText = function(_, t)
+          texts[#texts + 1] = t
+        end,
+        SetTextColor = function() end,
+      }
+    end
+    row.price, row.qty, row.cum = fs(), fs(), fs()
+    row.bar = { SetWidth = function() end, SetColorTexture = function() end }
+    row.mine = { SetShown = function() end }
+    CT:FillDepthRow(row, 30)
+    eq(row.index, 30, "row 30 fills (no cut-off at 10)")
+    CT.frame.price = realPrice
+    L.live[8831] = nil
+    T.ahOpen, CT.itemID = wasOpen, wasID
+  end
   -- the Chart's fallback: the item's own scans since midnight, as an estimate
   do
     local T = AX.Terminal
