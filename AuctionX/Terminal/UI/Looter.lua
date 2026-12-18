@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-12 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-12, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: AuctionX Looter floating overlay and merchant vendor button.
 -- Compact, movable farming HUD showing gold/hour, elapsed timer, total / items / raw gold,
 -- and a scrollable list of looted items priced with AuctionX's own AH prices.
@@ -113,8 +113,8 @@ local function makeRow(parent)
         FI.ChartTab.view = "Profile"
         FI.UI:ShowItem(x.id)
       end
-    elseif FI.DealsTab and FI.DealsTab.FindOnAH then
-      FI.DealsTab:FindOnAH(x.id)
+    elseif FI.FindOnAH then
+      FI:FindOnAH(x.id)
     end
   end)
   return r

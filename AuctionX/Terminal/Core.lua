@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: core (saved data, helpers, events, slash commands)
 
 -- The ---@ comments are type annotations for the Lua language server (editor
@@ -19,7 +19,6 @@ local ns = AX.Terminal
 ---@field LootData table           dungeon loot tables (Loot/Data.lua, generated)
 ---@field Alerts AXT.Alerts
 ---@field Crafting AXT.Crafting
----@field Deals AXT.Deals
 ---@field Disenchant AXT.Disenchant
 ---@field History AXT.History
 ---@field Import AXT.Import
@@ -36,7 +35,6 @@ local ns = AX.Terminal
 ---@field ChartView AXT.ChartView
 ---@field ChartTab AXT.ChartTab
 ---@field CraftTab AXT.CraftTab
----@field DealsTab AXT.DealsTab
 ---@field LootTab AXT.LootTab
 ---@field OverviewTab AXT.OverviewTab
 ---@field PnLTab AXT.PnLTab
@@ -534,14 +532,6 @@ end
 ---@field tsmSource string?   TSM.lua: the TSM price used (default DBMarket)
 ---@field pack boolean?         daily Blizzard prices (nil = on)
 ---@field minimapButton boolean?
----@field dealAlerts boolean?
----@field guildDealAlerts boolean? pop-ups after a guildmate's scan too (off by default)
----@field dealAlertGold integer?   copper
----@field rareAlerts boolean?
----@field rarePct number?          0.20 = 20% under the usual price
----@field rareMinGold integer?     copper
----@field rareMinDays integer?
----@field dealCategory string?     the Deals tab's Category filter: a FI.Deals:Category key (nil = all)
 ---@field ownMats "free"|"market"|nil  how the P&L values your own materials
 
 ---One realm and faction's market.
@@ -755,9 +745,15 @@ FI:On("ADDON_LOADED", function(_, name)
   FI.settings.chatAlerts = nil
   -- AuctionX 3.20.19: the Auctionator import is gone; drop its setting and notes (the
   -- price points it already added stay in your history)
+  -- AuctionX 3.23.0: the Deals page (and its pop-ups) is gone; drop its settings
+  local st = FI.settings
+  st.dealAlerts, st.guildDealAlerts, st.dealAlertGold, st.dealCategory, st.rareAlerts = nil, nil, nil, nil, nil
+  st.rarePct, st.rareMinGold, st.rareMinDays = nil, nil, nil
   FI.settings.importAuctionator, db.lastImport, db.importSeen = nil, nil, nil
   for _, realm in pairs(db.realms) do
     if type(realm) == "table" then realm.importSeen = nil end
+    -- AuctionX 3.23.0: the Deals page and its Resets view are gone; drop their saved list
+    if type(realm) == "table" then realm.resets = nil end
     for _, w in pairs(type(realm) == "table" and realm.watch or {}) do
       if type(w) == "table" then w.below, w.above, w.belowFired, w.aboveFired = nil, nil, nil, nil end
     end
@@ -814,10 +810,8 @@ local help = {
   "/axt  - open or close the window",
   "/axt overview  |  /axt chart <item>  |  /axt pnl",
   "/axt pnl use <item> [count]  - you're keeping it: out of your open positions, and not a loss",
-  "/axt deals  - listings under what they're worth  |  /axt deals alert 10 | alert on|off",
-  "/axt des <item>  - the item's profile page  |  /axt lab - test trading strategies on past prices",
+  "/axt des <item>  - the item's profile page",
   "/axt salvager  - the Arcane Salvager's measured disenchanting boost | on|off (use it for values) | here",
-  "/axt rare  - rare finds  |  /axt rare 30 (percent)  |  rare min 10 (gold)  |  rare days 4  |  rare on|off",
   "/axt2 (or /axt craft)  - crafting profit for your professions",
   "/axt scan  - full Auction House scan (AH must be open)",
   "/axt watch <item>  |  /axt unwatch <item>",
@@ -916,45 +910,10 @@ SlashCmdList.AXTERMINAL = function(msg)
     FI.UI:Show("overview")
   elseif cmd == "theme" or cmd == "themes" then
     FI.ThemeCommand(rest)
-  elseif cmd == "rare" then
-    local arg = rest:lower()
-    local st = FI.settings
-    if arg == "off" or arg == "on" then
-      st.rareAlerts = arg == "on"
-      return FI:Print("Rare find pop-ups are now %s.", arg)
-    end
-    local pct = arg:match("^(%d+)%%?$")
-    local gold = tonumber(arg:match("^min%s+([%d%.]+)") or "") -- ("1..2" isn't a number)
-    local days = arg:match("^days%s+(%d+)")
-    if pct then st.rarePct = math.max(5, math.min(90, tonumber(pct))) / 100 end
-    if gold then st.rareMinGold = math.floor(tonumber(gold) * 10000) end
-    if days then st.rareMinDays = math.max(2, tonumber(days)) end
-    local p, g, d = FI.Deals:RareSettings()
-    FI:Print("Rare finds: at least %d%% under the usual price and under its cheapest-typical price, worth %s+, seen on %d+ days. Pop-ups %s.",
-      math.floor(p * 100 + 0.5), FI.Money(g), d, st.rareAlerts == true and "on" or "off")
-    if not (pct or gold or days) then FI.DealsTab.kind = "Rare"; FI.UI:Show("deals") end
   elseif cmd == "loot" then
     FI.UI:Show("loot")
   elseif cmd == "looter" then
     FI.Looter:Command(rest)
-  elseif cmd == "deals" then
-    local arg = rest:lower()
-    if arg == "alert on" or arg == "alert off" then
-      FI.settings.dealAlerts = arg == "alert on"
-      return FI:Print("Deal alerts are now %s.", arg:sub(7))
-    end
-    if arg == "guildalerts on" or arg == "guildalerts off" then
-      FI.settings.guildDealAlerts = arg == "guildalerts on" or nil
-      return FI:Print("Deal pop-ups after a guildmate's scan are now %s. (Your own scans always %s.)",
-        arg:sub(13), FI.settings.dealAlerts ~= true and "stay quiet: deal alerts are off" or "pop up")
-    end
-    local gold = tonumber(arg:match("^alert%s+([%d%.]+)") or "") -- ("1..2" isn't a number)
-    if gold then
-      FI.settings.dealAlertGold = math.floor(tonumber(gold) * 10000)
-      FI.settings.dealAlerts = true
-      return FI:Print("Deal alerts fire when new deals add up to %s.", FI.Money(FI.settings.dealAlertGold))
-    end
-    FI.UI:Show("deals")
   elseif cmd == "craft" or cmd == "crafting" then
     FI.UI:Show("craft")
   elseif cmd == "pnl" and rest:lower() == "check" then
@@ -1020,8 +979,6 @@ SlashCmdList.AXTERMINAL = function(msg)
       FI:Print("Arcane Salvager: %d of %d disenchants there measured so far. Disenchant at one and AuctionX works out its boost.%s",
         n, D.SALVAGER_MIN, D:AtSalvager() and "" or " (Not at one now; if it isn't noticed, /axt salvager here.)")
     end
-  elseif cmd == "lab" then
-    FI.UI:Show("lab")
   elseif cmd == "scan" then
     FI.Scanner:Start(true)
   elseif cmd == "watch" or cmd == "unwatch" then

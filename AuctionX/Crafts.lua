@@ -706,13 +706,11 @@ local DESIGN_H, FIT = 776, 0
 -- page is built, so Fit gives it the extra rows.
 local NO_PROF = {
   deals = true,
-  timed = true,
   favorites = true,
   writs = true,
   crates = true,
   cart = true,
   raid = true,
-  finds = true,
   inventory = true,
   gold = true,
 }
@@ -2018,7 +2016,7 @@ function AX.RefreshGold(p)
   end
 end
 
-local TAB_ORDER = { "crafts", "raid", "finds", "crates", "writs", "skillup", "favorites", "gold", "inventory", "cart", "deals", "timed" }
+local TAB_ORDER = { "crafts", "raid", "crates", "writs", "skillup", "favorites", "gold", "inventory", "cart", "deals" }
 AX.TAB_ORDER = TAB_ORDER
 
 local function FavRows() -- Favorites: the crafts list with the lifted page's extra rows

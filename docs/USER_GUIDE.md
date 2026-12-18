@@ -33,7 +33,7 @@ Contents
   the product sells for after the 5% auction house cut. Crafts are ranked by profit.
 - **Price history.** Every scan and every search you make is remembered, so AuctionX knows each item's
   usual price, how fast it sells, and when it is cheap or dear.
-- **Side markets.** Raid consumables, vendor flips, Waylaid Crates (Merchant's Favor) and Craftsman's Writs
+- **Side markets.** Raid consumables, Waylaid Crates (Merchant's Favor) and Craftsman's Writs
   (supply reputation), each with the cheapest way to fill them.
 - **Skill-up planner.** The cheapest path from your skill to a target, at today's prices.
 - **Buying and posting help.** Tick what you want, then buy it at or below market price, or post the
@@ -55,7 +55,7 @@ updated. Every new version goes to CurseForge automatically. To install by hand 
 
 **Recommended: AuctionX Data.** A separate small addon on CurseForge (search for **AuctionX Data**) with the
 last 30 days of auction house prices, quantities and units sold for WoW Forever US, RP-PvP, Alliance. It is
-updated twice a day. Install it next to AuctionX and your charts, usual prices, sold counts and Timed Trades
+updated twice a day. Install it next to AuctionX and your charts, usual prices and sold counts
 start with a month of history instead of empty. Your own scans always come first; the pack fills in the rest,
 and TSM still fills whatever is left. AuctionX loads the pack only when it needs it, and not at all when you
 run the shared price database yourself. Manual install: download `AuctionX_Data-<version>.zip` from the
@@ -184,8 +184,8 @@ Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** b
 window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
 page. It has four groups, by what you're doing, with the most used page of each on top:
-- **Market** (finding deals): Browse, Overview, Chart, Deals, Timed Trades, Loot, Darkmoon, Lab.
-- **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Gear Upgrades, Disenchanting, Vendor.
+- **Market** (finding deals): Browse, Overview, Chart, Loot, Darkmoon.
+- **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Disenchanting.
 - **Crafting**: Crafts, Craft Deals, Craft profit, Favorites, Skill Up, Writs, Crates.
 - **Money** (what you own and what you made): Net Worth, Gains, Gold, Bank, Inventory, P&L, Ledger, Income.
 
@@ -199,7 +199,7 @@ shows where you are). Opening a page in a folded group opens the group.
 - **`<` name `>`**: step through professions.
 
 The profession icons and `< name >` show only on **Crafts** and **Skill Up**, the pages that work on one
-profession. Every other page (Craft Deals, Favorites, Writs, Crates, Cart, Raid Items, Vendor, Inventory, Gold)
+profession. Every other page (Craft Deals, Favorites, Writs, Crates, Cart, Raid Items, Inventory, Gold)
 covers all professions, so it has no profession picker: **Full Scan** and **Stop** move up into that row
 (**Scan profession** is left out there) and the page gets the freed space.
 - **Refresh** (circular arrow): rereads your bags, gold and skills and recomputes every page.
@@ -215,7 +215,7 @@ the recipe source box (section 10).
 
 ## 7. The tabs, one by one
 
-These are AuctionX's pages in the terminal's sidebar (Crafts and the rest of Crafting, Cart, Raid Items and Vendor under Buy & Sell, Gold and Inventory under Money). They fill the terminal at full size;
+These are AuctionX's pages in the terminal's sidebar (Crafts and the rest of Crafting, Cart and Raid Items under Buy & Sell, Gold and Inventory under Money). They fill the terminal at full size;
 on a short terminal window the lists show fewer rows (scroll for the rest). Your auctions and the ledger of
 sales and purchases are the terminal's own **Auctions** and **Ledger** pages.
 
@@ -271,14 +271,12 @@ was seen. Your own listings are left out (a TSM price can't tell them apart). `T
 column to sort, tick rows and **Add to cart**, click a row to open its chart. The terminal's own crafting page
 is now called **Craft profit**.
 
-Rare find and "new deals" pop-ups are off; `/axt rare on` and `/axt deals alert on` bring them back. (Price
-alerts on single items were removed in 3.20.0; the watchlist stays.)
+(Price alerts on single items were removed in 3.20.0; the watchlist stays. The terminal's Deals page, with its
+rare find and "new deals" pop-ups, was removed in 3.23.0.)
 
 Your gold shows in the title bar, right of the Options button. Est. sold now leaves out listings that were about
 to run out (they most likely expired), and a price that jumps more than 25% has to show in two scans in a row
-before it counts (a wall posted and pulled can't lift it). Resets show an **Est. profit** (what sells back in
-7 days, after the AH cut and lost deposits); the Lab needs 3+ trades (5+ to be firm) and counts every sale 3%
-under the day's price, less a deposit.
+before it counts (a wall posted and pulled can't lift it).
 
 **Search items** (top bar) finds any item as you type: click a suggestion (or press Enter) to open its
 chart, or click its star to add it to (or take it off) your watchlist. The watchlist's own box has the stars too. Back / Forward (`<` `>` under Options) step through the pages and charted items you went to, like a browser.
@@ -314,38 +312,6 @@ opens the Cart. Tip: stock up before raid nights, sell on them.
 into what they are made of; vendor goods (vials, spices, water) are left out. Columns: **Recipes** (how many
 raid crafts use it; click the row to list them), Now, Usual, vs, **Market** (TSM market value) and **vs market**
 (above or below it), Buy hr, Sell hr, Sold/d, Flip.
-
-### 7.2b Timed Trades
-
-In the terminal's **Market** group. Items that, over the last 7 days, were cheap at the auction house's
-quietest hours (usually the morning) and dearer at its busiest (the evening), so you can buy in the
-morning and post the same evening.
-
-- **The windows** are in the title, in your own clock: the 4-hour block with the fewest listings (buy) and
-  the one with the most (sell), worked out from listings counted every hour. Until there are enough counts
-  it uses 7-11 AM and 7-11 PM, and says so.
-- **Columns**: **Now** (lowest ask, green when it's at or under the usual morning price), **Buy at** and
-  **Sell at** (the typical price in each window), **Rise**, **Profit/u** (after the 5% auction cut and the
-  deposits you lose on relists; the deposit itself comes back when it sells), **Held** (on how many days, of those that saw both windows,
-  the evening price was 10%+ over the morning one and paid), **Listed AM** (units listed in the morning),
-  **Sold/d**, **Buy/d** (a suggested amount a day: half the morning listing or 30% of daily sales, whichever is
-  less, so the evening market can take them; when sales aren't known, a quarter of the morning listing, 20 at most) and **Est./day** (Profit/u x Buy/d, the default order).
-- Only items listed on 2+ days with the pattern on at least 60% of them, 5+ units in the morning and a
-  profit show. Single cheap or dear listings are left out the same way the chart leaves them out.
-- **Early picks**: while the price history has only one day with both windows, the page lists items whose
-  pattern held on that one day and says so in the footer. Treat these as tips to check, not proven trades;
-  from the second full day on, items need 2+ days again.
-- **Hover** a row for each day's morning and evening price. **Left click**: its chart. **Right click**:
-  watch it (a `*` marks watched items). **Tick** rows, then **Add to cart**: the Cart gets the Buy/d amount.
-- **Where the hours come from**: the shared price database (section 15) keeps every item's price hour by hour
-  from the hourly Blizzard snapshots and your full scans, and passes a week of it to the game. Without it the
-  page uses your own in-game scans of the last 2 days, which is rarely enough; with it, give it a few days.
-
-### 7.3 Vendor
-
-Listings priced below what a vendor pays for the item, from your latest scans: lowest ask, vendor price,
-how many units are under it, what they cost and the profit if you buy them all and sell them to any vendor.
-The title shows the total. Buy by hand.
 
 ### 7.4 Crates (Waylaid Crates)
 
@@ -457,36 +423,6 @@ costs, from your latest scan, with the most expected profit first.
   red on gear from that level up until your skill is higher.
 - **Click** a row to find it on the auction house, **right-click** for its price chart (buy from its price ladder),
   **shift-click** to link it. Hover a row for every possible result with its chance, amount and price.
-- The **Deals** page's "Disenchant" type is stricter (10%+ margin, materials priced in the last day, capped by how
-  fast the materials sell); this page shows everything over your chosen margin.
-
-### 7.11 Gear Upgrades
-
-Sidebar: **Buy & Sell > Gear Upgrades**. The best auction house upgrade for every equipment slot, for your level
-and spec, from the last full scan. Warriors only for now (Arms, Fury, Protection).
-
-- **Spec**: Arms, Fury or Protection. It starts on the talent tree you spent most points in, and remembers your
-  pick per character. Each spec has its own stat weights; hover **Weights** to see them. Arms looks for a
-  two-hander (the Off Hand slot is unused), Fury for one-handers (off hand from level 20), Protection for a
-  one-hander and a shield.
-- **Max price**: the most you'd pay for one item (50 gold to start). Upgrades over it show in orange as
-  "from <price>".
-- **Rich mode**: off, each slot's BEST is the most upgrade per gold (a small base cost that grows with your level
-  is added to every price, so a tiny upgrade for a few copper doesn't win). On, BEST is the biggest upgrade within
-  your max price.
-- **Level - / +**: plan for a coming level: shows gear you can wear at that level. A red "lvl 52" on a slot means
-  the first upgrade there needs level 52.
-- **Best upgrade per slot**: each slot's BEST, with its upgrade in % over what you wear ("new" for an empty slot)
-  and its price in the last scan. Rings and trinkets are compared with the weaker of your two. Random-suffix gear
-  ("... of the Monkey") is judged and priced per suffix. **Top pick** is the best deal of all the slots, and the
-  footer adds up "Best upgrade in every slot: N items for X".
-- **Left-click** a slot to list its other options on the right (BEST first). **Right-click** a slot or an option to
-  buy it: AuctionX searches that item, then a box shows the price the auction house has right now (it warns when
-  it's gone up since the scan or is more than your gold). Click **Buy** to buy it, or Cancel. Left-click an option
-  to open its price chart; shift-click links it in chat.
-- Bought items drop off the page until the next scan; equip them and the page recomputes from your new gear.
-- Scores come from the item's stats only: "Use:" and "Chance on hit:" effects and set bonuses count as nothing,
-  and it doesn't check weapon skills you haven't trained yet.
 
 ## 8. Ticks, the Cart and buying
 
@@ -592,7 +528,7 @@ auction house window never shows (it stays open out of sight, so buying and post
 Quick sell panel is hidden with it. Closing the terminal closes the auction house.
 `/axt dock off` stops it opening with the auction house; `/axt` opens or closes it anywhere. One sidebar holds
 every page: the market pages below and AuctionX's own (crafting profit, favorites, skill up, writs, crates,
-the cart, raid items, vendor flips, gold and inventory; see section 7). `/ax` opens it on the last AuctionX
+the cart, raid items, gold and inventory; see section 7). `/ax` opens it on the last AuctionX
 page you used, anywhere. **Refresh** (next to the close button) pulls in
 AuctionX's newest prices, reads your auctions again and redraws the page; on the Chart page at the auction house
 it also loads the item's live listings. **Live Auctions** beside it opens the Auctions page (your auctions up
@@ -637,25 +573,9 @@ again after each auction house visit. It has a sidebar of pages:
   their gold) with a bar split by the two, and the **Change**. A listing that expires at the same scan hides a
   new one, so read Listings as a floor. Hover a column for what it counts. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
-- **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
-  selling) and **Lab** (test trading ideas on past prices). A flip's resale price is never above the item's
-  last 3 days' price, its last day's or the previous scan's, so an item that is crashing doesn't show up as a
-  huge deal. An item nobody bought all week (seen over enough scans to be sure) gets no flip: its "usual price"
-  is just what sellers keep it listed at. The **Category** dropdown (Herb, Cooking, Cloth, Metal & Stone,
-  Armor...) lists only the categories today's deals are in, with how many, and remembers your pick; disenchant
-  deals sit under their gear's category. **Est. sold** reads both scans' listings: only units gone from the
-  cheap end count as sold, so listings posted and cancelled above the market no longer look like sales. The Lab
-  judges each day only against the two weeks before it (it can't peek at later prices).
-  Every number on Deals explains itself: hover a column heading for what it means, or a flip or rare find for
-  how its price was reached step by step (its 14-day value, the lower price used when it's falling, the
-  listings you'd leave below you, the relist price, the AH cut and what you keep), how long the units take to
-  sell and how many days of prices back it. Units and Total Profit count only what the AH buys in 3 days at the
-  item's sales pace (`6/200` in orange). An amber **!** after a name is a risk flag (Unusual price, Falling,
-  Volatile, Low volume, Thin history; red for an unusual price): hover the row for the numbers, and **Hide
-  flagged** under the table leaves them out. A flip's relist price goes under every cheaper listing you
-  wouldn't buy. Ctrl-click a deal to open it at the AH with its quick-buy cap set to the deal's price. Market
-  prices ignore bait: a few units posted far under the usual price, with the market going on at its usual
-  price above them, no longer set the price.
+- **Crafting** and **Loot** (dungeon drops worth selling). **Est. sold** reads both scans' listings: only units
+  gone from the cheap end count as sold, so listings posted and cancelled above the market no longer look like
+  sales. (The Deals, Lab, Timed Trades, Gear Upgrades, Vendor and Arbitrage pages were removed in 3.23.0.)
 - **Browse** (under Market, the page the window opens on): like the game's own Browse Auctions window. Pick
   a category on the left (Weapons, Armor > Cloth > Chest, Trade Goods, ...; click a heading with **+** to open
   it), type in the search box, or click the star at the top for your favorites only. The list shows every item
@@ -835,7 +755,6 @@ purchase per press)".
   ticked items one every 2 seconds from one click.
 - Searches are paced well under what Blizzard's own UI sends while you browse, wait for the game to say the
   auction house is ready, and back off when the server drops a request.
-- Gear Upgrades: right-clicking an item sends one search; buying needs your click on the price box.
 - Full scans respect the 15-minute account limit, including scans made by other addons.
 - It only adds its own frames; it doesn't replace Blizzard's or other addons' windows (the Auctions tab
   columns are swapped, with Blizzard's coming back if anything fails).
@@ -877,7 +796,7 @@ auction house; they only read files the game already wrote.
   from Blizzard's official web API, so the chart has hourly history even when you are not online. This is a
   web request outside the game, so it cannot trip the auction house's limits. Blizzard only allows its data to
   be kept 30 days, so these snapshots are deleted after that; your own scans are kept. The database also
-  keeps a price per item per hour for 8 days, which feeds **Timed Trades** (section 7.2b).
+  keeps a price per item per hour for 8 days (it fed the Timed Trades page, removed in 3.23.0).
 - **Publishing the AuctionX Data pack** (database PC): `tools\publish-data.ps1 -Install` publishes the pack
   (section 2) at 6 AM and 6 PM: the last 30 days of the database, with prices, quantities and units sold only.
   No character names, gold or PC details are in it, and scan times are rounded to 6-hour blocks.

@@ -1,5 +1,5 @@
 -- AuctionX tabs beyond Crafts/Favorites/Gold: Inventory,
--- Vendor, Skill Up, Raid Items (the Cart is in Cart.lua). A row click searches
+-- Skill Up, Raid Items (the Cart is in Cart.lua). A row click searches
 -- the auction house; a ticked row goes in the Cart with Add to cart.
 local _, AX = ...
 local U = AX.UI
@@ -488,62 +488,6 @@ function AX.PriceHistory(id, days, now)
     st.trend = first > 0 and last / first - 1 or nil
   end
   return pts, st
-end
-
----------------------------------------------------------------------------
--- Vendor: listings under vendor price.
----------------------------------------------------------------------------
-function AX.VendorFlips()
-  local rows = {}
-  for id, l in pairs(AX.latest) do
-    local v = AX.SellPrice(id)
-    if v and v > 1 then
-      local n, cost = AX.BuyUpTo(l.s, v - 1)
-      if n > 0 then
-        rows[#rows + 1] = { id = id, now = AX.Stats(l.s), vendor = v, n = n, cost = cost, profit = n * v - cost, seen = l.t }
-      end
-    end
-  end
-  table.sort(rows, function(a, b)
-    return a.profit > b.profit
-  end)
-  return rows
-end
-
-local FLIP = {
-  { "Item", 300, "LEFT", "name" },
-  { "Lowest ask", 110, nil, "now" },
-  { "Vendor pays", 110, nil, "vendor" },
-  { "Units", 80, nil, "n" },
-  { "Cost", 110, nil, "cost" },
-  { "Profit", 110, nil, "profit" },
-  { "Seen", 90, nil, "seen" },
-}
-
-local function CreateVendor(parent, top)
-  local p = Panel(parent)
-  p.flipTitle = Title(p, top - 4, "")
-  local n = U.Fit(22, ROW)
-  p.flips = Table(p, top - 22, FLIP, n)
-  Scrolls(p, p.flips)
-  Foot(
-    p,
-    top - 22 - 22 - n * ROW - 8,
-    "Listings priced below what a vendor pays for the item, from your latest scans. " .. "Buy by hand and sell to any vendor."
-  )
-  return p
-end
-
-local function RefreshVendor(p)
-  local flips = AX.Cached("vendor", AX.VendorFlips)
-  local sum = 0
-  for _, f in ipairs(flips) do
-    sum = sum + f.profit
-  end
-  p.flipTitle:SetText(("Vendor flips  |cff999999listings below what a vendor pays: %d, %s if you buy them all|r"):format(#flips, M(sum)))
-  Fill(p.flips, flips, function(e)
-    return { Name(e), M(e.now), M(e.vendor), N(e.n), M(e.cost), "|cff66ff66" .. M(e.profit) .. "|r", AX.Ago(e.seen) }
-  end)
 end
 
 -- Skill-up thresholds of a recipe: learn level, yellow, grey. From
@@ -1705,7 +1649,6 @@ end
 for _, def in ipairs({
   { key = "deals", label = "Craft Deals", create = CreateDeals, refresh = RefreshDeals },
   { key = "inventory", label = "Inventory", create = CreateInventory, refresh = RefreshInventory },
-  { key = "finds", label = "Vendor", create = CreateVendor, refresh = RefreshVendor },
   { key = "skillup", label = "Skill Up", create = CreateSkillUp, refresh = RefreshSkillUp },
   { key = "raid", label = "Raid Items", create = CreateRaid, refresh = RefreshRaid },
 }) do
