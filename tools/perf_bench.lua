@@ -117,7 +117,8 @@ SlashCmdList, UISpecialFrames = {}, {}
 -- timers on virtual time
 local timers = {}
 local function after(d, fn)
-  timers[#timers + 1] = { at = vnow + d, fn = fn }
+  -- (After(0) runs on the next frame, as in the game)
+  timers[#timers + 1] = { at = vnow + math.max(d, 0.001), fn = fn }
 end
 C_Timer = {
   After = after,
@@ -166,13 +167,31 @@ C_Timer = {
 }
 -- stub objects: any field is a function returning nil, any call returns nil
 local stubMeta = {}
-stubMeta.__index = function()
-  return function() end
+-- methods only: a template's child pieces (NineSlice, Text...) aren't there
+local VERBS = { "Set", "Get", "Is", "Has", "Can", "Create", "Register", "Unregister", "Enable", "Disable", "Show", "Hide" }
+for _, v in ipairs({ "Hook", "Clear", "Lock", "Unlock", "Start", "Stop", "Add", "Raise", "Lower", "Click", "Insert" }) do
+  VERBS[#VERBS + 1] = v
+end
+for _, v in ipairs({ "Scroll", "Update", "Refresh", "Highlight", "Unhighlight", "Play", "Fade", "Adjust", "Apply" }) do
+  VERBS[#VERBS + 1] = v
+end
+local function noop() end
+stubMeta.__index = function(_, k)
+  if type(k) == "string" then
+    for _, v in ipairs(VERBS) do
+      if k:sub(1, #v) == v then
+        return noop
+      end
+    end
+    return nil
+  end
+  return noop
 end
 local function stub()
   return setmetatable({}, stubMeta)
 end
 local frames = {}
+UPDATERS = {} -- (frames that ever had an OnUpdate: the frame loop walks only these)
 local tipCallbacks = {}
 TooltipDataProcessor = {
   AddTooltipPostCall = function(_, fn)
@@ -188,6 +207,27 @@ local function newRegion()
     return newRegion()
   end
   f.CreateAnimationGroup = function()
+    return newRegion()
+  end
+  for _, k in ipairs({
+    "GetFontString",
+    "GetNormalTexture",
+    "GetHighlightTexture",
+    "GetPushedTexture",
+    "GetDisabledTexture",
+    "GetCheckedTexture",
+    "GetStatusBarTexture",
+    "GetScrollChild",
+  }) do
+    f[k] = function(s)
+      s["_" .. k] = s["_" .. k] or newRegion()
+      return s["_" .. k]
+    end
+  end
+  f.CreateLine = function()
+    return newRegion()
+  end
+  f.CreateMaskTexture = function()
     return newRegion()
   end
   f.GetWidth = function()
@@ -290,16 +330,20 @@ function CreateFrame(kind, name, parent, template)
   end
   f.SetScript = function(s, k, fn)
     s.scripts[k] = fn
+    if k == "OnUpdate" and fn and not s.updater then
+      s.updater = true
+      UPDATERS[#UPDATERS + 1] = s
+    end
   end
   f.GetScript = function(s, k)
     return s.scripts[k]
   end
   f.HookScript = function(s, k, fn)
     local o = s.scripts[k]
-    s.scripts[k] = o and function(...)
+    s:SetScript(k, o and function(...)
       o(...)
       fn(...)
-    end or fn
+    end or fn)
   end
   f.Show = function(s)
     s.shown = true
@@ -370,6 +414,11 @@ C_Container = {
     return e and ("|Hitem:" .. e[1] .. "::|h[x]|h")
   end,
 }
+C_AddOns = setmetatable({
+  GetNumAddOns = function()
+    return 0
+  end,
+}, stubMeta)
 C_Item = setmetatable({
   GetItemCount = function()
     return 1
@@ -433,7 +482,7 @@ local function frame(dt)
       i = i + 1
     end
   end
-  for _, f in ipairs(frames) do
+  for _, f in ipairs(UPDATERS) do
     local u = f.scripts.OnUpdate
     if u and f.shown then
       local a = clock()
@@ -456,12 +505,16 @@ local function onUpdateCount()
 end
 
 PROFS = {}
+FRAMEPARTS = {} -- (this frame's handlers and their times: what made the worst frame)
 function PROF(fn, d, what, g)
   if not PROFON then
     return
   end
   local i = debug.getinfo(fn, "S")
   local k = what .. " " .. i.short_src:match("[^/]*/?[^/]*$") .. ":" .. i.linedefined
+  if d > 0.001 then
+    FRAMEPARTS[#FRAMEPARTS + 1] = ("%s %.1fms"):format(k, d * 1000)
+  end
   if k:find("Core.lua:146") then
     for j = 1, 5 do
       local n, v = debug.getupvalue(fn, j)
@@ -491,7 +544,7 @@ end
 
 -- Sampling profiler (--sample=login or --sample=ah): where the AH section's time goes, by function (self and
 -- with what it calls). Slows the run down; the timings above it are then not comparable.
-local SAMPLES, INCL = {}, {}
+SAMPLES, INCL = {}, {}
 local function sampler()
   local info = debug.getinfo(2, "Sl")
   if not info then
@@ -514,6 +567,7 @@ local function sampler()
 end
 local function sampleOn(phase)
   if SAMPLE == phase then
+    SAMPLES, INCL = {}, {}
     debug.sethook(sampler, "", 1000)
   end
 end
@@ -792,12 +846,14 @@ local function settle(max, until_)
   local gb = collectgarbage("count")
   collectgarbage("stop")
   for _ = 1, max * 60 do
+    FRAMEPARTS = {}
     local a = clock()
     frame(1 / 60)
     local d = clock() - a
     total, n = total + d, n + 1
     if d > w then
       w = d
+      WORSTPARTS = FRAMEPARTS
     end
     if until_ and until_() then
       break
@@ -831,10 +887,12 @@ PROFON = true
 if FI and FI.settings then
   FI.settings.autoScan = false -- the bench starts the scan itself
 end
+sampleOn("open")
 local tOpen = timed(function()
   fire("AUCTION_HOUSE_SHOW")
 end)
 local sT, sW = settle(3)
+sampleOff("open")
 ahReport("AH open: event (ms)", ("%.1f"):format(tOpen * 1000))
 ahReport("AH open: next 3 s CPU (ms) / worst frame (ms)", ("%.1f / %.1f"):format(sT * 1000, sW * 1000))
 ahReport("auctions in the simulated scan", #LIST)
@@ -847,15 +905,18 @@ if FI and FI.Scanner then
   end
   S.state = "idle"
   S:Start(true)
+  sampleOn("scan")
   local tFire = timed(function()
     fire("REPLICATE_ITEM_LIST_UPDATE")
   end)
   local t, w, n, g = settle(600, function()
     return S.state == "idle"
   end)
+  sampleOff("scan")
   ahReport("full scan: read + save CPU (ms)", ("%.0f"):format((t + tFire) * 1000))
   ahReport("full scan: frames / worst frame (ms)", ("%d / %.1f"):format(n, w * 1000))
   ahReport("full scan: garbage (MB)", ("%.1f"):format(g / 1024))
+  ahReport("full scan: worst frame was", table.concat(WORSTPARTS or {}, ", "))
   local t2, w2 = settle(5)
   ahReport("after the scan, 5 s: CPU (ms) / worst (ms)", ("%.1f / %.1f"):format(t2 * 1000, w2 * 1000))
 end
@@ -875,13 +936,17 @@ if UI then
   end
   for pass = 1, 2 do
     for _, k in ipairs(keys) do
+      sampleOn(pass == 1 and "page:" .. k or "")
       local d, g = timed(function()
         UI:Show(k)
       end)
       local t, w = settle(4)
+      sampleOff(pass == 1 and "page:" .. k or "")
       if pass == 1 or d + t > 0.02 then
-        ahReport(("page %s%s: show (ms) / next 4 s (ms) / worst (ms) / KB"):format(k, pass == 2 and " (again)" or ""),
-          ("%.1f / %.1f / %.1f / %.0f"):format(d * 1000, t * 1000, w * 1000, g))
+        ahReport(
+          ("page %s%s: show (ms) / next 4 s (ms) / worst (ms) / KB"):format(k, pass == 2 and " (again)" or ""),
+          ("%.1f / %.1f / %.1f / %.0f"):format(d * 1000, t * 1000, w * 1000, g)
+        )
       end
     end
   end
@@ -902,8 +967,10 @@ if UI then
       UI:ShowItem(id)
     end)
     local t, w = settle(2)
-    ahReport(("chart item with %d auctions: show (ms) / next 2 s / worst / KB"):format(busiest[i][2]),
-      ("%.1f / %.1f / %.1f / %.0f"):format(d * 1000, t * 1000, w * 1000, g))
+    ahReport(
+      ("chart item with %d auctions: show (ms) / next 2 s / worst / KB"):format(busiest[i][2]),
+      ("%.1f / %.1f / %.1f / %.0f"):format(d * 1000, t * 1000, w * 1000, g)
+    )
   end
 end
 local tIdle, wIdle = settle(10)

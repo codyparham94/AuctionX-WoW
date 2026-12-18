@@ -12,8 +12,8 @@ The realm name is the one the saved terminal data is kept under, without the reg
 
 After the world numbers it opens the AH: reads a full scan built from the saved market, opens
 every page and a few charts, then closes the AH and logs out (the logout pack is timed too).
---sample=login or --sample=ah adds a sampling profile of that phase (slow; its timings are
-then not comparable).
+--sample=login, --sample=ah, --sample=scan or --sample=page:<page> (e.g. page:overview,
+page:ax:deals) adds a sampling profile of that part (slow; its timings are then not comparable).
 """
 import pathlib
 import sys

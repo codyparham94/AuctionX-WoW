@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: small UI building blocks. Where the game has its own piece (red
 -- buttons, tabs, search boxes) we use it, so the addon looks like part of the game.
 -- The flat look is the fallback for a client without those templates.
@@ -1223,25 +1223,31 @@ function W.List(parent, rowCount, rowHeight, makeRow, update)
   end
   thumb:SetScript("OnEnter", function() thumbLit(true) end)
   thumb:SetScript("OnLeave", function() if not bar.dragging then thumbLit(false) end end)
+  -- (3.23.0) the bar follows the mouse only while its thumb is held: an OnUpdate left on
+  -- every list's bar ran each frame for nothing, a few dozen of them with the window open
+  local follow
   thumb:SetScript("OnMouseDown", function()
     bar.dragging = { y = cursorY(), offset = l.offset }
+    bar:SetScript("OnUpdate", follow)
   end)
   thumb:SetScript("OnMouseUp", function()
     bar.dragging = nil
+    bar:SetScript("OnUpdate", nil)
     thumbLit(false)
   end)
-  bar:SetScript("OnUpdate", function()
+  follow = function()
     local d = bar.dragging
-    if not d then return end
+    if not d then bar:SetScript("OnUpdate", nil); return end
     if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then
       bar.dragging = nil
+      bar:SetScript("OnUpdate", nil)
       thumbLit(false)
       return
     end
     local _, room, maxOff = travel()
     if room <= 0 then return end
     l:ScrollTo(d.offset + (d.y - cursorY()) / room * maxOff)
-  end)
+  end
   bar:SetScript("OnClick", function()
     -- a page towards where you clicked
     local top = thumb:GetTop() or 0
@@ -1377,16 +1383,18 @@ function W.SortRows(rows, key, dir, get)
     if get then return get(r) end
     return r[key]
   end
-  local cache = {}
+  local cache, names = {}, {}
   for i = 1, #rows do
-    local v = val(rows[i])
+    local r = rows[i]
+    local v = val(r)
     if type(v) == "string" then v = v:lower() end
     if v == nil then v = false end -- (a missing value; "v == nil and false or v" would give nil back)
-    cache[rows[i]] = v
+    cache[r] = v
+    names[r] = tostring(r.name or ""):lower() -- (once per row, not per comparison: 3.23.0)
   end
   -- ties go by name, then id, so equal rows keep one order from one refresh to the next
   local function byName(a, b)
-    local na, nb = tostring(a.name or ""):lower(), tostring(b.name or ""):lower()
+    local na, nb = names[a], names[b]
     if na ~= nb then return na < nb end
     local ia, ib = tonumber(a.id) or 0, tonumber(b.id) or 0
     return ia < ib

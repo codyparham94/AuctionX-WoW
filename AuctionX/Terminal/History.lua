@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: price history, statistics and the AuctionX Index level
 ---@type string, AuctionXTerminal
 local ADDON = ...
@@ -48,6 +48,8 @@ local unpacked = setmetatable({}, { __mode = "k" })
 -- (AuctionX 3.23.0) each history's H.Bad answers, worked out once (see H.BadFlags)
 local badMemo = setmetatable({}, { __mode = "k" })
 local function changed(h) unpacked[h] = nil; badMemo[h] = nil end
+-- (added to at the end: H.BadFlags keeps what the new points can't have changed)
+local function appended(h) unpacked[h] = nil end
 
 -- Units that left the AH at point i of a history (i: the index of its time): the drop
 -- recorded there, unless the next scan, within 3 hours, has (nearly) all of them back.
@@ -164,11 +166,58 @@ function H.Outlier(h, i)
   return m > med * X or m * X < med
 end
 
+-- Is point i an outlier (H.Outlier, same rule), quicker: most points sit within 3x of
+-- every neighbour it is judged against, and then the median can't make it one, so the
+-- neighbours are only sorted when a point is near or past the line.
+local function outlierFast(h, i)
+  local m = h[i + 1]
+  if m <= 0 then return false end
+  local N, t = H.OUTLIER_N, h[i]
+  local nb, na = 0, 0
+  local j = i - STRIDE
+  while j >= 1 and nb < N and t - h[j] <= OUTLIER_NEAR do
+    local v = h[j + 1]
+    if v > 0 then nb = nb + 1; before[nb] = v end
+    j = j - STRIDE
+  end
+  j = i + STRIDE
+  while h[j] and na < N and h[j] - t <= OUTLIER_NEAR do
+    local v = h[j + 1]
+    if v > 0 then na = na + 1; after[na] = v end
+    j = j + STRIDE
+  end
+  if nb >= 2 and na >= 2 then nb, na = math.min(nb, na), math.min(nb, na) end
+  if nb + na < 3 then return false end
+  local X = H.OUTLIER_X
+  -- (a neighbour under m / X or over m * X: the median has to be worked out)
+  local clear = true
+  for k = 1, nb do
+    local v = before[k]
+    if v * X < m or v > m * X then clear = false; break end
+  end
+  if clear then
+    for k = 1, na do
+      local v = after[k]
+      if v * X < m or v > m * X then clear = false; break end
+    end
+  end
+  if clear then return false end
+  return H.Outlier(h, i)
+end
+
 -- Left out of prices read from the history (candles, moving averages, market value,
 -- changes): a troll price or an outlier.
 function H.Bad(h, i, asOf)
-  if asOf then return H.Spike(h, i, asOf) or H.Outlier(h, i) end
-  return H.BadFlags(h):byte((i - 1) / STRIDE + 1) == 49 -- ("1")
+  if not asOf then
+    -- (worked out already: the answer kept. Otherwise just this point: a reader asking
+    -- of a few points, like Stats, would pay for every point of the history.)
+    local m = badMemo[h]
+    local n = #h
+    if m and m.n == n and m.t1 == h[1] and m.tl == h[n - 3] and m.ml == h[n - 2] then
+      return m.s:byte((i - 1) / STRIDE + 1) == 49 -- ("1")
+    end
+  end
+  return H.Spike(h, i, asOf) or outlierFast(h, i)
 end
 
 -- (AuctionX 3.23.0) Every point's H.Bad, worked out once per history and kept until the
@@ -183,12 +232,29 @@ function H.BadFlags(h)
   local n = #h
   local m = badMemo[h]
   if m and m.n == n and m.t1 == h[1] and m.tl == h[n - 3] and m.ml == h[n - 2] then return m.s end
-  local k = 0
-  for i = 1, n - STRIDE + 1, STRIDE do
-    k = k + 1
-    badScratch[k] = (H.Spike(h, i) or H.Outlier(h, i)) and "1" or "0"
+  -- Added to since (H.Record, H.RecordShared): only points within 2 days of the new
+  -- ones can have changed (Spike and Outlier look no further), the rest are kept.
+  local keep = 0
+  if m and m.n < n and m.n > 0 and m.t1 == h[1] and m.tl == h[m.n - 3] and m.ml == h[m.n - 2] then
+    local from = h[m.n + 1] - math.max(OUTLIER_NEAR, SPIKE_NEAR)
+    local k = 0
+    for i = 1, m.n - STRIDE + 1, STRIDE do
+      if h[i] >= from then break end
+      k = k + 1
+    end
+    keep = k
   end
-  local s = table.concat(badScratch, "", 1, k)
+  local k = keep
+  for i = keep * STRIDE + 1, n - STRIDE + 1, STRIDE do
+    k = k + 1
+    badScratch[k] = (H.Spike(h, i) or outlierFast(h, i)) and "1" or "0"
+  end
+  local s
+  if keep > 0 then
+    s = m.s:sub(1, keep) .. table.concat(badScratch, "", keep + 1, k)
+  else
+    s = table.concat(badScratch, "", 1, k)
+  end
   if m then
     m.n, m.t1, m.tl, m.ml, m.s = n, h[1], h[n - 3], h[n - 2], s
   else
@@ -612,7 +678,7 @@ function H.Record(realm, itemID, now, mkt, minPrice, qty, listings, depth, soon,
   h[n + 2] = mkt
   h[n + 3] = qty
   h[n + 4] = sold
-  changed(h)
+  appended(h)
 
   if qty > 0 then
     it.mkt = mkt
@@ -1203,7 +1269,7 @@ function H.RecordShared(realm, itemID, t, mkt, minPrice, qty, listings)
   if qty > 0 then mkt = confirmRise(it, mkt, t, h[n - 3]) end
   local sold = scanSales(t, qty, it.seen, it.qty or 0)
   h[n + 1], h[n + 2], h[n + 3], h[n + 4] = t, mkt, qty, sold
-  changed(h)
+  appended(h)
   it.mkt, it.min, it.qty, it.cnt, it.seen = mkt, minPrice, qty, listings, t
   it.shared = true
   it.src = nil
@@ -1447,29 +1513,46 @@ end)
 -- (whole numbers in base 36, as AuctionXTerminal_Seed\Data.lua has them: "1216" is "xs". Anything
 -- else, which shouldn't happen, is written in full after a "!".)
 local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+-- (AuctionX 3.23.0) every pair of base-36 digits, "00" to "zz", made once: a number is
+-- written two digits per step instead of one string per digit (packing at logout)
+local PAIR, ONE = {}, {}
+for a = 0, 35 do
+  ONE[a] = DIGITS:sub(a + 1, a + 1)
+  for b = 0, 35 do PAIR[a * 36 + b] = ONE[a] .. DIGITS:sub(b + 1, b + 1) end
+end
 local function b36(v)
   if v ~= math.floor(v) or v >= 2^52 or v <= -2^52 then return "!" .. ("%.17g"):format(v) end
-  if v == 0 then return "0" end
+  if v >= 0 and v < 36 then return ONE[v] end
   local neg = v < 0
   if neg then v = -v end
-  local out = ""
-  while v > 0 do
-    local d = v % 36
-    out = DIGITS:sub(d + 1, d + 1) .. out
-    v = (v - d) / 36
+  local out
+  if v < 1296 then
+    out = v < 36 and ONE[v] or PAIR[v]
+  else
+    local d = v % 1296
+    out = PAIR[d]
+    v = (v - d) / 1296
+    while v >= 1296 do
+      d = v % 1296
+      out = PAIR[d] .. out
+      v = (v - d) / 1296
+    end
+    out = (v < 36 and ONE[v] or PAIR[v]) .. out
   end
   return neg and ("-" .. out) or out
 end
+H.B36 = b36
 
 function H.Pack(h)
   local out, prev = {}, nil
-  for i = 1, #h do
+  for i = 1, #h, STRIDE do
     local v = h[i]
-    if i % STRIDE == 1 then
-      out[i] = prev and b36(v - prev) or b36(v)
-      prev = v
-    else
-      out[i] = b36(v)
+    out[i] = prev and b36(v - prev) or b36(v)
+    prev = v
+    for k = i + 1, i + STRIDE - 1 do
+      local x = h[k]
+      if x == nil then break end
+      out[k] = b36(x)
     end
   end
   return table.concat(out, ",")
@@ -1483,8 +1566,23 @@ local function n36(tok)
   return tonumber(tok, 36) or 0
 end
 
+-- (AuctionX 3.23.0: one gmatch step per point, its 4 numbers at once, and the sign
+-- and "!" checks only for a token that has one; this runs for every item the first
+-- time it's looked at after login)
 function H.Unpack(s)
   local out, i, prev = {}, 0, nil
+  local tonumber = tonumber
+  local plain = not s:find("[!%-]")
+  if plain and select(2, s:gsub(",", ",")) % STRIDE == STRIDE - 1 then
+    for a, b, c, d in s:gmatch("(%w+),(%w+),(%w+),(%w+)") do
+      local t = tonumber(a, 36) or 0
+      if prev then t = prev + t end
+      prev = t
+      out[i + 1], out[i + 2], out[i + 3], out[i + 4] = t, tonumber(b, 36) or 0, tonumber(c, 36) or 0, tonumber(d, 36) or 0
+      i = i + STRIDE
+    end
+    return out
+  end
   for tok in s:gmatch("[^,]+") do
     i = i + 1
     local v = n36(tok)
@@ -1498,13 +1596,13 @@ function H.Unpack(s)
 end
 
 -- A history unpacked but not changed this session is saved as the very string it came
--- from (packing every item again made logging out slow): a weighted sum of its numbers
--- tells whether it changed. (`unpacked`, at the top: weak keys, so a replaced history
--- is simply forgotten, and one changed in place is forgotten when it changes.)
-local function sum(h)
-  local n = 0
-  for i = 1, #h do n = (n + h[i] * (i % 97 + 1)) % 4503599627370496 end
-  return n
+-- from (packing every item again made logging out slow). Everything that changes a
+-- history in place says so (changed / appended, top of this file; H.Changed); its
+-- length and newest point are checked too. (Up to 3.22 a weighted sum of every number,
+-- worked out at each unpack and again at logout, did this: most of an unpack's time.)
+local function sig(h)
+  local n = #h
+  return n, h[n - 3], h[n - 2]
 end
 
 local PACKED = { __index = function(it, k)
@@ -1513,7 +1611,10 @@ local PACKED = { __index = function(it, k)
   local h = type(s) == "string" and H.Unpack(s) or {}
   rawset(it, "h", h)
   rawset(it, "hs", nil)
-  if type(s) == "string" then unpacked[h] = { s = s, n = #h, sum = sum(h) } end
+  if type(s) == "string" then
+    local n, t, m = sig(h)
+    unpacked[h] = { s = s, n = n, t = t, m = m }
+  end
   return h
 end }
 
@@ -1558,7 +1659,8 @@ function H.PackAll()
         local h = rawget(it, "h")
         if type(h) == "table" then
           local was = unpacked[h]
-          it.hs = (was and was.n == #h and was.sum == sum(h)) and was.s or H.Pack(h)
+          local n, t, m = sig(h)
+          it.hs = (was and was.n == n and was.t == t and was.m == m) and was.s or H.Pack(h)
           it.h = nil
         end
       end

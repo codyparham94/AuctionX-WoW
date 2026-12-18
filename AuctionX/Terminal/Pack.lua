@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: daily prices from Blizzard's auction house data.
 -- They come in their own addons, one per market (AuctionXData_US_PvP_Horde ...), built
 -- by tools/prices.py. Only yours are loaded: your faction's at login, the neutral one the
