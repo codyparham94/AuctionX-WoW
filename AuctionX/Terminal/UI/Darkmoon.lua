@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: the Darkmoon tab (Opportunities). Top: the four card decks, what
 -- their eight cards cost against what the deck sells for. Bottom: every prize-ticket
 -- turn-in, what it takes and what those items cost, cheapest ticket first (Darkmoon.lua).
@@ -105,7 +105,7 @@ local function baseRow(parent, cols, money, nameRight)
       FI.ChartTab.view = "Profile"
       FI.UI:ShowItem(x.id)
     else
-      FI.DealsTab:FindOnAH(x.id)
+      FI:FindOnAH(x.id)
     end
   end)
   return r

@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-06, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-06, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: chart tab (watchlist, candlestick chart, market depth, Buy/Sell pane)
 -- AuctionX: AX is the addon's namespace (the Custom sell box calls AX.Post). It must be
 -- a local here: there is no global AX, and a missing one stopped the whole window building.
@@ -18,6 +18,7 @@ local PAD = 18
 -- as many levels as fit above it
 local PANE_H, PANE_W = 300, 228 -- PANE_W: RIGHT_W less the side's 14 px margins
 local FLOW_H = 54 -- the buys / listings bar under the stats
+local DEPTH_MAX = 48 -- Market Depth rows built (as many show as fit; the list scrolls)
 -- Shift-clicking an item while one of our edit boxes has focus puts the link there
 local focused
 local function trackFocus(e)
@@ -175,6 +176,9 @@ local function buildCenter(tab)
   pill.text = W.Text(pill, 15, C.up, true)
   pill.text:SetPoint("LEFT")
   tab.pill = pill
+  -- "Live" after the change while the price is the live listings' (DrawLiveHeader)
+  tab.liveTag = W.Text(center, 12, C.up, true)
+  tab.liveTag:SetPoint("LEFT", pill, "RIGHT", 8, 0)
 
   local tfLabel = W.Text(center, 11, C.muted)
   tfLabel:SetPoint("TOPLEFT", center, "TOPLEFT", PAD, -72)
@@ -373,25 +377,24 @@ local function buildRight(tab)
   end
 
   -- the price ladder: click a level to buy up to it, right-click to post under it
-  -- (see Ladder.lua)
-  tab.depthRows = {}
-  for i = 1, 10 do
-    local r = CreateFrame("Button", nil, side)
-    r:SetSize(RIGHT_W - 28, 22)
-    r:SetPoint("TOPLEFT", 14, -52 - (i - 1) * 24)
+  -- (see Ladder.lua). AuctionX 3.23.0: every level, in a list that scrolls (mouse wheel or
+  -- the bar), between the column titles and the wall line above the Buy/Sell pane.
+  local holder = CreateFrame("Frame", nil, side)
+  holder:SetPoint("TOPLEFT", 14, -52)
+  holder:SetPoint("BOTTOMRIGHT", -14, 14 + PANE_H + 44)
+  local list = W.List(holder, DEPTH_MAX, 24, function(parent)
+    local r = CreateFrame("Button", nil, parent)
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    r.index = i
     r:SetScript("OnClick", function(self, button) T:LadderClick(self.index, button) end)
     r:SetScript("OnEnter", function(self) T:LadderTip(self) end)
     r:SetScript("OnLeave", GameTooltip_Hide)
     local bg = W.Tex(r, C.panel, 1, "BACKGROUND")
-    bg:SetAllPoints()
-    W.RowHover(r)
+    bg:SetPoint("TOPLEFT", 0, -1); bg:SetPoint("BOTTOMRIGHT", -10, 1)
     r.bar = W.Tex(r, C.down, 0.22, "BORDER")
-    r.bar:SetPoint("TOPLEFT"); r.bar:SetPoint("BOTTOMLEFT")
+    r.bar:SetPoint("TOPLEFT", 0, -1); r.bar:SetPoint("BOTTOMLEFT", 0, 1)
     -- a gold edge on levels where some of the listings are yours
     r.mine = W.Tex(r, C.gold, 1, "ARTWORK")
-    r.mine:SetPoint("TOPLEFT"); r.mine:SetPoint("BOTTOMLEFT")
+    r.mine:SetPoint("TOPLEFT", 0, -1); r.mine:SetPoint("BOTTOMLEFT", 0, 1)
     r.mine:SetWidth(3)
     r.price = W.Text(r, 12, C.text, true)
     r.price:SetPoint("LEFT", 8, 0)
@@ -399,37 +402,35 @@ local function buildRight(tab)
     r.qty:SetPoint("RIGHT", -72, 0)
     r.qty:SetJustifyH("RIGHT")
     r.cum = W.Text(r, 12, C.muted, true)
-    r.cum:SetPoint("RIGHT", -8, 0)
+    r.cum:SetPoint("RIGHT", -12, 0)
     r.cum:SetJustifyH("RIGHT")
-    tab.depthRows[i] = r
-  end
-  -- as many levels as fit above the Buy/Sell pane (3 to 10), the wall text under the last
-  tab.depthN = #tab.depthRows
-  local function fitDepth(h)
-    if not h or h <= 0 then return end
-    local n = math.max(3, math.min(#tab.depthRows, math.floor((h - 52 - 56 - PANE_H - 14) / 24)))
-    if n == tab.depthN and tab.wallAt then return end
-    tab.depthN, tab.wallAt = n, true
-    tab.wall:ClearAllPoints()
-    tab.wall:SetPoint("TOPLEFT", 14, -52 - n * 24 - 6)
-    tab.wall:SetPoint("RIGHT", -14, 0)
-    if T.itemID and tab:IsShown() then T:DrawDepth(FI:Item(T.itemID)) end
-  end
-  side:SetScript("OnSizeChanged", function(_, _, h) fitDepth(h) end)
-  -- while the AH is open, redraw every 10 s: keeps the listings loading (every 30 s at
-  -- most) and drops "Live" once they're out of date
-  local since = 0
+    return r
+  end, function(r, i) T:FillDepthRow(r, i) end)
+  list:SetAllPoints(holder)
+  tab.depthList = list
+  holder:SetScript("OnSizeChanged", function()
+    if T.itemID and tab:IsShown() then list:SetCount(#(T.ladder or {})) end
+  end)
+  -- while the AH is open: keep the item's listings live (AuctionX 3.23.0, Ladder:AutoLoad,
+  -- one load every Ladder.AUTO_EVERY s at most; /axt chartlive off stops it) and redraw
+  -- every 10 s so "Live" drops once they're out of date
+  local since, tick = 0, 0
   side:HookScript("OnUpdate", function(_, dt)
+    if not (FI.ahOpen and T.itemID and T.view ~= "Profile") then return end
+    tick = tick + dt
+    if tick >= 1 then
+      tick = 0
+      FI.Ladder:AutoLoad(T.itemID)
+    end
     since = since + dt
     if since < 10 then return end
     since = 0
-    if FI.ahOpen and T.itemID and T.view ~= "Profile" then T:DrawDepth(FI:Item(T.itemID)) end
+    T:DrawDepth(FI:Item(T.itemID))
   end)
   tab.wall = W.Text(side, 11, C.soft)
-  tab.wall:SetPoint("TOPLEFT", 14, -52 - 10 * 24 - 6)
+  tab.wall:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -6)
   tab.wall:SetPoint("RIGHT", -14, 0)
   tab.wall:SetWordWrap(true)
-  fitDepth(side:GetHeight())
 
   -- a ladder or Buy pane purchase waiting on your click: a solid dialog in the middle of the screen,
   -- above everything (on UIParent, so the window's opacity doesn't see through it)
@@ -577,31 +578,22 @@ function T:DrawDepth(it)
       if tab:IsShown() then self:DrawDepth(self.itemID and FI:Item(self.itemID)) end
     end)
   end
+  -- the wall: the biggest level among the first ten (a wall far up the book isn't one)
   local qmax, wallI = 0, nil
   for i, lv in ipairs(levels) do
-    if i > (tab.depthN or #tab.depthRows) then break end
+    if i > 10 then break end
     if lv.qty > qmax then qmax, wallI = lv.qty, i end
   end
-  local cum, below = 0, 0
-  for i, r in ipairs(tab.depthRows) do
-    local lv = i <= (tab.depthN or #tab.depthRows) and levels[i]
-    if lv then
-      cum = cum + lv.qty
-      if wallI and i < wallI then below = below + lv.qty end
-      r.price:SetText(FI.Tr(FI.Coins(lv.price)))
-      r.qty:SetText(FI.Tr(FI.Number(lv.qty)))
-      r.cum:SetText(FI.Tr(FI.Number(cum)))
-      r.bar:SetWidth(math.max(1, lv.qty / qmax * r:GetWidth()))
-      local wall = i == wallI
-      r.bar:SetColorTexture(C.down[1], C.down[2], C.down[3], wall and 0.42 or 0.2)
-      local qc = wall and C.gold or C.text
-      r.qty:SetTextColor(qc[1], qc[2], qc[3])
-      r.mine:SetShown(lv.own > 0)
-      r:Show()
-    else
-      r:Hide()
-    end
+  local below = 0
+  for i = 1, (wallI or 1) - 1 do below = below + levels[i].qty end
+  -- running totals and the bar scale over every level, for the scrolling list
+  local cum, top = {}, 0
+  for i, lv in ipairs(levels) do
+    cum[i] = (cum[i - 1] or 0) + lv.qty
+    if lv.qty > top then top = lv.qty end
   end
+  self.depthCum, self.depthTop, self.depthWall = cum, top, wallI
+  tab.depthList:SetCount(#levels)
   -- older than the price shown: say so (WoW has no buy orders, so this is only listings)
   local age = (not live and depthT and it and it.seen and depthT < it.seen) and ("|cffe8b84afrom your scan " .. FI.Ago(depthT) .. "|r") or nil
   tab.listed:SetText(FI.Tr((live and "|cff66c761Live|r  ·  " or "") .. (age or (listed and (FI.Number(listed) .. " listed") or ""))))
@@ -614,8 +606,48 @@ function T:DrawDepth(it)
     text = live and "Nothing listed right now." or "Nothing listed in the last scan."
   end
   tab.wall:SetText(FI.Tr(text))
+  self:DrawLiveHeader(it)
   self:DrawOrder()
   self:BuyUpdate()
+end
+
+-- one Market Depth row: level i of the ladder on show
+function T:FillDepthRow(r, i)
+  local lv = self.ladder and self.ladder[i]
+  r.index = i
+  if not lv then return end
+  local top = math.max(1, self.depthTop or lv.qty)
+  r.price:SetText(FI.Tr(FI.Coins(lv.price)))
+  r.qty:SetText(FI.Tr(FI.Number(lv.qty)))
+  r.cum:SetText(FI.Tr(FI.Number(self.depthCum and self.depthCum[i] or lv.qty)))
+  r.bar:SetWidth(math.max(1, lv.qty / top * (RIGHT_W - 28 - 12))) -- (rows are the column's width, less the scroll bar)
+  local wall = i == self.depthWall
+  r.bar:SetColorTexture(C.down[1], C.down[2], C.down[3], wall and 0.42 or 0.2)
+  local qc = wall and C.gold or C.text
+  r.qty:SetTextColor(qc[1], qc[2], qc[3])
+  r.mine:SetShown(lv.own > 0)
+end
+
+-- AuctionX 3.23.0: the header's price and Listed Now follow the live listings while there
+-- are current ones (the cheapest listed now and how many), else the last scan's market price
+function T.LiveLevels(id)
+  local live = id and FI.Ladder:Live(id)
+  if live and live.levels and live.levels[1] then return live end
+end
+function T:DrawLiveHeader(it)
+  local tab = self.frame
+  local id = self.itemID
+  if not tab then return end
+  if not id then return tab.liveTag:SetText("") end
+  local live = T.LiveLevels(id)
+  if live then
+    tab.price:SetText(FI.Tr(FI.Coins(live.levels[1].price)))
+    tab.stats[3].value:SetText(FI.Tr(FI.Number(live.listed or 0)))
+    tab.liveTag:SetText(FI.Tr("|cff66c761Live|r"))
+  else
+    tab.liveTag:SetText("")
+    if it and it.mkt then tab.price:SetText(FI.Tr(FI.Coins(it.mkt))) end
+  end
 end
 
 -- the purchase waiting on your click, if any
@@ -773,10 +805,12 @@ end
 FI:On("FI_WATCH_CHANGED", function() if T.frame and T.frame:IsShown() then T:Refresh() end end)
 -- live listings arrived for this item: they're in its history now (Ladder.lua L.Record), so
 -- redraw the whole page (price, chart, stats, depth); a ladder purchase moved on: the ladder only
-FI:On("FI_LADDER", function(_, what)
+FI:On("FI_LADDER", function(_, what, recorded)
   if not (T.frame and T.frame:IsShown() and T.view ~= "Profile") then return end
   if type(what) == "number" then
     if what ~= T.itemID then return end
+    -- (an automatic load between history points: the price, Listed Now and depth only)
+    if recorded == false and FI.Ladder.auto[what] then return T:DrawDepth(FI:Item(what)) end
     return T:Refresh()
   end
   T:DrawDepth(T.itemID and FI:Item(T.itemID))

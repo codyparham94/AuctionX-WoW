@@ -117,7 +117,8 @@ SlashCmdList, UISpecialFrames = {}, {}
 -- timers on virtual time
 local timers = {}
 local function after(d, fn)
-  timers[#timers + 1] = { at = vnow + d, fn = fn }
+  -- (After(0) runs on the next frame, as in the game)
+  timers[#timers + 1] = { at = vnow + math.max(d, 0.001), fn = fn }
 end
 C_Timer = {
   After = after,
@@ -166,20 +167,39 @@ C_Timer = {
 }
 -- stub objects: any field is a function returning nil, any call returns nil
 local stubMeta = {}
-stubMeta.__index = function()
-  return function() end
+-- methods only: a template's child pieces (NineSlice, Text...) aren't there
+local VERBS = { "Set", "Get", "Is", "Has", "Can", "Create", "Register", "Unregister", "Enable", "Disable", "Show", "Hide" }
+for _, v in ipairs({ "Hook", "Clear", "Lock", "Unlock", "Start", "Stop", "Add", "Raise", "Lower", "Click", "Insert" }) do
+  VERBS[#VERBS + 1] = v
+end
+for _, v in ipairs({ "Scroll", "Update", "Refresh", "Highlight", "Unhighlight", "Play", "Fade", "Adjust", "Apply" }) do
+  VERBS[#VERBS + 1] = v
+end
+local function noop() end
+stubMeta.__index = function(_, k)
+  if type(k) == "string" then
+    for _, v in ipairs(VERBS) do
+      if k:sub(1, #v) == v then
+        return noop
+      end
+    end
+    return nil
+  end
+  return noop
 end
 local function stub()
   return setmetatable({}, stubMeta)
 end
 local frames = {}
+UPDATERS = {} -- (frames that ever had an OnUpdate: the frame loop walks only these)
 local tipCallbacks = {}
 TooltipDataProcessor = {
   AddTooltipPostCall = function(_, fn)
     tipCallbacks[#tipCallbacks + 1] = fn
   end,
 }
-local function newRegion()
+local newRegion
+local function regionProto()
   local f = setmetatable({}, stubMeta)
   f.CreateTexture = function()
     return newRegion()
@@ -188,6 +208,27 @@ local function newRegion()
     return newRegion()
   end
   f.CreateAnimationGroup = function()
+    return newRegion()
+  end
+  for _, k in ipairs({
+    "GetFontString",
+    "GetNormalTexture",
+    "GetHighlightTexture",
+    "GetPushedTexture",
+    "GetDisabledTexture",
+    "GetCheckedTexture",
+    "GetStatusBarTexture",
+    "GetScrollChild",
+  }) do
+    f[k] = function(s)
+      s["_" .. k] = s["_" .. k] or newRegion()
+      return s["_" .. k]
+    end
+  end
+  f.CreateLine = function()
+    return newRegion()
+  end
+  f.CreateMaskTexture = function()
     return newRegion()
   end
   f.GetWidth = function()
@@ -271,9 +312,8 @@ local function newRegion()
   end
   return f
 end
-function CreateFrame(kind, name, parent, template)
-  local f = newRegion()
-  f._name = name
+local function frameProto()
+  local f = {}
   f.events, f.scripts, f.shown = {}, {}, true
   f.RegisterEvent = function(s, e)
     s.events[e] = true
@@ -290,16 +330,20 @@ function CreateFrame(kind, name, parent, template)
   end
   f.SetScript = function(s, k, fn)
     s.scripts[k] = fn
+    if k == "OnUpdate" and fn and not s.updater then
+      s.updater = true
+      UPDATERS[#UPDATERS + 1] = s
+    end
   end
   f.GetScript = function(s, k)
     return s.scripts[k]
   end
   f.HookScript = function(s, k, fn)
     local o = s.scripts[k]
-    s.scripts[k] = o and function(...)
+    s:SetScript(k, o and function(...)
       o(...)
       fn(...)
-    end or fn
+    end or fn)
   end
   f.Show = function(s)
     s.shown = true
@@ -316,6 +360,44 @@ function CreateFrame(kind, name, parent, template)
   f.IsVisible = function(s)
     return s.shown and (not s._parent or true)
   end
+  return f
+end
+-- (one copy of every method, shared through metatables: a closure per method per frame
+-- made the window build itself look like tens of MB of garbage)
+local REGION, FRAME = {}, {}
+local regionMeta = {
+  __index = function(t, k)
+    local m = REGION[k]
+    if m ~= nil then
+      return m
+    end
+    return stubMeta.__index(t, k)
+  end,
+}
+local frameMeta = {
+  __index = function(t, k)
+    local m = FRAME[k]
+    if m ~= nil then
+      return m
+    end
+    return regionMeta.__index(t, k)
+  end,
+}
+newRegion = function()
+  return setmetatable({}, regionMeta)
+end
+for k, v in pairs(regionProto()) do
+  if type(v) == "function" then
+    REGION[k] = v
+  end
+end
+for k, v in pairs(frameProto()) do
+  if type(v) == "function" then
+    FRAME[k] = v
+  end
+end
+function CreateFrame(kind, name, parent, template)
+  local f = setmetatable({ _name = name, events = {}, scripts = {}, shown = true }, frameMeta)
   if name then
     _G[name] = f
   end
@@ -370,6 +452,11 @@ C_Container = {
     return e and ("|Hitem:" .. e[1] .. "::|h[x]|h")
   end,
 }
+C_AddOns = setmetatable({
+  GetNumAddOns = function()
+    return 0
+  end,
+}, stubMeta)
 C_Item = setmetatable({
   GetItemCount = function()
     return 1
@@ -433,7 +520,7 @@ local function frame(dt)
       i = i + 1
     end
   end
-  for _, f in ipairs(frames) do
+  for _, f in ipairs(UPDATERS) do
     local u = f.scripts.OnUpdate
     if u and f.shown then
       local a = clock()
@@ -456,12 +543,16 @@ local function onUpdateCount()
 end
 
 PROFS = {}
+FRAMEPARTS = {} -- (this frame's handlers and their times: what made the worst frame)
 function PROF(fn, d, what, g)
   if not PROFON then
     return
   end
   local i = debug.getinfo(fn, "S")
   local k = what .. " " .. i.short_src:match("[^/]*/?[^/]*$") .. ":" .. i.linedefined
+  if d > 0.001 then
+    FRAMEPARTS[#FRAMEPARTS + 1] = ("%s %.1fms"):format(k, d * 1000)
+  end
   if k:find("Core.lua:146") then
     for j = 1, 5 do
       local n, v = debug.getupvalue(fn, j)
@@ -489,6 +580,56 @@ local function report(k, v)
   out[#out + 1] = ("%-46s %s"):format(k, v)
 end
 
+-- Sampling profiler (--sample=login or --sample=ah): where the AH section's time goes, by function (self and
+-- with what it calls). Slows the run down; the timings above it are then not comparable.
+SAMPLES, INCL = {}, {}
+local function sampler()
+  local info = debug.getinfo(2, "Sl")
+  if not info then
+    return
+  end
+  local k = info.short_src:match("[^/]*/?[^/]*$") .. ":" .. (info.currentline or 0)
+  SAMPLES[k] = (SAMPLES[k] or 0) + 1
+  local seen = {}
+  for lv = 2, 40 do
+    local f = debug.getinfo(lv, "S")
+    if not f then
+      break
+    end
+    local fk = f.short_src:match("[^/]*/?[^/]*$") .. ":" .. f.linedefined
+    if not seen[fk] then
+      seen[fk] = true
+      INCL[fk] = (INCL[fk] or 0) + 1
+    end
+  end
+end
+local function sampleOn(phase)
+  if SAMPLE == phase then
+    SAMPLES, INCL = {}, {}
+    debug.sethook(sampler, "", 1000)
+  end
+end
+local function sampleOff(phase)
+  if SAMPLE ~= phase then
+    return
+  end
+  debug.sethook()
+  local function top(t, n, title)
+    local l = {}
+    for k, v in pairs(t) do
+      l[#l + 1] = { k, v }
+    end
+    table.sort(l, function(x, y)
+      return x[2] > y[2]
+    end)
+    print(title)
+    for i = 1, math.min(n, #l) do
+      print(("  %7d  %s"):format(l[i][2], l[i][1]))
+    end
+  end
+  top(SAMPLES, 40, "hot lines (samples, " .. phase .. ")")
+  top(INCL, 60, "functions incl. callees (samples, " .. phase .. ")")
+end
 local m0 = mem()
 -- SavedVariables
 local t0 = clock()
@@ -562,6 +703,7 @@ report("addon code load (s)", ("%.2f"):format(clock() - t0))
 local mCode = mem()
 report("addon code + static data in memory (MB)", ("%.1f"):format(mCode - mSV))
 
+sampleOn("login")
 t0 = clock()
 fire("ADDON_LOADED", "AuctionX")
 fire("PLAYER_LOGIN")
@@ -579,6 +721,7 @@ for _ = 1, 3600 do
     worst = d
   end
 end
+sampleOff("login")
 report("login events (s)", ("%.2f"):format(tLogin))
 report("first minute after login: CPU (s)", ("%.2f"):format(sum))
 report("first minute after login: worst frame (ms)", ("%.1f"):format(worst * 1000))
@@ -673,6 +816,216 @@ do
   report("tooltip: worst (ms)", ("%.1f"):format(w * 1000))
   report("tooltip: garbage per refresh (KB)", ("%.1f"):format(g / n))
 end
+
+-- ---------------------------------------------------------------------------
+-- At the auction house: open it, read a full scan of the saved market, open every page.
+-- The scan's auctions are made from each item's saved depth (price, quantity pairs), or
+-- its last market price and quantity: about what the AH held at the last scan.
+-- ---------------------------------------------------------------------------
+local FI = AX.Terminal
+local LIST = {}
+do
+  local realm = FI and FI.db and FI.Realm and FI:Realm()
+  for itemID, it in pairs(realm and realm.items or {}) do
+    local d = type(it) == "table" and rawget(it, "d")
+    if type(d) == "table" and #d >= 2 then
+      for i = 1, #d - 1, 2 do
+        local price, qty = d[i], d[i + 1]
+        -- a depth step is many auctions: stacks of up to 20
+        while qty > 0 do
+          local c = math.min(qty, 20)
+          LIST[#LIST + 1] = { itemID, c, price * c }
+          qty = qty - c
+        end
+      end
+    elseif type(it) == "table" and (rawget(it, "qty") or 0) > 0 and (rawget(it, "mkt") or 0) > 0 then
+      local n = math.max(1, rawget(it, "cnt") or 1)
+      local each = math.max(1, math.floor(it.qty / n))
+      for _ = 1, n do
+        LIST[#LIST + 1] = { itemID, each, it.mkt * each }
+      end
+    end
+  end
+end
+C_AuctionHouse = setmetatable({
+  IsThrottledMessageSystemReady = function()
+    return true
+  end,
+  ReplicateItems = function() end,
+  GetNumReplicateItems = function()
+    return #LIST
+  end,
+  GetReplicateItemInfo = function(i)
+    local e = LIST[i + 1]
+    if not e then
+      return
+    end
+    return "x", nil, e[2], 1, false, 1, nil, 0, 0, e[3], 0, false, nil, "Seller", nil, nil, e[1], true
+  end,
+  GetReplicateItemTimeLeft = function()
+    return 2
+  end,
+  GetReplicateItemLink = function(i)
+    local e = LIST[i + 1]
+    return e and ("|Hitem:" .. e[1] .. "::|h[x]|h")
+  end,
+}, stubMeta)
+GetFramerate = function()
+  return 60
+end
+GetCursorPosition = GetCursorPosition or function()
+  return 0, 0
+end
+
+-- run frames until nothing has work (or `max` seconds), timing each one
+local function settle(max, until_)
+  local w, total, n = 0, 0, 0
+  collectgarbage("collect")
+  local gb = collectgarbage("count")
+  collectgarbage("stop")
+  for _ = 1, max * 60 do
+    FRAMEPARTS = {}
+    local a = clock()
+    frame(1 / 60)
+    local d = clock() - a
+    total, n = total + d, n + 1
+    if d > w then
+      w = d
+      WORSTPARTS = FRAMEPARTS
+    end
+    if until_ and until_() then
+      break
+    end
+  end
+  local g = collectgarbage("count") - gb
+  collectgarbage("restart")
+  return total, w, n, g
+end
+local function timed(fn)
+  collectgarbage("collect")
+  local gb = collectgarbage("count")
+  collectgarbage("stop")
+  local a = clock()
+  local ok, err = pcall(fn)
+  local d = clock() - a
+  local g = collectgarbage("count") - gb
+  collectgarbage("restart")
+  if not ok then
+    ERRORS[#ERRORS + 1] = tostring(err)
+  end
+  return d, g
+end
+sampleOn("ah")
+local ahOut = {}
+local function ahReport(k, v)
+  ahOut[#ahOut + 1] = ("%-46s %s"):format(k, v)
+end
+PROFS = {}
+PROFON = true
+if FI and FI.settings then
+  FI.settings.autoScan = false -- the bench starts the scan itself
+end
+sampleOn("open")
+local tOpen = timed(function()
+  fire("AUCTION_HOUSE_SHOW")
+end)
+local sT, sW = settle(3)
+sampleOff("open")
+ahReport("AH open: event (ms)", ("%.1f"):format(tOpen * 1000))
+ahReport("AH open: next 3 s CPU (ms) / worst frame (ms)", ("%.1f / %.1f"):format(sT * 1000, sW * 1000))
+ahReport("auctions in the simulated scan", #LIST)
+-- the full scan
+if FI and FI.Scanner then
+  local S = FI.Scanner
+  FI.db.lastFullScan, FI.db.lastScanRequest = 0, 0
+  if AX.db then
+    AX.db.lastReplicate = 0
+  end
+  S.state = "idle"
+  S:Start(true)
+  sampleOn("scan")
+  local tFire = timed(function()
+    fire("REPLICATE_ITEM_LIST_UPDATE")
+  end)
+  local t, w, n, g = settle(600, function()
+    return S.state == "idle"
+  end)
+  sampleOff("scan")
+  ahReport("full scan: read + save CPU (ms)", ("%.0f"):format((t + tFire) * 1000))
+  ahReport("full scan: frames / worst frame (ms)", ("%d / %.1f"):format(n, w * 1000))
+  ahReport("full scan: garbage (MB)", ("%.1f"):format(g / 1024))
+  ahReport("full scan: worst frame was", table.concat(WORSTPARTS or {}, ", "))
+  local t2, w2 = settle(5)
+  ahReport("after the scan, 5 s: CPU (ms) / worst (ms)", ("%.1f / %.1f"):format(t2 * 1000, w2 * 1000))
+end
+-- every page, twice (first build, then a second visit)
+local UI = FI and FI.UI
+if UI then
+  pcall(UI.Build, UI)
+  local keys = {}
+  for k in pairs(UI.tabs or {}) do
+    if k ~= "ax" then
+      keys[#keys + 1] = k
+    end
+  end
+  table.sort(keys)
+  for _, k in ipairs({ "crafts", "deals", "favorites" }) do
+    keys[#keys + 1] = "ax:" .. k
+  end
+  for pass = 1, 2 do
+    for _, k in ipairs(keys) do
+      sampleOn(pass == 1 and "page:" .. k or "")
+      local d, g = timed(function()
+        UI:Show(k)
+      end)
+      local t, w = settle(4)
+      sampleOff(pass == 1 and "page:" .. k or "")
+      if pass == 1 or d + t > 0.02 then
+        ahReport(
+          ("page %s%s: show (ms) / next 4 s (ms) / worst (ms) / KB"):format(k, pass == 2 and " (again)" or ""),
+          ("%.1f / %.1f / %.1f / %.0f"):format(d * 1000, t * 1000, w * 1000, g)
+        )
+      end
+    end
+  end
+  -- the chart on the most-listed items
+  local busiest, cnt = {}, {}
+  for _, e in ipairs(LIST) do
+    cnt[e[1]] = (cnt[e[1]] or 0) + 1
+  end
+  for id, c in pairs(cnt) do
+    busiest[#busiest + 1] = { id, c }
+  end
+  table.sort(busiest, function(a, b)
+    return a[2] > b[2]
+  end)
+  for i = 1, math.min(5, #busiest) do
+    local id = busiest[i][1]
+    local d, g = timed(function()
+      UI:ShowItem(id)
+    end)
+    local t, w = settle(2)
+    ahReport(
+      ("chart item with %d auctions: show (ms) / next 2 s / worst / KB"):format(busiest[i][2]),
+      ("%.1f / %.1f / %.1f / %.0f"):format(d * 1000, t * 1000, w * 1000, g)
+    )
+  end
+end
+local tIdle, wIdle = settle(10)
+ahReport("idle at the AH, 10 s: CPU (ms) / worst (ms)", ("%.1f / %.1f"):format(tIdle * 1000, wIdle * 1000))
+PROFON = false
+local tClose = timed(function()
+  fire("AUCTION_HOUSE_CLOSED")
+end)
+ahReport("AH close (ms)", ("%.1f"):format(tClose * 1000))
+local tLogout = timed(function()
+  fire("PLAYER_LOGOUT")
+end)
+ahReport("logout handlers (ms)", ("%.0f"):format(tLogout * 1000))
+sampleOff("ah")
+for _, l in ipairs(ahOut) do
+  out[#out + 1] = l
+end
 report("memory at the end (MB)", ("%.1f"):format(mem() - m0))
 report("errors", #ERRORS)
 for _, l in ipairs(out) do
@@ -688,7 +1041,7 @@ end
 table.sort(list, function(a, b)
   return a[2].t > b[2].t
 end)
-for i = 1, math.min(15, #list) do
+for i = 1, math.min(25, #list) do
   local k, p = list[i][1], list[i][2]
   print(("%-60s n=%6d total=%7.1fms worst=%6.2fms garbage=%7.0fKB"):format(k, p.n, p.t * 1000, p.w * 1000, p.g or 0))
 end

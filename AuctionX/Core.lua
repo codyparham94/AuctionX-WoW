@@ -500,7 +500,7 @@ function AX.Prune(now)
     table.sort(house.scans, function(a, b)
       return a.t > b.t
     end) -- newest first
-    local kept, buckets, detailedFull = {}, {}, 0
+    local kept, buckets, detailedFull, merged = {}, {}, 0, {}
     for _, scan in ipairs(house.scans) do
       local age = now - scan.t
       if age <= AX.KEEP then
@@ -518,6 +518,7 @@ function AX.Prune(now)
             for id, s in pairs(scan.items) do
               if not into.items[id] then
                 into.items[id] = s
+                merged[into] = true
               end
             end
           end
@@ -538,11 +539,12 @@ function AX.Prune(now)
         end
       end
     end
-    -- merged records may now hold detail older than DETAIL
+    -- merged records may now hold detail older than DETAIL (only those merged into just
+    -- now: walking every item of every summary after each scan was most of a frame)
     for _, scan in ipairs(kept) do
-      if scan.summary then
+      if scan.summary and merged[scan] then
         for id, s in pairs(scan.items) do
-          if s:sub(1, 1) ~= "S" then
+          if s:byte(1) ~= 83 then -- ("S")
             scan.items[id] = AX.Summarize(s)
           end
         end

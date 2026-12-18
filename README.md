@@ -40,7 +40,7 @@ button on a profession window, which also selects that profession) opens it on t
 - Each craft row: `>` expands it to its materials (where each comes from and its usual price; click a
   material or a craft's name to open its chart), icon and name, a `-` `+` quantity (or click it and type) (materials are walked up the real listings, so
   more crafts cost more), Cost, Sells for (after the 5% cut), Profit, Profit %, Signal, `?`, a track box and `x`.
-- Click any column header (in the craft list or Deals) to sort: highest first, click again for lowest
+- Click any column header (in the craft list or Craft Deals) to sort: highest first, click again for lowest
   first, a third time back to the default (best profit). Names sort A-Z first.
 - **Sold/d**: units sold per day (from the shared price history or consecutive full scans, else TSM's region rate).
   **Level**: the skill at which the recipe turns yellow. The game data has no required skill, so this is the
@@ -65,12 +65,11 @@ button on a profession window, which also selects that profession) opens it on t
   Hover it for each sale's time; click it for price history. The **Last sold** column shows how long ago
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
-- Pages, in four sidebar groups (click a heading to fold it; the list scrolls): **Timed Trades** (Market); **Cart**, **Raid Items**,
-  **Gear Upgrades**, **Disenchanting**, **Vendor** (Buy & Sell); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting);
+- Pages, in four sidebar groups (click a heading to fold it; the list scrolls): **Browse** (Market, the page the
+  window opens on); **Cart**, **Raid Items**, **Disenchanting** (Buy & Sell); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting);
   **Gold**, **Inventory**, plus the terminal's **Net Worth**, **Gains** and **Bank** (Money).
-- **Timed Trades**: items cheap at the quiet morning hours and dearer at the busy evening ones on most of the last
-  7 days (hourly prices from the shared price database), with buy and sell prices, profit after the cut and lost
-  deposits, days held and a suggested amount a day.
+- **Browse**: like the game's Browse Auctions window: categories, search, favorites (star), every item in the
+  latest scan with level, available, market and lowest price; sortable; click an item for its chart.
 - **Gold** tab: gold across all your characters (from each one's last login), the change since yesterday and
   over 7 days (the addon logs the account total once a day), and the game's gold and auction statistics for
   the logged-in character, where this client provides them.
@@ -92,7 +91,7 @@ button on a profession window, which also selects that profession) opens it on t
 - Vendor prices: a few threads and spices are built in; any merchant window you open records its
   unlimited-stock reagent prices.
 - **Other tabs**. On any table, left click opens the item's Chart page and right click opens the item's
-  price history. Only the Cart's **Buy next** / **Buy all**, the Chart's **Buy**, Gear Upgrades' **Buy** and Post from bags' **Post all** buy or post.
+  price history. Only the Cart's **Buy next** / **Buy all**, the Chart's **Buy** and Post from bags' **Post all** buy or post.
   - **Ticks and Add to cart**: every craft and material row on Crafts, Favorites, Raid Items (both views), Skill Up,
     Crates and Writs has a tick box on its left (the item itself, with the row's quantity: crafts x yield for a
     craft, the needed count for a material). **Add to cart** (bottom right of the window) puts every ticked row in
@@ -118,12 +117,8 @@ button on a profession window, which also selects that profession) opens it on t
     whenever you open a mailbox (sales after the 5% cut). Kept 90 days.
   - **Inventory**: every item across characters (bags, bank, mail, on the AH), valued at the usual price,
     with gold, items, auctions and net worth.
-  - **Vendor**: listings below what a vendor pays for them.
   - **Disenchanting**: gear on the AH listed under its expected disenchant value (greens by default), ranked by
     expected profit, with the chance one disenchant beats the price and how fast the materials sell.
-  - **Gear Upgrades** (warriors: Arms, Fury, Protection): the best AH upgrade per equipment slot for your level
-    and spec, from the last scan: stat weights, a max price, % upgrade, the total for every slot, other options
-    per slot; right-click to buy (search, then Buy on the live price).
   - **Crates**: Waylaid Crates listed on the AH, with the cheapest way to fill each one (buying vs crafting
     each part), ranked by gold per Merchant's Favor.
   - **Skill Up**: the cheapest way from your current skill to a target (75/150/225/300, default your cap),
@@ -179,7 +174,7 @@ shared price database (below) brings both PCs' history back into the item page c
 ## Terminal (`/axt`)
 
 A trading terminal that opens beside the auction house: market overview with movers, candle charts with
-market depth with a Buy / Sell pane, deals, crafting, loot, a strategy lab, auctions, P&L and a ledger. Full scans
+market depth with a Buy / Sell pane, a Browse page, crafting, loot, auctions, P&L and a ledger. Full scans
 only run when you click **Full scan ready**. `/axt help` lists its commands.
 
 ## Plan string (what Claude writes)

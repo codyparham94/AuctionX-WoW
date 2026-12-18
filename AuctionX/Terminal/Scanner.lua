@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: full Auction House scans
 -- Uses C_AuctionHouse.ReplicateItems (modern AH: one full dump, Blizzard allows one
 -- every 15 minutes per account). Falls back to the classic "getAll" query if the
@@ -179,7 +179,7 @@ local function startFinish()
   if since and realm.lastFull and realm.lastFull < since then since = realm.lastFull end
   S.fin = { realm = realm, market = market, now = S.snapshotTime, lastScan = realm.lastScan, since = since, acc = S.acc,
     sacc = S.sacc or {}, snames = S.snames or {}, soon = S.soon or {},
-    ids = {}, gone = {}, prev = {}, candidates = {}, suffixIDs = {}, i = 0, auctions = 0, phase = "record", resets = {} }
+    ids = {}, gone = {}, prev = {}, candidates = {}, suffixIDs = {}, i = 0, auctions = 0, phase = "record" }
   S.acc, S.soon, S.sacc, S.snames = nil, nil, nil, nil
 end
 
@@ -232,8 +232,6 @@ local function recordItem(job, itemID)
   for i = 2, #flat, 2 do qty = qty + flat[i] end
   -- its price in the previous scan, for the AuctionX Index
   if it and it.mkt and (it.seen == job.lastScan or (it.seen and job.since and it.seen >= job.since)) then job.prev[itemID] = it.mkt end
-  -- could it be bought out and relisted higher? (Resets.lua; judged on its history before this scan)
-  FI.Resets.Consider(job, itemID, flat)
   -- (its usual price, from before this scan: only asked for when a few cheap listings
   -- sit under a jump, to tell bait from the market)
   local function usual() return it and (H.RecentValue(it, job.now, 3) or H.FairValue(it, job.now)) end
@@ -292,7 +290,6 @@ local function finishStep()
   end
 
   local now = job.now
-  if not job.cutOff then FI.Resets.Save(job) end
   -- A newer guild scan may have completed between slices.
   if now > (realm.lastScan or 0) then
     H.SaveIndex(realm, job.candidates, now)

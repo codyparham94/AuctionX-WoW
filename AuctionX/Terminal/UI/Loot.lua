@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: Loot tab. Dungeon drops you can sell on the AH: where they
 -- drop, how often, and what they're worth.
 ---@type string, AuctionXTerminal
@@ -155,7 +155,7 @@ local function makeRow(parent)
     elseif button == "RightButton" then
       FI.UI:ShowItem(row.id)
     else
-      FI.DealsTab:FindOnAH(row.id)
+      FI:FindOnAH(row.id)
     end
   end)
   return r

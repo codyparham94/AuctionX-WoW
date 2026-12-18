@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -21,10 +21,9 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 -- Grouped by what you're doing (2026-12-07): finding deals, buying and selling,
 -- crafting, then tracking your gold. The most used page of each group is on top.
 UI.GROUPS = {
-  { "Market", { { "overview", "Overview" }, { "chart", "Chart" }, { "deals", "Deals" }, { "ax:timed", "Timed Trades" }, { "arbitrage", "Arbitrage" },
-    { "loot", "Loot" }, { "darkmoon", "Darkmoon" }, { "lab", "Lab" } } },
+  { "Market", { { "browse", "Browse" }, { "overview", "Overview" }, { "chart", "Chart" }, { "loot", "Loot" }, { "darkmoon", "Darkmoon" } } },
   { "Buy & Sell", { { "post", "Post from bags" }, { "auctions", "Auctions" }, { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" },
-    { "upgrades", "Gear Upgrades" }, { "disenchanting", "Disenchanting" }, { "ax:finds", "Vendor" } } },
+    { "disenchanting", "Disenchanting" } } },
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "craft", "Craft profit" }, { "ax:favorites", "Favorites" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Money", { { "worth", "Net Worth" }, { "gains", "Gains" }, { "ax:gold", "Gold" }, { "bank", "Bank" }, { "ax:inventory", "Inventory" },
@@ -204,7 +203,7 @@ local function buildOptions(f, level)
         or ("The Salvager's boost isn't known yet: %d of %d disenchants there measured. Disenchant at one and AuctionX works it out; values stay normal until then."):format(n, FI.Disenchant.SALVAGER_MIN)
     end,
     function() return FI.settings.deSalvager and true or false end,
-    function(on) FI.settings.deSalvager = on; FI.Disenchant:ForgetCache(); FI.Deals:Run() end)
+    function(on) FI.settings.deSalvager = on; FI.Disenchant:ForgetCache() end)
   y = y - 8
   width = math.max(width, row(W.Heading(panel, "Theme")))
   y = y - 24
@@ -507,10 +506,9 @@ function UI:Build()
     t.note:SetText("AuctionX page error: " .. tostring(err))
     self.tabs[key] = t
   end
+  page("browse", FI.BrowseTab)
   page("overview", FI.OverviewTab)
   page("chart", FI.ChartTab)
-  page("deals", FI.DealsTab)
-  page("lab", FI.LabTab)
   page("loot", FI.LootTab)
   page("pnl", FI.PnLTab)
   page("craft", FI.CraftTab)
@@ -543,10 +541,8 @@ function UI:Build()
   page("worth", FI.PortfolioTab)
   page("gains", FI.GainsTab)
   page("bank", FI.BankTab)
-  page("upgrades", FI.UpgradesTab)
   page("disenchanting", FI.DisenchantingTab)
   page("ledger", FI.LedgerTab)
-  page("arbitrage", FI.ArbitrageTab)
   page("darkmoon", FI.DarkmoonTab)
   page("income", FI.IncomeTab)
 
@@ -608,12 +604,12 @@ function UI:Build()
   f:SetScript("OnSizeChanged", function() FI:Debounce("relayout", 0.1, function() UI:Relayout() end) end)
 
   restorePosition(f)
-  -- The Overview is the tab until another is picked. Not drawn here: every way in
-  -- (/axt, the minimap button, an item's chart, the AH) goes on to UI:Show, which draws
-  -- the tab it shows (the Overview was drawn twice on the first open).
-  self.current = "overview"
-  self:Tab("overview"):Show()
-  self.sidebar:Select("overview")
+  -- Browse is the tab until another is picked (2026-12-18; was the Overview). Not drawn
+  -- here: every way in (/axt, the minimap button, an item's chart, the AH) goes on to
+  -- UI:Show, which draws the tab it shows.
+  self.current = "browse"
+  self:Tab("browse"):Show()
+  self.sidebar:Select("browse")
   return f
 end
 
@@ -700,7 +696,7 @@ end
 
 function UI:Show(tab, noOpen)
   self:Build()
-  tab = tab or self.current or "overview"
+  tab = tab or self.current or "browse"
   local axKey = tab:match("^ax:(.+)")
   self.current = tab
   if axKey then self.lastAX = tab end
@@ -957,8 +953,7 @@ function UI:FindLayoutProblems(root)
 end
 
 local CHECKS = {
-  { "overview" }, { "deals", "Deals", function(v) FI.DealsTab.view = v end }, { "deals", "Resets", function(v) FI.DealsTab.view = v end }, { "arbitrage" }, { "darkmoon" },
-  { "lab", "Weekly flip", function(v) FI.LabTab.strategy = "weekly" end }, { "lab", "Buy the dip", function(v) FI.LabTab.strategy = "dip" end },
+  { "browse" }, { "overview" }, { "darkmoon" },
   { "loot" },
   { "chart", "Chart", function(v) FI.ChartTab.view = v end }, { "chart", "Profile", function(v) FI.ChartTab.view = v end },
   { "craft", "Overview", function(v) FI.CraftTab.view = v end }, { "craft", "Recipes", function(v) FI.CraftTab.view = v end },
@@ -977,14 +972,14 @@ function UI:CheckLayout()
   local f = self.frame
   local w, h, tab = f:GetWidth(), f:GetHeight(), self.current
   local views = { craft = FI.CraftTab.view, pnl = FI.PnLTab.view, ledger = FI.LedgerTab.view,
-    lab = FI.LabTab.strategy, chart = FI.ChartTab.view, deals = FI.DealsTab.view, worth = FI.PortfolioTab.view, income = FI.IncomeTab.view }
+    chart = FI.ChartTab.view, worth = FI.PortfolioTab.view, income = FI.IncomeTab.view }
   FI:Print("Checking the layout of every tab at the smallest window size...")
   self:Show(tab)
   f:SetSize(self.MIN_W, self.MIN_H)
   local found, n, i = {}, 0, 0
   local function finish()
     FI.CraftTab.view, FI.PnLTab.view, FI.LedgerTab.view = views.craft, views.pnl, views.ledger
-    FI.LabTab.strategy, FI.ChartTab.view, FI.DealsTab.view, FI.PortfolioTab.view = views.lab, views.chart, views.deals, views.worth
+    FI.ChartTab.view, FI.PortfolioTab.view = views.chart, views.worth
     FI.IncomeTab.view = views.income
     f:SetSize(w, h)
     self:Show(tab)
