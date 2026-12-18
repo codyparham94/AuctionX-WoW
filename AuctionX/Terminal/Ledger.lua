@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-07, 2026-12-08 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: profit and loss from Auction House mail invoices
 -- Every AH sale and purchase arrives as mail with an invoice. When the mailbox is
 -- open we read those invoices once each and keep a ledger per character.
@@ -1913,6 +1913,16 @@ function L:PositionsNow(since, who)
     end
   end
   return out, s
+end
+
+-- A position closed by using it all up (nothing sold), or by mailing it all to
+-- another of your characters (it goes on there, so the Gains page leaves it out).
+-- AuctionX: moved here from UI/Positions.lua so the Gains page shares them.
+function L.UsedOnly(g)
+  return g.status == "closed" and (g.usedCost or 0) > 0 and (g.proceeds or 0) == 0 and (g.soldCost or 0) == 0
+end
+function L.SentOnly(g)
+  return g.status == "closed" and (g.sentCost or 0) > 0 and (g.usedCost or 0) == 0 and (g.proceeds or 0) == 0 and (g.soldCost or 0) == 0
 end
 
 -- What your bags would fetch at market price right now (not yet sold, so "unrealized")

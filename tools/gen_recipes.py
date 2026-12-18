@@ -1,12 +1,15 @@
 """Builds AuctionX/Recipes.lua: every profession recipe of the WoW Forever client
-that creates an item, from the client's own game tables (DB2) as published by
+that creates an item (plus, for the Skill Up plan, the ones that make none), from the client's own game tables (DB2) as published by
 wago.tools for the `wowf` product. Run again after a game patch.
 
     python tools/gen_recipes.py
 """
 import csv
+import html
 import io
+import json
 import os
+import re
 import urllib.request
 from collections import defaultdict
 
@@ -30,6 +33,44 @@ def table(name):
         return list(csv.DictReader(f))
 
 
+def wago_get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "auctionx-dbgen/0.1"})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return r.read()
+
+
+def hotfixed(name, region=91, locale="enUS"):
+    """The table with the live hotfixes for the current wowf build applied: the
+    plain DB2 CSV is the shipped build only, crafting-cost hotfixes ride on top."""
+    rows = table(name)
+    path = os.path.join(CACHE, name + ".hotfixes.json")
+    if not os.path.exists(path):
+        build = json.loads(wago_get("https://wago.tools/api/builds"))[PRODUCT][0]["version"].split(".")[-1]
+        fixes, page, last = [], 1, 1
+        while page <= last:
+            s = wago_get(f"https://wago.tools/hotfixes?product={PRODUCT}&search={build}+{name.lower()}&page={page}").decode("utf-8")
+            h = json.loads(html.unescape(re.search(r'data-page="([^"]+)"', s).group(1)))["props"]["hotfixes"]
+            fixes += [f for f in h["data"] if f["table_name"] == name and str(f["build"]) == build]
+            last, page = h["last_page"], page + 1
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(fixes, f)
+    with open(path, encoding="utf-8") as f:
+        fixes = [x for x in json.load(f) if x["region_id"] == region and x["locale"] == locale]
+    if not rows:
+        return rows
+    cols = list(rows[0].keys())
+    by_id = {r["ID"]: r for r in rows}
+    for fx in sorted(fixes, key=lambda x: (x["push_id"], x["id"])):
+        rid = str(fx["record_id"])
+        if fx["status"] == 2:
+            by_id.pop(rid, None)
+        elif fx["status"] == 1 and fx["data"]:
+            flat = [v for d in fx["data"] for v in (d if isinstance(d, list) else [d])]
+            if len(flat) == len(cols):
+                by_id[rid] = {c: str(v) for c, v in zip(cols, flat)}
+    return list(by_id.values())
+
+
 def lua_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -40,7 +81,7 @@ def build():
               and "[" not in r["DisplayName_lang"] and r["DisplayName_lang"] != "Comprehension"}
     names = {int(r["ID"]): r["Name_lang"] for r in table("SpellName")}
     reagents = {}
-    for r in table("SpellReagents"):
+    for r in hotfixed("SpellReagents"):
         parts = []
         for i in range(8):
             item, qty = int(r[f"Reagent_{i}"] or 0), int(r[f"ReagentCount_{i}"] or 0)
@@ -68,9 +109,15 @@ def build():
             learn_at[key] = min(rank, learn_at.get(key, rank))
 
     by_skill = defaultdict(dict)
+    no_item = defaultdict(dict)  # recipes that make no item (enchants): they still give skill
     for r in table("SkillLineAbility"):
         skill, spell = int(r["SkillLine"]), int(r["Spell"])
-        if skill not in skills or spell not in creates or spell not in reagents:
+        if skill not in skills or spell not in reagents:
+            continue
+        if spell not in creates:
+            low, high = int(r["TrivialSkillLineRankLow"] or 0), int(r["TrivialSkillLineRankHigh"] or 0)
+            if high > 0:
+                no_item[skill][spell] = (names.get(spell, str(spell)), reagents[spell], low, high)
             continue
         item, count = creates[spell]
         low, high = int(r["TrivialSkillLineRankLow"] or 0), int(r["TrivialSkillLineRankHigh"] or 0)
@@ -92,6 +139,16 @@ def build():
             lines.append(f"    [{spell}] = {{ {lua_str(n)}, {item}, {count}, \"{reg}\", {low}, {high}, {learn} }},")
         lines.append("  } },")
     lines.append("}")
+    lines.append("-- Recipes that make no item (enchants): only the Skill Up plan uses them.")
+    lines.append("-- [skillLine] = { [spell] = { name, reagents, yellow, grey } }")
+    lines.append("AX.SKILL_SPELLS = {")
+    for skill in sorted(no_item):
+        lines.append(f"  [{skill}] = {{")
+        for spell in sorted(no_item[skill]):
+            n, reg, low, high = no_item[skill][spell]
+            lines.append(f"    [{spell}] = {{ {lua_str(n)}, \"{reg}\", {low}, {high} }},")
+        lines.append("  },")
+    lines.append("}")
     # time-gated recipes (transmutes, Mooncloth...): cooldown in seconds, the longer of spell and category
     known = {spell for recipes in by_skill.values() for spell in recipes}
     lines.append("-- [spell] = cooldown in seconds (time-gated recipes only)")
@@ -106,7 +163,7 @@ def build():
         f.write("\n".join(lines) + "\n")
     for skill in sorted(by_skill, key=lambda s: -len(by_skill[s])):
         print(f"{skills[skill]['DisplayName_lang']:<20} {len(by_skill[skill])}")
-    print(f"{total} recipes -> {OUT}")
+    print(f"{total} recipes, {sum(len(v) for v in no_item.values())} no-item recipes -> {OUT}")
 
 
 if __name__ == "__main__":

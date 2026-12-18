@@ -94,6 +94,30 @@ function L.ForQty(levels, n)
   return qty, cost, top
 end
 
+-- AuctionX 3.20.30: a limit order buys only from levels at or under limit (nil: all)
+function L.UnderLimit(levels, limit)
+  if not limit then return levels end
+  local out = {}
+  for _, lv in ipairs(levels) do
+    if lv.price <= limit then out[#out + 1] = lv end
+  end
+  return out
+end
+
+-- How many you can buy with gold, cheapest first (others' listings, at or under limit)
+function L.MaxAffordable(levels, gold, limit)
+  local qty, left = 0, gold or 0
+  for _, lv in ipairs(L.UnderLimit(levels, limit)) do
+    local avail = lv.qty - lv.own
+    if avail > 0 and lv.price > 0 then
+      local k = math.min(avail, math.floor(left / lv.price))
+      qty, left = qty + k, left - k * lv.price
+      if k < avail then break end
+    end
+  end
+  return qty
+end
+
 -- The price to post at for level i: 1c under it, or at it when every listing there
 -- is yours already (undercutting yourself only loses money).
 function L.PostPrice(levels, i)
@@ -295,7 +319,7 @@ end
 -- The ladder only plans the purchase: the game's quote is the price, and nothing is
 -- bought until you click Buy on it. So an older ladder (live listings are current for
 -- LIVE seconds) is still fine to start from, and a Buy needs no reload first.
-function L:Buy(id, i, n)
+function L:Buy(id, i, n, limit)
   local ca = CA()
   if not FI.ahOpen then return false, "Open the Auction House to buy from the ladder." end
   local commodity = L.IsCommodity(id)
@@ -306,8 +330,14 @@ function L:Buy(id, i, n)
   local levels, live = self:BuyLevels(id)
   local qty, cost, upTo
   if n then
-    qty, cost, upTo = L.ForQty(levels, n)
-    if qty < n then
+    qty, cost, upTo = L.ForQty(L.UnderLimit(levels, limit), n)
+    if limit and qty == 0 and live then
+      return false, ("Nothing listed at or under %s right now."):format(FI.Money(limit))
+    end
+    if qty < n and limit and qty > 0 then
+      -- a limit order buys what is listed at or under the limit (the quote checks it)
+      n = qty
+    elseif qty < n then
       if live then return false, ("Only %s listed by others right now."):format(FI.Number(qty)) end
       -- an older ladder: the game knows what's listed now, and its quote says
       qty, cost, upTo = n, nil, nil
@@ -323,10 +353,10 @@ function L:Buy(id, i, n)
     return false, ("That's %s for %s, more than you have (%s)."):format(FI.Money(cost), FI.Number(qty), FI.Money(GetMoney()))
   end
   if self.order then self:Cancel() end
-  if not commodity then return self:BuyItem(id, n, n == nil and upTo or nil, qty, cost) end
+  if not commodity then return self:BuyItem(id, n, n == nil and upTo or limit, qty, cost) end
   local ok = pcall(ca.StartCommoditiesPurchase, id, qty)
   if not ok then return false, "The game wouldn't price that purchase. Try again." end
-  local o = { id = id, qty = qty, upTo = upTo, est = cost, t = GetTime(), state = "pricing" }
+  local o = { id = id, qty = qty, upTo = upTo, est = cost, limit = limit, t = GetTime(), state = "pricing" }
   self.order = o
   FI:Fire("FI_LADDER", "pricing")
   -- a quote that sits unconfirmed is let go, so a later click can't buy at it
@@ -475,6 +505,12 @@ end
 FI:On("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   local o = L.order
   if not o or o.item or o.state == "buying" or type(unit) ~= "number" then return end
+  -- a limit order: the game's price each over the limit is refused, nothing is bought
+  if o.limit and unit > o.limit then
+    FI:Print("%s: the game quotes %s each, over your limit of %s. Nothing bought.", FI:ItemLink(o.id) or FI:ItemName(o.id),
+      FI.Money(unit), FI.Money(o.limit))
+    return L:Cancel()
+  end
   o.quote = { unit = unit, total = type(total) == "number" and total or unit * o.qty }
   o.state = "ready"
   FI:Fire("FI_LADDER", "quote")
@@ -517,7 +553,7 @@ FI:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
   if a.q > 0 and (not o.want or o.want > 0) then
     -- more of a grouped row: its next listing has another id, so look them up again (the
     -- next Buy click waits on that, like the first)
-    local id, want, upTo = o.id, o.want, (not o.want) and o.upTo or nil
+    local id, want, upTo = o.id, o.want, o.upTo -- (with a count, upTo is its limit)
     clear("bought")
     local ok, why = L:BuyItem(id, want, upTo)
     if not ok then FI:Print("%s Click Buy again for the rest.", why or "The Auction House is busy.") end

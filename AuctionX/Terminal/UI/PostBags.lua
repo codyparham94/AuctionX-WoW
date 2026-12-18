@@ -11,7 +11,7 @@ local W = FI.Widgets
 local C = FI.colors
 
 local ROW_H = 28
-local SELL_W = 84 -- the Custom sell button at the right of each row
+local SELL_W = 150 -- the Sell and Undercut buttons at the right of each row (3.20.28)
 local NAME_RIGHT = -570 - SELL_W
 local COLS = {
   { key = "q", label = "Qty", r = -500 - SELL_W, dir = -1 },
@@ -58,12 +58,25 @@ local function makeRow(parent)
     end
   end
   r.check:SetScript("OnClick", toggle)
-  r.sell = W.Button(r, "Custom sell", SELL_W - 8, 22)
-  r.sell:SetPoint("RIGHT", r, "RIGHT", -6, 0)
-  r.sell:SetScript("OnClick", function()
-    -- the item's Chart page, with its Sell panel open (Chart.lua T:OpenSell)
-    if r.entry then FI.ChartTab:OpenSell(r.entry.id) end
-  end)
+  -- AuctionX 3.20.28 (the user's ask): Sell posts the row at the lowest listing, Undercut
+  -- 1c under it, for the page's duration; one click = one post (AX.PostCustom: the whole
+  -- item where the API allows, else one stack per click). They replaced Custom sell.
+  r.cut = W.Button(r, "Undercut", 74, 22)
+  r.cut:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+  r.cut:SetScript("OnClick", function() T:SellRow(r.entry, true) end)
+  r.sell = W.Button(r, "Sell", 60, 22)
+  r.sell:SetPoint("RIGHT", r.cut, "LEFT", -4, 0)
+  r.sell:SetScript("OnClick", function() T:SellRow(r.entry, false) end)
+  for _, b in ipairs({ r.sell, r.cut }) do
+    b:HookScript("OnEnter", function(btn)
+      local e = r.entry
+      if not (e and e.unit) then return end
+      GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+      GameTooltip:AddLine(("%s at %s each"):format(btn == r.cut and "Undercut" or "Sell", FI.Coins(T.RowPrice(e, btn == r.cut))))
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", GameTooltip_Hide)
+  end
   r:SetScript("OnClick", toggle)
   r:SetScript("OnEnter", function(self)
     if not self.entry then return end
@@ -93,6 +106,8 @@ local function updateRow(r, i)
   if row.bait then r.name:SetText("|cffff9933(bait?)|r " .. row.name) end
   r.check:SetChecked(AX.Post.ticked[e.id] and true or false)
   r.check:SetEnabled(e.unit ~= nil)
+  r.sell:SetEnabled(e.unit ~= nil and FI.ahOpen and true or false)
+  r.cut:SetEnabled(e.unit ~= nil and FI.ahOpen and true or false)
   r.cells.q:SetText(FI.Number(e.count))
   r.cells.each:SetMoney(row.each)
   setColor(r.cells.each, row.each and C.text or C.muted)
@@ -104,6 +119,19 @@ local function updateRow(r, i)
   r.cells.dep:SetMoney(row.dep)
   setColor(r.cells.dep, row.dep and C.text or C.muted)
   r.cells.total:SetMoney(row.total)
+end
+
+-- a row's Sell / Undercut price: the lowest listing, or 1c under it
+function T.RowPrice(e, undercut)
+  if not (e and e.unit) then return nil end
+  return undercut and math.max(1, e.unit - 1) or e.unit
+end
+
+-- post all of a row (one click = one post) at the lowest listing, or 1c under it
+function T:SellRow(e, undercut)
+  local unit = T.RowPrice(e, undercut)
+  if not unit then return end
+  return AX.PostCustom(e.id, e.count, unit, AX.Post.Duration())
 end
 
 function T:Build(parent)

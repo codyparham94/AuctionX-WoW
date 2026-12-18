@@ -118,10 +118,12 @@ function S.Value(id)
 end
 
 -- Every piece of gear in the latest scan listed under its disenchant value, best
--- expected profit first. Second value: how many gear items' info is still loading.
+-- expected profit first. Second value: how many gear items' info is still loading;
+-- third: those items' ids (a set).
 ---@param now integer?
 ---@return AXT.DERow[] rows
 ---@return integer pending
+---@return table<integer, boolean> pendingIDs
 function S:Find(now)
   now = now or time()
   local realm = FI:Realm()
@@ -129,13 +131,13 @@ function S:Find(now)
   local cut = FI:CutRate()
   local since = (realm.lastScan or 0) - self.SCAN_SLACK
   local skill = self.EnchantingSkill()
-  local rows, pending = {}, 0
+  local rows, pending, pendingIDs = {}, 0, {}
   for id, it in pairs(realm.items or {}) do
     if it.min and it.min > 0 and it.seen and it.seen >= since then
       local _, _, _, _, _, classID = FI.GetItemInfoInstant(id)
       if classID == 2 or classID == 4 then
         local band, known = DE:Band(id)
-        if not known then pending = pending + 1 end
+        if not known then pending, pendingIDs[id] = pending + 1, true end
         local value, parts
         if band then value, parts = self.Value(id) end
         if value and value > 0 and parts then
@@ -166,6 +168,9 @@ function S:Find(now)
       end
     end
   end
-  table.sort(rows, function(a, b) return a.profit > b.profit end)
-  return rows, pending
+  table.sort(rows, function(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    return a.id < b.id
+  end)
+  return rows, pending, pendingIDs
 end

@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.20.26**.
+covers every feature of version **3.22.5**.
 
 Contents
 
@@ -223,6 +223,9 @@ sales and purchases are the terminal's own **Auctions** and **Ledger** pages.
 
 The heart of AuctionX: every recipe of the selected profession, best profit first.
 
+Material amounts come from the game's own recipe data, including Blizzard's live fixes: 3.21.0 has the
+WoW Forever crafting-cost cuts (about 190 recipes need fewer materials, so their costs and profits changed).
+
 Toolbar: **Full Scan**, **Scan profession**, **Stop**, **Expand all / Collapse all**, **Track crafts / All
 crafts** (show only tracked crafts), **Known only / All recipes** (only recipes you or an alt know; this
 also applies to Skill Up), **Profitable** (only crafts with a real profit), and a **Search** box. Full Scan and
@@ -382,23 +385,31 @@ you hold or can buy), **Watch writs**, **Shop open** (as for crates).
 The cheapest way from your current skill in the selected profession to a target: **to 75 / 150 / 225 / 300**
 (default: your current cap). Re-planned at current prices every refresh.
 
-How it chooses: for each skill point, the recipe with the lowest expected cost: materials divided by the
-chance to skill up (100% while orange, falling to 0% at grey), plus the recipe's own price spread over the
-points it can still give. Trainer and vendor recipes always count; drop recipes only when listed on the
-auction house. Forever-only recipes count once you know them.
+How it chooses: for each skill point, the recipe with the lowest cost once bad luck is counted. The chance to
+skill up is 100% while orange and falls steadily to 0% at grey (half way from yellow to grey is 50%). A
+yellow or green craft is priced as its average number of tries plus a margin for a bad run, so an orange
+recipe wins unless the yellow one is clearly cheaper. The recipe's own price is spread over the points it
+can still give. The **Crafts** column plans for a bad run too (the average plus one standard deviation), so
+most of the time you need fewer than it says, rarely more. Trainer and vendor recipes always count; drop recipes only when listed on the
+auction house. Forever-only recipes count once you know them. Recipes you know, and the ones the profession
+teaches as soon as you learn it, count from skill 1. Enchants count too (they make no item), and
+a recipe counts whether or not its item has a price: only the materials matter. A material nobody lists
+that your profession makes (Mote from Strange Dust) is priced as that craft, and the plan waits for the
+skill that recipe needs; Shop all then buys what it is made from.
 
 Boxes: skill, materials total, recipes to learn, grand total. Columns: craft, skill range, crafts, chance,
 materials each, step cost, **Recipe from** (known, trainer, vendor with name, or AH), recipe cost, learn
 level, **Wait** (time-gated recipes).
 
-Click a step to open its materials (count, price each, total, AH or vendor); a vendor recipe also shows its
+Click a step to open its materials (count, price each, total, AH, vendor or craft); a vendor recipe also shows its
 vendor and location, and clicking that line sets a map pin (and a TomTom arrow when TomTom is loaded).
 
 **Cooldowns: skip / 1 day / 3 days / 1 week**: time-gated recipes (transmutes, Mooncloth) are skipped by
 default; pick a time budget to let the plan use as many as fit (one now, one per cooldown after).
 
 **Shop all**: tracks the plan's crafts with their counts and adds every material you are short of (after what
-all your characters hold) to the plan and the Cart, then opens the Cart.
+all your characters hold) to the plan and the Cart, then opens the Cart. Pressing it again sets those amounts
+again rather than adding them a second time (the same goes for every Shop open button).
 
 ### 7.7 Favorites
 
@@ -427,7 +438,9 @@ Sidebar: **Buy & Sell > Disenchanting**. Cheap gear on the auction house that sh
 costs, from your latest scan, with the most expected profit first.
 
 - **How the value is worked out**: each piece of gear has a chance at dust, essence or a shard depending on its
-  required level and whether it's armor or a weapon (the WoW Forever disenchanting table). Each result's chance x
+  required level and whether it's armor or a weapon (the WoW Forever disenchanting table). Classic items
+  use the game's own disenchant tables instead, which go by item level and count shields and off-hand items as
+  weapons (low-level epics give 2-4 shards). Each result's chance x
   average amount x what that material sells for (your own scans first, TSM's price only for a material you have
   no recent price for) gives the **DE Value**, shown after the auction house's cut on the materials. Your own
   disenchants refine the odds over time. Random-suffix gear ("... of the Bear") disenchants the same whatever
@@ -487,7 +500,10 @@ and mail of every character), **Stock up**, **Shop all** and **Shop open**.
 
 **The Cart tab.** Per item: want, bought, left, **Max (market)** (the highest price per unit it will pay:
 the usual price, which is your own 7-day median, else TSM's market value), lowest now, estimated cost, and a status (filled, over market, none
-listed, how many are at or below market...). Boxes: items, still to buy, estimated cost, your gold. The Cart
+listed, how many are at market and how many over...). Boxes: items, still to buy, estimated cost to fill, your gold.
+The estimated cost is what filling every row costs at the cheapest listings now, over-market units included
+(Buy all buys those too), with any units past what is listed priced at the dearest one seen. It is an estimate
+from your latest scan; the Buy all prompt's total, from the price check, is the real one. The Cart
 is kept per auction house.
 
 Row controls: click to search; **Shift-click** +1, **Ctrl-Shift-click** +10, **Shift-right-click** -1,
@@ -525,8 +541,8 @@ now"). It won't buy while a watch scan is running.
 rest) open and stay open while the auction house is open, and opening one no longer closes the auction house.
 Drag a profession window by its title or border to move it; AuctionX remembers the spot. The first time, with
 the auction house open, it opens at the right side of the screen so it doesn't sit under the AuctionX window.
-Click either window to bring it to the front. `/ax craftwin reset` puts the profession windows back where they
-started.
+Click either window to bring it to the front (the Professions book keeps its skill bars). `/ax craftwin reset`
+puts the profession windows back where they started.
 
 **Post from bags** (a page of the terminal, first under Buy & Sell; `/ax post` or the **Sell** button at the
 top right, next to Refresh, opens it). Every item in your bags
@@ -544,7 +560,12 @@ clicks too. (Where the game lets an addon post on a timer, the button reads **Po
 everything, one every 2 seconds; click **Stop** to stop. AuctionX tries that once and remembers if your game
 says no.)
 
-**Custom sell.** Each row has a **Custom sell** button on the right. It opens that item's **Chart** page with
+**Sell and Undercut.** Each row has two buttons on the right: **Sell** posts it at the lowest listing, **Undercut**
+1 copper under it, for the duration picked at the top (hover either for the price). Stackable goods and gear that
+doesn't stack go up in one click; an item in several partial stacks one stack per click. Items the game hadn't
+loaded yet no longer drop off the list until a few refreshes later, and the reagent bag counts too. Junk (grey, poor quality items) isn't listed.
+
+**Custom sell.** With the auction house open, right-click an item in your bags to open its **Chart** page with
 its **Buy / Sell** pane switched to **Sell**, so you see the price history, the listings and your post together.
 Type the quantity (**Max** for everything you have) and the price each (like `1g 20s 5c`, `35s` or `1.5` for
 gold; **Lowest** puts back the lowest listing, **Undercut** sets it 1 copper under the cheapest listing that
@@ -574,7 +595,8 @@ every page: the market pages below and AuctionX's own (crafting profit, favorite
 the cart, raid items, vendor flips, gold and inventory; see section 7). `/ax` opens it on the last AuctionX
 page you used, anywhere. **Refresh** (next to the close button) pulls in
 AuctionX's newest prices, reads your auctions again and redraws the page; on the Chart page at the auction house
-it also loads the item's live listings. The terminal starts with all of
+it also loads the item's live listings. **Live Auctions** beside it opens the Auctions page (your auctions up
+now). The terminal starts with all of
 AuctionX's price history (your scans and the shared history), added a little at a time after you log in and
 again after each auction house visit. It has a sidebar of pages:
 - **Overview**: the AuctionX Index, gold traded, listings on the AH, top gainer and loser, and a table of
@@ -601,12 +623,19 @@ again after each auction house visit. It has a sidebar of pages:
   listings ("Live" shows while they are under 2 minutes old). They update the whole page: the price, the chart,
   the stats and Market Depth show what is listed right now, so listings that sold since the last scan drop out; then click a price to buy up to it (two clicks: price, then confirm) or
   right-click to post under it. **Buy** in the pane: type a quantity and it buys at market, the cheapest
-  listings first. It shows the total, the average and highest price and how that compares to usual, and
-  **Buy** buys that many (two clicks again). **Sell** in the pane: quantity, price each (or click a Market Depth price
-  to sell just under it), duration, then **Post**, the same as **Custom sell** in Post from bags. When the window
+  listings first. **Max** fills in as many as the gold in your bags buys. Type a price in **Limit** for a limit
+  order: nothing is bought above that price each, and if fewer are listed at or under it you get those (if the
+  game's price comes back over the limit, nothing is bought). Leave it empty to buy at market. It shows the
+  total, the average and highest price and how that compares to usual, and **Buy** buys that many (two clicks
+  again). **Sell** in the pane: quantity, price each (or click a Market Depth price
+  to sell just under it), duration, then **Post**, the same as right-clicking the item in your bags. When the window
   is short, Market Depth shows fewer price levels so the pane always fits. Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
-  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Each is a plain number when it comes from real sales and a grey number when it is estimated (from your scans, when there is no sales data). Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
+  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Each is a plain number when it comes from real sales and a grey number when it is estimated (from your scans, when there is no sales data). Below those, a **buys and listings bar** covers whatever range
+  the chart shows: **Volume** (gold bought plus gold newly listed), **Buys** in green (units bought and their
+  gold, each at the price before it sold, the same as Est. sold), **Listings** in red (units newly listed and
+  their gold) with a bar split by the two, and the **Change**. A listing that expires at the same scan hides a
+  new one, so read Listings as a floor. Hover a column for what it counts. Typing in the watchlist's box suggests matching items: click one to watch and chart it. The Profile view shows
   everything known about the item.
 - **Deals** (listings under what they're worth, and Resets), **Crafting**, **Loot** (dungeon drops worth
   selling) and **Lab** (test trading ideas on past prices). A flip's resale price is never above the item's
@@ -640,7 +669,20 @@ again after each auction house visit. It has a sidebar of pages:
   deck for every card's price and the trinket it turns in for). Below it, every prize-ticket turn-in at the
   Faire with what it costs at AH prices and the cost per ticket, cheapest first. A bundle is priced at what
   buying that many off the listings costs, not the market price times the quantity, and says "not enough
-  listed" when there aren't enough. Click a row to find it on the AH.
+  listed" when there aren't enough. Click a row to find it on the AH. **Tickets** above the bottom table switches
+  it to the prizes the tickets buy (the Darkmoon Flower up to the Orb and Amulet of the Darkmoon, 10 in all):
+  the tickets each takes, the cheapest set of turn-ins that earns them at AH prices (the repeatable turn-ins as
+  often as needed, the once-a-visit ones once), the prize's own AH price and the cheaper of the two. Hover a
+  prize for the turn-ins and what each costs.
+- **Looter** (`/axt looter`, off by default): a small movable farming overlay. It counts the raw gold you
+  loot, the items you loot valued at AuctionX prices, the session time and gold per hour, and keeps the session
+  across a /reload. **Start** / **Reset** run the timer, **Worth** switches the price it uses (usual worth,
+  market price or vendor price; grey and soulbound items always count at the vendor price), **-** folds it to a
+  small bar and **Opts** prints its commands. Gear is never counted below its vendor price, or with `/axt
+  looter floor disenchant` below the higher of that and what it should disenchant into. Click an item to
+  find it on the AH, right-click it for its profile. At a vendor it adds a **Sell Greys** button (up to 12 grey stacks a click, so buyback still holds them
+  all). Other options: `/axt looter quality <poor..epic>`, `min 50s`, `cut on|off` (take the AH cut off),
+  `trades on|off` (count trades with players), `resetpos`.
 - **Net Worth** (first under Money): what you own across your characters on this faction: gold, plus what your
   bags, bank, auctions up and mail on the way would bring, less the AH cut. **Characters** shows a row per
   character (or pick one in the dropdown); **Holdings** shows every item you own, where it is and what it's
@@ -654,12 +696,15 @@ again after each auction house visit. It has a sidebar of pages:
   isn't counted twice. An alt's gold is the amount it had when you last played it (since 3.20.0 logging out no
   longer saves it as 0). The bank is the copy from your last visit; since 3.20.0 something you take out just before walking
   away is no longer left in it.
-- **Gains** (under Money, below Net Worth): the full list behind Net Worth's Unrealized gains box. Every
-  craft or purchase you haven't sold yet, on all your characters: what it makes (or holds), the materials it
-  came from, what it cost you, what it's worth now after the AH cut, and the gain in gold and percent. Click a
-  column heading to sort (biggest gain first by default), pick **Show: Crafts** to see only your crafts, or
-  search by item or character. Hover a row for the full materials list and what's still held; click it for
-  the item's chart. Once a position sells it leaves this page and shows under P&L > Positions.
+- **Gains** (under Money, below Net Worth): a ledger of every flip and craft you've made, on all your
+  characters, from the first one AuctionX recorded. Each row is one trade: when, whether it's sold, still open
+  or part sold, what you made (or bought) and the materials it came from, which character, what it cost, what
+  it sold for after the AH cut, what's still held and its worth today, and the profit or loss in gold and
+  percent. A craft's cost includes your own materials at their market price. Sort by any column (newest first
+  by default), pick **Show: Crafts** or **Flips**, **Status: Sold** or **Open**, a period (all time by
+  default), or search by item or character. The line at the top adds up the rows shown; hover it for the
+  split, wins and losses, and the best and worst trade. Hover a row for the full materials list, the AH cut,
+  deposits lost and what's still held; click it for the item's chart. P&L > Positions shows each step.
 - **Bank** (under Money, below Gold): what every character keeps in the bank, grouped by character (pick
   one in the dropdown, or click a character's heading row). Each item shows how many you have, its value each and
   in all (after the AH cut, the same value Net Worth counts), today's market price, how its usual price moved over
@@ -777,6 +822,7 @@ tooltip, and join the watchlist. Plans are advice: buying happens through the Ca
 | `/ax import` | paste a plan |
 | `/axt income` / `/axt report` / `/axt player add <name>: <note>` | the Income page, last week's report, your player watchlist |
 | `/axt gold` (`/axt gold forget <name>`) | your gold on every character and the total |
+| `/axt looter` (`on`, `off`, `start`, `pause`, `reset`, `price`, `floor`, `quality`, `min`, `cut`, `trades`, `resetpos`) | the farming overlay |
 | `/axt log` | a copyable log of quick buy and auction reads |
 | anything else | prints the list of commands |
 

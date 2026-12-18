@@ -2,6 +2,8 @@
 -- AuctionX: the Darkmoon tab (Opportunities). Top: the four card decks, what
 -- their eight cards cost against what the deck sells for. Bottom: every prize-ticket
 -- turn-in, what it takes and what those items cost, cheapest ticket first (Darkmoon.lua).
+-- Tickets: Prizes instead lists what Gelvas Grimegate gives for tickets, with the cheapest
+-- turn-ins that earn them and the cheaper of that and the prize's own AH price.
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
 ---@class AXT.DarkmoonTab
@@ -12,6 +14,8 @@ local C = FI.colors
 
 D.deckSort = { sort = "profit", dir = -1 }
 D.turnSort = { sort = "perTicket", dir = 1 }
+D.prizeSort = { sort = "tickets", dir = 1 }
+D.tickets = "turnins" -- the bottom table: "turnins" or "prizes"
 local ROW_H = 34
 local DECK_COLS = {
   { key = "cost", label = "Cards cost", r = -520 },
@@ -28,6 +32,14 @@ local TURN_COLS = {
   { key = "cost", label = "Cost", r = -200, dir = 1 },
   { key = "perTicket", label = "Per ticket", r = -16, dir = 1 },
 }
+local PRIZE_COLS = {
+  { key = "level", label = "Level", r = -640, dir = 1 },
+  { key = "tickets", label = "Tickets", r = -545, dir = 1 },
+  { key = "viaTickets", label = "Via turn-ins", r = -390, dir = 1 },
+  { key = "ah", label = "AH price", r = -225, dir = 1 },
+  { key = "cost", label = "Cheapest", r = -16, dir = 1 },
+}
+local PRIZE_MONEY = { viaTickets = W.MoneyColumn(), ah = W.MoneyColumn(), cost = W.MoneyColumn() }
 local DECK_NAME_RIGHT, TURN_NAME_RIGHT = -610, -700
 local DECK_MONEY = { cost = W.MoneyColumn(), sell = W.MoneyColumn(), after = W.MoneyColumn(), profit = W.MoneyColumn() }
 local TURN_MONEY = { price = W.MoneyColumn(), cost = W.MoneyColumn(), perTicket = W.MoneyColumn() }
@@ -208,6 +220,76 @@ local function updateTurnRow(r, i)
   setColor(r.cells.perTicket, x.perTicket and C.up or C.muted)
 end
 
+-- a prize's turn-ins, short: "2 x Thorium Widget + 1 x Copper Modulator"
+local function planText(x)
+  local parts = {}
+  for _, step in ipairs(x.plan or {}) do parts[#parts + 1] = ("%d x %s"):format(step.times, step.turnin.quest) end
+  return table.concat(parts, " + ")
+end
+
+local function makePrizeRow(parent)
+  local r = baseRow(parent, PRIZE_COLS, PRIZE_MONEY, TURN_NAME_RIGHT)
+  r:SetScript("OnEnter", function(self)
+    local x = self.row
+    if not x then return end
+    GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
+    GameTooltip:SetItemByID(x.id)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(FI.Tr("Gelvas Grimegate's prize"), 1, 0.82, 0)
+    line2("Price", ("%d prize tickets"):format(x.tickets), C.gold)
+    line2("Needs level", tostring(x.level))
+    if x.viaTickets then
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(FI.Tr("The cheapest turn-ins for those tickets"), 1, 0.82, 0)
+      for _, step in ipairs(x.plan) do
+        local t = step.turnin
+        line2(("   %d x %s"):format(step.times, t.quest),
+          ("%d x %d %s  ·  %s"):format(step.times, t.qty, t.name, FI.Coins(math.floor(t.cost * step.times + 0.5))))
+      end
+      line2(("Together (%d tickets)"):format(x.earned), FI.Coins(x.viaTickets))
+    else
+      line2("Via turn-ins", "scan the AH to price the turn-ins", C.muted)
+    end
+    line2("On the AH", x.ah and FI.Coins(x.ah) or noPrice(x.ahWhy, x.ahLast, x.ahT), not x.ah and C.muted or nil)
+    if x.cost then
+      line2("Cheapest way", (x.how == "ah" and "buy it on the AH: " or "the turn-ins: ") .. FI.Coins(x.cost), C.up)
+    end
+    GameTooltip:AddLine(" ")
+    grey("Turn-ins at AH prices: the level 40 ones as often as it takes, the others once (each is once a Faire visit).")
+    grey("Click: find it on the AH. Right-click: its profile.")
+    GameTooltip:Show()
+  end)
+  return r
+end
+
+local function updatePrizeRow(r, i)
+  local x = D.prizeRows[i]
+  r.row = x
+  r.icon:SetTexture(FI:ItemIcon(x.id))
+  r.name:SetText(FI.Tr(x.name))
+  r.name:SetTextColor(FI:ItemQualityColor(x.id))
+  if x.how == "ah" then
+    r.sub:SetText(FI.Tr(("Cheaper on the AH than %d tickets"):format(x.tickets)))
+    setColor(r.sub, C.up)
+  elseif x.viaTickets then
+    r.sub:SetText(planText(x))
+    setColor(r.sub, C.muted)
+  else
+    r.sub:SetText(FI.Tr("Scan the AH to price the turn-ins"))
+    setColor(r.sub, C.muted)
+  end
+  r.cells.level:SetText(FI.Tr(tostring(x.level)))
+  setColor(r.cells.level, C.soft)
+  r.cells.tickets:SetText(FI.Tr(FI.Number(x.tickets)))
+  setColor(r.cells.tickets, C.gold)
+  r.cells.viaTickets:SetMoney(x.viaTickets)
+  setColor(r.cells.viaTickets, not x.viaTickets and C.muted or x.how == "tickets" and C.text or C.soft)
+  r.cells.ah:SetMoney(x.ah)
+  setColor(r.cells.ah, not x.ah and C.muted or x.how == "ah" and C.text or C.soft)
+  r.cells.cost:SetMoney(x.cost)
+  setColor(r.cells.cost, x.cost and C.up or C.muted)
+end
+
 local function table_(f, cols, state, nameLabel, rows, makeRow, updateRow)
   local tbl = W.Box(f, C.panel, C.border)
   local head = W.TableHeader(tbl, 30)
@@ -227,7 +309,7 @@ function D:Build(parent)
   f:SetAllPoints()
   f:Hide()
   self.frame = f
-  self.deckRows, self.turnRows = {}, {}
+  self.deckRows, self.turnRows, self.prizeRows = {}, {}, {}
 
   local decks, _, deckList = table_(f, DECK_COLS, self.deckSort, "Card deck", #FI.Darkmoon.DECKS, makeDeckRow, updateDeckRow)
   decks:SetPoint("TOPLEFT", 16, -16)
@@ -235,14 +317,30 @@ function D:Build(parent)
   decks:SetHeight(30 + #FI.Darkmoon.DECKS * ROW_H + 2)
   self.deckList = deckList
 
+  -- Tickets: how to earn them (the turn-ins), or what they buy (the prizes)
+  local show = W.Dropdown(f, { { "Turn-ins: earning them", "turnins" }, { "Prizes: what they buy", "prizes" } },
+    function(v) D.tickets = v; D:Refresh() end, 200, "Tickets")
+  show:SetPoint("TOPLEFT", decks, "BOTTOMLEFT", 0, -12)
+  show:Select(self.tickets)
+  self.show = show
+
   local turns, holder, turnList = table_(f, TURN_COLS, self.turnSort, "Ticket turn-in", #FI.Darkmoon.TURNINS, makeTurnRow, updateTurnRow)
-  turns:SetPoint("TOPLEFT", decks, "BOTTOMLEFT", 0, -12)
+  turns:SetPoint("TOPLEFT", decks, "BOTTOMLEFT", 0, -50)
   turns:SetPoint("BOTTOMRIGHT", -16, 16)
   holder:SetPoint("BOTTOMRIGHT", turns, "BOTTOMRIGHT", -1, 26)
-  self.turnList = turnList
+  self.turnTable, self.turnList = turns, turnList
   self.footer = W.Text(turns, 10, C.muted)
   self.footer:SetPoint("BOTTOMLEFT", 12, 8)
   self.footer:SetPoint("RIGHT", -12, 0)
+
+  local prizes, pholder, prizeList = table_(f, PRIZE_COLS, self.prizeSort, "Ticket prize", #FI.Darkmoon.PRIZES, makePrizeRow, updatePrizeRow)
+  prizes:SetPoint("TOPLEFT", decks, "BOTTOMLEFT", 0, -50)
+  prizes:SetPoint("BOTTOMRIGHT", -16, 16)
+  pholder:SetPoint("BOTTOMRIGHT", prizes, "BOTTOMRIGHT", -1, 26)
+  self.prizeTable, self.prizeList = prizes, prizeList
+  self.prizeFooter = W.Text(prizes, 10, C.muted)
+  self.prizeFooter:SetPoint("BOTTOMLEFT", 12, 8)
+  self.prizeFooter:SetPoint("RIGHT", -12, 0)
 
   f.Refresh = function() D:Refresh() end
   return f
@@ -259,6 +357,11 @@ function D:Refresh()
   local DM = FI.Darkmoon
   self.deckRows = sorted(DM:Decks(), self.deckSort, DECK_MONEY)
   self.deckList:SetCount(#self.deckRows)
+  local prizes = self.tickets == "prizes"
+  self.turnTable:SetShown(not prizes)
+  self.prizeTable:SetShown(prizes)
+  self.prizeRows = sorted(DM:Prizes(), self.prizeSort, PRIZE_MONEY)
+  self.prizeList:SetCount(#self.prizeRows)
   self.turnRows = sorted(DM:TurnIns(), self.turnSort, TURN_MONEY)
   self.turnList:SetCount(#self.turnRows)
   local best
@@ -270,6 +373,14 @@ function D:Refresh()
   self.footer:SetText(FI.Tr(("Prices: %s scanned %s, none over a week old  ·  Profit is after the AH's %s cut  ·  %s"):format(
     FI:MarketName(FI.market), (shown.lastScan or 0) > 0 and FI.Ago(shown.lastScan) or "never", FI:CutText(),
     best and ("cheapest tickets: %s at %s each"):format(best.name, FI.Coins(math.floor(best.perTicket + 0.5))) or "scan the AH to price the turn-ins")))
+  local rep
+  for _, x in ipairs(self.turnRows) do
+    if x.repeatable and x.perTicket and not x.short and (not rep or x.perTicket < rep.perTicket) then rep = x end
+  end
+  self.prizeFooter:SetText(FI.Tr(("Prices: %s scanned %s, none over a week old  ·  %s"):format(
+    FI:MarketName(FI.market), (shown.lastScan or 0) > 0 and FI.Ago(shown.lastScan) or "never",
+    rep and ("in bulk, tickets cost %s each through %s (repeatable)"):format(FI.Coins(math.floor(rep.perTicket + 0.5)), rep.quest)
+      or "scan the AH to price the turn-ins")))
 end
 
 -- (new prices and a market switch redraw the open tab from the main window, once: a

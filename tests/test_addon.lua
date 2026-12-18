@@ -486,6 +486,15 @@ AX.StockUp({ r })
 eq(AX.db.plan.raw, "AX1;B:2771:120:6;S:500:1000:4", "stock-up plan")
 AX.StockUp({ r })
 eq(AX.PlanFor(2771).q, 12, "second stock-up adds to the buy")
+-- Shop all / Shop open (buyOnly): pressing twice sets the amounts again, no doubling
+AX.db.plan = nil
+local cartBefore = AX.CartItems()[2771] and AX.CartItems()[2771].q
+AX.CartItems()[2771] = nil
+AX.StockUp({ r }, true)
+AX.StockUp({ r }, true)
+eq(AX.PlanFor(2771).q, 6, "shop all twice: plan buy set, not doubled")
+eq(AX.CartItems()[2771].q, 6, "shop all twice: cart set, not doubled")
+AX.CartItems()[2771] = cartBefore and { q = cartBefore, got = 0 } or nil
 AX.db.vendor = { [2771] = 100 }
 eq(AX.RankProfession(999, 2)[1].cost, 2 * 90 + 4 * 100 + 20, "vendor caps the ladder")
 AX.db.vendor = nil
@@ -861,6 +870,47 @@ local gated = AX.SkillPlan(998, 1, 60, nil, 2 * 3600)
 eq(gated[1].name, "Cheap", "cooldown recipe used with time")
 eq(gated[1].crafts, 3, "one now plus one per hour")
 AX.COOLDOWN[10] = nil
+-- an item nobody prices still skills up; enchants (no item) count; an unlisted reagent is priced as its craft
+AX.RECIPES[997] = {
+  name = "Glowcraft",
+  recipes = { [20] = { "Unsold Rod", 9001, 1, "2320:1", 10, 20 }, [21] = { "Dust to Motes", 9002, 2, "2320:1", 10, 20 } },
+}
+AX.SKILL_SPELLS = AX.SKILL_SPELLS or {}
+AX.SKILL_SPELLS[997] = { [22] = { "Enchant Thing", "9002:1", 30, 60 } }
+AX.SOURCES[20] = { 1, 1, 10, 15, 20, "trainer", 0 }
+AX.SOURCES[21] = { 5, 5, 10, 15, 20, "trainer", 0 }
+AX.SOURCES[22] = { 1, 1, 30, 45, 60, "trainer", 0 }
+local glow = AX.SkillPlan(997, 1, 50)
+eq(glow[1].name, "Unsold Rod", "a recipe whose item has no price still skills up")
+eq(glow[#glow].name, "Enchant Thing", "an enchant (no item) is in the plan")
+eq(glow[#glow].to, 50, "enchant carries the plan on")
+local mote = glow[#glow].mats[1]
+eq(mote.craft, "Dust to Motes", "unlisted reagent priced as its craft")
+local glowMats = AX.PlanMaterials({ glow[#glow] })
+eq(glowMats[1].id, 2320, "crafted reagent shopped as what makes it")
+eq(AX.SkillPlan(997, 1, 50)[1].from, 1, "plan starts at the rank")
+-- a recipe the profession teaches at once: the source lists its yellow level as "learned at", orange 0
+AX.RECIPES[996] = { name = "Gizmos", recipes = { [30] = { "Blasting Powder", 9003, 1, "2320:1", 20, 40 } } }
+AX.SOURCES[30] = { 20, 0, 20, 30, 40, "trainer", 0 }
+local giz = AX.SkillPlan(996, 1, 30)
+eq(giz[1] and giz[1].from, 1, "starter recipe plans from skill 1")
+eq(giz[1] and giz[1].learn, 1, "starter recipe learned at 1")
+-- orange beats a slightly cheaper yellow recipe; yellow steps plan for bad luck
+AX.RECIPES[995] = {
+  name = "Oddcraft",
+  recipes = {
+    [40] = { "Yellow Cheap", 9004, 1, "2320:3", 1, 30 },
+    [41] = { "Orange Dear", 9005, 1, "2320:5", 20, 40 },
+  },
+}
+AX.SOURCES[40] = { 1, 1, 1, 15, 30, "trainer", 0 }
+AX.SOURCES[41] = { 1, 1, 20, 30, 40, "trainer", 0 }
+local odd = AX.SkillPlan(995, 10, 15)
+eq(odd[1].name, "Orange Dear", "orange preferred over a slightly cheaper yellow")
+local yel = AX.SkillPlan(995, 25, 28)
+eq(yel[1].name, "Orange Dear", "still the safer one at 25")
+local only = AX.SkillPlan(995, 35, 38)
+eq(only[1].crafts > only[1].mean, true, "yellow step plans more crafts than the average")
 local mats = AX.PlanMaterials(plan)
 eq(mats[1].id, 2320, "plan material")
 eq(mats[1].need > 0, true, "plan material count")
@@ -1215,6 +1265,22 @@ do
   eq(AX.cartBuy.phase, nil, "idle again")
   local rows = AX.CartRows()
   eq(rows[1].left, 0, "filled")
+  -- the estimate costs every unit left, over market too, and units past the ladder
+  do
+    local realCurrent = AX.Current
+    AX.Current = function()
+      return { { 100, 3, 1 }, { 120, 2 }, { 300, 4 } }
+    end
+    AX.CartItems()[2771].q = 18 -- 10 left: 2 at 100, 2 at 120, 4 at 300 (over), 2 unlisted at 300
+    local r, total = AX.CartRows()
+    eq(r[1].cost, 2 * 100 + 2 * 120 + 6 * 300, "over market and unlisted units counted")
+    eq(total, r[1].cost, "box total")
+    eq(r[1].atMarket, 4, "units at market")
+    eq(r[1].overMarket, 4, "units over market")
+    assert(r[1].why:find("4 at market, 4 over"), r[1].why)
+    AX.Current = realCurrent
+    AX.CartItems()[2771].q = 8
+  end
   -- a price rise cancels
   AX.CartItems()[2771].q = 10
   advance(5)
@@ -1656,6 +1722,46 @@ do
   eq(AX.db.settings.craftWin, nil, "craft window: reset clears the spot")
   SlashCmdList.AUCTIONX("craftwin reset")
   TradeSkillFrame, UIParent = nil, realUIParent
+  -- the profession book's rank bars (HIGH on a MEDIUM window) stay over the book page once the window is HIGH
+  local pf, bar, card = CreateFrame(), CreateFrame(), CreateFrame()
+  local strata, lvl = "MEDIUM", 3
+  pf.GetFrameStrata = function()
+    return strata
+  end
+  pf.SetFrameStrata = function(_, s)
+    strata = s
+  end
+  pf.GetChildren = function()
+    return card
+  end
+  card.GetChildren = function()
+    return bar
+  end
+  card.GetFrameStrata = pf.GetFrameStrata
+  card.GetFrameLevel = function()
+    return 101
+  end
+  bar.GetChildren = function() end
+  bar.GetFrameStrata = function()
+    return "HIGH"
+  end
+  bar.GetParent = function()
+    return card
+  end
+  bar.GetFrameLevel = function()
+    return lvl
+  end
+  bar.SetFrameLevel = function(_, l)
+    lvl = l
+  end
+  pf.GetName = function()
+    return "ProfessionsFrame"
+  end
+  ProfessionsFrame = pf
+  AX.FreeCraftWindow("ProfessionsFrame")
+  eq(#AX.liftedKids.ProfessionsFrame, 1, "profession book: rank bar found")
+  eq(lvl, 121, "profession book: rank bar lifted over its card")
+  ProfessionsFrame = nil
 end
 -- The terminal (AuctionX/Terminal): every file loads, and login runs without errors
 do
@@ -1994,6 +2100,13 @@ do
   eq(top, 12, "highest price paid")
   q = T.Ladder.ForQty(lv, 100)
   eq(q, 57, "only what is listed")
+  -- 3.20.30: Max (what your gold buys) and limit orders
+  eq(#T.Ladder.UnderLimit(lv, 12), 2, "limit 12: the 10 and 12 levels")
+  eq(T.Ladder.UnderLimit(lv, nil), lv, "no limit: every level")
+  eq(T.Ladder.MaxAffordable(lv, 3 * 10 + 4 * 12 + 2 * 20 + 5, nil), 9, "3 at 10, 4 at 12, 2 at 20 (5c left over)")
+  eq(T.Ladder.MaxAffordable(lv, 100000, 12), 7, "limit 12: only the two cheap levels")
+  eq(T.Ladder.MaxAffordable(lv, 25, nil), 2, "2 at 10 and not one at 12")
+  eq(T.Ladder.MaxAffordable(lv, 0, nil), 0, "no gold")
   -- Chart Buy / ladder loads: a refresh only refreshes the AH's current search
   do
     local L, CA = T.Ladder, C_AuctionHouse
@@ -2054,6 +2167,15 @@ do
     local ok2, why = L:Buy(8831, nil, 500)
     eq(ok2, false, "live and short: not started")
     eq(why ~= nil and why:find("Only 290") ~= nil, true, "says how many")
+    -- 3.20.30 limit order: only what is listed at or under the limit, the quote checked
+    started = nil
+    local ok3, why3 = L:Buy(8831, nil, 500, 3000)
+    eq(ok3, false, "limit under every listing: not started")
+    eq(why3 ~= nil and why3:find("at or under") ~= nil, true, "says nothing at or under the limit")
+    eq(L:Buy(8831, nil, 500, 3156), true, "limit at the cheapest: starts")
+    eq(started and started[2] <= 290, true, "only what is at or under the limit")
+    fire("COMMODITY_PRICE_UPDATED", 3200, 3200 * started[2])
+    eq(L.order, nil, "a quote over the limit: cancelled, nothing bought")
     -- live listings go into the item's history: the cheap ones that sold are gone from
     -- the price and the depth (Refresh / Market Depth click on the Chart page)
     do
@@ -2932,7 +3054,107 @@ do
   C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = realSlots, realInfo
 end
 
--- Gains page (Terminal/UI/Gains.lua): open positions in full, mats and product kept apart
+-- 3.20.28: bag items the client hasn't loaded yet stay listed; Sell / Undercut prices;
+-- a right-click on a bag item at the AH opens its chart
+do
+  local T = AX.Terminal
+  local realValid = C_AuctionHouse.IsSellItemValid
+  local realCached, realLoad = C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID
+  local asked = {}
+  local realLoc = ItemLocation
+  ItemLocation = {
+    CreateFromBagAndSlot = function()
+      return {}
+    end,
+  }
+  C_AuctionHouse.IsSellItemValid = function()
+    return false
+  end
+  C_Item.IsItemDataCachedByID = function()
+    return false
+  end
+  C_Item.RequestLoadItemDataByID = function(id)
+    asked[#asked + 1] = id
+  end
+  AX.Post.loading = {}
+  local items = AX.BagItems()
+  eq(#items, 1, "not loaded yet: still listed")
+  eq(asked[1], 2771, "its data asked for")
+  AX.BagItems()
+  eq(#asked, 1, "asked once")
+  C_Item.IsItemDataCachedByID = function()
+    return true
+  end
+  eq(#AX.BagItems(), 0, "loaded and not sellable: left out")
+  C_AuctionHouse.IsSellItemValid, C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = realValid, realCached, realLoad
+  ItemLocation = realLoc
+  AX.Post.loading = {}
+  -- junk (poor quality) is left out
+  local realInfo = C_Container.GetContainerItemInfo
+  C_Container.GetContainerItemInfo = function()
+    return { itemID = 3300, stackCount = 1, quality = 0 }
+  end
+  eq(#AX.BagItems(), 0, "junk isn't listed")
+  C_Container.GetContainerItemInfo = realInfo
+  eq(AX.LastBag() >= 4, true, "bags 0-4 at least")
+  local PT = T.PostTab
+  eq(PT.RowPrice({ unit = 499 }, false), 499, "Sell at the lowest listing")
+  eq(PT.RowPrice({ unit = 499 }, true), 498, "Undercut 1c under it")
+  eq(PT.RowPrice({ unit = 1 }, true), 1, "never under 1c")
+  eq(PT.RowPrice({}, false), nil, "no price, no post")
+  local CT = T.ChartTab
+  local realOpen, opened = CT.OpenSell, nil
+  CT.OpenSell = function(_, id)
+    opened = id
+  end
+  local wasOpen = T.ahOpen
+  T.ahOpen = false
+  CT.BagRightClick(0, 1)
+  eq(opened, nil, "AH closed: nothing")
+  T.ahOpen = true
+  CT.BagRightClick(0, 1)
+  eq(opened, 2771, "AH open: the item's chart")
+  -- 3.20.29: the right button coming up over a bag button (the hook alone never fired)
+  opened = nil
+  CT.BagRightClick(0, 1)
+  eq(opened, nil, "the same click seen twice opens once")
+  local realTime, realFocus, realFoci = GetTime, GetMouseFocus, GetMouseFoci
+  local clock = realTime() + 10
+  GetTime = function()
+    return clock
+  end
+  GetMouseFoci = nil
+  local btn = {
+    GetID = function()
+      return 1
+    end,
+    GetBagID = function()
+      return 0
+    end,
+  }
+  GetMouseFocus = function()
+    return btn
+  end
+  fire("GLOBAL_MOUSE_UP", "LeftButton")
+  eq(opened, nil, "left button: nothing")
+  fire("GLOBAL_MOUSE_UP", "RightButton")
+  eq(opened, 2771, "right button over a bag button: the item's chart")
+  opened, clock = nil, clock + 10
+  btn.GetBagID = nil
+  btn.GetParent = function()
+    return {
+      GetID = function()
+        return 0
+      end,
+    }
+  end
+  fire("GLOBAL_MOUSE_UP", "RightButton")
+  eq(opened, 2771, "a bag addon's button (bag number on the parent)")
+  GetTime, GetMouseFocus, GetMouseFoci = realTime, realFocus, realFoci
+  T.ahOpen, CT.OpenSell = wasOpen, realOpen
+end
+
+-- Gains page (Terminal/UI/Gains.lua): every flip and craft, mats and product kept apart
 do
   local T = AX.Terminal
   eq(type(T.GainsTab), "table", "Gains page module")
@@ -2975,6 +3197,27 @@ do
   end
   eq(p ~= nil and #p.mats, 2, "Gains passes the materials on")
   eq(p.product[1], "Arcanite Bar", "and the product")
+  -- the Gains page: every position, sold ones too
+  local entries = markets.ledger.Tester.entries
+  entries[#entries + 1] = { t = t0 + 4, k = "sale", i = "Arcanite Bar", q = 1, g = 200000, f = 10000, v = 2 }
+  local rows = T.GainsTab.Data(0)
+  local craftRow, flipRow
+  for _, d in ipairs(rows) do
+    if d.who == "Tester" and d.crafted then
+      craftRow = d
+    end
+    if d.who == "Tester" and not d.crafted then
+      flipRow = d
+    end
+  end
+  eq(craftRow ~= nil, true, "the sold craft is on the Gains page")
+  eq(craftRow.proceeds, 190000, "sold for, after the AH cut")
+  eq(craftRow.realized, 130000, "made on the bar: 190000 less 60000 of materials")
+  eq(craftRow.productText, "Arcanite Bar", "what it made")
+  eq(craftRow.matsText, "from Arcane Crystal, Thorium Bar", "from what")
+  eq(flipRow ~= nil and flipRow.state, "open", "the unsold buy is open")
+  eq(flipRow.productText, "Mithril Bar", "a buy holds what it bought")
+  eq(T.Ledger.SentOnly({ status = "closed", sentCost = 5, proceeds = 0, soldCost = 0 }), true, "mailed off whole")
   markets.ledger.Tester = saved
   T.Realm = realRealm
 end
@@ -3087,6 +3330,81 @@ do
   eq(T.QuickBuy:Mode(), "popup", "quick buy stays in popup mode")
   T.QuickBuy:SetMode("direct")
   eq(T.QuickBuy:Mode(), "popup", "direct mode is refused")
+end
+-- Terminal upstream merge (2026-12-12): Chart buys / listings bar, Darkmoon prizes, classic
+-- disenchant tables, the Looter overlay
+do
+  local T = AX.Terminal
+  local H = T.History
+  local G = 10000
+  -- stylua: ignore
+  local it = {
+    h = {
+      0, 100 * G, 100, 0, -- before the window: 100 listed at 100g
+      3600, 100 * G, 90, 10, -- 10 bought (at 100g)
+      18000, 110 * G, 120, 0, -- 30 newly listed at 110g
+      21600, 110 * G, 60, 60, -- a scan that missed half: not bought...
+      23400, 110 * G, 118, 0, -- ...they're back: not new listings either
+      25200, 120 * G, 118, H.DAILY, -- an imported daily point: neither
+      27000, 120 * G, 125, 0, -- 7 newly listed at 120g
+    },
+  }
+  local bU, bG, lU, lG = H.Flow(it, 1, 30000)
+  eq(bU, 10, "flow: units bought")
+  eq(bG, 10 * 100 * G, "flow: gold bought")
+  eq(lU, 37, "flow: units newly listed")
+  eq(lG, 30 * 110 * G + 7 * 120 * G, "flow: gold newly listed")
+  eq(H.Flow(nil, 0, 10), 0, "flow: no history")
+  eq(T.ChartTab.frame.flow ~= nil, true, "Chart has the buys / listings bar")
+
+  local DM = T.Darkmoon
+  eq(#DM.PRIZES, 10, "ten Darkmoon ticket prizes")
+  eq(#DM:Prizes(), 10, "every prize gets a row")
+
+  local data = T.DisenchantData
+  eq(data ~= nil and data.loot ~= nil, true, "classic disenchant tables loaded")
+  for _, kinds in pairs(data.rules) do
+    for _, ranges in pairs(kinds) do
+      for _, r in ipairs(ranges) do
+        eq(data.loot[r[2]] ~= nil, true, "a disenchant rule points at a table that exists")
+      end
+    end
+  end
+
+  local LT = T.Looter
+  local was, ui = T.settings.looter, T.LooterUI
+  T.LooterUI = nil -- the overlay's frames need a real client
+  LT:Command("on")
+  eq(LT:Enabled(), true, "looter on")
+  LT:Command("off")
+  eq(LT:Enabled(), false, "looter off")
+  T.settings.looter, T.LooterUI = was, ui
+end
+-- Disenchanting page (3.22.1): an item the game can't load (success = false) or one the
+-- page isn't waiting for doesn't refresh it (that looped and re-sorted every second)
+do
+  local T = AX.Terminal
+  local DT = T.DisenchantingTab
+  local frame, refresh, cache = DT.frame, DT.Refresh, DT.cache
+  local refreshed = 0
+  DT.frame = {
+    IsShown = function()
+      return true
+    end,
+  }
+  DT.Refresh = function()
+    refreshed = refreshed + 1
+  end
+  local waiting = { cache = { pending = 1, pendingIDs = { [555] = true } } }
+  DT.cache = waiting.cache
+  T:Fire("GET_ITEM_INFO_RECEIVED", 555, false)
+  eq(DT.cache ~= nil, true, "a failed load doesn't refresh the page")
+  T:Fire("GET_ITEM_INFO_RECEIVED", 777, true)
+  eq(DT.cache ~= nil, true, "an item the page isn't waiting for doesn't refresh it")
+  T:Fire("GET_ITEM_INFO_RECEIVED", 555, true)
+  eq(DT.cache, nil, "a waited-for item that loaded refreshes the page")
+  eq(waiting.cache.pendingIDs[555], nil, "and is no longer waited for")
+  DT.frame, DT.Refresh, DT.cache = frame, refresh, cache
 end
 print("all addon tests passed")
 

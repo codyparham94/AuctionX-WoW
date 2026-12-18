@@ -17,6 +17,7 @@ local PAD = 18
 -- AuctionX: the Buy/Sell pane's height (bottom of the right column); Market Depth shows
 -- as many levels as fit above it
 local PANE_H, PANE_W = 300, 228 -- PANE_W: RIGHT_W less the side's 14 px margins
+local FLOW_H = 54 -- the buys / listings bar under the stats
 -- Shift-clicking an item while one of our edit boxes has focus puts the link there
 local focused
 local function trackFocus(e)
@@ -223,6 +224,110 @@ local function buildCenter(tab)
     for i = 1, #stats do stats[i]:SetWidth(each) end
   end)
   tab.stats = stats
+
+  -- Flow: what was bought (green) against what was newly listed (red) in the chart's
+  -- window, in units and gold, with a bar split by their gold
+  local flow = W.Box(center, C.panel, C.border)
+  flow:SetHeight(FLOW_H)
+  flow:SetPoint("TOPLEFT", stats[1], "BOTTOMLEFT", 0, -10)
+  flow:SetPoint("RIGHT", center, "RIGHT", -PAD, 0)
+  local cols = {
+    { "Volume", "LEFT", 0.00, "Gold bought plus gold newly listed in the chart's window." },
+    { "Buys", "CENTER", 0.36, "Units bought (Est. sold) and what they cost: each at the price before it sold." },
+    { "Listings", "CENTER", 0.64, "Units newly listed and their gold at the price they were scanned at. An expiry at the same scan hides as many, so this is a floor." },
+    { "Change", "RIGHT", 1.00, "The price change over the chart's window." },
+  }
+  flow.cols = {}
+  for k, c in ipairs(cols) do
+    local col = CreateFrame("Frame", nil, flow)
+    col:SetSize(150, 36)
+    col.label = W.Heading(col, "")
+    col.label:SetText(FI.Tr(c[1]))
+    col.value = W.Text(col, 13, C.text, true)
+    local pt = c[2] == "LEFT" and "LEFT" or c[2] == "RIGHT" and "RIGHT" or ""
+    col.label:SetPoint("TOP" .. pt, col, "TOP" .. pt, 0, 0)
+    col.value:SetPoint("BOTTOM" .. pt, col, "BOTTOM" .. pt, 0, 0)
+    col.frac, col.anchor = c[3], c[2]
+    col:EnableMouse(true)
+    col:SetScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine(FI.Tr(c[1]), 1, 1, 1)
+      GameTooltip:AddLine(FI.Tr(c[4]), nil, nil, nil, true)
+      GameTooltip:Show()
+    end)
+    col:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    flow.cols[k] = col
+  end
+  -- the split bar along the bottom: green from the left, red from the right
+  flow.buy = flow:CreateTexture(nil, "ARTWORK")
+  flow.buy:SetPoint("BOTTOMLEFT", 12, 8)
+  flow.buy:SetHeight(3)
+  flow.buy:SetColorTexture(C.up[1], C.up[2], C.up[3], 1)
+  flow.list = flow:CreateTexture(nil, "ARTWORK")
+  flow.list:SetPoint("BOTTOMRIGHT", -12, 8)
+  flow.list:SetHeight(3)
+  flow.list:SetColorTexture(C.down[1], C.down[2], C.down[3], 1)
+  flow:SetScript("OnSizeChanged", function(self) T:LayoutFlow() end)
+  tab.flow = flow
+end
+
+-- Gold in short: 177.4k, 2.35m, 950
+local function shortGold(copper)
+  local g = (copper or 0) / 10000
+  local txt
+  if g >= 1e6 then txt = ("%.2fm"):format(g / 1e6)
+  elseif g >= 1e3 then txt = ("%.1fk"):format(g / 1e3)
+  elseif g >= 10 then txt = ("%d"):format(math.floor(g + 0.5))
+  else txt = ("%.2f"):format(g) end
+  return txt .. FI.COIN.g
+end
+local function shortNumber(n)
+  if n >= 1e6 then return ("%.1fm"):format(n / 1e6) end
+  if n >= 1e4 then return ("%.1fk"):format(n / 1e3) end
+  return FI.Number(n)
+end
+
+-- Columns spread across the box; the bar split by bought and listed gold
+function T:LayoutFlow()
+  local flow = self.frame and self.frame.flow
+  if not flow then return end
+  local w = (flow:GetWidth() or 0) - 24
+  if w < 40 then return end
+  for _, col in ipairs(flow.cols) do
+    col:ClearAllPoints()
+    local x = 12 + w * col.frac
+    if col.anchor == "LEFT" then col:SetPoint("TOPLEFT", flow, "TOPLEFT", x, -8)
+    elseif col.anchor == "RIGHT" then col:SetPoint("TOPRIGHT", flow, "TOPLEFT", x, -8)
+    else col:SetPoint("TOP", flow, "TOPLEFT", x, -8) end
+  end
+  local b, l = flow.bought or 0, flow.listedG or 0
+  local share = (b + l) > 0 and b / (b + l) or 0.5
+  local gap = 2
+  flow.buy:SetWidth(math.max(1, w * share - gap / 2))
+  flow.list:SetWidth(math.max(1, w * (1 - share) - gap / 2))
+  local empty = (b + l) <= 0
+  flow.buy:SetAlpha(empty and 0.25 or 1)
+  flow.list:SetAlpha(empty and 0.25 or 1)
+end
+
+local function setFlow(tab, it, info)
+  local flow = tab.flow
+  if not flow then return end
+  local bU, bG, lU, lG = 0, 0, 0, 0
+  if it and info.startT then bU, bG, lU, lG = H.Flow(it, info.startT, info.endT) end
+  flow.bought, flow.listedG = bG, lG
+  local c = flow.cols
+  c[1].value:SetText(FI.Tr(shortGold(bG + lG)))
+  c[1].value:SetTextColor(C.text[1], C.text[2], C.text[3])
+  local x = "|cff" .. "8a8f98" .. " | |r"
+  c[2].value:SetText(FI.Tr(shortNumber(bU)) .. x .. FI.Tr(shortGold(bG)))
+  c[2].value:SetTextColor(C.up[1], C.up[2], C.up[3])
+  c[3].value:SetText(FI.Tr(shortNumber(lU)) .. x .. FI.Tr(shortGold(lG)))
+  c[3].value:SetTextColor(C.down[1], C.down[2], C.down[3])
+  local cc = FI.ChangeColor(info.change)
+  c[4].value:SetText(FI.Tr(info.change and FI.Percent(info.change) or "-"))
+  c[4].value:SetTextColor(cc[1], cc[2], cc[3])
+  T:LayoutFlow()
 end
 
 -- ---------------------------------------------------------------------------
@@ -433,7 +538,7 @@ function T:FitChart()
   local tab = self.frame
   local h = tab.center:GetHeight()
   if not h or h < 200 then return end
-  tab.box:SetHeight(math.max(240, h - 96 - 62 - 16))
+  tab.box:SetHeight(math.max(240, h - 96 - 62 - 16 - FLOW_H - 10))
 end
 
 -- Header and stats follow whatever window the chart shows (preset, zoom or pan)
@@ -455,6 +560,7 @@ function T:OnChartDrawn(info)
   setChange(tab, info.change)
   tab.stats[1].value:SetText(FI.Tr(info.hi and info.hi > -math.huge and FI.Coins(info.hi) or "-"))
   tab.stats[2].value:SetText(FI.Tr(info.lo and info.lo < math.huge and FI.Coins(info.lo) or "-"))
+  setFlow(tab, it, info)
 end
 
 -- Market Depth, as a price ladder: live listings while the AH is open (see Ladder.lua),
@@ -615,6 +721,7 @@ function T:Refresh()
   tab.viewChoice:Select(self.view)
   tab.box:SetShown(not profile)
   for _, s in ipairs(tab.stats) do s:SetShown(not profile) end
+  tab.flow:SetShown(not profile)
   tab.side:SetShown(not profile)
   tab.profile:SetShown(profile)
   if profile then self:DrawProfile(id) end
@@ -798,8 +905,19 @@ function T:BuildPane(side)
   buy.qty = W.EditBox(buy, 64, "Qty", true)
   buy.qty:SetNumeric(true)
   buy.qty:SetPoint("TOPLEFT", X, row(1))
-  -- (at market: the cheapest listings; the "Most each" cap went in 3.20.2)
-  buy.sum = summary(buy, row(2) + 2)
+  -- AuctionX 3.20.30 (the user's ask): Max = as many as your gold buys, cheapest first
+  -- (at or under the limit); Limit = a limit order, nothing above that price each
+  -- (empty: at market)
+  local buyMax = W.Button(buy, "Max", 50, 22)
+  buyMax:SetPoint("TOPRIGHT", -12, row(1) + 1)
+  buyMax:SetScript("OnClick", function() T:BuyMax() end)
+  label(buy, "Limit", row(2))
+  buy.limit = W.EditBox(buy, IN, "market", true)
+  buy.limit:SetPoint("TOPLEFT", X, row(2))
+  buy.limit:SetPoint("RIGHT", buy, "RIGHT", -12, 0)
+  buy.limit:HookScript("OnTextChanged", function() T:BuyUpdate() end)
+  buy.limit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  buy.sum = summary(buy, row(3) + 2)
   buy.go = wideButton(buy, "Buy", "gold")
   buy.go:SetScript("OnClick", function() T:BuyQty() end)
   buy.qty:HookScript("OnTextChanged", function() T:BuyUpdate() end)
@@ -896,21 +1014,32 @@ function T:BuyUpdate()
   pane.have:SetText(have and ("%s in bags"):format(FI.Number(have)) or "")
   local n = tonumber(textOf(buy.qty))
   local rows, lines, ok = {}, {}, false
-  if id and n and n > 0 then
+  local limitText = textOf(buy.limit)
+  local limit = limitText ~= "" and FI.ParseMoney(limitText) or nil
+  if limitText ~= "" and not (limit and limit >= 1) then
+    lines[1] = "|cffff6666Limit: 1g 20s 5c, 35s or 1.5.|r"
+  elseif id and n and n > 0 then
     local levels, _, live = FI.Ladder:Levels(id, FI:Item(id))
-    local qty, cost, top = FI.Ladder.ForQty(levels, n)
+    local qty, cost, top = FI.Ladder.ForQty(FI.Ladder.UnderLimit(levels, limit), n)
     if qty == 0 then
-      lines[1] = "|cff9e998fNone listed.|r"
+      lines[1] = limit and ("|cff9e998fNone at or under %s.|r"):format(FI.Coins(limit)) or "|cff9e998fNone listed.|r"
     else
       ok = true
       -- (no "~" on last-seen listings since 3.20.24, the user's ask)
       rows[1] = { "Total (" .. FI.Number(qty) .. ")", FI.Coins(cost) }
       rows[2] = { "Each (avg)", FI.Coins(math.floor(cost / qty + 0.5)) }
       rows[3] = { "Up to", FI.Coins(top) }
-      if qty < n then
+      if qty < n and limit then
+        -- a limit order buys what is there at or under the limit
+        lines[#lines + 1] = ("|cffffb34dOnly %s at or under %s.|r"):format(FI.Number(qty), FI.Coins(limit))
+      elseif qty < n then
         lines[#lines + 1] = ("|cffffb34dOnly %s listed.|r"):format(FI.Number(qty))
         -- more than is listed is refused while the listings are live
         if live then ok = false end
+      end
+      if GetMoney and cost > GetMoney() then
+        lines[#lines + 1] = "|cffff6666More than your gold.|r"
+        ok = false
       end
       local usual = AX.Usual and AX.Usual(id)
       if usual and usual > 0 then
@@ -931,9 +1060,27 @@ function T:BuyQty()
   local n = tonumber(textOf(buy.qty))
   if not (n and n > 0) then return FI:Print("Type how many to buy first.") end
   if not FI.ahOpen then return FI:Print("Open the Auction House to buy.") end
+  local limitText = textOf(buy.limit)
+  local limit = limitText ~= "" and FI.ParseMoney(limitText) or nil
+  if limitText ~= "" and not (limit and limit >= 1) then return FI:Print("Limit: like 1g 20s 5c, 35s or 1.5.") end
   -- no reload first: the game quotes the real price before anything is bought
-  local ok, why = FI.Ladder:Buy(id, nil, n)
+  local ok, why = FI.Ladder:Buy(id, nil, n, limit)
   if not ok and why then FI:Print(why) end
+end
+
+-- the Buy side's Max: as many as the gold in your bags buys, cheapest first, at or
+-- under the limit
+function T:BuyMax()
+  local id = self.itemID
+  local buy = self.sell and self.sell.buyF
+  if not (id and buy) then return end
+  local limitText = textOf(buy.limit)
+  local limit = limitText ~= "" and FI.ParseMoney(limitText) or nil
+  local levels = FI.Ladder:Levels(id, FI:Item(id))
+  local n = FI.Ladder.MaxAffordable(levels or {}, GetMoney and GetMoney() or 0, limit)
+  buy.qty:SetText(n > 0 and tostring(n) or "")
+  if n == 0 then FI:Print("Your gold doesn't buy any of what is listed.") end
+  self:BuyUpdate()
 end
 
 -- another item on the page: the pane follows it (sell fields from your bags, buy fields empty)
@@ -945,6 +1092,7 @@ function T:PaneItem(id)
   pane.qty:SetText(e and tostring(e.count) or "")
   pane.price:SetText(e and e.unit and money(e.unit) or "")
   pane.buyF.qty:SetText("")
+  pane.buyF.limit:SetText("")
   if pane.st.mode == "Sell" then self:SellUpdate() else self:BuyUpdate() end
 end
 
@@ -960,6 +1108,79 @@ function T:OpenSell(id)
   self:PaneItem(id)
   self:SetMode("Sell")
 end
+
+-- AuctionX 3.20.28 (the user's ask): with the Auction House open, right-clicking an item
+-- in your bags opens its Chart page, the pane on Sell. Hooks only: the game's own
+-- right-click (the item into the AH's sell slot) still happens.
+-- 3.20.29: the 3.20.28 hook on C_Container.UseContainerItem alone never fired here (at
+-- the AH the game's bag button hands the item to the AH's sell frame instead), so the
+-- click is caught three ways, the first to see it wins (one open per item per second):
+-- the right button coming up over a bag button (GLOBAL_MOUSE_UP: the game's buttons say
+-- their bag with GetBagID, most bag addons' keep the bag number on the parent), the AH's
+-- SetPostItem, and UseContainerItem.
+local lastOpen = { id = nil, t = 0 }
+local function openFromBag(id, how)
+  if not (id and FI.ahOpen) then return end
+  local now = GetTime()
+  if lastOpen.id == id and now - lastOpen.t < 1 then return end
+  lastOpen.id, lastOpen.t = id, now
+  if FI.Log then FI:Log("UI", "BAG_RIGHTCLICK id=%d via %s", id, how) end
+  T:OpenSell(id)
+end
+
+local function sellable(bag, slot)
+  if type(bag) ~= "number" or type(slot) ~= "number" or slot < 1 then return nil end
+  local info = C_Container.GetContainerItemInfo(bag, slot)
+  return info and not info.isBound and info.itemID or nil
+end
+
+function T.BagRightClick(bag, slot, how)
+  if not FI.ahOpen then return end
+  openFromBag(sellable(bag, slot), how or "use")
+end
+
+-- the bag slot under the mouse, if it is a bag button
+function T.BagSlotUnderMouse()
+  local focus
+  if GetMouseFoci then
+    local list = GetMouseFoci()
+    focus = list and list[1]
+  elseif GetMouseFocus then
+    focus = GetMouseFocus()
+  end
+  if type(focus) ~= "table" or not focus.GetID then return nil end
+  local bag
+  if focus.GetBagID then
+    bag = focus:GetBagID()
+  elseif focus.GetParent and focus:GetParent() and focus:GetParent().GetID then
+    bag = focus:GetParent():GetID()
+  end
+  return bag, focus:GetID()
+end
+
+FI:On("GLOBAL_MOUSE_UP", function(_, button)
+  if button ~= "RightButton" or not FI.ahOpen then return end
+  local ok, bag, slot = pcall(T.BagSlotUnderMouse)
+  if ok and bag then T.BagRightClick(bag, slot, "mouse") end
+end)
+if hooksecurefunc and C_Container and C_Container.UseContainerItem then
+  hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
+    if GetMouseButtonClicked and GetMouseButtonClicked() == "LeftButton" then return end
+    T.BagRightClick(bag, slot, "use")
+  end)
+end
+-- the AH's own sell frame taking the item (its frame loads with the AH: hooked on first open)
+local postHooked = false
+FI:On("FI_AH_OPEN", function()
+  local ah = _G.AuctionHouseFrame
+  if postHooked or not (hooksecurefunc and ah and ah.SetPostItem) then return end
+  postHooked = true
+  hooksecurefunc(ah, "SetPostItem", function(_, loc)
+    if not (loc and loc.GetBagAndSlot) then return end
+    local ok, bag, slot = pcall(loc.GetBagAndSlot, loc)
+    if ok then T.BagRightClick(bag, slot, "post") end
+  end)
+end)
 
 -- a depth level clicked while selling: post 1c under it (at it, when it is all yours)
 -- the Undercut price: 1c under the cheapest level with others' listings (levels are

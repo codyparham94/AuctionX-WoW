@@ -208,6 +208,52 @@ function H.SoldSince(it, from, now)
   return total
 end
 
+-- Buys and new listings between two times, for the chart's flow bar: units bought (as
+-- Est. sold counts them) and units newly listed, each with their gold. A buy is valued
+-- at the price before it (what the buyer paid), a new listing at its scan's price; a
+-- troll price is never used, the last real one is. New listings are what a scan has on
+-- top of what was left: an expiry at the same scan hides as many, so they're a floor.
+-- Only scans count (a daily or AuctionX Data point can't see either), and a listing
+-- rise after more than 12 hours unwatched isn't taken for one.
+-- Returns boughtUnits, boughtGold, listedUnits, listedGold (gold in copper).
+function H.Flow(it, from, to)
+  local h = it and it.h
+  local bU, bG, lU, lG = 0, 0, 0, 0
+  if not h or #h < STRIDE then return bU, bG, lU, lG end
+  -- the first point in the window, and the last scan before it (for its stock and price)
+  local i0 = #h - STRIDE + 1
+  while i0 >= 1 and h[i0] >= from do i0 = i0 - STRIDE end
+  local prev, price
+  for j = i0, math.max(1, i0 - 40 * STRIDE), -STRIDE do
+    if h[j + 3] ~= DAILY then
+      if not prev then prev = j end
+      if h[j + 1] > 0 and not H.Spike(h, j) then price = h[j + 1]; break end
+    end
+  end
+  local base = prev and h[prev + 2]
+  if prev and (h[prev + 3] or 0) > 0 and H.SoldAt(h, prev) == 0 then base = base + h[prev + 3] end
+  for i = i0 + STRIDE, #h, STRIDE do
+    local t, m, q, raw = h[i], h[i + 1], h[i + 2], h[i + 3] or 0
+    if t > to then break end
+    if raw ~= DAILY then
+      local own = m > 0 and not H.Spike(h, i) and m or nil
+      local sold = H.SoldAt(h, i)
+      local paid = price or own
+      if sold > 0 and paid then bU, bG = bU + sold, bG + sold * paid end
+      if base and prev and t - h[prev] <= WATCH_GAP then
+        local new = q - (base - math.max(0, raw))
+        local at = own or price
+        if new > 0 and at then lU, lG = lU + new, lG + new * at end
+      end
+      -- (a dip that wasn't sales: the listings it missed are still there)
+      base = q + ((raw > 0 and sold == 0) and raw or 0)
+      prev = i
+      if own then price = own end
+    end
+  end
+  return bU, bG, lU, lG
+end
+
 -- Market price: average unit price of the cheapest 15% of units listed (at least 1).
 -- Steadier than the single lowest listing, which one troll posting can swing.
 -- `pairs` is a sorted flat array: unitPrice, count, unitPrice, count...

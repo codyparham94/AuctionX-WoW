@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.20.26**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.22.5**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -98,7 +98,7 @@ Also 3.18.0: UI/Overview.lua row `OnEnter` returns when the row has no `itemID` 
 | Scan.lua | full scan, passive search capture, watch scan, own auctions | `LastReplicate`, `FullScanWait`, `status`, `StartFullScan`, `LoadNames`, `WatchItems`, `StartWatchScan`, `WatchNext`, `StopScans`, `IsWatchRunning` |
 | Character.lua | snapshot: gold, skills, bags, bank, stats, gold log, known recipes | `Snapshot`, `ReadStats` |
 | UI.lua | `AX.Refresh`, tooltips, import box, `/ax` slash handler | `Refresh`, `ShowImport` |
-| Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.COOLDOWN[spell]=secs` | |
+| Recipes.lua | generated (gen_recipes.py): `AX.RECIPES[skillLine] = {name, recipes = {[spell] = {name, item, count, "id:qty,...", yellow, grey, learn}}}`, `AX.SKILL_SPELLS[skillLine] = {[spell] = {name, "id:qty,...", yellow, grey}}` (recipes that make no item, e.g. enchants; Skill Up only), `AX.COOLDOWN[spell]=secs` | |
 | Sources.lua | generated (gen_sources.py): `AX.SOURCES[spell] = {learn, orange, yellow, green, grey, how, cost, recipeItem, soldBy, {npcIds}, {costItem, count[, "currency"]}}`, `AX.VENDORS[npc] = {name, uiMapId, zone, x, y, allianceReact, hordeReact}`, `AX.CURRENCIES`, `AX.TRAINERS[skill][rank]`, `AX.DROPS[spell]` | |
 | Crafts.lua | pricing engine + main window (Crafts/Favorites tabs, Deals), Gold tab, `TAB_ORDER`, merchant capture, profession-window button | `LearnSkill`, `VendorPrice`, `MarketSales`, `TSM`, `ScanUsual`, `Usual`, `GonePerDay`, `Current`, `UnitCost`, `PriceRecipe`, `KnownSets`, `ProfessionItems`, `Signal`, `RankProfession`, `Deals`, `StockUp`, `SortRows`, `RefreshCrafts`, `PricesChanged`, `ProfessionIcon`, `SelectTab`, `OpenTab`, `ToggleCrafts`, `CraftsDock`, `PANELS`, `UI` (shared widgets) |
 | Ledger.lua | mailbox reader, ledger summary, `HouseChars`, `IdByName` | `HouseChars`, `LedgerSummary`, `PruneLedger` |
@@ -238,11 +238,23 @@ count there); `i[id]` = "hourGap,units;..." base 36; a gap's units go to the UTC
   `tier[3]`) is <= 0.8 x `ScanUsual(days)` (or TSM dbmarket). `n`, `cost`, `listed` exclude own units.
 - `AX.CheapestFill` (Crates.lua): min of buy (UnitCost) vs craft with a known (me/alt) recipe, recursive
   3 levels, cycle guard; cheaper unknown recipe returned as `learn`. Used by Crates, Writs, chart stats box.
-- Skill Up (`AX.SkillPlan`, greedy per point): chance = 1 below yellow, linear to 0 at grey; score =
-  cost/chance + acquire / remaining points; acquire = 0 known, trainer cost, vendor price (+ cost item at
+- Skill Up (`AX.SkillPlan`, greedy per point): chance p = 1 below yellow (orange), else (grey - skill) /
+  (grey - yellow); score (3.22.5, risk-averse) = cost * (1 + RISK*sqrt(1-p))/p + acquire / remaining points
+  (`RISK` = 1: a 50% point counts 3.4 tries, so orange wins unless yellow is clearly cheaper). Each step sums
+  mean 1/p and variance (1-p)/p^2 over its points; `crafts` = mean + sqrt(var) (kept: `e.mean`, `e.var`), step
+  `cost` = each * crafts, plan materials = sum of step costs. Cooldown budget `left` uses the mean. acquire = 0 known, trainer cost, vendor price (+ cost item at
   usual; currency-only or unknown-price vendor recipes excluded), drop recipe only if its item is listed on
   the AH. Thresholds from `SOURCES`, else guessed `learn = 2*yellow - grey`. Cooldown recipes get
-  `floor(wait/cd)+1` crafts (none when "skip").
+  `floor(wait/cd)+1` crafts (none when "skip"). `Thresholds` learn = 1 for a recipe you know (`r.known ==
+  "me"`) and for a free trainer recipe with orange 0 and no recipe item (3.22.4): those are taught with the
+  profession, but the Forever source lists their yellow level as "learned at" (e.g. Rough Blasting Powder 20).
+  Candidates come from `AX.SkillRecipes(skill, knownOnly)` (3.22.2), not `RankProfession`: every recipe in
+  `RECIPES[skill]` plus the no-item ones in `SKILL_SPELLS[skill]` (enchants), priced on materials only (the
+  product needs no price). `SkillMats` prices each reagent with `UnitCost`; one nobody lists that a recipe of
+  the same profession makes (`makers[item]`, lowest learn level) is priced as that craft (cost / count, 2
+  levels deep; mat gets `src = "craft"`, `craft`, `from`, `count`, `via`), and the step can't start before
+  that maker's learn level (`c.start = max(learn, needs)`). Unpriced or zero-cost recipes are left out.
+  `PlanMaterials` shops a crafted reagent as its own reagents.
 - Raid (`RAID` table in Panels.lua, 50 rows `{category, spell|nil, itemId}`): craft flip via PriceRecipe;
   timed flip Buy/Sell at -/+15% vs 7-day median (>= 3 points else Usual); buy/sell hour from `HourStats`.
   Raw view breaks crafted reagents down via `MakerOf` (not transmutes, depth 3), drops `VENDOR_GOODS` and
@@ -327,9 +339,14 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
 - Tick keys: Crafts rows `c:<spell>` (output, `r.units`) and `m:<spell>:<id>` (material qty); PanelKit
   tables with `t.pick` set (`raid`, `raw`, `skillup`, `crates`, `writs`) use `<pick>:<parent>:<id>` with
   qty `e.need or e.cartQty`. "Add to cart" (window ribbon) sums by item into the cart.
+- `AX.CartRows` est. cost (3.22.3): every unit left, walking `AX.Current` cheapest first with no max cap (own units
+  skipped), units past the ladder priced at the last tier (else max); `r.atMarket` / `r.overMarket` / `r.listed`;
+  Status "~N at market, M over" / "only ~N listed". Box "Est. cost to fill" = sum.
 - Cart tab rows: last column (40) holds an `x` button per row (removes `AX.CartItems()[id]`), left of the table's "?".
 - `StockUp` (Crafts Stock up, Skill Up Shop all, Raid/Crates/Writs Shop open) also writes B/S plan
-  entries and `CartAdd`s AH materials. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
+  entries and `CartAdd`s AH materials. With `buyOnly` (every Shop all / Shop open; their mats are already
+  short-after-holdings) it sets instead (3.22.4): plan B q = this call's total, `AX.CartSet(id, q)` (cart q =
+  got + q), so a second press doesn't double. Crafts' Stock up still adds. `CartAddTracked` = old Shopping list (tracked crafts x qty minus
   all-character holdings, no vendor goods).
 - **Buy next** (`AX.CartStep`) phases: idle -> commodity the client knows (`GetItemCommodityStatus`): `AskPrice`
   = `price` straight away (StartCommoditiesPurchase for everything left, `plan.direct`, no search); else
@@ -404,9 +421,20 @@ the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolut
 0. `AUCTION_MULTISELL_FAILURE` -> `Refused`. `Prune` gives a multisell 2 s per auction left. Installed AH
 addons post the same way (one call per hardware event; the "many at once" comes from a single call's
 quantity), none chains posts on a timer.
-**Custom sell** (3.9.0, moved to the Chart page in 3.12.0): each Post from bags row has a **Custom sell** button
-(`SELL_W` column at the right) calling `FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`,
-`T:SetMode("Sell")`. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
+**Sell / Undercut** (3.20.28, replaced the row's Custom sell button): each Post from bags row has **Sell** and
+**Undercut** (`SELL_W` 150 column at the right) calling `PostTab:SellRow(e, undercut)` = `AX.PostCustom(e.id,
+e.count, PostTab.RowPrice(e, undercut), Duration())` (`RowPrice`: `e.unit`, or `max(1, e.unit - 1)`); enabled with a
+price at the AH. **Custom sell** (3.9.0, Chart page since 3.12.0) is now a right-click on a bag item while the AH is
+open, caught three ways (3.20.29: the UseContainerItem hook alone never fired at the AH): `GLOBAL_MOUSE_UP`
+RightButton over a bag button (`ChartTab.BagSlotUnderMouse`: `GetBagID`, else the parent's `GetID`, like
+Disenchant.lua), `hooksecurefunc(AuctionHouseFrame, "SetPostItem")` (hooked on the first `FI_AH_OPEN`,
+`loc:GetBagAndSlot()`) and `hooksecurefunc(C_Container, "UseContainerItem")`, each -> `ChartTab.BagRightClick(bag,
+slot, how)` (`FI.ahOpen`, not bound; one open per item per second; `/axt log` UI BAG_RIGHTCLICK) ->
+`FI.ChartTab:OpenSell(id)`: `FI.UI:ShowItem(id)`, `T:PaneItem(id)`, `T:SetMode("Sell")`
+(a hook: the game's own right-click still runs). `AX.BagItems` (3.20.28) walks bags 0..`AX.LastBag()` (reagent bag
+included; junk, `info.quality == 0`, left out since 3.20.29) and keeps an item `IsSellItemValid` refuses while `C_Item.IsItemDataCachedByID` is false (asks
+`RequestLoadItemDataByID` once, `P.loading`; `ITEM_DATA_LOAD_RESULT` rebuilds, 0.3 s debounce); AUCTION_HOUSE_SHOW
+rebuilds again 1 s later. The Chart's **Buy / Sell pane** (3.20.0; `T.sell`, Chart.lua `T:BuildPane`) is always shown
 at the bottom of the right column (`PANE_H` 300 / `PANE_W` 228 since 3.20.22, under Market Depth). Layout (3.20.21): one
 label column (x 12), controls from `X` 72 to the right edge, a row every 30 px (`row(i)`); Sell rows: Quantity + Max,
 Each (box spans the control column so 9999g 99s 99c fits), Lowest | Undercut (half width each), Duration (three pills
@@ -421,9 +449,15 @@ pop-over Sell panel and the header's `[qty] total Buy` / Sell buttons). State li
 item (SetItem/Refresh when `st.id ~= itemID`: sell qty/price from bags, buy fields cleared). A `W.Choice` Buy |
 Sell switch at the top (`T:SetMode`, redraws depth so its tooltips match). The wall line under Market Depth has no "Click a price to..." hint since 3.20.23. Market Depth shows `tab.depthN` levels
 (3-10) that fit above the pane (`fitDepth` on the side's OnSizeChanged), the wall text under the last one.
-Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity only, at market (the "Most each" cap was removed in 3.20.2
-at the user's request); `T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(levels, n)`
-total / average / top, "only N", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter) -> `FI.Ladder:Buy(id, nil, n)`.
+Buy side (`st.mode == "Buy"`, `pane.buyF`): Quantity + **Max**, **Limit** (3.20.30, the user's ask; the old "Most
+each" cap went in 3.20.2): `buy.limit` (`FI.ParseMoney`, empty = market) makes it a limit order; Max (`T:BuyMax`)
+fills `L.MaxAffordable(levels, GetMoney(), limit)` (cheapest first, others' only, at or under the limit, what your
+gold buys). `T:BuyUpdate` (typing, mode switch, every `DrawDepth`) shows `L.ForQty(L.UnderLimit(levels, limit), n)`
+total / average / top, "only N (at or under limit)", "more than your gold", % vs `AX.Usual`; `T:BuyQty` (Buy / Enter)
+-> `FI.Ladder:Buy(id, nil, n, limit)`. `L:Buy` with a limit plans on the levels at or under it (live and none: refused;
+fewer than n: buys those), item orders get `upTo = limit` (planItem stops above it, kept on the re-search between
+grouped rows), commodity orders keep `o.limit` and `COMMODITY_PRICE_UPDATED` with a unit price over it cancels
+(`L:Cancel`, nothing bought).
 Sell side (`pane.sellF`): quantity (+ Max), price each (`FI.ParseMoney`, + Lowest, + **Undercut** (3.20.4, under
 Lowest) = `T.UndercutPrice(T.ladder, e.unit)`: 1c under the cheapest depth level with others' listings (`qty >
 own`), nil when every level is yours, `e.unit - 1` without depth), duration pills (`st.dur`);
@@ -482,6 +516,11 @@ either), drag with left button on any empty part (OnDragStart/Stop hooks; `SetUs
 the right edge of the screen (`TOPRIGHT`, -20, `TOP_OFFSET`) when `AuctionXTerminalFrame` is shown, else the game's
 left-panel spot. `/ax craftwin reset` (`AX.ResetCraftWindows`) clears the spots. Not confirmed in game yet: if the
 client's panel manager ignores frame attributes, the fallback is a nil entry in `UIPanelWindows` (taint risk).
+3.22.4: before the strata change `AboveKids` (depth 8) lists descendants whose strata is above the window's own
+(the Forever profession book's rank bars, `StatusBar` `frameStrata="HIGH"` on MEDIUM `ProfessionsFrame`, whose
+`BookPage` is `frameLevel="100"`). Once the window is HIGH they shared its strata at a low level and drew under the
+book cards. `Lift` sets each to parent level + 20 when it is not already 10 above, at free time, OnShow and
+OnMouseDown (toplevel raise). Kept in `AX.liftedKids[frameName]`.
 
 ### Terminal (`AuctionX/Terminal/`, `/axt`)
 A trading terminal lifted 1:1 from a GPL-2.0 addon (see invariant 9): its own window (`AuctionXTerminalFrame`,
@@ -516,7 +555,7 @@ shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and set
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
 **Refresh** left of the close X (`UI.refreshButton`: on the Chart page at the AH first `FI.Ladder:Load(ChartTab.itemID)`
-(3.15.0; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`. Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
+(3.15.0; prints "busy" when throttled), then `FI.AXHistory:Run()`, `FI.Auctions:Query()` at the AH, redraw the page); **Sell** left of Refresh (`UI.sellButton`, 3.8.0) = `UI:Show("post")`; **Live Auctions** left of Sell (`UI.liveButton`, 3.20.28) = `UI:Show("auctions")`; the update note sits left of them (-250). Auction House sidebar: Market (Overview, Chart), Opportunities (Deals, Crafting, Loot, Lab),
 Portfolio (Post from bags, Auctions, P&L, Ledger).
 Header: scan status, market picker (home / neutral AH), scan button. Item tooltips: the terminal adds NOTHING (its
 "AuctionX ... scanned N ago" block, Terminal/Tooltip.lua with `settings.tooltip`/`tooltipLines`, the Options
@@ -683,11 +722,17 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
     Bank copy (`L:SnapshotBank`, `realm.bank[who]`): changes while open set `L.bankDirty` and debounce 0.5 s;
     `BANKFRAME_CLOSED` copies a pending change at once (3.20.0: items taken out right before closing stayed in
     the copy and Net Worth counted them in bank and bags).
-  - UI/Gains.lua (`FI.GainsTab`, sidebar Money > Gains, 2026-12-07): every open position from `P:Gains` over
-    all `P:Characters()` (the Net Worth "Unrealized gains" box shows the top few of the same list; never compute
-    gains separately). Columns Makes / holds, From (materials, or "bought"), Character, Units, Cost, Worth now,
-    Gain, Gain %; sortable, search, Show = All / Crafts / Bought (`settings.gainsKind`). Product icon/chart via
-    `L:PriceByName(product[1])`. Redraws on `FI_LEDGER_CHANGED`, scans, market change. `L:Data(who)` and `L:Summary(since, who)` take a character.
+  - UI/Gains.lua (`FI.GainsTab`, sidebar Money > Gains; reworked 2026-12-08 into a ledger of every flip and craft):
+    `T.Data(since)` = `L:Positions(since, who)` for every character in `FI:Market("home").ledger`, open and closed,
+    minus `L.SentOnly(g)` (mailed off whole: the receiver carries it, so no double count); `T.Row(g, who)` makes a
+    row: `state` sold / part / open / used (`L.UsedOnly`) / lost (written off), `cost`, `proceeds`, `worth`
+    (`openValue`, open only), `realized` (`g.realized`), `unrealized` (`g.unrealized`, open only), `profit` = sum,
+    `pct` = profit / cost. Never compute P&L here: everything comes off the position. Columns Date, Status,
+    Made / bought (+ "from <mats>" line), Character, Cost, Sold for, Held worth, Profit, %; filters Show All /
+    Crafts / Flips (`settings.gainsKind`), Status All / Sold / Open (`gainsStatus`), period = `FI.PnLTab.PERIODS`
+    (`gainsPeriod`, default All time), search; summary + tooltip totals (realized, unrealized, wins/losses, best,
+    worst). Product id via `L:PriceByName(product[1])`, cached on the row. `L.UsedOnly` / `L.SentOnly` live in
+    Ledger.lua (UI/Positions.lua uses them too). Redraws on `FI_LEDGER_CHANGED`, scans, market change. `L:Data(who)` and `L:Summary(since, who)` take a character.
   - Ledger.lua: disenchants logged on `UNIT_SPELLCAST_SUCCEEDED` from the item `UNIT_SPELLCAST_START` locked
     (`L.deCast`, `L.deCredit`); `L:Reconcile()` writes off ("gone" entries, `s.goneCostOf`) what the P&L holds
     beyond bags + gear + bank + `d.mailbox` (`L:SnapshotMail`) + auctions + incoming, after MAIL_CLOSED /
@@ -785,6 +830,40 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
   (3.20.19) at the user's request: they don't use Auctionator. On every upstream sync, drop the file and these
   hooks again. Price points it already added stay (source "Auctionator"; labels in Chart/Craft still read them).
   Not the same thing: Terminal/AXHistory.lua ("Added N price points ... from AuctionX's history"), which stays.
+
+### Terminal upstream sync to 0.70.1 (2026-12-12)
+Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "AuctionX Looter"). Next base: v0.70.1.
+- Chart: `H.Flow(it, from, to)` -> bought units, bought gold, newly listed units, listed gold in the window
+  (skips imported daily points and points after a gap over 12 h; a dip that comes back isn't a sale or a
+  listing). UI/Chart.lua `FLOW_H` box `tab.flow` under the stats (`setFlow`, `T:LayoutFlow`); `FitChart` takes
+  `FLOW_H + 10` off the chart. Ours stats row keeps Sold Today / Sold Yesterday.
+- Darkmoon: `DM.PRIZES` (10), `DM:Prizes()`, `DM:CheapestTickets(n, rows)` (exact knapsack: once-a-visit
+  turn-ins 0/1, repeatable ones any count); UI dropdown "Tickets" (`D.tickets` turnins|prizes).
+- Disenchant: `Disenchant/Tables.lua` (`FI.DisenchantData`: `loot`, `rules[quality][w|a]`, `items`,
+  `maxClassicID` 25818; generated from the cMaNGOS classic-db, GPL). `D:ClassicTable` picks the table by item
+  level for classic IDs; band key `"t<table>"`. WoW Forever items keep `GREEN`/`SHARD_BY_LEVEL` bands.
+  `D.IsMaterial(id)`; `FI_DISENCHANTED` fires with the item id (or nil).
+- Looter: `Looter.lua` (`FI.Looter`, `db.looter[charKey]` session, settings `looter*`) + `UI/Looter.lua`
+  (`FI.LooterUI`, overlay at `settings.looterPos`, Sell Greys on MerchantFrame, 12 per click; vendor only, no
+  AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
+  Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
+- Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+- 3.22.5: Skill Up undercounted crafts and leaned on yellow recipes: it priced each point at the bare mean
+  1/p. Now picks with a one-sd risk margin and plans mean + 1 sd crafts per step.
+- 3.22.4: Skill Up was empty at low skill (starter recipes read as learned at their yellow level), and the
+  Professions book lost its rank bars under the freed window (see CraftWindow). Shop all buttons set the Cart and plan amounts instead of adding (see StockUp).
+- 3.22.3: the Cart's est. cost stopped at the market cap, so units over market (which Buy all buys anyway, at up
+  to 1.5x lowest) and units past a short or TSM-only ladder cost nothing, so it quoted far under the spend. Now it
+  costs every unit left (see Ticks and cart).
+- 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
+  low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
+  their craft (see the Skill Up bullet in the pricing section).
+- 3.22.1: the Disenchanting page refreshed itself every second forever (rows kept re-sorting): its
+  `GET_ITEM_INFO_RECEIVED` handler refreshed while any item was pending, and an item the game can't load
+  answers every request with `success = false`, so each refresh asked again. Now `DEShop:Find` returns
+  `pendingIDs` (3rd value) and the page refreshes only for a waited-for id that loaded (rows whose name is
+  still loading are waited for too). Upgrades ignores `success = false`. `W.SortRows` and `Find` break ties
+  by name, then id, so equal rows keep their order.
 
 ### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
 AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence
@@ -981,7 +1060,15 @@ start A-Z); `missing` rows always last; nil values last.
   exports; `-serve :8765`, `-wow <path>`; rereads every 5 s. Ports the maths to `web/app.js` (its tab
   names are older: Restock, Shopping, History, Finds, Plan). **Only update it for data-format changes**,
   plus the `RAID` list copy. Not for addon UI changes.
-- Generators: `gen_recipes.py` (wago.tools DB2, product `wowf`; delete `tools/db2cache` after a patch),
+- Generators: `gen_recipes.py` (wago.tools DB2, product `wowf`; delete `tools/db2cache` after a patch or a
+  hotfix push). The DB2 CSV is the shipped build only, so `hotfixed("SpellReagents")` also pulls that build's
+  SpellReagents hotfixes from the wago.tools hotfixes listing (Inertia `data-page` JSON, cached as
+  `db2cache/SpellReagents.hotfixes.json`), keeps region 91 / enUS and applies them in push order (status 1
+  replace, 2 delete). Only SpellReagents gets hotfixes (other tables would take thousands of pages).
+  3.21.0 picked up the Forever crafting-cost hotfixes (190 recipes, mostly BS/LW/Tailoring/Enchanting).
+  Enchants that create no item are not in `AX.RECIPES`; they go in `AX.SKILL_SPELLS` (only Skill Up reads
+  it). 3.22.2 added that block by hand-splicing the generator's output, so the existing recipe lines kept
+  their 3.21.0 data; a full regeneration also refreshes those.
   `gen_sources.py` (needs `tools/forever_lists.json` + `forever_crawl.json` from `forever_collect.js` run in
   a browser on wowhead.com/forever), `gen_items.py` -> `app/web/items.json`, `gen_icon.py`.
 
@@ -1029,7 +1116,7 @@ and open a single PR to integration (faster with strict protection).
 | Cart max price / buy rules | Cart.lua `CartMax`, `CartPlanCommodity`, `CartPlanItem` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
-| Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant.lua `GREEN`, `SHARD_BY_LEVEL` |
+| Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant.lua `GREEN`, `SHARD_BY_LEVEL` (WoW Forever items), Terminal/Disenchant/Tables.lua (classic items) |
 | Gear Upgrades weights / slots / BEST rule | Upgrades.lua `WEIGHTS`, `DPS_SHARE`, `SLOTS`, `WeaponLocs`, `USABLE`, `BaseCost` |
 | Window colors | Crafts.lua "palette" block (terminal colors) |
 

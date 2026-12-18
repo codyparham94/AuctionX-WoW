@@ -823,6 +823,7 @@ local help = {
   "/axt watch <item>  |  /axt unwatch <item>",
   "/axt post <item> [guild|party|raid|say]  - share a price",
   "/axt loot  - dungeon drops worth selling: where they drop, chance and value",
+  "/axt looter  - farming overlay priced at AuctionX prices (on|off|start|pause|reset|price|floor|quality|min|cut|trades|resetpos)",
   "/axt autoscan|autorefresh|dock|sound on|off  (autorefresh: the Auctions page reads your auctions every 15 s at the AH)",
   "/axt options  - disenchanting, theme and price history choices (also the Options button in the window)",
   "/axt theme [name|number]  - the window's color theme (also in Options); no name lists them",
@@ -934,6 +935,8 @@ SlashCmdList.AXTERMINAL = function(msg)
     if not (pct or gold or days) then FI.DealsTab.kind = "Rare"; FI.UI:Show("deals") end
   elseif cmd == "loot" then
     FI.UI:Show("loot")
+  elseif cmd == "looter" then
+    FI.Looter:Command(rest)
   elseif cmd == "deals" then
     local arg = rest:lower()
     if arg == "alert on" or arg == "alert off" then

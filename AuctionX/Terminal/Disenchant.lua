@@ -2,9 +2,14 @@
 -- AuctionX: estimated disenchant value
 -- Expected value of disenchanting a piece of gear: each possible result's chance x
 -- average quantity x what that material sells for. The game doesn't tell addons what
--- an item disenchants into, so this starts from the WoW Forever disenchanting table:
--- bands by the item's REQUIRED level (the "Requires Level" line), not its item level.
--- Source: wow-professions.com/forever/disenchanting-guide (checked November 2026).
+-- an item disenchants into, so this starts from tables:
+--  - classic items: the game's own disenchant tables, from the cMaNGOS classic-db
+--    (Disenchant/Tables.lua, built by tools/build_disenchant.py). Which table an item
+--    uses follows from its quality, ITEM level and whether it counts as a weapon
+--    (weapons, shields and held-in-off-hand items).
+--  - WoW Forever's own items (IDs past the classic ones): the WoW Forever disenchanting
+--    table, bands by the item's REQUIRED level (the "Requires Level" line).
+--    Source: wow-professions.com/forever/disenchanting-guide (checked November 2026).
 -- Every disenchant you do is recorded (which table row went in, what came out), and
 -- that row's chances and amounts move toward what you actually get.
 ---@type string, AuctionXTerminal
@@ -26,6 +31,8 @@ local SHARD = {
 local NEXUS = 20725
 local IS_MATERIAL = { [NEXUS] = true }
 for _, t in ipairs({ DUST, ESS, SHARD }) do for _, id in pairs(t) do IS_MATERIAL[id] = true end end
+-- a dust, essence, shard or Nexus Crystal (what a disenchant can give)
+function D.IsMaterial(id) return IS_MATERIAL[id] == true end
 
 -- Uncommon (green) gear by REQUIRED level:
 -- { maxRequiredLevel, dust, avgDust, essence, avgEssence, shard }
@@ -87,10 +94,32 @@ end
 
 ---Where a piece of gear sits in the disenchanting table.
 ---@class AXT.DEBand
----@field key string       the table row: quality, level band, and weapon or armor for greens
+---@field key string       the table row: "t<table>" for classic items; else quality, level band, and weapon or armor for greens
 ---@field quality integer
 ---@field level integer    required level
 ---@field weapon boolean
+---@field table integer?   the classic disenchant table (FI.DisenchantData.loot), when known
+
+-- Weapons, shields and held-in-off-hand items use the classic weapon tables
+local WEAPON_SLOTS = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+
+---The classic disenchant table an item uses (FI.DisenchantData), or nil for items that
+---aren't classic ones (WoW Forever's own) or have no item level yet.
+---@return integer?
+function D:ClassicTable(itemID, quality, classID, equipLoc, ilvl)
+  local data = FI.DisenchantData
+  if not data or not itemID or itemID > (data.maxClassicID or 0) then return nil end
+  local listed = data.items and data.items[itemID]
+  if listed then return listed end
+  local byKind = data.rules and data.rules[quality]
+  if not byKind or not ilvl or ilvl <= 0 then return nil end
+  local ranges = byKind[(classID == 2 or WEAPON_SLOTS[equipLoc or ""]) and "w" or "a"]
+  if not ranges or #ranges == 0 then return nil end
+  for _, r in ipairs(ranges) do
+    if ilvl <= r[1] then return r[2] end
+  end
+  return ranges[#ranges][2]
+end
 
 -- Items in the same row disenchant the same way, so what you learn from one counts
 -- for all of them. nil when the item can't be disenchanted; known = false while its
@@ -110,6 +139,11 @@ function D:Band(itemID)
   -- about 5 above required level, so use that as the stand-in.
   local level = (reqLevel and reqLevel > 0) and reqLevel or math.max(1, (ilvl or 1) - 5)
   local weapon = classID == 2
+  -- a classic item: the game's own table, by item level
+  local t = self:ClassicTable(itemID, quality, classID, equipLoc, ilvl)
+  if t then
+    return { key = "t" .. t, quality = quality, level = level, weapon = weapon, table = t }, true
+  end
   local key
   if quality == 2 then
     key = ("2-%d-%s"):format(band(GREEN, level)[1], weapon and "w" or "a")
@@ -184,7 +218,12 @@ function D:ComputeResults(itemID)
   if not b then return nil, known end
   local level = b.level
   local r ---@type AXT.DEResult[]
-  if b.quality == 2 then
+  local loot = b.table and FI.DisenchantData and FI.DisenchantData.loot[b.table]
+  if loot then
+    -- the classic table: chance, and the average of its min-max amount
+    r = {}
+    for i, x in ipairs(loot) do r[i] = { x[1], x[2], (x[3] + x[4]) / 2 } end
+  elseif b.quality == 2 then
     local row = band(GREEN, level)
     local dust, ess = b.weapon and SIDE or MAIN, b.weapon and MAIN or SIDE
     if not row[6] then
@@ -572,7 +611,11 @@ end
 FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   if unit ~= "player" or not isDisenchant(spellID) then return end
   finishCurrent()
-  if target and GetTime() - target.t < 30 then
+  -- tell the rest of the addon (AuctionX Looter swaps the item for its materials);
+  -- the item is nil when we couldn't see which one it was
+  local known = target and GetTime() - target.t < 30
+  FI:Fire("FI_DISENCHANTED", known and target.id or nil)
+  if known then
     D:Learn(target.id, true)
     local b = D:Band(target.id)
     if b then
