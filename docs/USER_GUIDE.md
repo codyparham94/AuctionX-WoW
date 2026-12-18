@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.22.5**.
+covers every feature of version **3.23.0**.
 
 Contents
 
@@ -184,7 +184,7 @@ Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** b
 window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
 page. It has four groups, by what you're doing, with the most used page of each on top:
-- **Market** (finding deals): Overview, Chart, Deals, Timed Trades, Arbitrage, Loot, Darkmoon, Lab.
+- **Market** (finding deals): Browse, Overview, Chart, Deals, Timed Trades, Loot, Darkmoon, Lab.
 - **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Gear Upgrades, Disenchanting, Vendor.
 - **Crafting**: Crafts, Craft Deals, Craft profit, Favorites, Skill Up, Writs, Crates.
 - **Money** (what you own and what you made): Net Worth, Gains, Gold, Bank, Inventory, P&L, Ledger, Income.
@@ -656,14 +656,12 @@ again after each auction house visit. It has a sidebar of pages:
   wouldn't buy. Ctrl-click a deal to open it at the AH with its quick-buy cap set to the deal's price. Market
   prices ignore bait: a few units posted far under the usual price, with the market going on at its usual
   price above them, no longer set the price.
-- **Arbitrage** (under Market): items cheaper on one auction house than they sell for on the other, your
-  faction's or the neutral one (Booty Bay, Gadgetzan, Everlook), both ways. Each route shows the **Nominal**
-  spread, the **Actual** spread after the selling AH's cut (5% at your faction's, 15% at the neutral one),
-  **Net** (every unit worth buying, up to what the other AH buys in 3 days), **Capital** (what it ties up,
-  deposit included) and **Data** (how old the older side's price is). Filter by route, minimum margin and how
-  fresh the prices must be; hover a row for the full breakdown. It needs your own scans of both auction
-  houses. Routes need measured sales on the selling side, so a seller posting and pulling stock doesn't look
-  like buyers.
+- **Browse** (under Market, the page the window opens on): like the game's own Browse Auctions window. Pick
+  a category on the left (Weapons, Armor > Cloth > Chest, Trade Goods, ...; click a heading with **+** to open
+  it), type in the search box, or click the star at the top for your favorites only. The list shows every item
+  up in your latest scan with its level, how many are up, its market price and the lowest price (green when
+  it's well under market). Click a column heading to sort. Click an item to open its chart; shift-click links
+  it. Click the star on a row to make it a favorite (it also goes on the Chart page's watchlist).
 - **Darkmoon** (under Market): the four Darkmoon card decks (Beasts, Portals, Elementals, Warlords): what the
   eight cards cost on the AH against what the deck sells for after the cut, with profit and margin (hover a
   deck for every card's price and the trinket it turns in for). Below it, every prize-ticket turn-in at the

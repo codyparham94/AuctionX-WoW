@@ -3297,10 +3297,12 @@ end
 do
   local T = AX.Terminal
   local UI = T.UI
-  for _, k in ipairs({ "arbitrage", "darkmoon", "income" }) do
+  for _, k in ipairs({ "browse", "darkmoon", "income" }) do
     eq(UI.sidebar.buttons[k] ~= nil, true, k .. " in the sidebar")
   end
-  eq(UI.tabs.arbitrage ~= nil and UI.tabs.arbitrage == T.ArbitrageTab.frame, true, "Arbitrage page built")
+  eq(UI.tabs.browse ~= nil and UI.tabs.browse == T.BrowseTab.frame, true, "Browse page built")
+  eq(UI.tabs.arbitrage, nil, "Arbitrage page removed (2026-12-18)")
+  eq(UI.sidebar.buttons.arbitrage, nil, "and its sidebar entry")
   eq(UI.tabs.darkmoon ~= nil and UI.tabs.darkmoon == T.DarkmoonTab.frame, true, "Darkmoon page built")
   eq(UI.tabs.income ~= nil and UI.tabs.income == T.IncomeTab.frame, true, "Income page built")
   eq(T.Tr("Deals"), "Deals", "English text passes through")
@@ -3406,6 +3408,109 @@ do
   eq(waiting.cache.pendingIDs[555], nil, "and is no longer waited for")
   DT.frame, DT.Refresh, DT.cache = frame, refresh, cache
 end
+-- Browse page (2026-12-18): the default page; categories, favorites, search, sort
+do
+  local T = AX.Terminal
+  local B = T.BrowseTab
+  eq(T.UI.current ~= nil, true, "window has a current page")
+  local home = T:Realm()
+  local savedInstant, savedInfo = T.GetItemInfoInstant, T.GetItemInfo
+  local kinds = {
+    [990201] = { 4, 1, "INVTYPE_CHEST", "Zz Cloth Vest", 12 },
+    [990202] = { 4, 1, "INVTYPE_ROBE", "Zz Cloth Robe", 20 },
+    [990203] = { 4, 2, "INVTYPE_HAND", "Zz Leather Gloves", 8 },
+    [990204] = { 7, 5, "", "Zz Linen Cloth", 0 },
+    [990206] = { 4, 1, "INVTYPE_FEET", "Zz Cloth Boots", 30 },
+  }
+  T.GetItemInfoInstant = function(id)
+    local k = kinds[id]
+    if not k then
+      return savedInstant(id)
+    end
+    return id, nil, nil, k[3], 134400, k[1], k[2]
+  end
+  T.GetItemInfo = function(id)
+    local k = kinds[id]
+    if not k then
+      return savedInfo(id)
+    end
+    return k[4], "|Hitem:" .. id .. "|h[" .. k[4] .. "]|h", 1, 10, k[5]
+  end
+  local saved = {}
+  for id in pairs(kinds) do
+    saved[id] = home.items[id]
+  end
+  home.items[990201] = { min = 500, mkt = 700, qty = 3 }
+  home.items[990202] = { min = 900, mkt = 800, qty = 1 }
+  home.items[990203] = { min = 300, qty = 2 }
+  home.items[990204] = { min = 20, qty = 200 }
+  home.items[990205] = { mkt = 50, qty = 0 } -- not listed: not shown
+  home.items[990206] = { min = 5000, qty = 1 }
+  local lastScan = home.lastScan
+  home.lastScan = (lastScan or 0) + 1
+  B.cache = nil
+  local function ids(rows)
+    local out = {}
+    for _, d in ipairs(rows) do
+      if kinds[d.id] then
+        out[#out + 1] = d.id
+      end
+    end
+    return table.concat(out, ",")
+  end
+  B.search = "zz "
+  B.category = nil
+  B.sortState.sort, B.sortState.dir = "price", 1
+  eq(ids(B:Filter()), "990204,990203,990201,990202,990206", "every listed item, cheapest first")
+  B.category = "4"
+  eq(ids(B:Filter()), "990203,990201,990202,990206", "Armor")
+  B.category = "4:1"
+  eq(ids(B:Filter()), "990201,990202,990206", "Armor > Cloth")
+  B.category = "4:1:INVTYPE_CHEST"
+  eq(ids(B:Filter()), "990201,990202", "Cloth > Chest takes robes too")
+  B.category = nil
+  B.sortState.sort, B.sortState.dir = "level", 1
+  eq(ids(B:Filter()), "990204,990203,990201,990202,990206", "by level")
+  B.search = "gloves"
+  eq(ids(B:Filter()), "990203", "search by name")
+  B.search = ""
+  -- the category list: Armor opens to its kinds, Cloth to its slots
+  B.open = { ["4"] = true, ["4:1"] = true }
+  local labels = {}
+  for _, n in ipairs(B:Nodes()) do
+    labels[n.key or "all"] = n.depth
+  end
+  eq(labels.all, 0, "All items on top")
+  eq(labels.fav, 0, "Favorites")
+  eq(labels["4:1"], 1, "Armor > Cloth")
+  eq(labels["4:1:INVTYPE_CHEST"], 2, "Cloth > Chest")
+  eq(labels["4:2:INVTYPE_HAND"], nil, "a kind with one slot isn't split")
+  B.open = {}
+  -- favorites: the star, no chat line
+  local chatLines, realAdd = 0, DEFAULT_CHAT_FRAME.AddMessage
+  DEFAULT_CHAT_FRAME.AddMessage = function()
+    chatLines = chatLines + 1
+  end
+  local wasWatch = home.watch[990203]
+  B:ToggleFavorite(990203)
+  eq(T.Alerts:IsWatched(990203), true, "starred")
+  DEFAULT_CHAT_FRAME.AddMessage = realAdd
+  eq(chatLines, 0, "quietly")
+  B.category = "fav"
+  B.search = "zz "
+  eq(ids(B:Filter()), "990203", "favorites only")
+  B:ToggleFavorite(990203)
+  eq(T.Alerts:IsWatched(990203), false, "unstarred")
+  home.watch[990203] = wasWatch
+  B.category, B.search = nil, ""
+  for id in pairs(kinds) do
+    home.items[id] = saved[id]
+  end
+  home.items[990205] = nil
+  home.lastScan = lastScan
+  B.cache = nil
+  T.GetItemInfoInstant, T.GetItemInfo = savedInstant, savedInfo
+end
 print("all addon tests passed")
 
 -- Sidebar grouped by task (2026-12-07): Market, Buy & Sell, Crafting, Money; no page lost
@@ -3421,6 +3526,7 @@ do
   end
   eq(table.concat(heads, ","), "Market,Buy & Sell,Crafting,Money", "sidebar groups")
   eq(n, 30, "all 30 pages still listed")
+  eq(UI.GROUPS[1][2][1][1], "browse", "Browse heads Market")
   eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
   eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")
 

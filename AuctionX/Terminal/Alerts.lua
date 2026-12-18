@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: watchlist, the pop-up toast (deal and rare-find pop-ups use it) and sharing prices.
 -- AuctionX: price alerts were removed (3.20.0); Core.lua clears the levels old versions saved.
 ---@type string, AuctionXTerminal
@@ -7,20 +7,21 @@ local FI = select(2, ...).Terminal
 local A = {}
 FI.Alerts = A
 
-function A:Watch(itemID)
+-- quiet: no chat line (the Browse page's star)
+function A:Watch(itemID, quiet)
   local realm = FI:Realm()
   if not realm.watch[itemID] then
     realm.watch[itemID] = { added = time() }
-    FI:Print("Watching %s.", FI:ItemLink(itemID) or FI:ItemName(itemID))
+    if not quiet then FI:Print("Watching %s.", FI:ItemLink(itemID) or FI:ItemName(itemID)) end
     FI:Fire("FI_WATCH_CHANGED")
   end
 end
 
-function A:Unwatch(itemID)
+function A:Unwatch(itemID, quiet)
   local realm = FI:Realm()
   if realm.watch[itemID] then
     realm.watch[itemID] = nil
-    FI:Print("Stopped watching %s.", FI:ItemName(itemID))
+    if not quiet then FI:Print("Stopped watching %s.", FI:ItemName(itemID)) end
     FI:Fire("FI_WATCH_CHANGED")
   end
 end

@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.22.5**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.23.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -545,7 +545,7 @@ it overflows). Each heading is a button with a +/- box: click folds or opens the
 key (`g.groupOf`) and scrolls the button into view. `g.used` = the list's full height) lists the terminal's pages and AuctionX's ("ax:<key>"). Grouped by task
 since 3.20.9 (2026-12-07, user's ask; the old groups were Market / Crafting / Shopping / Portfolio), most used first in each.
 Four groups:
-Market = Overview, Chart, Deals, Timed Trades (`ax:timed`), Arbitrage, Loot, Darkmoon, Lab;
+Market = Browse (`browse`, the default page since 3.23.0), Overview, Chart, Deals, Timed Trades (`ax:timed`), Loot, Darkmoon, Lab;
 Buy & Sell = Post from bags (`post`), Auctions, Cart (`ax:cart`), Raid Items (`ax:raid`), Gear Upgrades (terminal page `upgrades`),
 Disenchanting (terminal page `disenchanting`), Vendor (`ax:finds`);
 Crafting = Crafts, Craft Deals (`ax:deals`), Craft profit (terminal `craft`), Favorites, Skill Up, Writs, Crates;
@@ -787,11 +787,10 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
 - Added files: `Locale.lua` (stub: `FI.Tr(s)` returns `s`, `FI:Language()` "enUS"; upstream wraps all shown
   text in `FI.Tr`), `Log.lua` + `UI/Log.lua` (`FI:Log`, `/axt log`, ring buffer `db.diagLog`), `Gold.lua`
   (`FI.Gold`, gold per character for the whole account, `/axt gold`, minimap tooltip, Net Worth's fallback gold
-  for alts), `Arbitrage.lua` + `UI/Arbitrage.lua` (page `arbitrage`, `FI.ArbitrageTab`: faction AH <-> neutral
-  AH routes only), `Darkmoon.lua` + `UI/Darkmoon.lua` (page `darkmoon`, `FI.DarkmoonTab`), `Books.lua` +
+  for alts), `Darkmoon.lua` + `UI/Darkmoon.lua` (page `darkmoon`, `FI.DarkmoonTab`), `Books.lua` +
   `UI/Income.lua` (page `income`, `FI.Books`/`FI.IncomeTab`: Income/Trades/Players/Week, trade watchlist,
   target-frame dealings panel, `/axt income|report|player`), `UI/Heatmap.lua` (`FI.Heatmap`, Overview's
-  Table | Heat map). Sidebar: Arbitrage and Darkmoon after Timed Trades in Market, Income after Ledger in
+  Table | Heat map). Sidebar: Darkmoon after Loot in Market (the Arbitrage page that came with it was removed in 3.23.0 at the user's ask; `FI:OtherMarket` and Pack.lua's "other" pack stay, unused), Income after Ledger in
   Money (30 entries; the sidebar scrolls and folds since 3.20.9).
 - Packed history (History.lua): `it.hs` = `H.Pack(h)` (base 36, time as the gap from the previous point,
   "-" sign, "!" full number). `H.WatchPacked()` (Core ADDON_LOADED) sets a metatable so `it.h` unpacks on first
@@ -848,6 +847,7 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   AH calls). `/axt looter` in Core.lua. No Settings page: the overlay's Opts button prints the commands.
   Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
 - Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
+- 3.23.0: new Browse page (Market > Browse, the default page; see the Browse section); Arbitrage page removed.
 - 3.22.5: Skill Up undercounted crafts and leaned on yellow recipes: it priced each point at the bare mean
   1/p. Now picks with a one-sd risk margin and plans mean + 1 sd crafts per step.
 - 3.22.4: Skill Up was empty at low skill (starter recipes read as learned at their yellow level), and the
@@ -864,6 +864,25 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   `pendingIDs` (3rd value) and the page refreshes only for a waited-for id that loaded (rows whose name is
   still loading are waited for too). Upgrades ignores `success = false`. `W.SortRows` and `Find` break ties
   by name, then id, so equal rows keep their order.
+
+### Browse (Terminal/UI/Browse.lua, page `browse`, `FI.BrowseTab`, 3.23.0)
+The page the terminal opens on (`UI:Build` sets `UI.current = "browse"`; `UI:Show()` falls back to it; `/axt overview`
+still opens the Overview). Modelled on the game's own Browse Auctions window (user's ask 2026-12-18): category list
+on the left, search box and a favorites star on top, a table of every item listed in the latest scan of the shown
+market (`realm.items` with `qty > 0` and `min`). Columns: star, icon + Name, Level (required level from
+`GetItemInfo`, blank until the item loads), Available (`qty`), Market (`mkt`), Price (`min`, green when under 80%
+of Market). Sortable (`W.SortHeaders`, default Level ascending). Row click = `FI.UI:ShowItem(id)` (the Chart);
+shift-click links. Read-only: it sends no AH request.
+- `T:Data()` builds `{ all = rows, tree }` once per `realm.lastScan` + `FI.market` (cleared on `FI_SCAN_DONE`,
+  `FI_DATA_MERGED`, `FI_MARKET_CHANGED`); `T:Filter()` applies category, favorites and search and sorts.
+  Class/subclass/slot come from `GetItemInfoInstant` and are cached per id (`kinds`); level/quality per id
+  once loaded (`levels`).
+- Categories: keys `"c"`, `"c:s"`, `"c:s:INVTYPE_X"` (`T.Matches`), `nil` = All items, `"fav"` = Favorites.
+  Classes in `T.CLASS_ORDER` (Weapons, Armor, Containers, Consumables, Trade Goods, Projectile, Quiver,
+  Recipes, Reagent, Miscellaneous, Quest, Keys), subclasses by id, and under Armor kinds the slots (only when a
+  kind has 2+; robes count as Chest). Open headings in `T.open` (not saved).
+- Favorites = the terminal watchlist (`realm.watch`, `FI.Alerts`); the star calls `Watch/Unwatch(id, true)`
+  (`quiet`: no chat line). So a star here shows on the Chart page's watchlist and the Lab's watchlist basket.
 
 ### Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua, page `upgrades`, 3.14.0)
 AuctionX's own code (behaviour modelled on a gear-upgrade addon the player used; no code taken from it, its licence
