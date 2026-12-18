@@ -198,7 +198,8 @@ TooltipDataProcessor = {
     tipCallbacks[#tipCallbacks + 1] = fn
   end,
 }
-local function newRegion()
+local newRegion
+local function regionProto()
   local f = setmetatable({}, stubMeta)
   f.CreateTexture = function()
     return newRegion()
@@ -311,9 +312,8 @@ local function newRegion()
   end
   return f
 end
-function CreateFrame(kind, name, parent, template)
-  local f = newRegion()
-  f._name = name
+local function frameProto()
+  local f = {}
   f.events, f.scripts, f.shown = {}, {}, true
   f.RegisterEvent = function(s, e)
     s.events[e] = true
@@ -360,6 +360,44 @@ function CreateFrame(kind, name, parent, template)
   f.IsVisible = function(s)
     return s.shown and (not s._parent or true)
   end
+  return f
+end
+-- (one copy of every method, shared through metatables: a closure per method per frame
+-- made the window build itself look like tens of MB of garbage)
+local REGION, FRAME = {}, {}
+local regionMeta = {
+  __index = function(t, k)
+    local m = REGION[k]
+    if m ~= nil then
+      return m
+    end
+    return stubMeta.__index(t, k)
+  end,
+}
+local frameMeta = {
+  __index = function(t, k)
+    local m = FRAME[k]
+    if m ~= nil then
+      return m
+    end
+    return regionMeta.__index(t, k)
+  end,
+}
+newRegion = function()
+  return setmetatable({}, regionMeta)
+end
+for k, v in pairs(regionProto()) do
+  if type(v) == "function" then
+    REGION[k] = v
+  end
+end
+for k, v in pairs(frameProto()) do
+  if type(v) == "function" then
+    FRAME[k] = v
+  end
+end
+function CreateFrame(kind, name, parent, template)
+  local f = setmetatable({ _name = name, events = {}, scripts = {}, shown = true }, frameMeta)
   if name then
     _G[name] = f
   end

@@ -65,10 +65,14 @@ local function collect(sinceScan, realm)
     local ownCopy = scan.t and realm and realm.lastFull and (scan.kind == nil or scan.kind == "full")
       and math.abs(scan.t - realm.lastFull) < I.SAME_SCAN
     if scan.t and scan.t > (sinceScan or 0) and not ownCopy then
+      -- (3.23.0) the ladder is read in the worker, a slice at a time: decoding every
+      -- item of a stored full scan here was one long frame 6 s after login
       for id, s in pairs(scan.items or {}) do
-        local mn, q, md = AX.Stats(s)
-        local tiers = AX.Decode(s)
-        add(id, scan.t, I.PointPrice(mn, md, #tiers > 0 and tiers or nil), q)
+        if id and type(s) == "string" then
+          out[id] = out[id] or {}
+          local list = out[id]
+          list[#list + 1] = { scan.t, nil, 0, raw = s }
+        end
       end
     end
     if scan.t and scan.t > (sinceScan or 0) then newest = math.max(newest, scan.t) end
@@ -170,6 +174,13 @@ worker:SetScript("OnUpdate", function(self)
     n = n + 1
     local id = tonumber(I.ids[n])
     local pts = I.points[I.ids[n]]
+    for _, p in ipairs(pts) do
+      if p.raw then
+        local mn, q, md = AX.Stats(p.raw)
+        local tiers = AX.Decode(p.raw)
+        p[2], p[3], p.raw = I.PointPrice(mn, md, #tiers > 0 and tiers or nil), q or 0, nil
+      end
+    end
     table.sort(pts, function(a, b) return a[1] < b[1] end)
     local before = realm.items[id] and realm.items[id].shared
     local added = id and FI.History.Merge(realm, id, pts, { fine = true, source = "AuctionX" }) or 0
