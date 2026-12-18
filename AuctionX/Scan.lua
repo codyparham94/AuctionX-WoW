@@ -58,6 +58,7 @@ local function ReadReplicate(byUs)
   local id, i, ladders = readId, 0, {}
   local started = time()
   Status(("Reading full scan: 0 / %d"):format(n))
+  local finish
   local function slice()
     if id ~= readId then
       return
@@ -84,12 +85,38 @@ local function ReadReplicate(byUs)
         return
       end
     end
-    reading = false
-    local items, count = {}, 0
-    for itemId, l in pairs(ladders) do
-      items[itemId] = AX.Encode(l)
-      count = count + 1
+    -- (3.23.0) the ladders are written out in slices too: thousands of items in one
+    -- go was the longest frame of a full scan
+    local ids = {}
+    for itemId in pairs(ladders) do
+      ids[#ids + 1] = itemId
     end
+    local items, count, k = {}, 0, 0
+    local function encode()
+      if id ~= readId then
+        return
+      end
+      local e0 = debugprofilestop()
+      while k < #ids do
+        k = k + 1
+        local itemId = ids[k]
+        items[itemId] = AX.Encode(ladders[itemId])
+        count = count + 1
+        if k % 50 == 0 and debugprofilestop() - e0 > SLICE_MS then
+          C_Timer.After(0, encode)
+          return
+        end
+      end
+      C_Timer.After(0, function()
+        if id == readId then
+          finish(items, count)
+        end
+      end)
+    end
+    encode()
+  end
+  finish = function(items, count)
+    reading = false
     AX.StoreScan({ t = started, kind = "full", items = items, n = n, by = byUs and "AuctionX" or "other addon" })
     AX.LoadNames(items)
     Status(("Full scan done: %d auctions, %d items"):format(n, count))

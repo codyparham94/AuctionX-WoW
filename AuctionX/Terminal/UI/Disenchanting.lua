@@ -120,7 +120,7 @@ local function makeRow(parent)
     elseif button == "RightButton" then
       FI.UI:ShowItem(d.id)
     else
-      FI.DealsTab:FindOnAH(d.id)
+      FI:FindOnAH(d.id)
     end
   end)
   return r

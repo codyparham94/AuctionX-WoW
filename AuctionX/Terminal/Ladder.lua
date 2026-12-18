@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: the price ladder. The Chart tab's Market Depth, made tradable
 -- while the Auction House is open:
 --   live listings: every price level of the item, with yours marked, refreshed as you go
@@ -18,7 +18,9 @@ FI.Ladder = L
 
 L.LIVE = 120          -- seconds live listings count as current
 L.QUOTE_TIMEOUT = 20  -- a quote not confirmed by then is let go
-L.AUTO_EVERY = 30     -- seconds between automatic loads of one item's listings
+L.AUTO_EVERY = 5      -- seconds between automatic loads of the Chart item's listings (chartLive)
+L.RECORD_EVERY = 60   -- an automatic load goes into the item's history at most this often
+L.MORE_PAGES = 20     -- "more results" requests per load, so every listing shows
 L.MOVED = 1.02        -- a quote this much over what the ladder showed is flagged
 L.ANSWER = 3          -- seconds a request may go unanswered before the next load sends a new search
 L.SEARCH_WAIT = 10    -- seconds a non-commodity buy waits for its search results
@@ -28,6 +30,9 @@ L.order = nil         -- the purchase being priced or confirmed (see L:Buy)
 L.asked = {}          -- itemID -> GetTime() its listings were last asked for
 L.sent = {}           -- itemID -> GetTime() of a request the AH hasn't answered yet
 L.current = nil       -- the item the AH's last commodity results were for (what a refresh refreshes)
+L.auto = {}           -- itemID -> true while its last request was an automatic one
+L.recorded = {}       -- itemID -> GetTime() live listings last went into its history
+L.more = {}           -- itemID -> "more results" requests sent for its last load
 
 local function CA() return _G.C_AuctionHouse end
 
@@ -197,8 +202,54 @@ function L:Load(id, auto)
     local ok, key = pcall(ca.MakeItemKey, id)
     sent = ok and key ~= nil and pcall(ca.SendSearchQuery, key, {}, false) or false
   end
-  if sent then self.asked[id], self.sent[id] = now, now end
+  if sent then
+    self.asked[id], self.sent[id] = now, now
+    self.auto[id], self.more[id] = auto and true or nil, 0
+  end
   return sent
+end
+
+-- AuctionX 3.23.0: the Chart page keeps its item's listings live while it shows at the
+-- AH (the user's choice, 2026-12-18; off with /axt chartlive off): one load every
+-- AUTO_EVERY s at most, only when the AH isn't throttling, no full scan is running, no
+-- purchase is being priced or confirmed and the last request was answered.
+function L.AutoOn()
+  return FI.ahOpen and not (FI.settings and FI.settings.chartLive == false) and true or false
+end
+function L:AutoLoad(id)
+  if not (id and self.AutoOn()) or self.order then return false end
+  local S = FI.Scanner
+  if S and S.state and S.state ~= "idle" then return false end
+  return self:Load(id, true)
+end
+
+-- Every listing, not just the first page: the AH sends results in pages, so while it
+-- says it has more, ask for the next (part of the same load, MORE_PAGES at most).
+local function askMore(id, key)
+  local ca = CA()
+  if not ca then return false end
+  local hasFull = key and ca.HasFullItemSearchResults or not key and ca.HasFullCommoditySearchResults
+  local more = key and ca.RequestMoreItemSearchResults or not key and ca.RequestMoreCommoditySearchResults
+  if not (hasFull and more) then return false end
+  local ok, full = pcall(hasFull, key or id)
+  if not ok or full ~= false then return false end
+  local n = L.more[id] or 0
+  if n >= L.MORE_PAGES then return false end
+  if pcall(more, key or id) then
+    L.more[id] = n + 1
+    return true
+  end
+  return false
+end
+L.AskMore = askMore
+
+-- Should these live listings go into the item's history? A click's always do; an
+-- automatic load's at most every RECORD_EVERY s, so a minute of live refreshes is one
+-- point in the chart, not twelve.
+local function shouldRecord(id)
+  if not L.auto[id] then return true end
+  local last = L.recorded[id]
+  return not last or GetTime() - last >= L.RECORD_EVERY
 end
 
 
@@ -234,13 +285,17 @@ FI:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, id)
   if not id then return end
   L.current, L.sent[id] = id, nil
   local levels, listed, rows = L:Read(id)
+  local recorded = false
   if levels then
     L.live[id] = { t = GetTime(), levels = levels, listed = listed }
-    L.Record(id, levels, listed, rows)
+    -- (a partial page: ask for the rest; the full set is what's recorded)
+    if not askMore(id) and shouldRecord(id) and L.Record(id, levels, listed, rows) then
+      L.recorded[id], recorded = GetTime(), true
+    end
   else
     L.live[id] = { t = GetTime(), levels = {}, listed = 0 }
   end
-  FI:Fire("FI_LADDER", id)
+  FI:Fire("FI_LADDER", id, recorded)
 end)
 
 -- Non-commodity results (recipes, gear...): one row per auction. buyoutAmount is per
@@ -275,15 +330,18 @@ local function onItemResults(_, key)
   if not id then return end
   L.sent[id] = nil
   local levels, listed, rows, auctions = L:ReadItems(key)
+  local recorded = false
   if levels then
     L.live[id] = { t = GetTime(), levels = levels, listed = listed, auctions = auctions }
-    L.Record(id, levels, listed, rows, key)
+    if not askMore(id, key) and shouldRecord(id) and L.Record(id, levels, listed, rows, key) then
+      L.recorded[id], recorded = GetTime(), true
+    end
   else
     L.live[id] = { t = GetTime(), levels = {}, listed = 0, auctions = {} }
   end
   local o = L.order
   if o and o.item and o.id == id and o.state == "pricing" then planItem(o, auctions or {}, key) end
-  FI:Fire("FI_LADDER", id)
+  FI:Fire("FI_LADDER", id, recorded)
 end
 FI:On("ITEM_SEARCH_RESULTS_UPDATED", onItemResults)
 FI:On("ITEM_SEARCH_RESULTS_ADDED", onItemResults)
@@ -584,6 +642,9 @@ FI:On("FI_AH_CLOSED", function()
   wipe(L.live)
   wipe(L.asked)
   wipe(L.sent)
+  wipe(L.auto)
+  wipe(L.recorded)
+  wipe(L.more)
   FI:Fire("FI_LADDER", "closed")
 end)
 

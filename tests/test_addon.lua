@@ -239,10 +239,8 @@ for _, file in ipairs({
   "Panels.lua",
   "Crates.lua",
   "Writs.lua",
-  "Timed.lua",
   "Cart.lua",
   "Post.lua",
-  "Upgrades.lua",
 }) do
   local chunk = assert(loadfile(ADDON_DIR .. "/" .. file))
   chunk("AuctionX", AX)
@@ -842,13 +840,6 @@ local _, hs = AX.PriceHistory(2771, 7)
 eq(hs.low, 90, "history low")
 eq(hs.high, 110, "history high")
 
--- vendor flips: widgets listed under the 35c a vendor pays
-AX.latest[500] = { t = now, s = "20:3,40:5" }
-local flip = AX.VendorFlips()[1]
-eq(flip.id, 500, "flip item")
-eq(flip.n, 3, "flip units")
-eq(flip.profit, 3 * 35 - 60, "flip profit")
-
 -- skill-up: cheap recipe while it is likely to skill up, then the dearer one
 AX.RECIPES[998] =
   { name = "Plancraft", recipes = { [10] = { "Cheap", 500, 1, "2320:1", 10, 30 }, [11] = { "Dear", 500, 1, "2320:5", 40, 80 } } }
@@ -1089,10 +1080,10 @@ do
     AX.latest[id] = saved[id]
   end
 end
-eq(#AX.TAB_ORDER, 12, "tab order")
-eq(AX.TAB_ORDER[5], "writs", "Writs after Crates")
+eq(#AX.TAB_ORDER, 10, "tab order")
+eq(AX.TAB_ORDER[4], "writs", "Writs after Crates")
 eq(AX.TAB_ORDER[2], "raid", "Raid Items second")
-eq(AX.TAB_ORDER[3], "finds", "Vendor third")
+eq(AX.TAB_ORDER[3], "crates", "Crates third")
 
 -- every tab draws
 MOCK_SHOWN = true
@@ -1107,7 +1098,7 @@ AX.SkillPlan = function()
 end -- draw the expanded steps
 AX.OpenTab("skillup")
 AX.SkillPlan = realPlan
-for _, key in ipairs({ "cart", "inventory", "finds", "skillup", "raid", "gold", "crates", "writs", "timed", "crafts" }) do
+for _, key in ipairs({ "cart", "inventory", "skillup", "raid", "gold", "crates", "writs", "crafts" }) do
   AX.OpenTab(key)
 end
 -- Favorites lists starred crafts of every profession; Craft Deals is always all
@@ -1977,121 +1968,9 @@ do
   eq(AX.Money(-1234567), "-123g 45s 67c", "negative gold")
   eq(AX.Money(10203), "1g 02s 03c", "positive unchanged")
 
-  -- Timed Trades: windows from listings by hour, an item cheap at 7-11 AM and dear at
-  -- 7-11 PM on 5 days in a row is listed; flat, thin and one-off items are not
-  do
-    local TT = AX.Timed
-    TT.Reset()
-    local now0 = 1796313600
-    local off = TT.Offset(now0)
-    local base = math.floor((now0 + off) / 86400) * 86400 - 5 * 86400 - off -- local midnight, 5 days back
-    local now = base + 5 * 86400 + 12 * 3600
-    local B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
-    local function b36(n)
-      local out = ""
-      repeat
-        local r = n % 36
-        out = B36:sub(r + 1, r + 1) .. out
-        n = math.floor(n / 36)
-      until n == 0
-      return out
-    end
-    local s = math.floor(base / 3600)
-    local function hod(h) -- local hour of day of UTC hour index h
-      return math.floor((h * 3600 + off) / 3600) % 24
-    end
-    local auctions, series = {}, { [2589] = {}, [2592] = {}, [2770] = {}, [2771] = {} }
-    for h = s, s + 5 * 24 - 1 do
-      local l = hod(h)
-      local am, pm = l >= 7 and l < 11, l >= 19 and l < 23
-      auctions[#auctions + 1] = b36(50000 + (pm and 20000 or 0) - (am and 5000 or 0))
-      local day = math.floor((h - s) / 24)
-      local function add(id, p, q)
-        local list = series[id]
-        list[#list + 1] = ("%s,%s,%s"):format(b36(#list == 0 and h - s or 1), b36(p), b36(q))
-      end
-      add(2589, am and 1000 or pm and 1500 or 1200, 50) -- the pattern every day
-      add(2592, 1000, 50) -- flat
-      add(2770, am and 1000 or pm and 1500 or 1200, 1) -- the pattern, but one unit listed
-      add(2771, (pm and day == 0) and 1500 or 1000, 50) -- one evening only
-    end
-    local items = {}
-    for id, list in pairs(series) do
-      items[id] = table.concat(list, ";")
-    end
-    AuctionX_History = { t = 7, timed = { [AX.HouseKey()] = { s = s, a = table.concat(auctions, ","), i = items } }, houses = {} }
-    local rows, info = TT.Rows(now)
-    eq(info.buy, 7, "buy window from the quietest listings: 7 AM")
-    eq(info.sell, 19, "sell window from the busiest: 7 PM")
-    eq(info.auto, true, "windows from data")
-    eq(info.source, "db", "shared database's hourly prices")
-    eq(info.days, 5, "five days with both windows")
-    eq(#rows, 1, "only the item with the daily pattern")
-    local r = rows[1]
-    eq(r.id, 2589, "the daily flip")
-    eq(r.buy, 1000, "morning price")
-    eq(r.sell, 1500, "evening price")
-    eq(r.heldN, 5, "held all 5 days")
-    eq(math.floor(r.profit + 0.5), math.floor(1500 * 0.95 - 1000 - r.dep + 0.5), "profit after cut and deposit")
-    -- the deposit comes back with a sale: only the relists' lost deposits cost anything
-    local sp = AX.SellPrice(2589) or 0
-    eq(r.dep, AX.LostDeposits(sp * AX.DepositRate(), AX.TSM("dbregionsalerate", 2589)), "deposit cost = lost deposits only")
-    eq(r.perDay, 12, "a quarter of the morning listing (no sales known)")
-    eq(TT.WindowText(7), "7-11 AM", "window label")
-    eq(TT.WindowText(22), "10 PM-2 AM", "window over midnight")
-    -- too few listing counts: the default windows
-    local b, se, auto = TT.Windows({ [s] = 1 }, off)
-    eq(b .. "/" .. se .. "/" .. tostring(auto), "7/19/false", "defaults without data")
-    -- the page draws its rows and tooltip
-    local def
-    for _, d in ipairs(AX.PANELS) do
-      if d.key == "timed" then
-        def = d
-      end
-    end
-    local page = def.create(CreateFrame("Frame"), -76)
-    def.refresh(page)
-    local row = page.tbl.rows[1]
-    eq(row.e and row.e.id, 2589, "first row drawn")
-    local realTip = GameTooltip
-    local lines = 0
-    GameTooltip = setmetatable({}, {
-      __index = function(_, k)
-        return function()
-          if k == "AddDoubleLine" then
-            lines = lines + 1
-          end
-        end
-      end,
-    })
-    row.scripts.OnEnter(row) -- the tooltip with the day-by-day prices
-    GameTooltip = realTip
-    eq(lines, 5, "one tooltip line per day")
-    -- only one day of data so far: early picks from that day instead of an empty page
-    local early = { items = {} }
-    for h = s + 4 * 24, s + 5 * 24 - 1 do
-      local l = hod(h)
-      local am, pm = l >= 7 and l < 11, l >= 19 and l < 23
-      local t = h * 3600 + 1800
-      for id, p in pairs({ [2589] = am and 1000 or pm and 1500 or 1200, [2592] = 1000 }) do
-        early.items[id] = early.items[id] or {}
-        table.insert(early.items[id], { t, p, 50 })
-      end
-    end
-    local erows, einfo = TT.Analyze(early, now)
-    eq(einfo.days, 1, "one day with both windows")
-    eq(einfo.need, 1, "early: one good day is enough")
-    eq(#erows, 1, "early pick listed")
-    eq(erows[1].id, 2589, "the item that rose that evening")
-    eq(info.need, 2, "with 5 days the usual 2+ days")
-    AuctionX_History = nil
-    TT.Reset()
-  end
-  -- expiries aren't sales; a jump in price needs two scans; resets' expected profit
+  -- expiries aren't sales; a jump in price needs two scans
   eq(T.History.Expired(10, 0, 1800), 10, "under 30 min left, 30 min later: all expired")
   eq(T.History.Expired(0, 8, 1800), 0, "30 min to 2 h left, 30 min later: none yet")
-  eq(T.Resets.Expected(10, 100, 20, 0.95, 2, 1), 70, "what sells in 7 days, less lost deposits")
-  eq(T.Resets.Expected(10, 100, 20, 0.95, nil, 1), nil, "no sales seen: no estimate")
   -- Chart Buy: n at the cheapest listings, others' only
   local lv = { { price = 10, qty = 5, own = 2 }, { price = 12, qty = 4, own = 0 }, { price = 20, qty = 50, own = 0 } }
   local q, cost, top = T.Ladder.ForQty(lv, 6)
@@ -2204,6 +2083,71 @@ do
       eq(#itl.h, n, "partial results not recorded")
       CA.HasFullCommoditySearchResults = wasFull
       realm.items[8831] = nil
+    end
+    -- 3.23.0: the Chart keeps its item live (automatic loads every AUTO_EVERY s), asks for
+    -- every page of listings, and an automatic load goes into history once a RECORD_EVERY
+    do
+      local realm = T:Market("home")
+      wipe(L.sent)
+      wipe(L.asked)
+      wipe(L.recorded)
+      L.order = nil
+      T.Scanner.state = "idle"
+      commodity[8831] = { { unitPrice = 5000, quantity = 10, numOwnerItems = 0 } }
+      calls.search = nil
+      eq(L:AutoLoad(8831), true, "an automatic load is sent")
+      eq(L.auto[8831], true, "marked automatic")
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      local n = #realm.items[8831].h
+      eq(L:AutoLoad(8831), false, "not again inside AUTO_EVERY")
+      advance(L.AUTO_EVERY + 1)
+      eq(L:AutoLoad(8831), true, "again after AUTO_EVERY")
+      commodity[8831] = { { unitPrice = 4900, quantity = 12, numOwnerItems = 0 } }
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#realm.items[8831].h, n, "automatic load inside RECORD_EVERY: not a new history point")
+      eq(L:Live(8831).levels[1].price, 4900, "but the live ladder has it")
+      advance(L.RECORD_EVERY)
+      L:AutoLoad(8831)
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(#realm.items[8831].h, n + 4, "after RECORD_EVERY: recorded")
+      -- not while a purchase waits, a full scan runs or the setting is off
+      advance(L.AUTO_EVERY + 1)
+      L.order = { id = 8831, state = "ready" }
+      eq(L:AutoLoad(8831), false, "not during a purchase")
+      L.order = nil
+      T.Scanner.state = "waiting"
+      eq(L:AutoLoad(8831), false, "not during a full scan")
+      T.Scanner.state = "idle"
+      T.settings.chartLive = false
+      eq(L:AutoLoad(8831), false, "off with /axt chartlive off")
+      T.settings.chartLive = nil
+      eq(L:AutoLoad(8831), true, "on by default")
+      -- a partial page: the rest is asked for (same load), and the full set is recorded
+      local more, full = 0, false
+      local wasFull, wasMore = CA.HasFullCommoditySearchResults, CA.RequestMoreCommoditySearchResults
+      CA.HasFullCommoditySearchResults = function()
+        return full
+      end
+      CA.RequestMoreCommoditySearchResults = function()
+        more = more + 1
+      end
+      L.auto[8831] = nil
+      advance(60)
+      n = #realm.items[8831].h
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(more, 1, "partial results: the next page asked for")
+      eq(#realm.items[8831].h, n, "partial: not recorded yet")
+      full = true
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(more, 1, "full: no more pages")
+      eq(#realm.items[8831].h, n + 4, "full set recorded")
+      full = false
+      L.more[8831] = L.MORE_PAGES
+      fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8831)
+      eq(more, 1, "MORE_PAGES at most per load")
+      CA.HasFullCommoditySearchResults, CA.RequestMoreCommoditySearchResults = wasFull, wasMore
+      realm.items[8831] = nil
+      L.auto[8831] = nil
     end
     commodity[8831] = nil
     wipe(L.live)
@@ -2438,23 +2382,71 @@ do
   end
   eq(#errs, 0, "no page fails to build")
   for _, key in ipairs({
+    "browse",
     "overview",
     "chart",
-    "deals",
-    "lab",
     "loot",
     "pnl",
     "craft",
     "auctions",
     "ax",
     "post",
-    "upgrades",
     "disenchanting",
     "ledger",
   }) do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
   end
   eq(UI.tabs.chart, AX.Terminal.ChartTab.frame, "the Chart page is its own frame")
+  -- 3.23.0: Market Depth lists every level (it scrolls), and the header shows the live price
+  do
+    local T = AX.Terminal
+    local CT, L = T.ChartTab, T.Ladder
+    local wasOpen, wasID = T.ahOpen, CT.itemID
+    T.ahOpen = true
+    CT.itemID = 8831
+    local levels = {}
+    for i = 1, 30 do
+      levels[i] = { price = 1000 + i, qty = i == 3 and 500 or 10, own = 0 }
+    end
+    L.live[8831] = { t = GetTime(), levels = levels, listed = 790 }
+    CT.frame.depthList.GetHeight = function()
+      return 240
+    end
+    CT.frame.depthList.Refresh = function() end -- (mock rows can't be drawn)
+    local priceText
+    local realPrice = CT.frame.price
+    CT.frame.price = {
+      SetText = function(_, t)
+        priceText = t
+      end,
+    }
+    CT:DrawDepth(T:Item(8831))
+    eq(#CT.ladder, 30, "every live level on the ladder")
+    eq(CT.frame.depthList.count, 30, "the depth list holds all 30")
+    eq(CT.depthCum[30], 790, "running total over every level")
+    eq(CT.depthWall, 3, "the wall")
+    eq(priceText ~= nil and priceText:find("10g") == nil and priceText ~= "", true, "header shows the live cheapest")
+    CT.frame.depthList:ScrollTo(100)
+    eq(CT.frame.depthList.offset, 30 - CT.frame.depthList.visible, "scrolls to the last level")
+    local row = { SetText = function() end }
+    local texts = {}
+    local function fs()
+      return {
+        SetText = function(_, t)
+          texts[#texts + 1] = t
+        end,
+        SetTextColor = function() end,
+      }
+    end
+    row.price, row.qty, row.cum = fs(), fs(), fs()
+    row.bar = { SetWidth = function() end, SetColorTexture = function() end }
+    row.mine = { SetShown = function() end }
+    CT:FillDepthRow(row, 30)
+    eq(row.index, 30, "row 30 fills (no cut-off at 10)")
+    CT.frame.price = realPrice
+    L.live[8831] = nil
+    T.ahOpen, CT.itemID = wasOpen, wasID
+  end
   -- the Chart's fallback: the item's own scans since midnight, as an estimate
   do
     local T = AX.Terminal
@@ -2539,208 +2531,6 @@ do
     end
   end
 end
--- Gear Upgrades (Upgrades.lua + Terminal/UI/Upgrades.lua)
-do
-  local UP = AX.Upgrades
-  local T = AX.Terminal
-  -- stats as the game reports them
-  local stats = {
-    ["item:100"] = { ITEM_MOD_STRENGTH_SHORT = 10, RESISTANCE0_NAME = 100 }, -- worn helm
-    ["item:101"] = { ITEM_MOD_STRENGTH_SHORT = 15, RESISTANCE0_NAME = 120 }, -- better helm
-    ["item:102"] = { ITEM_MOD_STRENGTH_SHORT = 30 }, -- big helm, level 40
-    ["item:103"] = { ITEM_MOD_STAMINA_SHORT = 25, RESISTANCE0_NAME = 300 }, -- tank helm
-    ["item:200:0:0:0:0:0:5"] = { ITEM_MOD_AGILITY_SHORT = 8 }, -- ring "of the Monkey"
-    ["item:200:0:0:0:0:0:6"] = { ITEM_MOD_INTELLECT_SHORT = 8 }, -- ring "of the Owl"
-    ["item:300"] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 20, ITEM_MOD_STRENGTH_SHORT = 5 }, -- two-hander
-    ["item:301"] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 }, -- worn sword
-    ["item:400"] = { ITEM_MOD_CRIT_RATING_SHORT = 14, ITEM_MOD_CRIT_MELEE_RATING_SHORT = 14 }, -- 1% crit, reported twice
-  }
-  GetItemStats = function(link)
-    return stats[link:match("item:[%-%d:]+")]
-  end
-  local items = {
-    [100] = { "Worn Helm", 2, 1, "INVTYPE_HEAD", 4, 4 },
-    [101] = { "Better Helm", 2, 25, "INVTYPE_HEAD", 4, 4 },
-    [102] = { "Big Helm", 3, 40, "INVTYPE_HEAD", 4, 4 },
-    [103] = { "Tank Helm", 2, 28, "INVTYPE_HEAD", 4, 4 },
-    [104] = { "Robe of Wisdom", 2, 20, "INVTYPE_HEAD", 4, 7 }, -- a libram: not for warriors
-    [200] = { "Ring", 2, 20, "INVTYPE_FINGER", 4, 0 },
-    [300] = { "Great Axe", 2, 25, "INVTYPE_2HWEAPON", 2, 1 },
-    [301] = { "Short Sword", 1, 10, "INVTYPE_WEAPON", 2, 7 },
-  }
-  local realInstant, realInfo = C_Item.GetItemInfoInstant, C_Item.GetItemInfo
-  C_Item.GetItemInfoInstant = function(id)
-    local i = items[id]
-    if i then
-      return id, nil, nil, i[4], 1, i[5], i[6]
-    end
-  end
-  C_Item.GetItemInfo = function(id)
-    local i = items[tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))]
-    if i then
-      return i[1], "|Hitem:" .. id .. "|h[" .. i[1] .. "]|h", i[2], 30, i[3]
-    end
-  end
-  local worn = { [1] = "item:100", [16] = "item:301" }
-  GetInventoryItemLink = function(_, slot)
-    return worn[slot]
-  end
-  UP.ClearCache()
-  eq(UP.NormaliseStats(stats["item:400"]).CRIT_RATING, 14, "crit reported twice counts once")
-  eq(UP.Score({ STRENGTH = 10, ARMOR = 100 }, "Arms", "head"), 10 + 1, "Arms score: strength + a little armor")
-  eq(UP.Score({ DPS = 10 }, "Fury", "offhand"), 25, "Fury off hand: half the DPS weight")
-  eq(UP.WeaponLocs("Arms", "offhand", 30), nil, "Arms: no off hand")
-  eq(UP.WeaponLocs("Fury", "offhand", 19) == nil and UP.WeaponLocs("Fury", "offhand", 20) ~= nil, true, "Fury dual wields from 20")
-  local realm = {
-    lastScan = now,
-    items = {
-      [101] = { qty = 1, min = 20000, seen = now },
-      [102] = { qty = 1, min = 30000, seen = now },
-      [103] = { qty = 2, min = 15000, seen = now },
-      [104] = { qty = 1, min = 100, seen = now },
-      [200] = { qty = 3, min = 5000, seen = now },
-      [300] = { qty = 1, min = 900000, seen = now },
-      [999] = { qty = 5, min = 10, seen = now }, -- not gear
-    },
-    sfx = { [200] = { [5] = { qty = 1, min = 8000, n = "Ring of the Monkey" }, [6] = { qty = 2, min = 5000, n = "Ring of the Owl" } } },
-  }
-  local cands = UP.Candidates(realm)
-  eq(#cands, 6, "gear only, one per suffix, libram left out")
-  local res = UP.Evaluate(cands, { spec = "Arms", level = 30, max = 500000 })
-  local head = res.slots.head
-  eq(head.best.c.id, 101, "Arms head: the better helm")
-  eq(head.nextLevel, 40, "the big helm comes at 40")
-  eq(math.floor(head.best.pct * 100 + 0.5), 47, "+47% over the worn helm (16.2 vs 11)")
-  eq(res.slots.rings.best.c.name, "Ring of the Monkey", "rings: agility suffix, not intellect")
-  eq(res.slots.rings.best.pct, nil, "empty ring slot: new")
-  eq(res.slots.mainhand.over.c.id, 300, "two-hander over the max price")
-  eq(res.slots.mainhand.best, nil, "no main hand within the max")
-  eq(res.slots.offhand.unused, true, "Arms: off hand unused")
-  eq(res.count, 2, "two slots with an upgrade")
-  eq(res.total, 20000 + 8000, "their total")
-  local tank = UP.Evaluate(cands, { spec = "Protection", level = 30, max = 500000 })
-  eq(tank.slots.head.best.c.id, 103, "Protection head: the stamina/armor helm")
-  local rich = UP.Evaluate(cands, { spec = "Arms", level = 30, max = 1000000, rich = true })
-  eq(rich.slots.mainhand.best.c.id, 300, "Rich mode: the two-hander within a bigger max")
-  -- the page builds and draws (frames whose size getters answer numbers)
-  do
-    local realIndex = frameMeta.__index
-    frameMeta.__index = function(t, k)
-      if k:match("^%l") then
-        return nil -- a field the page never set
-      elseif k:match("^Get.*Width$") or k:match("^Get.*Height$") or k == "GetFrameLevel" then
-        return function()
-          return 0
-        end
-      elseif k == "GetText" then
-        return function()
-          return ""
-        end
-      elseif k == "HasFocus" or k == "IsMouseOver" or k == "GetChecked" then
-        return function()
-          return false
-        end
-      elseif k == "IsEnabled" then
-        return function()
-          return true
-        end
-      end
-      return realIndex(t, k)
-    end
-    local realRealm = T.Realm
-    T.Realm = function()
-      return realm
-    end
-    MOCK_SHOWN = true
-    local okB, errB = pcall(function()
-      local page = T.UpgradesTab:Build(CreateFrame("Frame"))
-      eq(page ~= nil, true, "page frame")
-      T.UpgradesTab:Refresh()
-      T.UpgradesTab.slot = "rings"
-      T.UpgradesTab:DrawOptions()
-      T.UpgradesTab:DrawBuy({ phase = "ready", cand = cands[1], plan = { price = 100, link = "x", moved = true } })
-    end)
-    MOCK_SHOWN = nil
-    frameMeta.__index = realIndex
-    T.Realm = realRealm
-    eq(okB, true, "Gear Upgrades page builds and draws: " .. tostring(errB))
-    eq(T.UpgradesTab.res and T.UpgradesTab.res.slots.head.best.c.id, 101, "page shows the helm")
-    eq(#T.UpgradesTab.opts, 1, "ring options listed")
-    UP.onBuy = nil
-  end
-  -- the page's data, from the terminal's market
-  eq(type(T.UpgradesTab), "table", "Gear Upgrades page module")
-  local pageRealm = T.Realm
-  T.Realm = function()
-    return realm
-  end
-  local run = UP.Run({ spec = UP.Spec(), level = 30, max = UP.Settings().max })
-  eq(UP.Spec(), "Arms", "no talents: Arms")
-  eq(UP.Settings().max, 500000, "max price 50g by default")
-  eq(run.lastScan, now, "last scan time")
-  eq(run.slots.head.best.c.id, 101, "page data: the helm")
-  UP.SetSpec("Fury")
-  eq(UP.Spec(), "Fury", "spec saved per character")
-  UP.Settings().spec = {}
-  -- buying: search, read results (matching suffix only), confirm
-  AuctionHouseFrame = AuctionHouseFrame or {}
-  local realAHShown = AuctionHouseFrame.IsShown
-  AuctionHouseFrame.IsShown = function()
-    return true
-  end
-  local sent, bid = nil, nil
-  local realCA = {}
-  for _, k in ipairs({
-    "SendSearchQuery",
-    "MakeItemKey",
-    "GetNumItemSearchResults",
-    "GetItemSearchResultInfo",
-    "PlaceBid",
-    "IsThrottledMessageSystemReady",
-  }) do
-    realCA[k] = C_AuctionHouse[k]
-  end
-  C_AuctionHouse.IsThrottledMessageSystemReady = function()
-    return true
-  end
-  C_AuctionHouse.MakeItemKey = function(id)
-    return { itemID = id }
-  end
-  C_AuctionHouse.SendSearchQuery = function(key)
-    sent = key.itemID
-  end
-  C_AuctionHouse.GetNumItemSearchResults = function()
-    return 2
-  end
-  C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
-    if i == 1 then
-      return { auctionID = 11, buyoutAmount = 4000, itemLink = "|Hitem:200:0:0:0:0:0:6:0|h[Ring of the Owl]|h" }
-    end
-    return { auctionID = 12, buyoutAmount = 8500, itemLink = "|Hitem:200:0:0:0:0:0:5:0|h[Ring of the Monkey]|h" }
-  end
-  C_AuctionHouse.PlaceBid = function(id, amount)
-    bid = { id, amount }
-  end
-  local monkey = res.slots.rings.best.c
-  eq(UP.StartBuy(monkey), true, "first click searches")
-  eq(sent, 200, "searched the ring")
-  eq(bid, nil, "nothing bought on the first click")
-  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
-  eq(UP.buy.phase, "ready", "results read")
-  eq(UP.buy.plan.auctionID, 12, "the Monkey listing, not the cheaper Owl")
-  eq(UP.Confirm(), true, "second click buys")
-  eq(bid[1] == 12 and bid[2] == 8500, true, "bid at its buyout")
-  fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
-  eq(UP.buy.phase, nil, "done")
-  eq(UP.bought[monkey.link], true, "bought ring left out until the next scan")
-  for k, v in pairs(realCA) do
-    C_AuctionHouse[k] = v
-  end
-  AuctionHouseFrame.IsShown = realAHShown
-  C_Item.GetItemInfoInstant, C_Item.GetItemInfo = realInstant, realInfo
-  GetItemStats, GetInventoryItemLink = nil, nil
-  T.Realm = pageRealm
-end
 
 -- Terminal updates (2026-12-04): order-book sales, bait warning, deal categories, value price
 do
@@ -2753,8 +2543,6 @@ do
   eq(H.BoughtFromDepth(nil, 100, { 10000, 70 }, 70), nil, "no book: unknown")
   eq(type(T.Sell.Bait), "function", "bait check exists")
   eq(T.Sell.Bait(nil, 100), false, "no item: no bait")
-  eq(type(T.Deals.CategoryName), "function", "deal categories exist")
-  eq(T.Deals:CategoryOrder("7:9") < T.Deals:CategoryOrder("4"), true, "herbs listed before armor")
   eq(type(T.ValuePrice), "function", "value price exists")
   eq(type(T.Ledger.Reconcile), "function", "P&L check exists")
   eq(T.UI.tabs.worth ~= nil, true, "Net Worth page built")
@@ -3297,10 +3085,12 @@ end
 do
   local T = AX.Terminal
   local UI = T.UI
-  for _, k in ipairs({ "arbitrage", "darkmoon", "income" }) do
+  for _, k in ipairs({ "browse", "darkmoon", "income" }) do
     eq(UI.sidebar.buttons[k] ~= nil, true, k .. " in the sidebar")
   end
-  eq(UI.tabs.arbitrage ~= nil and UI.tabs.arbitrage == T.ArbitrageTab.frame, true, "Arbitrage page built")
+  eq(UI.tabs.browse ~= nil and UI.tabs.browse == T.BrowseTab.frame, true, "Browse page built")
+  eq(UI.tabs.arbitrage, nil, "Arbitrage page removed (2026-12-18)")
+  eq(UI.sidebar.buttons.arbitrage, nil, "and its sidebar entry")
   eq(UI.tabs.darkmoon ~= nil and UI.tabs.darkmoon == T.DarkmoonTab.frame, true, "Darkmoon page built")
   eq(UI.tabs.income ~= nil and UI.tabs.income == T.IncomeTab.frame, true, "Income page built")
   eq(T.Tr("Deals"), "Deals", "English text passes through")
@@ -3406,6 +3196,109 @@ do
   eq(waiting.cache.pendingIDs[555], nil, "and is no longer waited for")
   DT.frame, DT.Refresh, DT.cache = frame, refresh, cache
 end
+-- Browse page (2026-12-18): the default page; categories, favorites, search, sort
+do
+  local T = AX.Terminal
+  local B = T.BrowseTab
+  eq(T.UI.current ~= nil, true, "window has a current page")
+  local home = T:Realm()
+  local savedInstant, savedInfo = T.GetItemInfoInstant, T.GetItemInfo
+  local kinds = {
+    [990201] = { 4, 1, "INVTYPE_CHEST", "Zz Cloth Vest", 12 },
+    [990202] = { 4, 1, "INVTYPE_ROBE", "Zz Cloth Robe", 20 },
+    [990203] = { 4, 2, "INVTYPE_HAND", "Zz Leather Gloves", 8 },
+    [990204] = { 7, 5, "", "Zz Linen Cloth", 0 },
+    [990206] = { 4, 1, "INVTYPE_FEET", "Zz Cloth Boots", 30 },
+  }
+  T.GetItemInfoInstant = function(id)
+    local k = kinds[id]
+    if not k then
+      return savedInstant(id)
+    end
+    return id, nil, nil, k[3], 134400, k[1], k[2]
+  end
+  T.GetItemInfo = function(id)
+    local k = kinds[id]
+    if not k then
+      return savedInfo(id)
+    end
+    return k[4], "|Hitem:" .. id .. "|h[" .. k[4] .. "]|h", 1, 10, k[5]
+  end
+  local saved = {}
+  for id in pairs(kinds) do
+    saved[id] = home.items[id]
+  end
+  home.items[990201] = { min = 500, mkt = 700, qty = 3 }
+  home.items[990202] = { min = 900, mkt = 800, qty = 1 }
+  home.items[990203] = { min = 300, qty = 2 }
+  home.items[990204] = { min = 20, qty = 200 }
+  home.items[990205] = { mkt = 50, qty = 0 } -- not listed: not shown
+  home.items[990206] = { min = 5000, qty = 1 }
+  local lastScan = home.lastScan
+  home.lastScan = (lastScan or 0) + 1
+  B.cache = nil
+  local function ids(rows)
+    local out = {}
+    for _, d in ipairs(rows) do
+      if kinds[d.id] then
+        out[#out + 1] = d.id
+      end
+    end
+    return table.concat(out, ",")
+  end
+  B.search = "zz "
+  B.category = nil
+  B.sortState.sort, B.sortState.dir = "price", 1
+  eq(ids(B:Filter()), "990204,990203,990201,990202,990206", "every listed item, cheapest first")
+  B.category = "4"
+  eq(ids(B:Filter()), "990203,990201,990202,990206", "Armor")
+  B.category = "4:1"
+  eq(ids(B:Filter()), "990201,990202,990206", "Armor > Cloth")
+  B.category = "4:1:INVTYPE_CHEST"
+  eq(ids(B:Filter()), "990201,990202", "Cloth > Chest takes robes too")
+  B.category = nil
+  B.sortState.sort, B.sortState.dir = "level", 1
+  eq(ids(B:Filter()), "990204,990203,990201,990202,990206", "by level")
+  B.search = "gloves"
+  eq(ids(B:Filter()), "990203", "search by name")
+  B.search = ""
+  -- the category list: Armor opens to its kinds, Cloth to its slots
+  B.open = { ["4"] = true, ["4:1"] = true }
+  local labels = {}
+  for _, n in ipairs(B:Nodes()) do
+    labels[n.key or "all"] = n.depth
+  end
+  eq(labels.all, 0, "All items on top")
+  eq(labels.fav, 0, "Favorites")
+  eq(labels["4:1"], 1, "Armor > Cloth")
+  eq(labels["4:1:INVTYPE_CHEST"], 2, "Cloth > Chest")
+  eq(labels["4:2:INVTYPE_HAND"], nil, "a kind with one slot isn't split")
+  B.open = {}
+  -- favorites: the star, no chat line
+  local chatLines, realAdd = 0, DEFAULT_CHAT_FRAME.AddMessage
+  DEFAULT_CHAT_FRAME.AddMessage = function()
+    chatLines = chatLines + 1
+  end
+  local wasWatch = home.watch[990203]
+  B:ToggleFavorite(990203)
+  eq(T.Alerts:IsWatched(990203), true, "starred")
+  DEFAULT_CHAT_FRAME.AddMessage = realAdd
+  eq(chatLines, 0, "quietly")
+  B.category = "fav"
+  B.search = "zz "
+  eq(ids(B:Filter()), "990203", "favorites only")
+  B:ToggleFavorite(990203)
+  eq(T.Alerts:IsWatched(990203), false, "unstarred")
+  home.watch[990203] = wasWatch
+  B.category, B.search = nil, ""
+  for id in pairs(kinds) do
+    home.items[id] = saved[id]
+  end
+  home.items[990205] = nil
+  home.lastScan = lastScan
+  B.cache = nil
+  T.GetItemInfoInstant, T.GetItemInfo = savedInstant, savedInfo
+end
 print("all addon tests passed")
 
 -- Sidebar grouped by task (2026-12-07): Market, Buy & Sell, Crafting, Money; no page lost
@@ -3420,7 +3313,8 @@ do
     end
   end
   eq(table.concat(heads, ","), "Market,Buy & Sell,Crafting,Money", "sidebar groups")
-  eq(n, 30, "all 30 pages still listed")
+  eq(n, 25, "all 25 pages still listed")
+  eq(UI.GROUPS[1][2][1][1], "browse", "Browse heads Market")
   eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
   eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")
 
@@ -3435,4 +3329,142 @@ do
   eq(side.used, full, "and the list is back to its full height")
   side:ScrollTo(-50)
   eq(side.offset, 0, "the list never scrolls above its top")
+end
+
+-- 3.23.0: H.BadFlags (memoized, quick outlier check, kept across appends) answers exactly
+-- what H.Spike or H.Outlier says of every point
+do
+  local H = AX.Terminal.History
+  local seed = 7
+  local function rnd(n)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n
+  end
+  local function naive(h)
+    local out = {}
+    for i = 1, #h - 3, 4 do
+      out[#out + 1] = (H.Spike(h, i) or H.Outlier(h, i)) and "1" or "0"
+    end
+    return table.concat(out)
+  end
+  for round = 1, 40 do
+    local h, t, base = {}, 1700000000, 100 + rnd(5000)
+    local function add()
+      t = t + 600 + rnd(4 * 3600) + (rnd(10) == 0 and 3 * 86400 or 0)
+      local p = base
+      local r = rnd(20)
+      if r == 0 then
+        p = base * (4 + rnd(6))
+      elseif r == 1 then
+        p = math.floor(base / (4 + rnd(6))) + 1
+      elseif r == 2 then
+        p = 0
+      elseif r == 3 then
+        p = base * 3
+      else
+        p = base + rnd(base) - math.floor(base / 2)
+      end
+      h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = t, p, rnd(8), 0
+    end
+    for _ = 1, 10 + rnd(60) do
+      add()
+    end
+    eq(H.BadFlags(h), naive(h), "bad flags, round " .. round)
+    -- added to (as a scan does): only the tail is worked out again, same answers
+    for _ = 1, 1 + rnd(4) do
+      add()
+    end
+    eq(H.BadFlags(h), naive(h), "bad flags after appending, round " .. round)
+    for i = 1, #h - 3, 4 do
+      eq(H.Bad(h, i), H.Spike(h, i) or H.Outlier(h, i), "H.Bad point " .. i)
+    end
+    -- changed in place: H.Changed makes it start over
+    h[2] = h[2] * 50
+    H.Changed(h)
+    eq(H.BadFlags(h), naive(h), "bad flags after a change, round " .. round)
+  end
+end
+print("bad flags tests passed")
+
+-- 3.23.0: the quicker base-36 writer and the 4-at-a-time reader give back what was saved
+do
+  local H = AX.Terminal.History
+  local DIG = "0123456789abcdefghijklmnopqrstuvwxyz"
+  local function slow(v)
+    if v ~= math.floor(v) or v >= 2 ^ 52 or v <= -2 ^ 52 then
+      return "!" .. ("%.17g"):format(v)
+    end
+    if v == 0 then
+      return "0"
+    end
+    local neg, out = v < 0, ""
+    if neg then
+      v = -v
+    end
+    while v > 0 do
+      local d = v % 36
+      out = DIG:sub(d + 1, d + 1) .. out
+      v = (v - d) / 36
+    end
+    return neg and ("-" .. out) or out
+  end
+  for _, v in ipairs({
+    0,
+    1,
+    35,
+    36,
+    37,
+    1295,
+    1296,
+    1297,
+    46655,
+    46656,
+    1679615,
+    1679616,
+    1797158087,
+    99999999999,
+    -1,
+    -36,
+    -1296,
+    -99999,
+    2.5,
+    -0.25,
+    2 ^ 53,
+  }) do
+    eq(H.B36(v), slow(v), "b36 of " .. v)
+  end
+  local seed = 3
+  local function rnd(n)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n
+  end
+  for round = 1, 30 do
+    local h, t = {}, 1790000000
+    for _ = 1, rnd(50) + 1 do
+      t = t + rnd(20000)
+      local sold = rnd(6) == 0 and -1 or rnd(30)
+      local price = rnd(15) == 0 and 2.5 or rnd(3000000)
+      h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = t, price, rnd(5000), sold
+    end
+    if round == 5 then
+      h[5] = h[1] - 100
+    end -- (out of order: a negative gap)
+    local back = H.Unpack(H.Pack(h))
+    eq(#back, #h, "unpacked length, round " .. round)
+    for i = 1, #h do
+      eq(back[i], h[i], "round " .. round .. " number " .. i)
+    end
+  end
+end
+print("pack tests passed")
+do
+  local H = AX.Terminal.History
+  local h = { 1790000000, 120, 30, 2, 1790003600, 0, 0, 0, 1790007200, 99999, 1, 5 }
+  local s = H.Pack(h)
+  eq(s:find("[!%-]"), nil, "plain string")
+  local back = H.Unpack(s)
+  for i = 1, #h do
+    eq(back[i], h[i], "plain unpack " .. i)
+  end
+  eq(#H.Unpack("zz,1,2,3"), 4, "one point")
 end
