@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: daily prices from Blizzard's auction house data.
 -- They come in their own addons, one per market (AuctionXData_US_PvP_Horde ...), built
 -- by tools/prices.py. Only yours are loaded: your faction's at login, the neutral one the
@@ -189,6 +189,7 @@ local function fill(out, pk, s, h, from)
   if now ~= "0" then add(data.t, n36(now), n36(nowQty), 600) end
   own()
   for k = #out, n + 1, -1 do out[k] = nil end
+  H.Changed(out) -- (the walk reuses one table: what was worked out for the last item is not this one's)
   return out
 end
 

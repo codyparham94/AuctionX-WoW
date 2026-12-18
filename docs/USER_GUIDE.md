@@ -182,6 +182,13 @@ background at 10 per second.
 
 **Your own auctions** are read whenever the game shows them (open the auction house's Auctions tab).
 
+**Big auction houses.** Reading and saving a full scan is spread over many frames so the game never
+freezes. Since 3.23.0 that work is about half what it was, the longest single frame of a scan is about a
+quarter, the Overview's market data builds in less than half the time, Craft Deals opens at once instead of
+pausing for about a second, and closing the auction house after a scan no longer stutters. The very first
+look at an item's price history after logging in still costs a little (it is unpacked then), so the first
+scan or Overview of a session is the slowest one.
+
 ## 6. The AuctionX window
 
 Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** button on any profession

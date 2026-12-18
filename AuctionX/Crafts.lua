@@ -510,6 +510,7 @@ function AX.ProfessionItems(skill)
 end
 
 local idCache = {}
+local usedCache = {} -- skill -> { [reagent id] = recipes using it }
 -- Buy: materials at or under their usual cost and a real profit. Wait: no
 -- profit, a spiked sale price, materials 20%+ over usual or not enough listed.
 function AX.Signal(r)
@@ -562,14 +563,27 @@ function AX.Deals(skill, days)
   idCache[skill] = idCache[skill] or AX.ProfessionItems(skill)
   BuildHistory(idCache[skill])
   local out = {}
-  for id in pairs(idCache[skill]) do
-    -- only reagents of this profession (its own products are in idCache too)
-    local used = 0
+  -- how many of the profession's recipes use each reagent, counted once per profession
+  -- (3.23.0: it was a pattern search of every recipe for every item, about a second
+  -- with every profession on the page)
+  local usedBy = usedCache[skill]
+  if not usedBy then
+    usedBy = {}
     for _, rec in pairs(AX.RECIPES[skill].recipes) do
-      if rec[4]:find("%f[%d]" .. id .. ":") then
-        used = used + 1
+      local once = {}
+      for rid in rec[4]:gmatch("(%d+):%d+") do
+        rid = tonumber(rid)
+        if not once[rid] then
+          once[rid] = true
+          usedBy[rid] = (usedBy[rid] or 0) + 1
+        end
       end
     end
+    usedCache[skill] = usedBy
+  end
+  for id in pairs(idCache[skill]) do
+    -- only reagents of this profession (its own products are in idCache too)
+    local used = usedBy[id] or 0
     local tiers, src, t = AX.Current(id)
     local usual = AX.ScanUsual(id, days) or AX.TSM("dbmarket", id)
     -- your own units are not a deal: skip them (tier[3] = own units in that tier)

@@ -3330,3 +3330,141 @@ do
   side:ScrollTo(-50)
   eq(side.offset, 0, "the list never scrolls above its top")
 end
+
+-- 3.23.0: H.BadFlags (memoized, quick outlier check, kept across appends) answers exactly
+-- what H.Spike or H.Outlier says of every point
+do
+  local H = AX.Terminal.History
+  local seed = 7
+  local function rnd(n)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n
+  end
+  local function naive(h)
+    local out = {}
+    for i = 1, #h - 3, 4 do
+      out[#out + 1] = (H.Spike(h, i) or H.Outlier(h, i)) and "1" or "0"
+    end
+    return table.concat(out)
+  end
+  for round = 1, 40 do
+    local h, t, base = {}, 1700000000, 100 + rnd(5000)
+    local function add()
+      t = t + 600 + rnd(4 * 3600) + (rnd(10) == 0 and 3 * 86400 or 0)
+      local p = base
+      local r = rnd(20)
+      if r == 0 then
+        p = base * (4 + rnd(6))
+      elseif r == 1 then
+        p = math.floor(base / (4 + rnd(6))) + 1
+      elseif r == 2 then
+        p = 0
+      elseif r == 3 then
+        p = base * 3
+      else
+        p = base + rnd(base) - math.floor(base / 2)
+      end
+      h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = t, p, rnd(8), 0
+    end
+    for _ = 1, 10 + rnd(60) do
+      add()
+    end
+    eq(H.BadFlags(h), naive(h), "bad flags, round " .. round)
+    -- added to (as a scan does): only the tail is worked out again, same answers
+    for _ = 1, 1 + rnd(4) do
+      add()
+    end
+    eq(H.BadFlags(h), naive(h), "bad flags after appending, round " .. round)
+    for i = 1, #h - 3, 4 do
+      eq(H.Bad(h, i), H.Spike(h, i) or H.Outlier(h, i), "H.Bad point " .. i)
+    end
+    -- changed in place: H.Changed makes it start over
+    h[2] = h[2] * 50
+    H.Changed(h)
+    eq(H.BadFlags(h), naive(h), "bad flags after a change, round " .. round)
+  end
+end
+print("bad flags tests passed")
+
+-- 3.23.0: the quicker base-36 writer and the 4-at-a-time reader give back what was saved
+do
+  local H = AX.Terminal.History
+  local DIG = "0123456789abcdefghijklmnopqrstuvwxyz"
+  local function slow(v)
+    if v ~= math.floor(v) or v >= 2 ^ 52 or v <= -2 ^ 52 then
+      return "!" .. ("%.17g"):format(v)
+    end
+    if v == 0 then
+      return "0"
+    end
+    local neg, out = v < 0, ""
+    if neg then
+      v = -v
+    end
+    while v > 0 do
+      local d = v % 36
+      out = DIG:sub(d + 1, d + 1) .. out
+      v = (v - d) / 36
+    end
+    return neg and ("-" .. out) or out
+  end
+  for _, v in ipairs({
+    0,
+    1,
+    35,
+    36,
+    37,
+    1295,
+    1296,
+    1297,
+    46655,
+    46656,
+    1679615,
+    1679616,
+    1797158087,
+    99999999999,
+    -1,
+    -36,
+    -1296,
+    -99999,
+    2.5,
+    -0.25,
+    2 ^ 53,
+  }) do
+    eq(H.B36(v), slow(v), "b36 of " .. v)
+  end
+  local seed = 3
+  local function rnd(n)
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n
+  end
+  for round = 1, 30 do
+    local h, t = {}, 1790000000
+    for _ = 1, rnd(50) + 1 do
+      t = t + rnd(20000)
+      local sold = rnd(6) == 0 and -1 or rnd(30)
+      local price = rnd(15) == 0 and 2.5 or rnd(3000000)
+      h[#h + 1], h[#h + 2], h[#h + 3], h[#h + 4] = t, price, rnd(5000), sold
+    end
+    if round == 5 then
+      h[5] = h[1] - 100
+    end -- (out of order: a negative gap)
+    local back = H.Unpack(H.Pack(h))
+    eq(#back, #h, "unpacked length, round " .. round)
+    for i = 1, #h do
+      eq(back[i], h[i], "round " .. round .. " number " .. i)
+    end
+  end
+end
+print("pack tests passed")
+do
+  local H = AX.Terminal.History
+  local h = { 1790000000, 120, 30, 2, 1790003600, 0, 0, 0, 1790007200, 99999, 1, 5 }
+  local s = H.Pack(h)
+  eq(s:find("[!%-]"), nil, "plain string")
+  local back = H.Unpack(s)
+  for i = 1, #h do
+    eq(back[i], h[i], "plain unpack " .. i)
+  end
+  eq(#H.Unpack("zz,1,2,3"), 4, "one point")
+end
