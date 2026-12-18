@@ -87,6 +87,35 @@ refresh 0.15 -> 0.02 ms (PR 167 also dropped the terminal tooltip block). Memory
 Also 3.18.0: UI/Overview.lua row `OnEnter` returns when the row has no `itemID` yet (the game logged
 "bad argument #1 ... C_TooltipInfo.GetItemByID" from `SetItemByID(nil)` while the list filled).
 
+### Performance at the AH, big loads (3.23.0)
+Measured with `tools/perf_bench.py` (it now also opens the AH, reads a full scan built from the saved market's
+depth, opens every page twice and a few charts, closes the AH and times the logout pack; `--sample=login|open|ah|scan|page:<key>`
+prints a sampling profile of that part). What changed and the rules it relies on:
+- `H.BadFlags(h)` (Terminal/History.lua): every point's `H.Bad` once per history, a string of "0"/"1" (point k = byte k),
+  kept in a weak table with `#h`, `h[1]` and the newest point. `dailyValues` / `FairValue` read it; `H.Bad(h, i)` without
+  `asOf` reads it when current, else checks just that point (Stats asks only a few). After an append (`H.Record`,
+  `H.RecordShared` call `appended(h)`, which keeps it) only points within 2 days of the new ones are worked out again
+  (Spike and Outlier look no further). Anything else that changes a history **in place** must call `changed(h)` inside
+  History.lua or `H.Changed(h)` outside (Pack.lua's `fill` does, for its reused scratch table); replacing `it.h` with a
+  new table needs nothing. `outlierFast` skips the median sort when every neighbour is within 3x of the point (then it
+  can't be an outlier); `tests/test_addon.lua` checks BadFlags against `H.Spike or H.Outlier` point by point.
+- History pack/unpack: `b36` writes two digits per step (`PAIR` table); `H.Unpack` reads 4 numbers per `gmatch` step when
+  the string has no "-" or "!" (else the old token path). The weighted `sum(h)` of every number at unpack and logout is
+  gone: an unchanged history is saved as its original string when its length and newest point match (`sig`), relying on
+  the changed/appended calls above.
+- Core.lua `AX.Prune`: only summary scans merged into during this prune are re-summarized (it walked every item of
+  every summary after each scan, ~70 ms). Scan.lua's full-scan reader encodes ladders in `SLICE_MS` slices, then
+  `StoreScan` on the next frame.
+- Crafts.lua `AX.Deals`: recipe-use counts per profession built once (`usedCache`), not a pattern search per item per
+  recipe (Craft Deals with every profession took ~1 s to open).
+- AXHistory.lua `collect`: skips a full scan within `I.SAME_SCAN` of `realm.lastFull` (the terminal read the same scan;
+  Merge would skip every point) - closing the AH after a scan went ~150 ms -> ~4 ms.
+- Widgets.lua: `W.SortRows` lower-cases names once per row; `W.List`'s scroll bar has an `OnUpdate` only while its thumb
+  is dragged.
+Synthetic market (7,400 items, ~145 points each, 97k auctions), 3.22.5 -> 3.23.0 with the Deals/Lab engines left out:
+full scan CPU ~1.1 s -> ~0.5 s and its longest frame ~110 ms -> ~30 ms, Overview build ~3.8 s -> ~1.5 s (sliced), Craft
+Deals open ~1.1 s -> ~0.09 s, AH close ~150 -> ~4 ms, logout ~1.3 s -> ~0.7 s.
+
 ## 3. Load order and module map
 
 `.toc` order matters (each file adds to the shared `AX` table from `local ADDON, AX = ...`):
@@ -591,6 +620,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
 - Outlier filtering (3.7.0, Terminal/History.lua): `H.Bad(h, i)` = `H.Spike` (thin scans, 4x) or `H.Outlier`
   (any qty: > `OUTLIER_X` (3)x or < 1/3 of the median of up to `OUTLIER_N` (6) priced neighbours each side
   within 2 days, as many from each side when both have 2+, needs 3). Read-time only: `it.h` is never changed.
+  Answers are memoized per history (`H.BadFlags`, 3.23.0; see section 2).
   Used by `CandleSeries(it, slot, tz, raw)` (cache key `slot` or `slot.."r"`; `raw` keeps everything),
   `Stats` change windows and `dailyValues` (market value, usual price, typical low, recent value).
 - Time order (Terminal/History.lua): everything that walks `it.h` assumes it is in time order. `H.Repair(h, now)`
@@ -1079,8 +1109,9 @@ start A-Z); `missing` rows always last; nil values last.
   tab draws. Add a section per feature; tests reach internals via exported tables (`AX.crateOpen`,
   `AX.skillOpen`, `AX.raidOpen`, `AX.rawOpen`, `AX.writOpen`, `AX.cartBuy`, `AX.chartPages`, `AX.candleWin`).
 - `python tests/test_parser.py`.
-- `python tools/perf_bench.py <path to SavedVariables/AuctionX.lua> [realm]`: cost away from the AH (see section 2,
-  "Performance away from the AH"). Never commit the SavedVariables file.
+- `python tools/perf_bench.py <path to SavedVariables/AuctionX.lua> [realm] [--sample=...]`: cost away from the AH and at
+  it (see section 2, "Performance away from the AH" and "Performance at the AH, big loads"). Never commit the
+  SavedVariables file.
 - `stylua --check .` and `luacheck .` locally if available.
 
 ## 11. Release flow
