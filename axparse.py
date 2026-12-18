@@ -13,6 +13,7 @@ import base64
 import email.utils
 import glob
 import gzip
+import itertools
 import json
 import os
 import re
@@ -182,6 +183,20 @@ def gone_units(before, after):
     return sum(max(0, q - a.get(p, 0)) for p, q in b.items())
 
 
+def bought_units(before, after):
+    """Units most likely bought between two ladders: buyers take the cheapest first, so only drops at
+    tiers priced at or under the cheapest earlier tier still listed count (higher ones were cancelled
+    or expired); with nothing left listed, only the cheapest tier. Still counts a cancel and repost at
+    the same price, so it stays an upper bound (the auction-id count in sold_between is exact)."""
+    b = ladder(before)
+    a = {p: q for p, q, _ in ladder(after)}
+    if not b:
+        return 0
+    kept = [p for p, _, _ in b if a.get(p, 0) > 0]
+    floor = min(kept) if kept else b[0][0]
+    return sum(max(0, q - a.get(p, 0)) for p, q, _ in b if p <= floor)
+
+
 # --------------------------------------------------------------------------
 # SQLite: the shared price database. Every scan keeps its full ladders,
 # zlib-compressed: one blob of ladders and one of per-item stats per scan.
@@ -240,6 +255,13 @@ def connect(path=os.path.join(DATA, "auctionx.db")):
         _migrate_v1(path)
         db = sqlite3.connect(path, timeout=30)
     db.executescript(SCHEMA)
+    if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+        # 3.23.0: sales counted before the cheapest-first rule took every cancel for a sale (busy potions
+        # showed several times the region's daily sales). Their auction ids weren't kept, so those rows
+        # go, and backfill_sales re-estimates the same hours from the stored ladders (exact = 0).
+        db.execute("DELETE FROM sales")
+        db.execute("PRAGMA user_version = 1")
+        db.commit()
     if "sell" not in _cols(db, "items"):  # databases from before deposits
         db.execute("ALTER TABLE items ADD COLUMN sell INTEGER")
     if not db.execute("SELECT 1 FROM hourly LIMIT 1").fetchone():  # databases from before Timed Trades
@@ -604,36 +626,85 @@ TIME_LEFT_MIN = {"SHORT": 0, "MEDIUM": 1800, "LONG": 7200, "VERY_LONG": 43200}
 
 
 def api_auctions(rows):
-    """Blizzard auction rows -> {auction id: "item,qty,time_left"}, {} when the rows carry no ids."""
+    """Blizzard auction rows -> {auction id: "item,qty,time_left,unit,commodity"}, {} when the rows carry no
+    ids. unit: price each in copper (0 for bid-only); commodity: 1 for rows from the commodities endpoint
+    (they have a unit_price), else 0."""
     out = {}
     for a in rows:
         item = a.get("item")
         item = item.get("id") if isinstance(item, dict) else item
         if a.get("id") is not None and item:
-            out[int(a["id"])] = "%d,%d,%s" % (int(item), a.get("quantity") or 1, a.get("time_left") or "")
+            qty = a.get("quantity") or 1
+            com = a.get("unit_price") is not None
+            unit = round(a.get("unit_price") or (a.get("buyout") or 0) / qty)
+            out[int(a["id"])] = "%d,%d,%s,%d,%d" % (int(item), qty, a.get("time_left") or "", unit, com)
     return out
 
 
+def _auction(v):
+    """One api_auctions value -> (item, qty, time_left, unit or None, commodity). Snapshots stored before
+    3.23.0 have no price: unit None, commodity False (counted the old way)."""
+    p = v.split(",")
+    unit = int(p[3]) if len(p) > 4 and p[3] else None
+    return int(p[0]), int(p[1]), p[2], unit or None, len(p) > 4 and p[4] == "1"
+
+
 def sold_between(before, after, dt):
-    """{item: units} bought between two api_auctions maps taken `dt` seconds apart."""
+    """{item: units} bought between two api_auctions maps taken `dt` seconds apart.
+
+    An auction whose quantity dropped was bought from (a cancel takes all of it). One that is gone
+    may have run out of time (its time-left band) or been cancelled; for commodities the game always
+    sells the cheapest listing first, so a gone commodity auction only counts as bought when no
+    cheaper one from the earlier snapshot is still listed (else it was cancelled), when the whole
+    book is gone only at the cheapest gone price, and not when a new auction of the same size at
+    the same or a lower price stands in its place (a cancel and repost, the undercutting bots'
+    habit). Before 3.23.0 every gone auction counted, and busy potions showed several times the
+    region's whole daily sales."""
+    before = {aid: _auction(v) for aid, v in before.items()}
+    after = {aid: _auction(v) for aid, v in after.items()}
+    floor, cheapest, new = {}, {}, {}
+    for aid, (item, q, left, unit, com) in before.items():
+        if not (com and unit):
+            continue
+        if aid in after:
+            floor[item] = min(floor.get(item, unit), unit)
+        elif dt < TIME_LEFT_MIN.get(left, 0):
+            cheapest[item] = min(cheapest.get(item, unit), unit)
+    for aid, (item, q, left, unit, com) in after.items():
+        if com and unit and aid not in before:
+            new.setdefault(item, []).append([q, unit])
     sold = {}
-    for aid, v in before.items():
-        item, q, left = v.split(",")
-        q, now = int(q), after.get(aid)
+    for aid, (item, q, left, unit, com) in sorted(before.items(), key=lambda kv: (kv[1][3] or 0, kv[0])):
+        now = after.get(aid)
         if now is not None:
-            gone = q - int(now.split(",")[1])
+            gone = q - now[1]
+        elif dt >= TIME_LEFT_MIN.get(left, 0):
+            gone = 0  # may have run out of time
+        elif com and unit:
+            gone = q
+            if unit > floor.get(item, cheapest.get(item, unit)):
+                gone = 0  # a cheaper listing stayed: this one was cancelled, not bought
+            else:
+                for n in new.get(item, ()):
+                    if n[0] == q and n[1] <= unit:
+                        n[0], gone = -1, 0  # reposted (each new auction stands in for one gone)
+                        break
         else:
-            gone = q if dt < TIME_LEFT_MIN.get(left, 0) else 0
+            gone = q
         if gone > 0:
-            sold[int(item)] = sold.get(int(item), 0) + gone
+            sold[item] = sold.get(item, 0) + gone
     return sold
 
 
 def record_sales(db, house, t, auctions):
     """Sales since the house's previous snapshot into `sales`; keeps this snapshot for next time."""
     prev = db.execute("SELECT t, data FROM api_last WHERE house=?", (house,)).fetchone()
-    if prev and 0 < t - prev[0] <= SALES_GAP:
-        sold = sold_between(unpack(prev[1]), auctions, t - prev[0])
+    before = unpack(prev[1]) if prev else {}
+    # (a snapshot kept before 3.23.0 has no prices to tell cancels from sales: backfill_sales estimates
+    # that hour instead)
+    priced = all(v.count(",") >= 4 for v in itertools.islice(before.values(), 50))
+    if prev and priced and 0 < t - prev[0] <= SALES_GAP:
+        sold = sold_between(before, auctions, t - prev[0])
         db.execute("INSERT OR REPLACE INTO sales (house, t, dt, exact, data) VALUES (?,?,?,1,?)",
                    (house, t, t - prev[0], pack(sold)))
     if not prev or t > prev[0]:
@@ -654,7 +725,7 @@ def backfill_sales(db, now=None):
             lad = None
             if prev and t not in have and 0 < t - prev[1] <= SALES_GAP and t >= now - SALES_DAYS * 86400:
                 before, lad = prev_lad or scan_ladders(db, prev[0]), scan_ladders(db, sid)
-                sold = {k: n for k, s in before.items() if (n := gone_units(s, lad.get(k, "")))}
+                sold = {k: n for k, s in before.items() if (n := bought_units(s, lad.get(k, "")))}
                 db.execute("INSERT INTO sales (house, t, dt, exact, data) VALUES (?,?,?,0,?)",
                            (house, t, t - prev[1], pack(sold)))
                 added += 1

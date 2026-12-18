@@ -34,6 +34,11 @@ docs/                this file, USER_GUIDE.md
    Second exception by the user's choice (2026-12-07): the Buy & Sell > Auctions page asks for your own
    auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
    at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
+   Third exception by the user's choice (2026-12-18, "as live as we can get it"): the Chart page reloads its
+   item's listings (one `L:Load(id, true)`, a commodity refresh or one item search) every `Ladder.AUTO_EVERY` (5) s
+   while it is shown at the AH (`L:AutoLoad` from the depth column's OnUpdate; not while `L.order` is set, a full
+   scan runs (`FI.Scanner.state ~= "idle"`), a request is unanswered or the AH throttles; `chartLive`,
+   `/axt chartlive off`), plus up to `MORE_PAGES` (20) "more results" requests per load so every listing shows.
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
    called from `AX.CartStep`, `AX.CartBuyAll` (button, key binding `AUCTIONX_BUYALL`, `/ax buy`) and
@@ -630,7 +635,8 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   update; owner list not loaded -> `A:Query()` and ask for another click). `e.cancelAt` -> `A.Cancelling(e)`
   shows "..." for 10 s; `AUCTION_CANCELED` -> `A:OnCanceled` drops the row. Live
   listings for Market Depth load on a click of the "Market Depth" title (UI/Chart.lua) or of the title-bar
-  Refresh on the Chart page (3.15.0), never on the 10 s redraw. Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
+  Refresh on the Chart page (3.15.0), and since 3.23.0 by themselves every `AUTO_EVERY` (5) s while the Chart
+  page shows at the AH (see invariant 1, third exception). Ladder buys stay two clicks (price, then confirm); quick buy and `/axt sell` do one step per press.
 - Chart Buy pane (UI/Chart.lua, see Custom sell above): `T:BuyUpdate` = `FI.Ladder.ForQty(levels, n)`
   (cheapest first, own excluded; no `~` on last-seen listings since 3.20.24); `T:BuyQty` (Buy click / Enter) calls
   `FI.Ladder:Buy(id, nil, n)` straight away (no reload first). `L:Buy`
@@ -659,6 +665,19 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
   sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
   when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
+- Live Chart (3.23.0, Ladder.lua + UI/Chart.lua): `L:AutoLoad(id)` (see invariant 1) sends `L:Load(id, true)`
+  (`L.auto[id] = true`; a click's load clears it). Results: `askMore(id, key)` (`L.AskMore`) sends
+  `RequestMoreCommoditySearchResults(id)` / `RequestMoreItemSearchResults(key)` while `HasFull*` is false
+  (`L.more[id]` <= `MORE_PAGES` per load); the partial ladder still shows. A full set is `L.Record`ed when the
+  load was a click or `L.recorded[id]` is >= `RECORD_EVERY` (60) s old, so live refreshes add one history point a
+  minute. `FI_LADDER` fires `(id, recorded)`; the Chart runs a full `T:Refresh()` when recorded, else only
+  `T:DrawDepth` (depth, header). Header: `T:DrawLiveHeader(it)` (from `DrawDepth`): with current live listings
+  (`T.LiveLevels(id)`), the price = the cheapest live level, Listed Now = live `listed`, green "Live" tag
+  (`tab.liveTag`) right of the change; else `it.mkt`. Market Depth is a `W.List` (`tab.depthList`, `DEPTH_MAX` 48
+  rows, 24 px, scrolls) over every level of `T.ladder`, filled by `T:FillDepthRow(r, i)` from `T.depthCum`
+  (running totals), `T.depthTop` (bar scale) and `T.depthWall` (biggest of the first 10 levels); the wall line
+  sits under the list, above the Buy/Sell pane. (Before: 3 to 10 fixed rows, `fitDepth`.) Scan depth (`it.d`)
+  is still 10 levels (`H.Depth(flat, 10)`), so only live listings show the whole book.
 - Live listings into history (3.15.0): `COMMODITY_SEARCH_RESULTS_UPDATED` (Ladder.lua) calls `L.Record(id, levels,
   listed, rows)`, which `H.Record`s them on `FI:Market(FI.ahMarket or "home")` like a one-item scan (market price,
   min, qty, rows as listings, `H.Depth(flat, 10)`, est. sold from the qty drop) with `exact = true` (10th arg:
@@ -798,8 +817,8 @@ renaming upstream identifiers (`GT.` -> `AXT.`, the upstream name -> AuctionX/Au
   (Lab passes `asOf` 5th). `H.Record` merges a point older than the newest via `H.Merge`, takes the previous
   scan from `it.seen`, and keeps ours `exact` (Ladder live reads skip `confirmRise`).
 - Kept ours on purpose: Ladder.lua whole (upstream added automatic live loads every 30 s, gear ladders with
-  follow-up searches and page requests: breaks invariant 1), Chart's click-to-load Market Depth (no
-  `Ladder:Load(id, true)`; the Buy box now shows the average each), Widgets.lua (upstream skins; ours has
+  follow-up searches and page requests; ours has its own automatic loads since 3.23.0, see invariant 1),
+  Chart's Market Depth (the Buy box shows the average each), Widgets.lua (upstream skins; ours has
   Theme.lua; `W.List` ignores the 6th `onDemand` arg), Seed.lua (upstream moved the seed into its own addon),
   the eager page building in `UI:Build` (`UI:Tab(name)` just returns `UI.tabs[name]`), the Options button
   (no Settings page), the Auctions page rows (no hover lines), no requery after a cancel.
@@ -843,6 +862,9 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   Books.lua fires `FI_TRADE_COMPLETE` for it. Tests stub `T.LooterUI` (the mock frames can't lay it out).
 - Not ported: casino / slots jackpot / `/axt casino` anywhere, Goblin Market admins, Settings page rows.
 - 3.23.0: new Browse page (Market > Browse, the default page; see the Browse section). Removed pages: Arbitrage, Deals (with Resets, the post-scan deals search and pop-ups), Timed Trades, Lab, Gear Upgrades, Vendor.
+- 3.23.0: Chart page live: header price and Listed Now from the live listings, automatic reload every 5 s at
+  the AH (`/axt chartlive`), every listing (more-results pages) in a scrolling Market Depth; sales counts no
+  longer take cancels for sales (axparse `sold_between` cheapest-first + repost rule, old rows re-estimated).
 - 3.22.5: Skill Up undercounted crafts and leaned on yellow recipes: it priced each point at the bare mean
   1/p. Now picks with a one-sd risk margin and plans mean + 1 sd crafts per step.
 - 3.22.4: Skill Up was empty at low skill (starter recipes read as learned at their yellow level), and the
@@ -968,12 +990,19 @@ Timed Trades removed in 3.23.0). Pages without the profession selector are liste
   `/data/wow/ruleset/{ruleset}/auctions/{house}` + `/commodities`, namespace `dynamic-forever-{region}`)
   -> `api_ladders` (per item id, all variants merged; unit_price or buyout/qty; bid-only rows dropped) ->
   `store_api` = detailed scan `kind='api'`, `source='Blizzard API'`, updates `latest`.
-  **Sales:** `api_auctions(rows)` -> `{auction id: "item,qty,time_left"}`; `record_sales` compares it with
-  the house's previous snapshot (`api_last` table) when <= `SALES_GAP` (6 h) apart: `sold_between` = qty drop of
+  **Sales:** `api_auctions(rows)` -> `{auction id: "item,qty,time_left,unit,commodity"}` (3.23.0 added unit
+  price and commodity = has `unit_price`); `record_sales` compares it with the house's previous snapshot
+  (`api_last` table) when <= `SALES_GAP` (6 h) apart and that snapshot has prices: `sold_between` = qty drop of
   an auction still listed + the whole qty of one gone, unless the gap reaches its band's minimum time left
-  (`TIME_LEFT_MIN`: SHORT 0, MEDIUM 30 min, LONG 2 h, VERY_LONG 12 h -> may have expired, not counted) -> one
-  `sales` row (house, t, dt, exact=1, blob {item: units}). `backfill_sales` (each `run`) fills API scan pairs of
-  the last `SALES_DAYS` with no row from tier drops (`gone_units`, exact=0) and prunes rows past `API_KEEP`.
+  (`TIME_LEFT_MIN`: SHORT 0, MEDIUM 30 min, LONG 2 h, VERY_LONG 12 h -> may have expired, not counted), and
+  (3.23.0, commodities) unless a cheaper auction from the earlier snapshot is still listed (cheapest first:
+  it was cancelled; with none left, only the cheapest gone price counts) or a new auction of the same qty at the
+  same or a lower price replaces it (repost) -> one `sales` row (house, t, dt, exact=1, blob {item: units}).
+  Before 3.23.0 every cancel counted (Major Healing Potion ~2,100/day on one realm vs TSM's ~600/day for the
+  whole region). `connect` with `PRAGMA user_version` < 1 deletes all `sales` rows once (then sets 1);
+  `backfill_sales` (each `run`) fills API scan pairs of the last `SALES_DAYS` with no row from tier drops
+  (`bought_units`: drops at tiers <= the cheapest earlier tier still listed, all gone -> cheapest tier only;
+  exact=0) and prunes rows past `API_KEEP`.
   `sold_lua` -> `AuctionX_History.sold`. `prune_api` deletes
   `kind='api'` scans, ladders, stats and `latest` rows older than `API_KEEP` (30 d, Blizzard's terms) and
   rebuilds their `daily` days. `history_points` folds 'api' scans in the per-scan week into one point per

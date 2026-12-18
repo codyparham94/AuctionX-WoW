@@ -522,6 +522,7 @@ end
 ---@class AXT.Settings
 ---@field autoScan boolean
 ---@field autoRefreshAuctions boolean  Auctions page reads your auctions every 15 s while open at the AH
+---@field chartLive boolean  Chart page reloads its item's listings every 5 s while open at the AH
 ---@field dock boolean
 ---@field sound boolean
 ---@field flash boolean
@@ -565,6 +566,7 @@ local defaults = {
   settings = {
     autoScan = true,   -- scan when the AH opens (if Blizzard's limit allows)
     autoRefreshAuctions = true, -- Auctions page at the AH: read your auctions every 15 s
+    chartLive = true, -- Chart page at the AH: reload its item's listings every 5 s
     dock = true,       -- open the window beside the AH
     sound = true,
     flash = true,
@@ -818,7 +820,7 @@ local help = {
   "/axt post <item> [guild|party|raid|say]  - share a price",
   "/axt loot  - dungeon drops worth selling: where they drop, chance and value",
   "/axt looter  - farming overlay priced at AuctionX prices (on|off|start|pause|reset|price|floor|quality|min|cut|trades|resetpos)",
-  "/axt autoscan|autorefresh|dock|sound on|off  (autorefresh: the Auctions page reads your auctions every 15 s at the AH)",
+  "/axt autoscan|autorefresh|chartlive|dock|sound on|off  (autorefresh: the Auctions page reads your auctions every 15 s at the AH; chartlive: the Chart page reloads its item's listings every 5 s at the AH)",
   "/axt options  - disenchanting, theme and price history choices (also the Options button in the window)",
   "/axt theme [name|number]  - the window's color theme (also in Options); no name lists them",
   "/axt minimap on|off|reset  - the button under the minimap",
@@ -1146,8 +1148,9 @@ SlashCmdList.AXTERMINAL = function(msg)
     FI.UI:CheckLayout()
   elseif cmd == "options" then
     FI.UI:ShowOptions()
-  elseif cmd == "autoscan" or cmd == "autorefresh" or cmd == "dock" or cmd == "sound" then
-    local key = cmd == "autoscan" and "autoScan" or cmd == "autorefresh" and "autoRefreshAuctions" or cmd
+  elseif cmd == "autoscan" or cmd == "autorefresh" or cmd == "chartlive" or cmd == "dock" or cmd == "sound" then
+    local key = cmd == "autoscan" and "autoScan" or cmd == "autorefresh" and "autoRefreshAuctions"
+      or cmd == "chartlive" and "chartLive" or cmd
     FI.settings[key] = onOff(rest:lower(), FI.settings[key])
     FI:Print("%s is now %s.", cmd, FI.settings[key] and "on" or "off")
   else
