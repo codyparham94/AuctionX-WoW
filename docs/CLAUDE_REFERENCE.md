@@ -895,6 +895,9 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.23.0: Chart page live: header price and Listed Now from the live listings, automatic reload every 5 s at
   the AH (`/axt chartlive`), every listing (more-results pages) in a scrolling Market Depth; sales counts no
   longer take cancels for sales (axparse `sold_between` cheapest-first + repost rule, old rows re-estimated).
+- 3.23.0: faster at the AH on big auction houses: memoized outlier flags, faster history pack/unpack, sliced
+  scan encoding, cached Craft Deals reagent use, AH close skips the full-scan re-read (see "Performance at the
+  AH, big loads").
 - 3.22.5: Skill Up undercounted crafts and leaned on yellow recipes: it priced each point at the bare mean
   1/p. Now picks with a one-sd risk margin and plans mean + 1 sd crafts per step.
 - 3.22.4: Skill Up was empty at low skill (starter recipes read as learned at their yellow level), and the
