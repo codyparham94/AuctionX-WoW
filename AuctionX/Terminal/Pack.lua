@@ -189,6 +189,7 @@ local function fill(out, pk, s, h, from)
   if now ~= "0" then add(data.t, n36(now), n36(nowQty), 600) end
   own()
   for k = #out, n + 1, -1 do out[k] = nil end
+  H.Changed(out) -- (the walk reuses one table: what was worked out for the last item is not this one's)
   return out
 end
 

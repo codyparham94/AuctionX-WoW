@@ -9,6 +9,11 @@ reports memory, login work, idle cost per frame, a simulated 5 minutes of questi
 
 The realm name is the one the saved terminal data is kept under, without the region
 (e.g. "Roleplay PvP"). Never commit the SavedVariables file.
+
+After the world numbers it opens the AH: reads a full scan built from the saved market, opens
+every page and a few charts, then closes the AH and logs out (the logout pack is timed too).
+--sample=login or --sample=ah adds a sampling profile of that phase (slow; its timings are
+then not comparable).
 """
 import pathlib
 import sys
@@ -19,6 +24,8 @@ root = pathlib.Path(__file__).resolve().parent.parent
 lua = lua51.LuaRuntime()
 g = lua.globals()
 g.ADDON_DIR = str(root / "AuctionX")
-g.SV_FILE = sys.argv[1]
-g.REALM_NAME = sys.argv[2] if len(sys.argv) > 2 else None
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+g.SV_FILE = args[0]
+g.REALM_NAME = args[1] if len(args) > 1 else None
+g.SAMPLE = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--sample=")), None)
 lua.execute((root / "tools" / "perf_bench.lua").read_text(encoding="utf-8"))

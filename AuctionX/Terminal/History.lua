@@ -45,7 +45,9 @@ H.DAY = DAY
 -- "Saved compactly" below). A history changed in place no longer is that string: it's
 -- forgotten at once, so the old string isn't kept in memory until logout for nothing.
 local unpacked = setmetatable({}, { __mode = "k" })
-local function changed(h) unpacked[h] = nil end
+-- (AuctionX 3.23.0) each history's H.Bad answers, worked out once (see H.BadFlags)
+local badMemo = setmetatable({}, { __mode = "k" })
+local function changed(h) unpacked[h] = nil; badMemo[h] = nil end
 
 -- Units that left the AH at point i of a history (i: the index of its time): the drop
 -- recorded there, unless the next scan, within 3 hours, has (nearly) all of them back.
@@ -165,8 +167,39 @@ end
 -- Left out of prices read from the history (candles, moving averages, market value,
 -- changes): a troll price or an outlier.
 function H.Bad(h, i, asOf)
-  return H.Spike(h, i, asOf) or H.Outlier(h, i)
+  if asOf then return H.Spike(h, i, asOf) or H.Outlier(h, i) end
+  return H.BadFlags(h):byte((i - 1) / STRIDE + 1) == 49 -- ("1")
 end
+
+-- (AuctionX 3.23.0) Every point's H.Bad, worked out once per history and kept until the
+-- history changes: one string, a "1" for a bad point and a "0" for a good one, point k
+-- at byte k. Market value, recent and long-term prices each walked the history asking
+-- H.Bad of every point (its neighbours sorted each time): the deals search after a big
+-- scan asked it of every point of every item five or six times over, most of the work
+-- of every scan. Kept with the length, first time and newest point it was made from: a
+-- history added to, thinned or rebuilt in place (H.Changed) is worked out again.
+local badScratch = {}
+function H.BadFlags(h)
+  local n = #h
+  local m = badMemo[h]
+  if m and m.n == n and m.t1 == h[1] and m.tl == h[n - 3] and m.ml == h[n - 2] then return m.s end
+  local k = 0
+  for i = 1, n - STRIDE + 1, STRIDE do
+    k = k + 1
+    badScratch[k] = (H.Spike(h, i) or H.Outlier(h, i)) and "1" or "0"
+  end
+  local s = table.concat(badScratch, "", 1, k)
+  if m then
+    m.n, m.t1, m.tl, m.ml, m.s = n, h[1], h[n - 3], h[n - 2], s
+  else
+    badMemo[h] = { n = n, t1 = h[1], tl = h[n - 3], ml = h[n - 2], s = s }
+  end
+  return s
+end
+
+---A history changed in place (not added to): its saved string and H.Bad answers are
+---stale. (Histories H.Record, H.Merge and replaceDaily change already say so.)
+function H.Changed(h) changed(h) end
 
 -- Are sales rising or falling? Est. sold per watched hour over the last 3 days against
 -- the 7 days before them (1 = steady, 2 = twice as many). nil without scans in both.
@@ -1202,10 +1235,12 @@ local function dailyValues(it, now, days)
   -- the 90 days before it needn't be read (the days come out newest first; no caller
   -- depends on their order)
   local span = days * DAY
+  local bad = H.BadFlags(h)
+  local seen, packT = it.seen, it.packT
   for i = #h - STRIDE + 1, 1, -STRIDE do
     local t, m = h[i], h[i + 1]
     if now - t > span then break end
-    if m > 0 and t ~= it.seen and t ~= it.packT and not H.Bad(h, i) then
+    if m > 0 and t ~= seen and t ~= packT and bad:byte((i - 1) / STRIDE + 1) ~= 49 then
       local d = math.floor(t / DAY)
       local e = byDay[d]
       if not e then
@@ -1272,12 +1307,14 @@ function H.FairValue(it, now)
   if not h then return nil end
   -- newest first, back to 14 days ago (the history is in time order)
   local first, last, points = nil, nil, 0
+  local bad = H.BadFlags(h)
+  local seen, packT = it.seen, it.packT
   for i = #h - STRIDE + 1, 1, -STRIDE do
     local t = h[i]
     if now - t > 14 * DAY then break end
     -- (troll prices don't count: dailyValues leaves them out, and two of them around
     -- one real price made a market value out of that one)
-    if h[i + 1] > 0 and t ~= it.seen and t ~= it.packT and not H.Bad(h, i) then
+    if h[i + 1] > 0 and t ~= seen and t ~= packT and bad:byte((i - 1) / STRIDE + 1) ~= 49 then
       last = last or t
       first = t
       points = points + 1
