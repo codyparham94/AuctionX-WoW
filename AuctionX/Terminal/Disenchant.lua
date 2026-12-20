@@ -5,8 +5,10 @@
 -- an item disenchants into, so this starts from tables:
 --  - classic items: the game's own disenchant tables, from the cMaNGOS classic-db
 --    (Disenchant/Tables.lua, built by tools/build_disenchant.py). Which table an item
---    uses follows from its quality, ITEM level and whether it counts as a weapon
---    (weapons, shields and held-in-off-hand items).
+--    uses follows from its quality, ITEM level and whether it's a weapon (item class 2).
+--    Shields and held-in-off-hand items are armor (3.24.2: they were counted as weapons,
+--    which priced them at 75% essence; in game they give armor's 75% dust, and a player
+--    lost gold buying off-hand scepters on that estimate).
 --  - WoW Forever's own items (IDs past the classic ones): the WoW Forever disenchanting
 --    table, bands by the item's REQUIRED level (the "Requires Level" line).
 --    Source: wow-professions.com/forever/disenchanting-guide (checked November 2026).
@@ -29,6 +31,8 @@ local SHARD = {
   lrad = 11178, sbril = 14343, lbril = 14344,
 }
 local NEXUS = 20725
+local IS_SHARD = {}
+for _, id in pairs(SHARD) do IS_SHARD[id] = true end
 local IS_MATERIAL = { [NEXUS] = true }
 for _, t in ipairs({ DUST, ESS, SHARD }) do for _, id in pairs(t) do IS_MATERIAL[id] = true end end
 -- a dust, essence, shard or Nexus Crystal (what a disenchant can give)
@@ -100,8 +104,6 @@ end
 ---@field weapon boolean
 ---@field table integer?   the classic disenchant table (FI.DisenchantData.loot), when known
 
--- Weapons, shields and held-in-off-hand items use the classic weapon tables
-local WEAPON_SLOTS = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 
 ---The classic disenchant table an item uses (FI.DisenchantData), or nil for items that
 ---aren't classic ones (WoW Forever's own) or have no item level yet.
@@ -113,7 +115,7 @@ function D:ClassicTable(itemID, quality, classID, equipLoc, ilvl)
   if listed then return listed end
   local byKind = data.rules and data.rules[quality]
   if not byKind or not ilvl or ilvl <= 0 then return nil end
-  local ranges = byKind[(classID == 2 or WEAPON_SLOTS[equipLoc or ""]) and "w" or "a"]
+  local ranges = byKind[classID == 2 and "w" or "a"]
   if not ranges or #ranges == 0 then return nil end
   for _, r in ipairs(ranges) do
     if ilvl <= r[1] then return r[2] end
@@ -242,8 +244,9 @@ function D:ComputeResults(itemID)
     end
   elseif level <= 50 then
     -- "Level 50 and below always gives a shard; high-level epics always give a crystal."
-    -- The guide doesn't give quantities: 1 shard, and 1-2 crystals at 56+, are estimates.
-    r = { { band(SHARD_BY_LEVEL, level)[2], 1, 1 } }
+    -- The guide gives no amounts: the classic epic tables give 2-4 shards (3 on average;
+    -- 3.24.2, it was 1) and 1-2 crystals at 56+.
+    r = { { band(SHARD_BY_LEVEL, level)[2], 1, 3 } }
   else
     r = { { NEXUS, 1, level >= 56 and 1.5 or 1 } }
   end
@@ -251,13 +254,22 @@ function D:ComputeResults(itemID)
   r = blend(r, yields and yields[b.key])
   -- at an Arcane Salvager (Options): more materials, by the boost measured on your own
   -- disenchants there, then refined by that kind of gear's own Salvager disenchants
+  -- Before SALVAGER_MIN of your own there, WoW Forever players' shared sample (7000+
+  -- Salvager disenchants) puts it at half a dust or essence more each time; shards don't
+  -- change (3.24.2).
   if FI.settings and FI.settings.deSalvager then
     local boost = self:SalvagerBoost()
-    if boost then
-      local scaled = {}
-      for i, x in ipairs(r) do scaled[i] = { x[1], x[2], x[3] * boost } end
-      r = blend(scaled, yields and yields[b.key .. "|S"])
+    local scaled = {}
+    for i, x in ipairs(r) do
+      local q = x[3]
+      if boost then
+        q = q * boost
+      elseif not IS_SHARD[x[1]] and x[1] ~= NEXUS then
+        q = q + D.SALVAGER_EXTRA
+      end
+      scaled[i] = { x[1], x[2], q }
     end
+    r = blend(scaled, yields and yields[b.key .. "|S"])
   end
   return r, true
 end
@@ -270,6 +282,7 @@ end
 -- disenchant values when you turn it on in Options (you disenchant there).
 -- ---------------------------------------------------------------------------
 D.SALVAGER_MIN = 20 -- disenchants at a Salvager before its boost is shown and used
+D.SALVAGER_EXTRA = 0.5 -- until then: dust and essences per disenchant over a normal one
 
 -- At a Salvager now? Its aura (any with "Salvager" in its name), or /axt salvager here
 function D:AtSalvager()

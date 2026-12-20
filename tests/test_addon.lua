@@ -3272,6 +3272,86 @@ do
   T.BrowseTab.Refresh = realRefresh
   UI.current = savedCurrent
 end
+-- Disenchanting Refresh (3.23.2): one browse search; live prices rework rows, sold-out
+-- rows drop and stay dropped for this scan
+do
+  local T = AX.Terminal
+  local DT, S = T.DisenchantingTab, T.DEShop
+  local function row(id, price, levels)
+    return {
+      id = id,
+      worth = 2000,
+      price = price,
+      levels = levels,
+      parts = { { id = 10940, chance = 1, qty = 1, price = 3000 } },
+    }
+  end
+  local r = row(1, 1000, { 1000, 2, 1200, 3, 1500, 1 })
+  eq(S.ApplyLive(r, 1200, 3, 0.05), true, "still pays at the live price")
+  eq(r.price, 1200, "cheapest is the live price")
+  eq(r.units, 3, "the cheaper listings were bought; no more units than listed")
+  eq(r.profit, 800 * 3, "profit on what's left")
+  local r2 = row(2, 1000, { 1000, 1 })
+  eq(S.ApplyLive(r2, 1100, 2, 0.05), true, "a new cheapest price")
+  eq(r2.levels[1], 1100, "live price leads the ladder")
+  eq(r2.units, 1, "units known from the ladder only")
+  eq(S.ApplyLive(row(3, 1000, { 1000, 1 }), nil, 0, 0.05), false, "sold out")
+  eq(S.ApplyLive(row(4, 1000, { 1000, 1 }), 1995, 1, 0.05), false, "no longer pays")
+
+  local cache, seen, liveAt = DT.cache, DT.seen, DT.liveAt
+  DT.seen = {}
+  DT.cache = { rows = { row(11, 1000, { 1000, 1 }), row(12, 1000, { 1000, 1 }), row(13, 1000, { 1000, 1 }) } }
+  local listed, gone = DT:TakeLive({ [11] = true, [12] = true }, { [11] = { min = 1100, qty = 1 } }, true)
+  eq(listed, 1, "one still listed")
+  eq(gone, 1, "one sold out")
+  eq(#DT.cache.rows, 2, "sold-out row dropped, unasked row kept")
+  eq(DT:Seen(12) ~= nil, true, "kept for this scan")
+  DT.cache.rows[#DT.cache.rows + 1] = row(12, 1000, { 1000, 1 })
+  DT:ApplySeen()
+  eq(#DT.cache.rows, 2, "a fresh search doesn't bring the sold-out row back")
+  -- an answer without any asked-for item drops nothing (may not match these searches)
+  DT.seen = {}
+  DT.cache = { rows = { row(21, 1000, { 1000, 1 }) } }
+  listed, gone = DT:TakeLive({ [21] = true }, { [999] = { min = 5, qty = 1 } }, true)
+  eq(gone, 0, "nothing dropped on an answer that has none of them")
+  eq(#DT.cache.rows, 1, "row kept")
+  DT.cache, DT.seen, DT.liveAt = cache, seen, liveAt
+end
+-- Disenchant tables (3.24.2): shields and held-in-off-hand items are armor; epics at 50
+-- and under give 3 shards; at a Salvager, +0.5 dust/essence until your own measure it
+do
+  local T = AX.Terminal
+  local DE = T.Disenchant
+  eq(DE:ClassicTable(15930, 2, 4, "INVTYPE_HOLDABLE", 56), 10, "off-hand scepter: armor table")
+  eq(DE:ClassicTable(15931, 2, 4, "INVTYPE_SHIELD", 53), 9, "shield: armor table")
+  eq(DE:ClassicTable(15932, 2, 2, "INVTYPE_WEAPON", 56), 30, "weapon: weapon table")
+  local savedInstant, savedInfo = T.GetItemInfoInstant, T.GetItemInfo
+  local savedYields, savedSalv, savedLearned = T.db.deYields, T.settings.deSalvager, T.db.deLearned
+  T.db.deYields, T.db.deLearned = nil, nil
+  T.GetItemInfoInstant = function(id)
+    return id, nil, nil, "INVTYPE_CHEST", nil, 4
+  end
+  T.GetItemInfo = function(id)
+    if id == 300002 then
+      return "Epic", nil, 4, 45, 40
+    end
+    return "Green", nil, 2, 55, 50
+  end
+  DE:ForgetCache()
+  local r = DE:ComputeResults(300002)
+  eq(r[1][3], 3, "low epic: 3 shards")
+  T.settings.deSalvager = true
+  r = DE:ComputeResults(300001)
+  eq(r[1][3], 4, "Salvager: dust +0.5")
+  eq(r[2][3], 2, "Salvager: essence +0.5")
+  eq(r[3][3], 1, "Salvager: shard unchanged")
+  T.settings.deSalvager = false
+  r = DE:ComputeResults(300001)
+  eq(r[1][3], 3.5, "no Salvager: table amount")
+  T.GetItemInfoInstant, T.GetItemInfo = savedInstant, savedInfo
+  T.db.deYields, T.settings.deSalvager, T.db.deLearned = savedYields, savedSalv, savedLearned
+  DE:ForgetCache()
+end
 -- Browse page (2026-12-18): the default page; categories, favorites, search, sort
 do
   local T = AX.Terminal

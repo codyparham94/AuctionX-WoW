@@ -216,3 +216,47 @@ function S:Find(now, skip)
   end)
   return rows, pending, pendingIDs
 end
+
+-- What's listed right now (the page's Refresh asks the AH): the cheapest live price and
+-- how many are up. Listings cheaper than that price are gone (bought); the rest of the
+-- scan's ladder is kept, no more units than the AH lists, and the row is worked out
+-- again. false when nothing's left or it no longer pays (the page drops the row).
+---@param row AXT.DERow
+---@param minPrice number?
+---@param qty integer?
+---@param cut number
+---@return boolean
+function S.ApplyLive(row, minPrice, qty, cut)
+  row.live = time()
+  if not minPrice or minPrice <= 0 or (qty or 0) <= 0 then
+    row.gone = true
+    return false
+  end
+  local worth = row.worth
+  if worth - minPrice < S.MIN_PROFIT then
+    row.gone = true
+    return false
+  end
+  local left, levels = qty, {}
+  local old = row.levels or {}
+  if old[1] ~= minPrice then
+    levels[1], levels[2] = minPrice, 1
+    left = left - 1
+  end
+  for i = 1, #old, 2 do
+    local p, q = old[i], old[i + 1] or 1
+    if left <= 0 or worth - p < S.MIN_PROFIT then break end
+    if p >= minPrice then
+      q = math.min(q, left)
+      levels[#levels + 1], levels[#levels + 2] = p, q
+      left = left - q
+    end
+  end
+  row.price, row.levels = minPrice, levels
+  row.perItem = worth - minPrice
+  row.margin = (worth - minPrice) / minPrice * 100
+  row.units, row.profit = S.Units(levels, worth, 0)
+  row.win = S.WinChance(row.parts, minPrice, cut)
+  row.gone = nil
+  return true
+end

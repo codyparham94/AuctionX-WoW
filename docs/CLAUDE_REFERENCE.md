@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -884,7 +884,11 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   turn-ins 0/1, repeatable ones any count); UI dropdown "Tickets" (`D.tickets` turnins|prizes).
 - Disenchant: `Disenchant/Tables.lua` (`FI.DisenchantData`: `loot`, `rules[quality][w|a]`, `items`,
   `maxClassicID` 25818; generated from the cMaNGOS classic-db, GPL). `D:ClassicTable` picks the table by item
-  level for classic IDs; band key `"t<table>"`. WoW Forever items keep `GREEN`/`SHARD_BY_LEVEL` bands.
+  level for classic IDs, `w` only for item class 2 (weapons): shields and held-in-off-hand items use `a` (3.24.2;
+  they were `w`, priced at 75% essence, and bought at a loss). Band key `"t<table>"`. WoW Forever items keep
+  `GREEN`/`SHARD_BY_LEVEL` bands; Forever epics at level 50 and under give 3 shards (classic's 2-4). With
+  `settings.deSalvager` on and fewer than `SALVAGER_MIN` own Salvager disenchants, dust/essence amounts get
+  `+D.SALVAGER_EXTRA` (0.5, from a shared 7000+ Salvager sample); shards and Nexus don't.
   `D.IsMaterial(id)`; `FI_DISENCHANTED` fires with the item id (or nil).
 - Looter: `Looter.lua` (`FI.Looter`, `db.looter[charKey]` session, settings `looter*`) + `UI/Looter.lua`
   (`FI.LooterUI`, overlay at `settings.looterPos`, Sell Greys on MerchantFrame, 12 per click; vendor only, no
@@ -908,6 +912,11 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.24.2: shields and held-in-off-hand gear disenchant as armor (75% dust), not weapons (75% essence): rows of
+  off-hand scepters, orbs and shields all showed 5g / 77% Win and lost gold. Low Forever epics 3 shards; Salvager
+  +0.5 dust/essence default. Cross-checked against another Forever disenchant calculator's tables (same
+  brackets, chances and 5% cut).
+- 3.24.2: Disenchanting page Refresh button (the user's ask: deals sell out fast). See the Disenchanting section.
 - 3.23.1: the Disenchanting page still redrew and re-sorted itself over and over, so rows moved under the cursor
   and couldn't be clicked: each loaded item threw the whole search away, and the new search asked the game about
   every unloaded gear item again, whose answers threw it away again. Now loads never search again: a loaded
@@ -1002,6 +1011,16 @@ its expected disenchant value, best expected profit first.
   `SKILL_LINES_CHANGED`, loads) wait while `T.list:IsMouseOver()`. `GET_ITEM_INFO_RECEIVED` for a `pendingIDs` id ->
   `cache.loaded` (or `T.gaveUp` on `success = false`) and a 2 s debounced redraw that runs `T:AddLoaded()`; never a
   new Find. `FI_ITEM_LOADED` for a `T.nameWait` id redraws names.
+- Refresh button (3.24.2, `T:CheckLive()`): one click = ONE `C_AuctionHouse.SearchForItemKeys(keys, price sort)` for
+  the top `T.LIVE_MAX` (100) shown rows (`MakeItemKey(id)`); button shows "Checking..." and is disabled until
+  `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` (or `LIVE_WAIT` 10 s / AH closed). `T.ReadBrowse()` -> id -> {min, qty}
+  from `GetBrowseResults()` (+ `HasFullBrowseResults`). `T:TakeLive(ids, found, full)` stores `T.seen[id]`
+  (per lastScan + market; an asked id missing from a full answer that has any asked id = sold out) and runs
+  `DEShop.ApplyLive(row, min, qty, cut)`: drops ladder levels under the live min, puts min first, caps units at
+  qty, recomputes price/perItem/margin/units/profit/win; false (row dropped) when sold out or under
+  `MIN_PROFIT`. `T:ApplySeen()` re-applies `T.seen` after every new Find and to items added by `AddLoaded`, so
+  sold rows don't come back until the next scan. Away from the AH it only searches the saved data again. Footer
+  adds "refreshed <ago>". No history is written (a browse answer has no depth).
 - Deals' "Disenchant" type stays as it was (stricter: 10% margin, mats priced in the last day, capped by mat sales).
 
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua

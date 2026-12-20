@@ -188,7 +188,18 @@ function T:Build(parent)
     FI:Debounce("desearch", 0.2, function() T:Refresh(true) end)
   end)
   search:SetScript("OnEnterPressed", search.ClearFocus)
-  self.skillText:SetPoint("RIGHT", search, "LEFT", -12, 0)
+  local refresh = W.Button(f, "Refresh", 90, 24)
+  refresh:SetPoint("RIGHT", search, "LEFT", -12, 0)
+  refresh:SetScript("OnClick", function() T:CheckLive() end)
+  refresh:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:AddLine("Check what's still listed")
+    GameTooltip:AddLine(("One search at the Auction House for the top %d rows."):format(T.LIVE_MAX), 0.76, 0.79, 0.83, true)
+    GameTooltip:Show()
+  end)
+  refresh:HookScript("OnLeave", GameTooltip_Hide)
+  self.refreshButton = refresh
+  self.skillText:SetPoint("RIGHT", refresh, "LEFT", -12, 0)
   self.skillText:SetJustifyH("LEFT")
   self.skillText:SetWordWrap(false)
 
@@ -236,6 +247,7 @@ function T:Data(reopen)
     local rows, pending, pendingIDs = FI.DEShop:Find(now, self.gaveUp)
     c = { key = key, at = now, rows = rows, pending = pending, pendingIDs = pendingIDs, loaded = {} }
     self.cache = c
+    self:ApplySeen()
   end
   return c
 end
@@ -248,7 +260,9 @@ function T:AddLoaded()
   local ctx = FI.DEShop:Context()
   for id in pairs(c.loaded) do
     local row, known = FI.DEShop:Row(id, ctx)
-    if row then c.rows[#c.rows + 1] = row end
+    local seen = row and self:Seen(id)
+    if seen then FI.DEShop.ApplyLive(row, seen.min, seen.qty, ctx.cut) end
+    if row and not row.gone then c.rows[#c.rows + 1] = row end
     if not known then self.gaveUp[id] = true end
   end
   c.loaded = {}
@@ -342,9 +356,166 @@ function T:Refresh(force, reopen)
     "Win = chance one disenchant beats the price",
     "scanned " .. FI.Ago(realm.lastScan),
   }
+  if self.liveAt then parts[#parts + 1] = "refreshed " .. FI.Ago(self.liveAt) end
   if pending > 0 then parts[#parts + 1] = ("loading %d items..."):format(pending) end
   self.footer:SetText(table.concat(parts, "  ·  "))
 end
+
+-- ---------------------------------------------------------------------------
+-- Refresh: what's still listed. One click sends ONE browse search for the top LIVE_MAX
+-- rows' items (C_AuctionHouse.SearchForItemKeys); its answer gives each item's cheapest
+-- price and how many are up. Bought-out rows drop, the rest are worked out again at the
+-- live price. What it saw is kept for this scan (T.seen), so the list doesn't bring
+-- back sold items when it's found again. Away from the AH it only reads the data again.
+-- ---------------------------------------------------------------------------
+T.LIVE_MAX = 100
+T.LIVE_WAIT = 10 -- seconds to wait for the answer
+T.seen = {}
+
+-- What Refresh saw of an item, for the latest scan only
+function T:Seen(id)
+  local s = self.seen[id]
+  if s and s.scan == FI:Realm().lastScan and s.market == FI.market then return s end
+end
+
+-- Puts what Refresh saw on a fresh search's rows
+function T:ApplySeen()
+  local c = self.cache
+  if not (c and next(self.seen)) then return end
+  local cut, keep = FI:CutRate(), {}
+  for _, row in ipairs(c.rows) do
+    local s = self:Seen(row.id)
+    if not s or FI.DEShop.ApplyLive(row, s.min, s.qty, cut) then keep[#keep + 1] = row end
+  end
+  c.rows = keep
+end
+
+local function CA() return _G.C_AuctionHouse end
+
+local function liveDone()
+  T.live = nil
+  if T.refreshButton then T.refreshButton:SetLabel("Refresh"); T.refreshButton:Enable() end
+end
+
+function T:CheckLive()
+  if self.live then return false end
+  local ca = CA()
+  if not (FI.ahOpen and ca and ca.SearchForItemKeys and ca.MakeItemKey) then
+    self.cache = nil
+    self:Refresh(true)
+    FI:Print("Open the Auction House to check what's still listed.")
+    return false
+  end
+  if ca.IsThrottledMessageSystemReady then
+    local ok, ready = pcall(ca.IsThrottledMessageSystemReady)
+    if ok and not ready then
+      FI:Print("The Auction House is busy. Try again in a moment.")
+      return false
+    end
+  end
+  local keys, ids = {}, {}
+  for i = 1, math.min(#(self.rows or {}), self.LIVE_MAX) do
+    local id = self.rows[i].id
+    local ok, key = pcall(ca.MakeItemKey, id)
+    if ok and key and not ids[id] then
+      keys[#keys + 1] = key
+      ids[id] = true
+    end
+  end
+  if #keys == 0 then return false end
+  local E = _G.Enum and _G.Enum.AuctionHouseSortOrder
+  local sorts = { { sortOrder = E and E.Price or 0, reverseSort = false } }
+  if not pcall(ca.SearchForItemKeys, keys, sorts) then
+    FI:Print("The Auction House didn't take the search. Try again in a moment.")
+    return false
+  end
+  local at = GetTime()
+  self.live = { ids = ids, n = #keys, at = at }
+  if self.refreshButton then self.refreshButton:SetLabel("Checking..."); self.refreshButton:Disable() end
+  C_Timer.After(self.LIVE_WAIT, function()
+    if T.live and T.live.at == at then
+      liveDone()
+      FI:Print("No answer from the Auction House. Try Refresh again.")
+    end
+  end)
+  return true
+end
+
+-- The browse answer: { [itemID] = { min, qty } }, and whether it's complete
+---@return table<integer, {min: number, qty: integer}> found
+---@return boolean full
+function T.ReadBrowse()
+  local ca, found = CA(), {}
+  local ok, results = pcall(ca.GetBrowseResults)
+  for _, r in ipairs(ok and results or {}) do
+    local id = r.itemKey and r.itemKey.itemID
+    if id and r.minPrice and r.minPrice > 0 then
+      local f = found[id]
+      if not f then
+        found[id] = { min = r.minPrice, qty = r.totalQuantity or 1 }
+      else -- (one item in more than one result: cheapest price, every unit)
+        f.min, f.qty = math.min(f.min, r.minPrice), f.qty + (r.totalQuantity or 1)
+      end
+    end
+  end
+  local full = true
+  if ca.HasFullBrowseResults then
+    local okF, f = pcall(ca.HasFullBrowseResults)
+    full = not okF or f ~= false
+  end
+  return found, full
+end
+
+-- Applies an answer to the asked-for rows. An item missing from a complete answer is
+-- gone, but only when the answer has any of the asked-for items (an empty one may be the client not
+-- matching these searches, so nothing is dropped on it).
+---@return integer listed
+---@return integer gone
+function T:TakeLive(ids, found, full)
+  local any = false -- (counted on the asked-for items: a search of your own could answer first)
+  for id in pairs(ids) do
+    if found[id] then any = true; break end
+  end
+  local realm, cut, now = FI:Realm(), FI:CutRate(), time()
+  local listed, gone = 0, 0
+  for id in pairs(ids) do
+    local f = found[id]
+    if f then
+      self.seen[id] = { min = f.min, qty = f.qty, scan = realm.lastScan, market = FI.market, t = now }
+    elseif any and full then
+      self.seen[id] = { min = nil, qty = 0, scan = realm.lastScan, market = FI.market, t = now }
+    end
+  end
+  local c = self.cache
+  if c then
+    local keep = {}
+    for _, row in ipairs(c.rows) do
+      local s = ids[row.id] and self:Seen(row.id)
+      local ok = true
+      if s then
+        ok = FI.DEShop.ApplyLive(row, s.min, s.qty, cut)
+        if ok then listed = listed + 1 else gone = gone + 1 end
+      end
+      if ok then keep[#keep + 1] = row end
+    end
+    c.rows = keep
+  end
+  self.liveAt = now
+  return listed, gone
+end
+
+FI:On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function()
+  local live = T.live
+  if not live then return end
+  local found, full = T.ReadBrowse()
+  liveDone()
+  local listed, gone = T:TakeLive(live.ids, found, full)
+  FI:Print("Disenchanting: %d still pay, %d gone or no longer worth it.", listed, gone)
+  if T.frame and T.frame:IsShown() then T:Refresh(true) end
+end)
+FI:On("FI_AH_CLOSED", function()
+  if T.live then liveDone() end
+end)
 
 local function later()
   T.cache = nil
