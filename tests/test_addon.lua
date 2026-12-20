@@ -3317,6 +3317,41 @@ do
   eq(#DT.cache.rows, 1, "row kept")
   DT.cache, DT.seen, DT.liveAt = cache, seen, liveAt
 end
+-- Disenchant tables (3.24.2): shields and held-in-off-hand items are armor; epics at 50
+-- and under give 3 shards; at a Salvager, +0.5 dust/essence until your own measure it
+do
+  local T = AX.Terminal
+  local DE = T.Disenchant
+  eq(DE:ClassicTable(15930, 2, 4, "INVTYPE_HOLDABLE", 56), 10, "off-hand scepter: armor table")
+  eq(DE:ClassicTable(15931, 2, 4, "INVTYPE_SHIELD", 53), 9, "shield: armor table")
+  eq(DE:ClassicTable(15932, 2, 2, "INVTYPE_WEAPON", 56), 30, "weapon: weapon table")
+  local savedInstant, savedInfo = T.GetItemInfoInstant, T.GetItemInfo
+  local savedYields, savedSalv, savedLearned = T.db.deYields, T.settings.deSalvager, T.db.deLearned
+  T.db.deYields, T.db.deLearned = nil, nil
+  T.GetItemInfoInstant = function(id)
+    return id, nil, nil, "INVTYPE_CHEST", nil, 4
+  end
+  T.GetItemInfo = function(id)
+    if id == 300002 then
+      return "Epic", nil, 4, 45, 40
+    end
+    return "Green", nil, 2, 55, 50
+  end
+  DE:ForgetCache()
+  local r = DE:ComputeResults(300002)
+  eq(r[1][3], 3, "low epic: 3 shards")
+  T.settings.deSalvager = true
+  r = DE:ComputeResults(300001)
+  eq(r[1][3], 4, "Salvager: dust +0.5")
+  eq(r[2][3], 2, "Salvager: essence +0.5")
+  eq(r[3][3], 1, "Salvager: shard unchanged")
+  T.settings.deSalvager = false
+  r = DE:ComputeResults(300001)
+  eq(r[1][3], 3.5, "no Salvager: table amount")
+  T.GetItemInfoInstant, T.GetItemInfo = savedInstant, savedInfo
+  T.db.deYields, T.settings.deSalvager, T.db.deLearned = savedYields, savedSalv, savedLearned
+  DE:ForgetCache()
+end
 -- Browse page (2026-12-18): the default page; categories, favorites, search, sort
 do
   local T = AX.Terminal
