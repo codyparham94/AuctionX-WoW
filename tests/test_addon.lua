@@ -3272,6 +3272,51 @@ do
   T.BrowseTab.Refresh = realRefresh
   UI.current = savedCurrent
 end
+-- Disenchanting Refresh (3.23.2): one browse search; live prices rework rows, sold-out
+-- rows drop and stay dropped for this scan
+do
+  local T = AX.Terminal
+  local DT, S = T.DisenchantingTab, T.DEShop
+  local function row(id, price, levels)
+    return {
+      id = id,
+      worth = 2000,
+      price = price,
+      levels = levels,
+      parts = { { id = 10940, chance = 1, qty = 1, price = 3000 } },
+    }
+  end
+  local r = row(1, 1000, { 1000, 2, 1200, 3, 1500, 1 })
+  eq(S.ApplyLive(r, 1200, 3, 0.05), true, "still pays at the live price")
+  eq(r.price, 1200, "cheapest is the live price")
+  eq(r.units, 3, "the cheaper listings were bought; no more units than listed")
+  eq(r.profit, 800 * 3, "profit on what's left")
+  local r2 = row(2, 1000, { 1000, 1 })
+  eq(S.ApplyLive(r2, 1100, 2, 0.05), true, "a new cheapest price")
+  eq(r2.levels[1], 1100, "live price leads the ladder")
+  eq(r2.units, 1, "units known from the ladder only")
+  eq(S.ApplyLive(row(3, 1000, { 1000, 1 }), nil, 0, 0.05), false, "sold out")
+  eq(S.ApplyLive(row(4, 1000, { 1000, 1 }), 1995, 1, 0.05), false, "no longer pays")
+
+  local cache, seen, liveAt = DT.cache, DT.seen, DT.liveAt
+  DT.seen = {}
+  DT.cache = { rows = { row(11, 1000, { 1000, 1 }), row(12, 1000, { 1000, 1 }), row(13, 1000, { 1000, 1 }) } }
+  local listed, gone = DT:TakeLive({ [11] = true, [12] = true }, { [11] = { min = 1100, qty = 1 } }, true)
+  eq(listed, 1, "one still listed")
+  eq(gone, 1, "one sold out")
+  eq(#DT.cache.rows, 2, "sold-out row dropped, unasked row kept")
+  eq(DT:Seen(12) ~= nil, true, "kept for this scan")
+  DT.cache.rows[#DT.cache.rows + 1] = row(12, 1000, { 1000, 1 })
+  DT:ApplySeen()
+  eq(#DT.cache.rows, 2, "a fresh search doesn't bring the sold-out row back")
+  -- an answer without any asked-for item drops nothing (may not match these searches)
+  DT.seen = {}
+  DT.cache = { rows = { row(21, 1000, { 1000, 1 }) } }
+  listed, gone = DT:TakeLive({ [21] = true }, { [999] = { min = 5, qty = 1 } }, true)
+  eq(gone, 0, "nothing dropped on an answer that has none of them")
+  eq(#DT.cache.rows, 1, "row kept")
+  DT.cache, DT.seen, DT.liveAt = cache, seen, liveAt
+end
 -- Browse page (2026-12-18): the default page; categories, favorites, search, sort
 do
   local T = AX.Terminal

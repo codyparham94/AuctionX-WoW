@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.24.0**.
+covers every feature of version **3.24.1**.
 
 Contents
 
@@ -435,6 +435,9 @@ costs, from your latest scan, with the most expected profit first.
   red on gear from that level up until your skill is higher.
 - **Click** a row to find it on the auction house, **right-click** for its price chart (buy from its price ladder),
   **shift-click** to link it. Hover a row for every possible result with its chance, amount and price.
+- **Refresh** (at the Auction House): good disenchant deals sell fast, so this checks what's still listed. One
+  click sends one search for the top 100 rows: sold-out items drop off, and the rest update to the cheapest live
+  price. Away from the AH it just re-reads your latest scan.
 - **The list holds still** while your cursor is over it: a scan finishing or items loading updates it once you
   move off the list. Changing a filter, sort or search updates it right away.
 
