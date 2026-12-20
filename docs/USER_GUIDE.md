@@ -561,7 +561,8 @@ again after each auction house visit. It has a sidebar of pages:
   item traded in the last 7 days and coloured by its move over the time frame (green up, red down). Only moves
   that can be trusted are coloured (scans with 5+ listed, spikes left out); the rest are grey. Hover a tile for
   the numbers, click it for the chart.
-- **Chart**: your watchlist, a candle chart of any item (zoom with the wheel, drag to move; scroll on the price
+- **Chart**: your watchlist, a candle chart of any item (hover the item's icon at the top for its game tooltip,
+  shift-click it to link the item in chat; zoom with the wheel, drag to move; scroll on the price
   axis at the right, or Ctrl-scroll on the chart, to zoom prices on their own, drag the axis up or down to move
   them, double-click it to fit the candles again; where the data is thin, like a few prices a day, each candle
   covers the usual gap between prices instead of leaving lone candles among empty hours; **Draw** lets you

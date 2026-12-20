@@ -916,6 +916,8 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   fails or still won't load goes in `T.gaveUp` (not waited for again). Name loads redraw via `FI_ITEM_LOADED`
   (`T.nameWait`) without a search. Unasked redraws wait while the cursor is over the list (`T.deferred`,
   `whenFree`). Units/Total Profit now count only listings that still clear the Min margin (`S.Units`).
+- 3.24.1: the Chart header icon (Chart.lua `buildCenter`, `tab.iconHit`, a Button over `tab.icon`) shows the
+  game's item tooltip (`GameTooltip:SetItemByID(T.itemID)`, no AuctionX lines) on hover; shift-click links it.
 - 3.24.0: new Home page (Market > Home, `home`), static, now the page the window opens on; opening the hidden window
   without naming a page always lands on it (see the Home section). Browse is no longer the default.
 - 3.22.1: the Disenchanting page refreshed itself every second forever (rows kept re-sorting): its

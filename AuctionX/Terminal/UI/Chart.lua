@@ -159,6 +159,21 @@ local function buildCenter(tab)
   icon:SetPoint("TOPLEFT", PAD, -PAD)
   icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   tab.icon = icon
+  -- hovering the icon shows the game's item tooltip; shift-click links it in chat
+  local iconHit = CreateFrame("Button", nil, center)
+  iconHit:SetAllPoints(icon)
+  iconHit:SetScript("OnEnter", function(self)
+    local id = T.itemID
+    if not id then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(id)
+    GameTooltip:Show()
+  end)
+  iconHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  iconHit:SetScript("OnClick", function()
+    if T.itemID and IsModifiedClick("CHATLINK") then ChatEdit_InsertLink(FI:ItemLink(T.itemID)) end
+  end)
+  tab.iconHit = iconHit
 
   local name = W.Text(center, 18, C.text)
   name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 12, 2)
