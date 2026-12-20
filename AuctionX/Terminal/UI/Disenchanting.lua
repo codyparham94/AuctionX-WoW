@@ -165,7 +165,7 @@ function T:Build(parent)
   local quality = W.Dropdown(f, { "Greens", "Greens + Blues", "All" }, function(v)
     T.quality = v
     FI.settings.deQuality = v
-    T:Refresh()
+    T:Refresh(true)
   end, 130, "Quality")
   quality:SetPoint("TOPLEFT", 16, -16)
   self.qualityChoice = quality
@@ -173,7 +173,7 @@ function T:Build(parent)
   local margin = W.Dropdown(f, { "Any", "10%", "25%", "50%" }, function(v)
     T.margin = v
     FI.settings.deMargin = v
-    T:Refresh()
+    T:Refresh(true)
   end, 70, "Min margin")
   margin:SetPoint("LEFT", quality, "RIGHT", 16, 0)
   self.marginChoice = margin
@@ -185,7 +185,7 @@ function T:Build(parent)
   search:SetPoint("TOPRIGHT", -16, -16)
   search:HookScript("OnTextChanged", function(b)
     T.search = b:GetText():lower()
-    FI:Debounce("desearch", 0.2, function() T:Refresh() end)
+    FI:Debounce("desearch", 0.2, function() T:Refresh(true) end)
   end)
   search:SetScript("OnEnterPressed", search.ClearFocus)
   self.skillText:SetPoint("RIGHT", search, "LEFT", -12, 0)
@@ -198,7 +198,7 @@ function T:Build(parent)
   local head = W.TableHeader(tbl, 30)
   local cols = { { key = "name", label = "Item", x = 12, dir = 1 } }
   for _, col in ipairs(COLS) do cols[#cols + 1] = { key = col.key, label = col.label, r = col.r, dir = -1 } end
-  self.headers = W.SortHeaders(head, cols, self.sortState, function() T:Refresh() end)
+  self.headers = W.SortHeaders(head, cols, self.sortState, function() T:Refresh(true) end)
   local holder = CreateFrame("Frame", nil, tbl)
   holder:SetPoint("TOPLEFT", head, "BOTTOMLEFT")
   holder:SetPoint("BOTTOMRIGHT", tbl, "BOTTOMRIGHT", -1, 26)
@@ -215,26 +215,73 @@ function T:Build(parent)
   self.footer:SetPoint("BOTTOMLEFT", 12, 8)
   self.footer:SetPoint("RIGHT", -12, 0)
 
-  f:SetScript("OnShow", function() T:Refresh() end)
+  f:SetScript("OnShow", function() T:Refresh(true, true) end)
   f.Refresh = function() T:Refresh() end
   return f
 end
 
--- The finder's rows for the latest scan (found again after a scan, a market change,
--- or something learned about disenchanting; at most once a minute otherwise)
-function T:Data()
+-- Items whose info never came in: not waited for again (each one a server request)
+T.gaveUp = {}
+
+-- The finder's rows for the latest scan. Found again only after a scan, new data, a
+-- market change or something learned about disenchanting, and when the page opens
+-- (or you change a filter) a minute after the last search, for prices the chart's live
+-- listings brought in. Never from items loading: those are added one by one (AddLoaded).
+function T:Data(reopen)
   local realm = FI:Realm()
   local key = tostring(realm.lastScan) .. "|" .. tostring(FI.market) .. "|" .. tostring(self.learned or 0)
   local now = time()
-  if not self.cache or self.cache.key ~= key or now - self.cache.at > 60 then
-    local rows, pending, pendingIDs = FI.DEShop:Find(now)
-    self.cache = { key = key, at = now, rows = rows, pending = pending, pendingIDs = pendingIDs }
+  local c = self.cache
+  if not c or c.key ~= key or (reopen and now - c.at > 60) then
+    local rows, pending, pendingIDs = FI.DEShop:Find(now, self.gaveUp)
+    c = { key = key, at = now, rows = rows, pending = pending, pendingIDs = pendingIDs, loaded = {} }
+    self.cache = c
   end
-  return self.cache.rows, self.cache.pending
+  return c
 end
 
-function T:Refresh()
+-- Items that finished loading since the last redraw: each one is valued once and added
+-- to the list. One that still doesn't load is given up on (no new request, no redraw).
+function T:AddLoaded()
+  local c = self.cache
+  if not (c and next(c.loaded)) then return end
+  local ctx = FI.DEShop:Context()
+  for id in pairs(c.loaded) do
+    local row, known = FI.DEShop:Row(id, ctx)
+    if row then c.rows[#c.rows + 1] = row end
+    if not known then self.gaveUp[id] = true end
+  end
+  c.loaded = {}
+end
+
+-- While the cursor is over the list, nothing moves under it: a redraw that wasn't
+-- asked for (a scan finishing, an item loading) waits until the cursor leaves.
+local function whenFree()
+  if not T.deferred then return end
+  if not (T.frame and T.frame:IsShown()) then
+    T.deferred = false -- the page redraws when it opens again
+    return
+  end
+  if T.list and T.list:IsMouseOver() then
+    C_Timer.After(0.5, whenFree)
+    return
+  end
+  T.deferred = false
+  T:Refresh()
+end
+
+-- force: asked for (the page opening, a filter, a sort, a search), so it runs even
+-- with the cursor over the list. reopen: the page opening.
+function T:Refresh(force, reopen)
   if not (self.frame and self.frame:IsShown()) then return end
+  if not force and self.list and self.list:IsMouseOver() then
+    if not self.deferred then
+      self.deferred = true
+      C_Timer.After(0.5, whenFree)
+    end
+    return
+  end
+  self.deferred = false
   self.quality = FI.settings.deQuality or self.quality
   self.margin = FI.settings.deMargin or self.margin
   if not T.QUALITIES[self.quality] then self.quality = "Greens" end
@@ -246,19 +293,25 @@ function T:Refresh()
   self.skillText:SetText(skill and ("Your Enchanting: |cffffffff%d|r  ·  on WoW Forever any skill can disenchant anything"):format(skill)
     or "|cffff7366You don't have Enchanting: a character with it does the disenchanting.|r")
 
-  local all, pending = self:Data()
-  local waiting = self.cache.pendingIDs or {}
+  local c = self:Data(reopen or force)
+  self:AddLoaded()
+  local all, pending = c.rows, c.pending
+  -- names still loading: looked up again (FI:ItemName asks the game once per item and
+  -- FI_ITEM_LOADED redraws when it answers)
+  self.nameWait = {}
   for _, d in ipairs(all) do
     if d.loading then d.name, d.loading = FI:ItemName(d.id) end
-    if d.loading then waiting[d.id] = true end
+    if d.loading then self.nameWait[d.id] = true end
   end
   local q = T.QUALITIES[self.quality]
-  local minMargin = T.MARGINS[self.margin] * 100
+  local minMargin = T.MARGINS[self.margin]
   local rows, total = {}, 0
   for _, d in ipairs(all) do
-    local ok = q[d.quality] and d.margin >= minMargin
+    local ok = q[d.quality] and d.margin >= minMargin * 100
     if ok and self.search ~= "" then ok = (d.name or ""):lower():find(self.search, 1, true) ~= nil end
     if ok then
+      -- units and profit only on the listings that still clear the margin you picked
+      if d.levels then d.units, d.profit = FI.DEShop.Units(d.levels, d.worth, minMargin) end
       rows[#rows + 1] = d
       total = total + d.profit
     end
@@ -300,14 +353,31 @@ end
 FI:On("FI_SCAN_DONE", later)
 FI:On("FI_DATA_MERGED", later)
 FI:On("FI_MARKET_CHANGED", later)
-FI:On("SKILL_LINES_CHANGED", function() if T.frame and T.frame:IsShown() then later() end end)
+FI:On("SKILL_LINES_CHANGED", function()
+  if T.frame and T.frame:IsShown() then FI:Debounce("disenchanting", 1, function() T:Refresh() end) end
+end)
 FI:On("FI_DISENCHANT_LEARNED", function() T.learned = (T.learned or 0) + 1; later() end)
--- Only an item this page is waiting for, and only once it loaded: an item the game can't
--- load answers every request with success = false, and refreshing on that asked again,
--- which looped (the page redrew and re-sorted every second, 3.22.1).
+-- An item the page was waiting for came in: it's valued on its own and added at the next
+-- redraw, never by searching everything again. (3.22.1 searched everything again, which
+-- asked the game about every unloaded item once more, whose answers searched again:
+-- the page kept redrawing and re-sorting, and rows moved under the cursor.) Each item
+-- is waited for once; one that fails to load is given up on.
 FI:On("GET_ITEM_INFO_RECEIVED", function(_, id, success)
-  local waiting = T.cache and T.cache.pendingIDs
-  if success == false or not (waiting and waiting[id]) then return end
-  waiting[id] = nil
-  if T.frame and T.frame:IsShown() then later() end
+  local c = T.cache
+  if not (c and c.pendingIDs and c.pendingIDs[id]) then return end
+  c.pendingIDs[id] = nil
+  c.pending = math.max(0, (c.pending or 1) - 1)
+  if success == false then
+    T.gaveUp[id] = true
+    return
+  end
+  c.loaded = c.loaded or {}
+  c.loaded[id] = true
+  if T.frame and T.frame:IsShown() then FI:Debounce("deloaded", 2, function() T:Refresh() end) end
+end)
+-- a name the list shows as loading came in: redraw (no new search)
+FI:On("FI_ITEM_LOADED", function(_, id)
+  if not (T.nameWait and T.nameWait[id]) then return end
+  T.nameWait[id] = nil
+  if T.frame and T.frame:IsShown() then FI:Debounce("denames", 1, function() T:Refresh() end) end
 end)

@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.23.0**.
+covers every feature of version **3.23.1**.
 
 Contents
 
@@ -424,8 +424,9 @@ costs, from your latest scan, with the most expected profit first.
   the suffix, so every suffix counts.
 - **Columns**: **Lvl** (the required level the table goes by), **Buy at** (cheapest listing), **DE Value**,
   **Profit Each** (average), **Win** (how often ONE disenchant brings more than you paid: disenchanting is luck,
-  so a high profit with a low Win needs many items to even out), **Margin**, **Units** (listed under the value;
-  orange when that's more than the materials' market buys in two days), **Total Profit** and **Mats/Day** (how
+  so a high profit with a low Win needs many items to even out), **Margin**, **Units** (listed under the value and
+  still at your Min margin; orange when that's more than the materials' market buys in two days), **Total Profit**
+  (on those units) and **Mats/Day** (how
   many of these the materials' sales cover a day). Click a header to sort.
 - **Quality**: Greens (the default), Greens + Blues, or All. **Min margin**: Any, 10% (default), 25%, 50%.
   Both are remembered. The search box filters by name.
@@ -434,6 +435,8 @@ costs, from your latest scan, with the most expected profit first.
   red on gear from that level up until your skill is higher.
 - **Click** a row to find it on the auction house, **right-click** for its price chart (buy from its price ladder),
   **shift-click** to link it. Hover a row for every possible result with its chance, amount and price.
+- **The list holds still** while your cursor is over it: a scan finishing or items loading updates it once you
+  move off the list. Changing a filter, sort or search updates it right away.
 
 ## 8. Ticks, the Cart and buying
 

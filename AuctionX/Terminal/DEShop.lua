@@ -29,6 +29,7 @@ S.MIN_PROFIT = 10         -- 10c per item: ignore crumbs
 ---@field perItem number     worth - price
 ---@field margin number      perItem / price, percent
 ---@field units integer      units listed under `worth`
+---@field levels number[]   those listings: price, quantity pairs, cheapest first
 ---@field profit number      expected profit on all of them
 ---@field win number         chance (0-1) one disenchant brings more than `price`
 ---@field parts AXT.DEPart[]
@@ -117,55 +118,96 @@ function S.Value(id)
   return value, parts
 end
 
+-- What every row of one search shares: the AH cut, the latest scan, your skill.
+---@param now integer?
+function S:Context(now)
+  now = now or time()
+  local realm = FI:Realm()
+  return {
+    now = now, realm = realm, cut = FI:CutRate(),
+    since = (realm.lastScan or 0) - self.SCAN_SLACK, skill = self.EnchantingSkill(),
+  }
+end
+
+-- One item's row, or nil when it isn't gear in the latest scan listed under its
+-- disenchant value. Second value: false while the item's info is still loading.
+---@param id integer
+---@param ctx table  S:Context()
+---@return AXT.DERow? row
+---@return boolean known
+function S:Row(id, ctx)
+  local it = ctx.realm.items and ctx.realm.items[id]
+  if not (it and it.min and it.min > 0 and it.seen and it.seen >= ctx.since) then return nil, true end
+  local _, _, _, _, _, classID = FI.GetItemInfoInstant(id)
+  if classID ~= 2 and classID ~= 4 then return nil, true end
+  local DE = FI.Disenchant
+  local band, known = DE:Band(id)
+  if not band then return nil, known end
+  local value, parts = self.Value(id)
+  if not (value and value > 0 and parts) then return nil, true end
+  local cut = ctx.cut
+  local worth = value * (1 - cut)
+  local levels, qtyKnown = listings(it)
+  local price = levels[1]
+  if not price or worth - price < self.MIN_PROFIT then return nil, true end
+  -- every listing under the value, cheapest first (price, quantity pairs): the page
+  -- counts units and total profit from them for the margin you pick
+  local under = {}
+  for i = 1, #levels, 2 do
+    local p, q = levels[i], levels[i + 1] or 1
+    if worth - p < self.MIN_PROFIT then break end
+    under[#under + 1] = p
+    under[#under + 1] = q
+  end
+  local units, profit = S.Units(under, worth, 0)
+  local pace, _, mats = DE:ItemsPerDay(parts, value, ctx.now)
+  local ilvl = select(4, FI.GetItemInfo(id))
+  local name, loading = FI:ItemName(id)
+  return {
+    id = id, quality = band.quality, level = band.level, ilvl = ilvl, weapon = band.weapon,
+    price = price, value = value, worth = worth, perItem = worth - price,
+    margin = (worth - price) / price * 100, units = units, profit = profit, levels = under,
+    win = self.WinChance(parts, price, cut), parts = parts, pace = pace, mats = mats,
+    oldest = DE:OldestPrice(parts), qtyKnown = qtyKnown,
+    blocked = ctx.skill ~= nil and self.Blocked(ilvl, ctx.skill) or false,
+    name = name, loading = loading,
+  }, true
+end
+
+-- Units and expected profit on the listings that still clear `minMargin` (0.25 = 25%
+-- over the price) once bought: deeper, dearer listings that don't are left out.
+---@param levels number[]  price, quantity pairs, cheapest first
+---@param worth number
+---@param minMargin number
+---@return integer units
+---@return number profit
+function S.Units(levels, worth, minMargin)
+  local units, profit = 0, 0
+  for i = 1, #levels, 2 do
+    local p, q = levels[i], levels[i + 1] or 1
+    if (worth - p) / p < (minMargin or 0) then break end
+    units, profit = units + q, profit + (worth - p) * q
+  end
+  return units, profit
+end
+
 -- Every piece of gear in the latest scan listed under its disenchant value, best
 -- expected profit first. Second value: how many gear items' info is still loading;
--- third: those items' ids (a set).
+-- third: those items' ids (a set). skip: items not to wait for (they never loaded).
 ---@param now integer?
+---@param skip table<integer, boolean>?
 ---@return AXT.DERow[] rows
 ---@return integer pending
 ---@return table<integer, boolean> pendingIDs
-function S:Find(now)
-  now = now or time()
-  local realm = FI:Realm()
-  local DE = FI.Disenchant
-  local cut = FI:CutRate()
-  local since = (realm.lastScan or 0) - self.SCAN_SLACK
-  local skill = self.EnchantingSkill()
+function S:Find(now, skip)
+  local ctx = self:Context(now)
   local rows, pending, pendingIDs = {}, 0, {}
-  for id, it in pairs(realm.items or {}) do
-    if it.min and it.min > 0 and it.seen and it.seen >= since then
-      local _, _, _, _, _, classID = FI.GetItemInfoInstant(id)
-      if classID == 2 or classID == 4 then
-        local band, known = DE:Band(id)
-        if not known then pending, pendingIDs[id] = pending + 1, true end
-        local value, parts
-        if band then value, parts = self.Value(id) end
-        if value and value > 0 and parts then
-          local worth = value * (1 - cut)
-          local levels, qtyKnown = listings(it)
-          local price = levels[1]
-          if price and worth - price >= self.MIN_PROFIT then
-            local units, profit = 0, 0
-            for i = 1, #levels, 2 do
-              local p, q = levels[i], levels[i + 1] or 1
-              if worth - p < self.MIN_PROFIT then break end -- cheapest first
-              units, profit = units + q, profit + (worth - p) * q
-            end
-            local pace, _, mats = DE:ItemsPerDay(parts, value, now)
-            local ilvl = select(4, FI.GetItemInfo(id))
-            local name, loading = FI:ItemName(id)
-            rows[#rows + 1] = {
-              id = id, quality = band.quality, level = band.level, ilvl = ilvl, weapon = band.weapon,
-              price = price, value = value, worth = worth, perItem = worth - price,
-              margin = (worth - price) / price * 100, units = units, profit = profit,
-              win = self.WinChance(parts, price, cut), parts = parts, pace = pace, mats = mats,
-              oldest = DE:OldestPrice(parts), qtyKnown = qtyKnown,
-              blocked = skill ~= nil and self.Blocked(ilvl, skill) or false,
-              name = name, loading = loading,
-            }
-          end
-        end
-      end
+  for id in pairs(ctx.realm.items or {}) do
+    local row, known = self:Row(id, ctx)
+    if row then
+      rows[#rows + 1] = row
+    elseif not known and not (skip and skip[id]) then
+      pending, pendingIDs[id] = pending + 1, true
     end
   end
   table.sort(rows, function(a, b)

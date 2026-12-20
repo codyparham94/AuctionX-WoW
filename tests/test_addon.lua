@@ -2621,6 +2621,7 @@ do
   eq(r.id, 101, "row item")
   eq(r.price, 5000, "buy at the cheapest")
   eq(r.units, 2, "two listed under the value")
+  eq(#r.levels, 2, "the listing under the value kept (price, quantity) for the margin filter")
   eq(math.abs(r.profit - (worth - 5000) * 2) < 1e-6, true, "expected profit on both")
   eq(r.pace, 3, "mats pace carried")
   eq(r.level, 20, "required level")
@@ -3170,13 +3171,15 @@ do
   eq(LT:Enabled(), false, "looter off")
   T.settings.looter, T.LooterUI = was, ui
 end
--- Disenchanting page (3.22.1): an item the game can't load (success = false) or one the
--- page isn't waiting for doesn't refresh it (that looped and re-sorted every second)
+-- Disenchanting page (3.23.1): items loading never search everything again (that asked
+-- the game about every unloaded item again and looped); each is valued once and added;
+-- a failed or unrelated load does nothing; nothing redraws under the cursor
 do
   local T = AX.Terminal
-  local DT = T.DisenchantingTab
-  local frame, refresh, cache = DT.frame, DT.Refresh, DT.cache
-  local refreshed = 0
+  local DT, S = T.DisenchantingTab, T.DEShop
+  local frame, refresh, cache, list = DT.frame, DT.Refresh, DT.cache, DT.list
+  local savedRow, savedFind = S.Row, S.Find
+  local refreshed, finds = 0, 0
   DT.frame = {
     IsShown = function()
       return true
@@ -3185,16 +3188,60 @@ do
   DT.Refresh = function()
     refreshed = refreshed + 1
   end
-  local waiting = { cache = { pending = 1, pendingIDs = { [555] = true } } }
-  DT.cache = waiting.cache
-  T:Fire("GET_ITEM_INFO_RECEIVED", 555, false)
-  eq(DT.cache ~= nil, true, "a failed load doesn't refresh the page")
+  S.Find = function()
+    finds = finds + 1
+    return {}, 0, {}
+  end
+  S.Row = function(_, id)
+    if id == 555 then
+      return { id = 555, profit = 1 }, true
+    end
+    return nil, false
+  end
+  local c = { key = "k", at = 0, rows = {}, pending = 3, pendingIDs = { [555] = true, [556] = true, [557] = true }, loaded = {} }
+  DT.cache = c
+  T:Fire("GET_ITEM_INFO_RECEIVED", 557, false)
+  eq(DT.gaveUp[557], true, "a failed load is given up on")
+  eq(next(c.loaded), nil, "and isn't added")
   T:Fire("GET_ITEM_INFO_RECEIVED", 777, true)
-  eq(DT.cache ~= nil, true, "an item the page isn't waiting for doesn't refresh it")
+  eq(c.loaded[777], nil, "an item the page isn't waiting for does nothing")
   T:Fire("GET_ITEM_INFO_RECEIVED", 555, true)
-  eq(DT.cache, nil, "a waited-for item that loaded refreshes the page")
-  eq(waiting.cache.pendingIDs[555], nil, "and is no longer waited for")
-  DT.frame, DT.Refresh, DT.cache = frame, refresh, cache
+  T:Fire("GET_ITEM_INFO_RECEIVED", 556, true)
+  T:Fire("GET_ITEM_INFO_RECEIVED", 555, true)
+  eq(DT.cache, c, "a waited-for item doesn't throw the search away")
+  eq(c.pending, 0, "nothing left to wait for")
+  DT:AddLoaded()
+  eq(#c.rows, 1, "the loaded item is valued on its own and added once")
+  eq(DT.gaveUp[556], true, "one that still doesn't load is given up on")
+  eq(finds, 0, "no new search from items loading")
+  DT.Refresh = refresh
+  -- the cursor over the list: an unasked redraw waits
+  local over = true
+  DT.list = {
+    IsMouseOver = function()
+      return over
+    end,
+  }
+  DT.deferred = false
+  DT:Refresh()
+  eq(DT.deferred, true, "redraw held while the cursor is over the list")
+  DT:Refresh()
+  eq(DT.deferred, true, "held once (one wait, not one per event)")
+  DT.deferred = false
+  S.Row, S.Find = savedRow, savedFind
+  DT.frame, DT.Refresh, DT.cache, DT.list = frame, refresh, cache, list
+  DT.gaveUp[555], DT.gaveUp[556], DT.gaveUp[557] = nil, nil, nil
+end
+-- Disenchanting units and total profit follow the min margin (3.23.1)
+do
+  local S = AX.Terminal.DEShop
+  local levels = { 1000, 2, 1300, 1, 1500, 4 }
+  local u, p = S.Units(levels, 1600, 0)
+  eq(u, 7, "every listing under the value")
+  eq(p, 600 * 2 + 300 + 100 * 4, "profit on all of them")
+  u, p = S.Units(levels, 1600, 0.25)
+  eq(u, 2, "only the listings 25%+ under the value")
+  eq(p, 1200, "profit on those")
 end
 -- Browse page (2026-12-18): the default page; categories, favorites, search, sort
 do

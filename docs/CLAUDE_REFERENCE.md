@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.23.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.23.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -908,6 +908,13 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.23.1: the Disenchanting page still redrew and re-sorted itself over and over, so rows moved under the cursor
+  and couldn't be clicked: each loaded item threw the whole search away, and the new search asked the game about
+  every unloaded gear item again, whose answers threw it away again. Now loads never search again: a loaded
+  `pendingIDs` item goes in `cache.loaded`, `T:AddLoaded()` values it alone (`DEShop:Row`) and appends it; one that
+  fails or still won't load goes in `T.gaveUp` (not waited for again). Name loads redraw via `FI_ITEM_LOADED`
+  (`T.nameWait`) without a search. Unasked redraws wait while the cursor is over the list (`T.deferred`,
+  `whenFree`). Units/Total Profit now count only listings that still clear the Min margin (`S.Units`).
 - 3.22.1: the Disenchanting page refreshed itself every second forever (rows kept re-sorting): its
   `GET_ITEM_INFO_RECEIVED` handler refreshed while any item was pending, and an item the game can't load
   answers every request with `success = false`, so each refresh asked again. Now `DEShop:Find` returns
@@ -959,13 +966,15 @@ AuctionX's own code. Sidebar Money > Bank, after Gold. Every character's bank, g
 ### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, 3.16.0)
 AuctionX's own code. Sidebar Buy & Sell > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
 its expected disenchant value, best expected profit first.
-- `FI.DEShop:Find(now)` -> rows, pending: every `realm.items[id]` with `min > 0` and `seen >= realm.lastScan - SCAN_SLACK`
-  (3600), class 2/4, `FI.Disenchant:Band(id)` (not loaded = pending). `S.Value(id)` = `FI.Disenchant:Value(id, MAT_AGE`
-  7 days`)` parts, a part with no own price takes `FI.TSM:Price(id)` (`part.tsm`); value = sum chance x qty x price.
-  `worth = value x (1 - FI:CutRate())`; listings = `it.d` when `it.dt == it.seen` (else `{min, 1}`, `qtyKnown` false);
-  units/profit over levels with `worth - p >= MIN_PROFIT` (10c). Row fields: `quality, level` (required),
-  `ilvl, price, value, worth, perItem, margin` (%), `units, profit, win, parts, pace/mats` (`DE:ItemsPerDay`), `oldest`,
-  `blocked`. Suffix-agnostic (disenchanting doesn't depend on the suffix).
+- `FI.DEShop:Find(now, skip)` -> rows, pending, pendingIDs: `S:Row(id, ctx)` (ctx = `S:Context(now)`: realm, cut,
+  `since`, skill) for every `realm.items[id]`; a row needs `min > 0` and `seen >= realm.lastScan - SCAN_SLACK` (3600),
+  class 2/4, `FI.Disenchant:Band(id)` (not loaded = `known` false -> pending unless in `skip`). `S.Value(id)` =
+  `FI.Disenchant:Value(id, MAT_AGE` 7 days`)` parts, a part with no own price takes `FI.TSM:Price(id)` (`part.tsm`);
+  value = sum chance x qty x price. `worth = value x (1 - FI:CutRate())`; listings = `it.d` when `it.dt == it.seen`
+  (else `{min, 1}`, `qtyKnown` false); `levels` = price, qty pairs with `worth - p >= MIN_PROFIT` (10c).
+  `S.Units(levels, worth, minMargin)` = units and profit over the levels with `(worth - p) / p >= minMargin` (the
+  page passes its Min margin). Row fields: `quality, level` (required), `ilvl, price, value, worth, perItem, margin`
+  (%), `units, profit, levels, win, parts, pace/mats` (`DE:ItemsPerDay`), `oldest`, `blocked`. Suffix-agnostic.
 - `S.WinChance(parts, price, cut)`: sum of chances of results whose `qty x price x (1 - cut) > price` (one disenchant).
 - `S.EnchantingSkill()`: rank from `GetProfessions`/`GetProfessionInfo`, else the skill lines (name of spell 7411 or
   "Enchanting"); nil = no Enchanting. WoW Forever needs no Enchanting skill level to disenchant (wow-professions
@@ -976,8 +985,12 @@ its expected disenchant value, best expected profit first.
   DE Value (after cut), Profit Each, Win, Margin, Units (orange when > 2 days of the mats' sales), Total Profit,
   Mats/Day. Click = `FI:FindOnAH`, right-click = Chart page (buy from its ladder), shift = link. Tooltip:
   each result (chance x amount, price, TSM/converted), win chance, pace, required/item level, stale-price warning.
-  `T:Data()` caches Find per (lastScan, market, learned count) for 60 s; redraws on `FI_SCAN_DONE`, `FI_DATA_MERGED`,
-  `FI_MARKET_CHANGED`, `FI_DISENCHANT_LEARNED`, `SKILL_LINES_CHANGED`, `GET_ITEM_INFO_RECEIVED` (while pending).
+  `T:Data(reopen)` caches Find per (lastScan, market, learned count); searches again on a key change, or when
+  reopened/filtered 60 s after the last search. `T:Refresh(force, reopen)`: forced by OnShow, filters, sort, search;
+  unforced redraws (`FI_SCAN_DONE`, `FI_DATA_MERGED`, `FI_MARKET_CHANGED`, `FI_DISENCHANT_LEARNED`,
+  `SKILL_LINES_CHANGED`, loads) wait while `T.list:IsMouseOver()`. `GET_ITEM_INFO_RECEIVED` for a `pendingIDs` id ->
+  `cache.loaded` (or `T.gaveUp` on `success = false`) and a 2 s debounced redraw that runs `T:AddLoaded()`; never a
+  new Find. `FI_ITEM_LOADED` for a `T.nameWait` id redraws names.
 - Deals' "Disenchant" type stays as it was (stricter: 10% margin, mats priced in the last day, capped by mat sales).
 
 ## 7. Slash commands (`/ax`, `/auctionx`) - UI.lua
