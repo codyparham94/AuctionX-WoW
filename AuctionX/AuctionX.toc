@@ -2,7 +2,7 @@
 ## Title: AuctionX
 ## Notes: Crafting profit finder: scans the auction house, prices every profession recipe (material cost vs sale), ranks by profit. Cart buys and bag posting at market price, one click per step. Trading terminal in place of the auction house window. Type /ax.
 ## Author: Skulldozer
-## Version: 3.23.1
+## Version: 3.24.0
 ## Category: Auction House
 ## SavedVariables: AuctionXDB, AuctionXTerminalDB
 ## OptionalDeps: TradeSkillMaster, AuctionX_History, AuctionX_Custom
@@ -63,6 +63,7 @@ Terminal\UI\Main.lua
 Terminal\UI\ChartView.lua
 Terminal\UI\Chart.lua
 Terminal\UI\Profile.lua
+Terminal\UI\Home.lua
 Terminal\UI\Browse.lua
 Terminal\UI\FindOnAH.lua
 Terminal\UI\Darkmoon.lua
