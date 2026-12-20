@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.24.1**.
+covers every feature of version **3.24.2**.
 
 Contents
 
@@ -416,8 +416,10 @@ costs, from your latest scan, with the most expected profit first.
 
 - **How the value is worked out**: each piece of gear has a chance at dust, essence or a shard depending on its
   required level and whether it's armor or a weapon (the WoW Forever disenchanting table). Classic items
-  use the game's own disenchant tables instead, which go by item level and count shields and off-hand items as
-  weapons (low-level epics give 2-4 shards). Each result's chance x
+  use the game's own disenchant tables instead, which go by item level. Only weapons use the weapon odds
+  (mostly essence); shields and off-hand items disenchant like armor (mostly dust). Epics at level 50 and under
+  give 2-4 shards. With **Arcane Salvager** on in Options, each disenchant counts half a dust or essence more until
+  your own disenchants there measure it. Each result's chance x
   average amount x what that material sells for (your own scans first, TSM's price only for a material you have
   no recent price for) gives the **DE Value**, shown after the auction house's cut on the materials. Your own
   disenchants refine the odds over time. Random-suffix gear ("... of the Bear") disenchants the same whatever
@@ -435,6 +437,9 @@ costs, from your latest scan, with the most expected profit first.
   red on gear from that level up until your skill is higher.
 - **Click** a row to find it on the auction house, **right-click** for its price chart (buy from its price ladder),
   **shift-click** to link it. Hover a row for every possible result with its chance, amount and price.
+- **Refresh** (at the Auction House): good disenchant deals sell fast, so this checks what's still listed. One
+  click sends one search for the top 100 rows: sold-out items drop off, and the rest update to the cheapest live
+  price. Away from the AH it just re-reads your latest scan.
 - **The list holds still** while your cursor is over it: a scan finishing or items loading updates it once you
   move off the list. Changing a filter, sort or search updates it right away.
 
