@@ -65,8 +65,8 @@ button on a profession window, which also selects that profession) opens it on t
   Hover it for each sale's time; click it for price history. The **Last sold** column shows how long ago
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
-- Pages, in four sidebar groups (click a heading to fold it; the list scrolls): **Browse** (Market, the page the
-  window opens on); **Cart**, **Raid Items**, **Disenchanting** (Buy & Sell); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting);
+- Pages, in four sidebar groups (click a heading to fold it; the list scrolls): **Home** (Market, the page the
+  window opens on: logo and quick buttons, loads nothing), **Browse** (Market); **Cart**, **Raid Items**, **Disenchanting** (Buy & Sell); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting);
   **Gold**, **Inventory**, plus the terminal's **Net Worth**, **Gains** and **Bank** (Money).
 - **Browse**: like the game's Browse Auctions window: categories, search, favorites (star), every item in the
   latest scan with level, available, market and lowest price; sortable; click an item for its chart.

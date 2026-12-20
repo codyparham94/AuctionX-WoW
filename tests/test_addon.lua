@@ -2382,6 +2382,7 @@ do
   end
   eq(#errs, 0, "no page fails to build")
   for _, key in ipairs({
+    "home",
     "browse",
     "overview",
     "chart",
@@ -3243,6 +3244,34 @@ do
   eq(u, 2, "only the listings 25%+ under the value")
   eq(p, 1200, "profit on those")
 end
+-- Home page (2026-12-20): the default page, static so opening the window is instant
+do
+  local T = AX.Terminal
+  local UI = T.UI
+  eq(UI.GROUPS[1][2][1][1], "home", "Home is the first sidebar entry")
+  eq(UI.tabs.home ~= nil and UI.tabs.home == T.HomeTab.frame, true, "Home page built")
+  local browsed = 0
+  local realRefresh = T.BrowseTab.Refresh
+  T.BrowseTab.Refresh = function()
+    browsed = browsed + 1
+  end
+  local savedCurrent = UI.current
+  UI.current = "browse"
+  UI:Show()
+  eq(UI.current, "home", "opening the window without a page lands on Home")
+  eq(browsed, 0, "Browse doesn't load on open")
+  UI:Show("browse")
+  eq(UI.current, "browse", "a named page still opens")
+  local savedShown = MOCK_SHOWN
+  MOCK_SHOWN = true
+  UI:Show()
+  eq(UI.current, "browse", "an open window keeps its page")
+  MOCK_SHOWN = savedShown
+  T.HomeTab.buttons.chart.scripts.OnClick()
+  eq(UI.current, "chart", "Home's buttons open their page")
+  T.BrowseTab.Refresh = realRefresh
+  UI.current = savedCurrent
+end
 -- Browse page (2026-12-18): the default page; categories, favorites, search, sort
 do
   local T = AX.Terminal
@@ -3360,8 +3389,8 @@ do
     end
   end
   eq(table.concat(heads, ","), "Market,Buy & Sell,Crafting,Money", "sidebar groups")
-  eq(n, 25, "all 25 pages still listed")
-  eq(UI.GROUPS[1][2][1][1], "browse", "Browse heads Market")
+  eq(n, 26, "all 26 pages still listed")
+  eq(UI.GROUPS[1][2][2][1], "browse", "Browse follows Home in Market")
   eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
   eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")
 
