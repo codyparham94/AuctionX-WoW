@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.23.1**.
+covers every feature of version **3.24.0**.
 
 Contents
 
@@ -195,7 +195,7 @@ Open with `/ax`, the **AuctionX** tab on top of the terminal, the **AuctionX** b
 window (which also selects that profession), or `/ax cart` (opens straight on the Cart). These pages live in
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
 page. It has four groups, by what you're doing, with the most used page of each on top:
-- **Market** (finding deals): Browse, Overview, Chart, Loot, Darkmoon.
+- **Market** (finding deals): Home, Browse, Overview, Chart, Loot, Darkmoon.
 - **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Disenchanting.
 - **Crafting**: Crafts, Craft Deals, Craft profit, Favorites, Skill Up, Writs, Crates.
 - **Money** (what you own and what you made): Net Worth, Gains, Gold, Bank, Inventory, P&L, Ledger, Income.
@@ -593,7 +593,11 @@ again after each auction house visit. It has a sidebar of pages:
 - **Crafting** and **Loot** (dungeon drops worth selling). **Est. sold** reads both scans' listings: only units
   gone from the cheap end count as sold, so listings posted and cancelled above the market no longer look like
   sales. (The Deals, Lab, Timed Trades, Gear Upgrades, Vendor and Arbitrage pages were removed in 3.23.0.)
-- **Browse** (under Market, the page the window opens on): like the game's own Browse Auctions window. Pick
+- **Home** (under Market, the page the window opens on): the AuctionX logo and buttons to the most used
+  pages (Browse, Chart, Post from bags, Auctions, Crafts, Net Worth). It loads no prices, so the window opens
+  instantly; opening the window again always comes back to Home, while picking a page from the sidebar works as
+  before.
+- **Browse** (under Market): like the game's own Browse Auctions window. Pick
   a category on the left (Weapons, Armor > Cloth > Chest, Trade Goods, ...; click a heading with **+** to open
   it), type in the search box, or click the star at the top for your favorites only. The list shows every item
   up in your latest scan with its level, how many are up, its market price and the lowest price (green when

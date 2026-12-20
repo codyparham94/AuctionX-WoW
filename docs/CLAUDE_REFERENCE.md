@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.23.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -576,7 +576,7 @@ it overflows). Each heading is a button with a +/- box: click folds or opens the
 key (`g.groupOf`) and scrolls the button into view. `g.used` = the list's full height) lists the terminal's pages and AuctionX's ("ax:<key>"). Grouped by task
 since 3.20.9 (2026-12-07, user's ask; the old groups were Market / Crafting / Shopping / Portfolio), most used first in each.
 Four groups:
-Market = Browse (`browse`, the default page since 3.23.0), Overview, Chart, Loot, Darkmoon;
+Market = Home (`home`, the default page since 3.24.0), Browse (`browse`), Overview, Chart, Loot, Darkmoon;
 Buy & Sell = Post from bags (`post`), Auctions, Cart (`ax:cart`), Raid Items (`ax:raid`),
 Disenchanting (terminal page `disenchanting`);
 Crafting = Crafts, Craft Deals (`ax:deals`), Craft profit (terminal `craft`), Favorites, Skill Up, Writs, Crates;
@@ -915,6 +915,8 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   fails or still won't load goes in `T.gaveUp` (not waited for again). Name loads redraw via `FI_ITEM_LOADED`
   (`T.nameWait`) without a search. Unasked redraws wait while the cursor is over the list (`T.deferred`,
   `whenFree`). Units/Total Profit now count only listings that still clear the Min margin (`S.Units`).
+- 3.24.0: new Home page (Market > Home, `home`), static, now the page the window opens on; opening the hidden window
+  without naming a page always lands on it (see the Home section). Browse is no longer the default.
 - 3.22.1: the Disenchanting page refreshed itself every second forever (rows kept re-sorting): its
   `GET_ITEM_INFO_RECEIVED` handler refreshed while any item was pending, and an item the game can't load
   answers every request with `success = false`, so each refresh asked again. Now `DEShop:Find` returns
@@ -922,9 +924,16 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   still loading are waited for too). Upgrades ignores `success = false`. `W.SortRows` and `Find` break ties
   by name, then id, so equal rows keep their order.
 
+### Home (Terminal/UI/Home.lua, page `home`, `FI.HomeTab`, 3.24.0)
+The page the terminal opens on (user's ask 2026-12-20: Browse as the default made every open slow, since it lists
+every item). Static on purpose: logo (`FI.LOGO` on `LogoBG`), "AuctionX", `v<FI.version>`, and quick buttons
+`T.LINKS` (Browse, Chart, Post from bags, Auctions, Crafts, Net Worth; three per row) that call `FI.UI:Show(page)`.
+No data reads, `f.Refresh` is a no-op. `UI:Build` sets `UI.current = "home"`; `UI:Show(nil)` while the window is
+hidden goes to `home` (so /axt, the minimap button and the AH opening never reload a heavy page left open last
+time); `UI:Show(tab)` and `UI:Show()` on an open window behave as before. Keep it free of data work.
+
 ### Browse (Terminal/UI/Browse.lua, page `browse`, `FI.BrowseTab`, 3.23.0)
-The page the terminal opens on (`UI:Build` sets `UI.current = "browse"`; `UI:Show()` falls back to it; `/axt overview`
-still opens the Overview). Modelled on the game's own Browse Auctions window (user's ask 2026-12-18): category list
+The default page from 3.23.0 until 3.24.0 (now Home; `/axt overview` still opens the Overview). Modelled on the game's own Browse Auctions window (user's ask 2026-12-18): category list
 on the left, search box and a favorites star on top, a table of every item listed in the latest scan of the shown
 market (`realm.items` with `qty > 0` and `min`). Columns: star, icon + Name, Level (required level from
 `GetItemInfo`, blank until the item loads), Available (`qty`), Market (`mkt`), Price (`min`, green when under 80%

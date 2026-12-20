@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07, 2026-12-18, 2026-12-20 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -21,7 +21,7 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 -- Grouped by what you're doing (2026-12-07): finding deals, buying and selling,
 -- crafting, then tracking your gold. The most used page of each group is on top.
 UI.GROUPS = {
-  { "Market", { { "browse", "Browse" }, { "overview", "Overview" }, { "chart", "Chart" }, { "loot", "Loot" }, { "darkmoon", "Darkmoon" } } },
+  { "Market", { { "home", "Home" }, { "browse", "Browse" }, { "overview", "Overview" }, { "chart", "Chart" }, { "loot", "Loot" }, { "darkmoon", "Darkmoon" } } },
   { "Buy & Sell", { { "post", "Post from bags" }, { "auctions", "Auctions" }, { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" },
     { "disenchanting", "Disenchanting" } } },
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "craft", "Craft profit" }, { "ax:favorites", "Favorites" },
@@ -506,6 +506,7 @@ function UI:Build()
     t.note:SetText("AuctionX page error: " .. tostring(err))
     self.tabs[key] = t
   end
+  page("home", FI.HomeTab)
   page("browse", FI.BrowseTab)
   page("overview", FI.OverviewTab)
   page("chart", FI.ChartTab)
@@ -604,12 +605,11 @@ function UI:Build()
   f:SetScript("OnSizeChanged", function() FI:Debounce("relayout", 0.1, function() UI:Relayout() end) end)
 
   restorePosition(f)
-  -- Browse is the tab until another is picked (2026-12-18; was the Overview). Not drawn
-  -- here: every way in (/axt, the minimap button, an item's chart, the AH) goes on to
-  -- UI:Show, which draws the tab it shows.
-  self.current = "browse"
-  self:Tab("browse"):Show()
-  self.sidebar:Select("browse")
+  -- Home is the tab until another is picked (2026-12-20; Browse before, which lists every
+  -- item and made each open slow). Home is static: nothing to draw.
+  self.current = "home"
+  self:Tab("home"):Show()
+  self.sidebar:Select("home")
   return f
 end
 
@@ -696,7 +696,10 @@ end
 
 function UI:Show(tab, noOpen)
   self:Build()
-  tab = tab or self.current or "browse"
+  -- opening the window without naming a page (/axt, the minimap button, the AH) lands on
+  -- Home, so a heavy page left open last time isn't loaded again on every open
+  if not tab and not self.frame:IsShown() then tab = "home" end
+  tab = tab or self.current or "home"
   local axKey = tab:match("^ax:(.+)")
   self.current = tab
   if axKey then self.lastAX = tab end
@@ -953,7 +956,7 @@ function UI:FindLayoutProblems(root)
 end
 
 local CHECKS = {
-  { "browse" }, { "overview" }, { "darkmoon" },
+  { "home" }, { "browse" }, { "overview" }, { "darkmoon" },
   { "loot" },
   { "chart", "Chart", function(v) FI.ChartTab.view = v end }, { "chart", "Profile", function(v) FI.ChartTab.view = v end },
   { "craft", "Overview", function(v) FI.CraftTab.view = v end }, { "craft", "Recipes", function(v) FI.CraftTab.view = v end },
