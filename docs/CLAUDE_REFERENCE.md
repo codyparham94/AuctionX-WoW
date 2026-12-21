@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -891,7 +891,7 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   they were `w`, priced at 75% essence, and bought at a loss). Band key `"t<table>"`. WoW Forever items keep
   `GREEN`/`SHARD_BY_LEVEL` bands; Forever epics at level 50 and under give 3 shards (classic's 2-4). With
   `settings.deSalvager` on and fewer than `SALVAGER_MIN` own Salvager disenchants, dust/essence amounts get
-  `+D.SALVAGER_EXTRA` (0.5, from a shared 7000+ Salvager sample); shards and Nexus don't.
+  `+D.SALVAGER_EXTRA` (0 since 3.24.4); shards and Nexus don't. `FOREVER_SWAP` corrects classic rows Forever changed.
   `D.IsMaterial(id)`; `FI_DISENCHANTED` fires with the item id (or nil).
 - Looter: `Looter.lua` (`FI.Looter`, `db.looter[charKey]` session, settings `looter*`) + `UI/Looter.lua`
   (`FI.LooterUI`, overlay at `settings.looterPos`, Sell Greys on MerchantFrame, 12 per click; vendor only, no
@@ -915,6 +915,16 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.24.4 (2026-12-21 audit from a player's real disenchants and two other Forever DE addons' logs):
+  - Green WEAPONS of item level 26-30 give Greater MAGIC Essence on Forever, not Greater Astral (24 of 24
+    disenchants; ~1/11 the price). `FOREVER_SWAP[24]` swaps it in the classic table; Forever greens of required
+    level 21-25 (weapon) use `ESS.gmagic` too. These weapons were listed at ~2k profit each and lost ~2.3k each.
+  - `PRIOR, QTY_PRIOR` 20/10 -> 6/5: your own disenchants outweigh the table after 6.
+  - Recording: when a disenchant's item isn't seen (another addon's DE queue: 21 of 24 were missed), the gear
+    counts at `UNIT_SPELLCAST_START` vs 0.5 s after success name it (`D.GearCounts`, `D.Gone`).
+  - `D:AtSalvager()` matches any aura with "salvag" (any case). `SALVAGER_EXTRA` 0.5 -> 0: 23 essence drops at a
+    Salvager averaged the normal 1.5; nothing is assumed until your own Salvager disenchants measure it.
+  - Row `vendor` (sell price); tooltip "A vendor pays" (green when it's at least the DE value).
 - 3.24.3: the first full scan after the AH opened went unanswered (the static Home page opens instantly, so the
   1 s auto start sent it before the AH took requests) and still started the 15 min timer, so prices stayed old.
   Now the auto start waits `S.OPEN_DELAY` (4) s and an unanswered replicate request is re-sent every
