@@ -860,7 +860,8 @@ end
 
 local function bagEntry(id)
   local P = AX.Post
-  if #P.items == 0 or P.stale then P.Rebuild() end
+  -- (not "while the list is empty": Rebuild redraws this pane, which looped with nothing to sell)
+  if not P.built or P.stale then P.Rebuild() end
   for _, o in ipairs(P.items) do
     if o.id == id then return o end
   end
@@ -1265,8 +1266,10 @@ function T:SellUpdate()
   box.st.e = e
   for i, b in pairs(box.durs) do b:SetSelected(i == box.st.dur) end
   if not e then
-    box.have:SetText("none in bags")
-    box.sum:Set(nil, { FI.ahOpen and "" or "Auction House closed." })
+    -- (damaged gear can't be auctioned: say so, it is in your bags)
+    local damaged = AX.Post.damaged[box.st.id]
+    box.have:SetText(damaged and "damaged" or "none in bags")
+    box.sum:Set(nil, { damaged and "|cffff6666Repair it to sell it.|r" or FI.ahOpen and "" or "Auction House closed." })
     box.post:SetEnabled(false)
     return
   end

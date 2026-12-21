@@ -2923,6 +2923,39 @@ do
     return true
   end
   eq(#AX.BagItems(), 0, "loaded and not sellable: left out")
+  -- damaged gear: refused by the game, so the pages say why
+  do
+    local realDur = C_Container.GetContainerItemDurability
+    local CT, P = T.ChartTab, AX.Post
+    local cur = 27
+    local realChange = P.onChange
+    P.onChange = nil -- (the mock frames have no sizes)
+    C_Container.GetContainerItemDurability = function()
+      return cur, 35
+    end
+    P.Rebuild()
+    eq(#P.items, 0, "damaged: not in the list")
+    eq((P.damaged[2771] or 0) > 0, true, "damaged: counted")
+    eq(T.PostTab.DamagedText(P.damaged):find(AX.ItemName(2771), 1, true) ~= nil, true, "Post from bags names it")
+    local realID, realMode, realText = CT.itemID, CT.sell.st.mode, CT.sell.have.SetText
+    local said
+    CT.sell.have.SetText = function(_, t)
+      said = t
+    end
+    CT.itemID = 2771
+    CT:PaneItem(2771)
+    CT.sell.st.mode = "Sell"
+    CT:SellUpdate()
+    eq(said, "damaged", "Sell pane says damaged")
+    cur = 35
+    P.Rebuild()
+    CT:SellUpdate()
+    eq(next(P.damaged), nil, "full durability: refused for another reason")
+    eq(said, "none in bags", "Sell pane back to none in bags")
+    eq(T.PostTab.DamagedText(P.damaged), "", "nothing to repair")
+    CT.sell.have.SetText, CT.itemID, CT.sell.st.mode = realText, realID, realMode
+    C_Container.GetContainerItemDurability, P.onChange = realDur, realChange
+  end
   C_AuctionHouse.IsSellItemValid, C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = realValid, realCached, realLoad
   ItemLocation = realLoc
   AX.Post.loading = {}

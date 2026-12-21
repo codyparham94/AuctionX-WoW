@@ -86,6 +86,7 @@ end
 -- until it has, which dropped items from Post from bags until a few refreshes later
 -- (3.20.28). Their data is asked for once and the list rebuilt when it arrives.
 P.loading = {}
+P.damaged = {} -- left out until repaired: [itemID] = count (AX.BagItems)
 local function NotLoaded(id)
   local C = C_Item
   if not (C and C.IsItemDataCachedByID) then
@@ -106,9 +107,20 @@ function AX.LastBag()
   return (NUM_BAG_SLOTS or 4) + (_G.NUM_REAGENTBAG_SLOTS or 0)
 end
 
--- Everything in the bags that can go on the auction house, grouped by item.
+-- below full durability: the game won't auction it until it's repaired
+local function Damaged(bag, slot)
+  local get = C_Container.GetContainerItemDurability
+  if not get then
+    return false
+  end
+  local cur, max = get(bag, slot)
+  return cur ~= nil and max ~= nil and cur < max
+end
+
+-- Everything in the bags that can go on the auction house, grouped by item. Second value:
+-- how many of each item were left out for being damaged ({ [itemID] = count }).
 function AX.BagItems()
-  local byId, list = {}, {}
+  local byId, list, damaged = {}, {}, {}
   for bag = 0, AX.LastBag() do
     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
       local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -123,6 +135,9 @@ function AX.BagItems()
         -- (not loaded yet: kept for now, checked again once it is)
         if ok and not valid and NotLoaded(id) then
           valid = true
+        end
+        if ok and not valid and Damaged(bag, slot) then
+          damaged[id] = (damaged[id] or 0) + (info.stackCount or 1)
         end
         if not ok or valid then
           local e = byId[id]
@@ -149,7 +164,7 @@ function AX.BagItems()
     end
     return AX.ItemName(a.id) < AX.ItemName(b.id)
   end)
-  return list
+  return list, damaged
 end
 
 local FALLBACK = { "2h", "8h", "24h" }
@@ -293,8 +308,8 @@ function P.ClickOnly()
 end
 
 function P.Rebuild()
-  P.stale = nil
-  P.items = AX.BagItems()
+  P.stale, P.built = nil, true
+  P.items, P.damaged = AX.BagItems()
   local have = {}
   for _, e in ipairs(P.items) do
     have[e.id] = true
