@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07, 2026-12-18, 2026-12-20 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07, 2026-12-18, 2026-12-20, 2026-12-21 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -438,12 +438,27 @@ function UI:Build()
   scan:SetScript("OnClick", function() FI.Scanner:Start(true) end)
   self.scanButton = scan
 
+  -- (3.24.3) Reload: asks the AH for every price now, whatever the 15-minute timer says,
+  -- and keeps asking until the server answers (Scanner:Reload)
+  local reload = W.Button(head, "Reload", 76, 30)
+  reload:SetPoint("RIGHT", scan, "LEFT", -6, 0)
+  reload:SetScript("OnClick", function() FI.Scanner:Reload() end)
+  if reload.HookScript then
+    reload:HookScript("OnEnter", function(b)
+      GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+      GameTooltip:AddLine(FI.Tr("Reload every price now"))
+      GameTooltip:Show()
+    end)
+    reload:HookScript("OnLeave", GameTooltip_Hide)
+  end
+  self.reloadButton = reload
+
   -- which auction house's prices the tabs show: yours, or the neutral one (Booty Bay)
   local market = W.Dropdown(head, {
     { FI:MarketName("home"), "home" },
     { "Neutral AH (Booty Bay)", "neutral" },
   }, function(v) FI:SetMarket(v) end, 184)
-  market:SetPoint("RIGHT", scan, "LEFT", -12, 0)
+  market:SetPoint("RIGHT", reload, "LEFT", -12, 0)
   market:Select(FI.market)
   if market.HookScript then
     market:HookScript("OnEnter", function(b)
@@ -648,6 +663,8 @@ function UI:UpdateStatus()
   self.statusDot:ClearAllPoints()
   self.statusDot:SetPoint("RIGHT", self.status, "RIGHT", -(w + 6), 0)
 
+  local r = self.reloadButton
+  if r then r:SetEnabled(FI.ahOpen == true and S.state ~= "processing") end
   local b = self.scanButton
   if S.state ~= "idle" then
     b:SetLabel("Scanning")

@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.2**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.3**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -30,7 +30,8 @@ docs/                this file, USER_GUIDE.md
    unattended loops, no timers that send AH requests on their own. Allowed: pacing timers *inside* a scan
    the user clicked (watch scan), and Buy all's price check after its first press (searches only, paced
    0.5 s and throttle-checked, gap doubling on drops, stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
-   AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`).
+   AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`), re-sent every
+   20 s while unanswered (3.24.3); the header Reload button asks regardless of the 15 min timer (user, 2026-12-21).
    Second exception by the user's choice (2026-12-07): the Buy & Sell > Auctions page asks for your own
    auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
    at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
@@ -644,8 +645,10 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   `CooldownLeft` also counts `AX.LastReplicate()` (the core's / other addons' request: inside the 15 min the
   server drops a request without an answer) and a terminal request sets `AX.db.lastReplicate`; `S:Start` waits
   (state "starting", 1 s retries, up to 30 s) while `C_AuctionHouse.IsThrottledMessageSystemReady()` is false
-  (a request right after the AH opens went unanswered), 3.20.25. SCAN lines in `/axt log`: REQUEST(_WAIT/_BUSY),
-  LIST, READING, DONE, STOP, NO_ANSWER, STATE.
+  (a request right after the AH opens went unanswered), 3.20.25. 3.24.3: auto start `OPEN_DELAY` 4 s after AH open;
+  no answer -> re-sent every `RESEND_EVERY` 20 s up to `GIVE_UP` 180 s (Reload/`S.force`: `FORCE_GIVE_UP`, ignores
+  `CooldownLeft`). SCAN lines in `/axt log`: REQUEST(_WAIT/_BUSY), RESEND, RELOAD,
+  LIST (not while processing), READING, DONE, STOP, NO_ANSWER, STATE.
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
@@ -912,6 +915,13 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.24.3: the first full scan after the AH opened went unanswered (the static Home page opens instantly, so the
+  1 s auto start sent it before the AH took requests) and still started the 15 min timer, so prices stayed old.
+  Now the auto start waits `S.OPEN_DELAY` (4) s and an unanswered replicate request is re-sent every
+  `S.RESEND_EVERY` (20) s (`watchAnswer`) until `S.GIVE_UP` (180) s. New header **Reload** button (UI/Main.lua
+  `UI.reloadButton`, `S:Reload()`): `S:Start(true, true)` ignores `CooldownLeft`, `S.force` keeps re-sending until
+  `S.FORCE_GIVE_UP` (16 min); pressed while waiting it re-sends at once. The user's ask (2026-12-21, "disregard
+  all cautions"). LIST log lines are skipped while processing (they flooded the 600-line log).
 - 3.24.2: shields and held-in-off-hand gear disenchant as armor (75% dust), not weapons (75% essence): rows of
   off-hand scepters, orbs and shields all showed 5g / 77% Win and lost gold. Low Forever epics 3 shards; Salvager
   +0.5 dust/essence default. Cross-checked against another Forever disenchant calculator's tables (same
