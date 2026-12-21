@@ -38,6 +38,7 @@ S.MIN_PROFIT = 10         -- 10c per item: ignore crumbs
 ---@field oldest integer?    oldest material price behind the value
 ---@field qtyKnown boolean   false: only the lowest price is known (a guild scan)
 ---@field blocked boolean    a disenchant of gear this level failed for low skill
+---@field vendor number?    what a vendor pays for one
 ---@field name string
 ---@field loading boolean?
 
@@ -161,14 +162,14 @@ function S:Row(id, ctx)
   end
   local units, profit = S.Units(under, worth, 0)
   local pace, _, mats = DE:ItemsPerDay(parts, value, ctx.now)
-  local ilvl = select(4, FI.GetItemInfo(id))
+  local ilvl, vendor = select(4, FI.GetItemInfo(id)), select(11, FI.GetItemInfo(id))
   local name, loading = FI:ItemName(id)
   return {
     id = id, quality = band.quality, level = band.level, ilvl = ilvl, weapon = band.weapon,
     price = price, value = value, worth = worth, perItem = worth - price,
     margin = (worth - price) / price * 100, units = units, profit = profit, levels = under,
     win = self.WinChance(parts, price, cut), parts = parts, pace = pace, mats = mats,
-    oldest = DE:OldestPrice(parts), qtyKnown = qtyKnown,
+    oldest = DE:OldestPrice(parts), qtyKnown = qtyKnown, vendor = vendor,
     blocked = ctx.skill ~= nil and self.Blocked(ilvl, ctx.skill) or false,
     name = name, loading = loading,
   }, true

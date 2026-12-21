@@ -51,6 +51,9 @@ local function showTip(owner, d)
   line("Profit per item (average)", ("+%s (%d%%)"):format(FI.Coins(d.perItem), math.floor(d.margin)), C.up)
   line(("Profit on all %s"):format(d.qtyKnown and d.units or "1+"), "+" .. FI.Coins(d.profit), C.up)
   line("One disenchant beats the price", pct(d.win), d.win >= 0.5 and C.up or C.down)
+  if d.vendor and d.vendor > 0 then
+    line("A vendor pays", FI.Coins(d.vendor), d.vendor >= d.worth and C.up or nil)
+  end
   -- each result: chance, amount, what one sells for
   GameTooltip:AddLine(" ")
   GameTooltip:AddDoubleLine("Result (chance x amount)", "Each", m[1], m[2], m[3], m[1], m[2], m[3])

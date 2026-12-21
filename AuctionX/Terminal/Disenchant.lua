@@ -63,6 +63,14 @@ local SHARD_BY_LEVEL = {
 -- The guide gives the shard as 3-5%: 4% is the middle, so the estimate doesn't lean
 -- on luck (the 1% left over is simply not counted).
 local MAIN, SIDE, SHARD_CHANCE = 0.75, 0.20, 0.04
+
+-- Where WoW Forever gives something other than the classic table: green WEAPONS of item
+-- level 26-30 (classic table 24; Forever greens of required level 21-25) give Greater
+-- MAGIC Essence, not Greater Astral (a player's 24 disenchants, 2026-12-21: 35 Greater
+-- Magic, 0 Greater Astral; another Forever DE addon's table agrees). Astral sells for
+-- about 11 times as much, so these weapons looked like profit and lost it.
+-- FOREVER_SWAP[classic table] = { [table's material] = what Forever gives }
+local FOREVER_SWAP = { [24] = { [ESS.gastral] = ESS.gmagic } }
 local NEXUS_FROM_BLUE = 0.005 -- "extremely rarely (about 0.5%)", level 51+
 
 -- Each lesser essence can be combined 3 -> 1 greater (and split back), so an
@@ -190,9 +198,12 @@ function D:Results(itemID)
 end
 
 -- Your own disenchants, blended into the table's numbers. The table counts as PRIOR
--- disenchants: after 20 of your own from that row it's half yours, after 100 mostly yours.
+-- disenchants: after 6 of your own from that row it's half yours, after 30 mostly yours.
 -- Amounts work the same way, with the table counting as QTY_PRIOR results.
-local PRIOR, QTY_PRIOR = 20, 10
+-- (3.24.4: it was 20 and 10. A player's ilvl 26-30 weapons all gave a cheaper essence
+-- than the table, and 3 recorded disenchants barely moved the estimate, so the page
+-- kept recommending them at a loss.)
+local PRIOR, QTY_PRIOR = 6, 5
 ---@param results AXT.DEResult[]
 ---@param seen {n: integer, out: table<integer, {h: integer, q: integer}>}?
 ---@return AXT.DEResult[]
@@ -223,17 +234,20 @@ function D:ComputeResults(itemID)
   local loot = b.table and FI.DisenchantData and FI.DisenchantData.loot[b.table]
   if loot then
     -- the classic table: chance, and the average of its min-max amount
+    local swap = FOREVER_SWAP[b.table]
     r = {}
-    for i, x in ipairs(loot) do r[i] = { x[1], x[2], (x[3] + x[4]) / 2 } end
+    for i, x in ipairs(loot) do r[i] = { swap and swap[x[1]] or x[1], x[2], (x[3] + x[4]) / 2 } end
   elseif b.quality == 2 then
     local row = band(GREEN, level)
     local dust, ess = b.weapon and SIDE or MAIN, b.weapon and MAIN or SIDE
+    local essence = row[4]
+    if b.weapon and row[1] == 25 then essence = ESS.gmagic end -- (see FOREVER_SWAP)
     if not row[6] then
       -- no shard at this level: dust and essence share all the chances
       local total = dust + ess
-      r = { { row[2], dust / total, row[3] }, { row[4], ess / total, row[5] } }
+      r = { { row[2], dust / total, row[3] }, { essence, ess / total, row[5] } }
     else
-      r = { { row[2], dust, row[3] }, { row[4], ess, row[5] }, { row[6], SHARD_CHANCE, 1 } }
+      r = { { row[2], dust, row[3] }, { essence, ess, row[5] }, { row[6], SHARD_CHANCE, 1 } }
     end
   elseif b.quality == 3 then
     local shard = band(SHARD_BY_LEVEL, level)[2]
@@ -282,7 +296,10 @@ end
 -- disenchant values when you turn it on in Options (you disenchant there).
 -- ---------------------------------------------------------------------------
 D.SALVAGER_MIN = 20 -- disenchants at a Salvager before its boost is shown and used
-D.SALVAGER_EXTRA = 0.5 -- until then: dust and essences per disenchant over a normal one
+-- until then: dust and essences per disenchant over a normal one. 0 since 3.24.4: a
+-- player's 23 essence drops at one averaged 1.52, the normal 1.5, so nothing is assumed
+-- until your own Salvager disenchants measure it.
+D.SALVAGER_EXTRA = 0
 
 -- At a Salvager now? Its aura (any with "salvag" in its name, any case: 3.24.4, it was
 -- "Salvager" only, and a player's disenchants there were never noticed), or /axt salvager here
@@ -580,10 +597,48 @@ end
 
 -- a disenchant has started: the bag item it locked is the one being disenchanted
 -- (surer than the click, which a bag addon's button can hide from us)
+-- Gear in your bags by item id (for the fallback below)
+local function gearCounts()
+  local counts = {}
+  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return counts end
+  for bag = 0, FI.LastBag() do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      local id = info and info.itemID
+      if id then
+        local _, _, _, _, _, classID = FI.GetItemInfoInstant(id)
+        if classID == 2 or classID == 4 then counts[id] = (counts[id] or 0) + (info.stackCount or 1) end
+      end
+    end
+  end
+  return counts
+end
+D.GearCounts = gearCounts
+
+-- The gear item that left your bags between two counts (one id, or nil)
+function D.Gone(before, after)
+  local found
+  for id, n in pairs(before or {}) do
+    if (after[id] or 0) < n then
+      if found then return nil end
+      found = id
+    end
+  end
+  return found
+end
+
+local castBags -- gear counts when the disenchant started (when its item wasn't seen)
 FI:On("UNIT_SPELLCAST_START", function(_, unit, _, spellID)
   if unit ~= "player" or not isDisenchant(spellID) then return end
   local ok, id = pcall(lockedItem)
-  if ok and id then target = { id = id, t = GetTime() } end
+  if ok and id then
+    target, castBags = { id = id, t = GetTime() }, nil
+  else
+    -- (another addon's disenchant button, or more than one item locked: 3.24.4, most of a
+    -- player's disenchants from a disenchant queue went unrecorded)
+    local okC, counts = pcall(gearCounts)
+    castBags = okC and counts or nil
+  end
 end)
 
 function D:Learn(itemID, can)
@@ -618,8 +673,25 @@ end
 
 local current -- the disenchant whose materials are arriving: { key, got, t }
 local function finishCurrent()
-  if current then D:Record(current.key, current.got, current.expected) end
+  if current and current.key then D:Record(current.key, current.got, current.expected) end
   current = nil
+end
+
+-- A disenchant's row (its band key, "|S" at a Salvager with what a normal one gives)
+local function startRecord(itemID)
+  local b = D:Band(itemID)
+  if not b then return nil end
+  local key, expected = b.key, nil
+  if D:AtSalvager() then
+    local was = FI.settings.deSalvager
+    FI.settings.deSalvager = false
+    local base = D:ComputeResults(itemID)
+    FI.settings.deSalvager = was
+    local e = 0
+    for _, x in ipairs(base or {}) do e = e + x[2] * x[3] end
+    key, expected = b.key .. "|S", e
+  end
+  return key, expected
 end
 
 FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
@@ -631,24 +703,28 @@ FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   FI:Fire("FI_DISENCHANTED", known and target.id or nil)
   if known then
     D:Learn(target.id, true)
-    local b = D:Band(target.id)
-    if b then
-      local mine = { key = b.key, got = {}, t = GetTime() }
-      -- at an Arcane Salvager: kept apart, with what a normal disenchant gives
-      if D:AtSalvager() then
-        local was = FI.settings.deSalvager
-        FI.settings.deSalvager = false
-        local base = D:ComputeResults(target.id)
-        FI.settings.deSalvager = was
-        local e = 0
-        for _, x in ipairs(base or {}) do e = e + x[2] * x[3] end
-        mine.key, mine.expected = b.key .. "|S", e
-      end
+    local key, expected = startRecord(target.id)
+    if key then
+      local mine = { key = key, expected = expected, got = {}, t = GetTime() }
       current = mine
       C_Timer.After(LOOT_WINDOW, function() if current == mine then finishCurrent() end end)
     end
+  elseif castBags then
+    -- the item wasn't seen: collect the materials now, and find which gear left the bags
+    local before = castBags
+    local mine = { got = {}, t = GetTime() }
+    current = mine
+    C_Timer.After(0.5, function()
+      local ok, after = pcall(gearCounts)
+      local id = ok and D.Gone(before, after) or nil
+      if id and current == mine then
+        D:Learn(id, true)
+        mine.key, mine.expected = startRecord(id)
+      end
+    end)
+    C_Timer.After(LOOT_WINDOW, function() if current == mine then finishCurrent() end end)
   end
-  target = nil
+  target, castBags = nil, nil
 end)
 FI:On("CHAT_MSG_LOOT", function(_, msg)
   if not current or GetTime() - current.t > LOOT_WINDOW then return end
