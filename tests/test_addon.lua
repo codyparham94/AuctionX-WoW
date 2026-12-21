@@ -2155,6 +2155,53 @@ do
     L.current = nil
     T.ahOpen = wasOpen
   end
+  -- 3.24.3: a full-scan request the server doesn't answer is sent again (one sent as the
+  -- AH opens is dropped), and Reload asks even inside the 15 minutes, until it's answered
+  do
+    local S = T.Scanner
+    local wasOpen = T.ahOpen
+    local was = { T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate }
+    local function resendTimer()
+      for i = #timers, 1, -1 do
+        if timers[i][1] == S.RESEND_EVERY then
+          return table.remove(timers, i)
+        end
+      end
+    end
+    T.ahOpen = true
+    S.state = "idle"
+    wipe(timers)
+    T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate = now - 3600, now - 3600, now - 3600
+    calls.replicate = 0
+    S:Start(false)
+    eq(S.state, "waiting", "scan asked")
+    eq(calls.replicate, 1, "one request")
+    local t = resendTimer()
+    advance(t[1])
+    t[2]()
+    eq(calls.replicate, 2, "no answer: asked again")
+    eq(S.state, "waiting", "still waiting")
+    t = resendTimer()
+    advance(S.GIVE_UP)
+    t[2]()
+    eq(S.state, "idle", "an automatic scan gives up after GIVE_UP")
+    S:Start(false)
+    eq(calls.replicate, 2, "inside the 15 minutes: no automatic request")
+    S:Reload()
+    eq(S.state, "waiting", "Reload asks anyway")
+    eq(calls.replicate, 3, "Reload sent a request")
+    t = resendTimer()
+    advance(S.GIVE_UP + 1)
+    t[2]()
+    eq(S.state, "waiting", "Reload keeps waiting past GIVE_UP")
+    eq(calls.replicate, 4, "and keeps asking")
+    S:Reload()
+    eq(calls.replicate, 5, "pressed again while waiting: asks at once")
+    S.state, S.force = "idle", nil
+    wipe(timers)
+    T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate = was[1], was[2], was[3]
+    T.ahOpen = wasOpen
+  end
   -- Chart Buy on a non-commodity (a recipe): the game never quotes those, so the item is
   -- searched and each Buy click buys one listing, cheapest first, others' only
   do
