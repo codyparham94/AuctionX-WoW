@@ -296,13 +296,16 @@ end
 -- disenchant values when you turn it on in Options (you disenchant there).
 -- ---------------------------------------------------------------------------
 D.SALVAGER_MIN = 20 -- disenchants at a Salvager before its boost is shown and used
--- until then: dust and essences per disenchant over a normal one. 0 since 3.24.4: a
--- player's 23 essence drops at one averaged 1.52, the normal 1.5, so nothing is assumed
--- until your own Salvager disenchants measure it.
-D.SALVAGER_EXTRA = 0
+-- until then: dust and essences per disenchant over a normal one. Players who logged
+-- about 1000 disenchants under "Boosted Disenchanting" report it raises the top of each
+-- dust and essence range by 1 (1-2 becomes 1-3, evenly): +0.5 on average; shards and
+-- Nexus Crystals don't change. (3.24.4 had set it to 0 on one player's 20; 3.24.5 back to
+-- 0.5. Only used when the Arcane Salvager option is on.)
+D.SALVAGER_EXTRA = 0.5
 
--- At a Salvager now? Its aura (any with "salvag" in its name, any case: 3.24.4, it was
--- "Salvager" only, and a player's disenchants there were never noticed), or /axt salvager here
+-- At a Salvager now? Its aura: "Boosted Disenchanting" (what standing near one gives,
+-- 3.24.5), or any with "salvag" in its name, any case; or /axt salvager here. (It
+-- looked for "Salvager" only, so a player's disenchants there were never noticed.)
 function D:AtSalvager()
   if FI.db and FI.db.salvagerUntil and time() < FI.db.salvagerUntil then return true end
   for i = 1, 40 do
@@ -314,7 +317,8 @@ function D:AtSalvager()
       name = UnitBuff("player", i)
     end
     if not name then break end
-    if name:lower():find("salvag", 1, true) then return true end
+    local low = name:lower()
+    if low:find("salvag", 1, true) or low:find("boosted disenchant", 1, true) then return true end
   end
   return false
 end
