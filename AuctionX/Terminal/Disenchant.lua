@@ -284,7 +284,8 @@ end
 D.SALVAGER_MIN = 20 -- disenchants at a Salvager before its boost is shown and used
 D.SALVAGER_EXTRA = 0.5 -- until then: dust and essences per disenchant over a normal one
 
--- At a Salvager now? Its aura (any with "Salvager" in its name), or /axt salvager here
+-- At a Salvager now? Its aura (any with "salvag" in its name, any case: 3.24.4, it was
+-- "Salvager" only, and a player's disenchants there were never noticed), or /axt salvager here
 function D:AtSalvager()
   if FI.db and FI.db.salvagerUntil and time() < FI.db.salvagerUntil then return true end
   for i = 1, 40 do
@@ -296,7 +297,7 @@ function D:AtSalvager()
       name = UnitBuff("player", i)
     end
     if not name then break end
-    if name:find("Salvager") then return true end
+    if name:lower():find("salvag", 1, true) then return true end
   end
   return false
 end
