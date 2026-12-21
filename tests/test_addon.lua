@@ -3389,7 +3389,8 @@ do
   eq(r[1][3], 3, "low epic: 3 shards")
   T.settings.deSalvager = true
   r = DE:ComputeResults(300001)
-  eq(r[1][3], 3.5, "Salvager: nothing assumed before it's measured (3.24.4)")
+  eq(r[1][3], 4, "Salvager: dust +0.5 (ceiling +1) before it's measured")
+  eq(r[2][3], 2, "Salvager: essence +0.5")
   eq(r[3][3], 1, "Salvager: shard unchanged")
   T.settings.deSalvager = false
   -- green weapons of required level 21-25 (item level 26-30): Greater Magic Essence
@@ -3425,13 +3426,15 @@ do
   local DE = AX.Terminal.Disenchant
   local saved, savedBuff, until_ = C_UnitAuras, UnitBuff, AX.Terminal.db.salvagerUntil
   AX.Terminal.db.salvagerUntil = nil
-  local names = { "Well Fed", "Arcane Salvaging" }
+  local names = { "Well Fed", "Boosted Disenchanting" }
   C_UnitAuras = {
     GetAuraDataByIndex = function(_, i)
       return names[i] and { name = names[i] } or nil
     end,
   }
-  eq(DE:AtSalvager(), true, "Arcane Salvaging counts")
+  eq(DE:AtSalvager(), true, "Boosted Disenchanting counts")
+  names = { "Arcane Salvaging" }
+  eq(DE:AtSalvager(), true, "a salvag... aura counts")
   names = { "Well Fed" }
   eq(DE:AtSalvager(), false, "no Salvager aura")
   C_UnitAuras, UnitBuff, AX.Terminal.db.salvagerUntil = saved, savedBuff, until_

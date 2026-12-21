@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.24.4**.
+covers every feature of version **3.24.5**.
 
 Contents
 
@@ -420,7 +420,9 @@ costs, from your latest scan, with the most expected profit first.
   (mostly essence); shields and off-hand items disenchant like armor (mostly dust). Epics at level 50 and under
   give 2-4 shards. Where WoW Forever differs from classic, AuctionX follows Forever (green weapons of item level
   26-30 give Greater Magic Essence). Your own disenchants take over from the table after about 6 of a kind.
-  **Arcane Salvager** in Options adds nothing until 20 of your own disenchants there measure its boost. Hover a
+  Disenchant next to an **Arcane Salvager** (the "Boosted Disenchanting" buff) and turn on **Arcane Salvager** in
+  Options: values then count half a dust or essence more per disenchant (shards don't change) until 20 of your
+  own disenchants there measure it. Hover a
   row to also see what a vendor pays. Each result's chance x
   average amount x what that material sells for (your own scans first, TSM's price only for a material you have
   no recent price for) gives the **DE Value**, shown after the auction house's cut on the materials. Your own

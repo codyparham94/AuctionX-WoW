@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.4**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.5**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -891,7 +891,7 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   they were `w`, priced at 75% essence, and bought at a loss). Band key `"t<table>"`. WoW Forever items keep
   `GREEN`/`SHARD_BY_LEVEL` bands; Forever epics at level 50 and under give 3 shards (classic's 2-4). With
   `settings.deSalvager` on and fewer than `SALVAGER_MIN` own Salvager disenchants, dust/essence amounts get
-  `+D.SALVAGER_EXTRA` (0 since 3.24.4); shards and Nexus don't. `FOREVER_SWAP` corrects classic rows Forever changed.
+  `+D.SALVAGER_EXTRA` (0.5); shards and Nexus don't. `FOREVER_SWAP` corrects classic rows Forever changed.
   `D.IsMaterial(id)`; `FI_DISENCHANTED` fires with the item id (or nil).
 - Looter: `Looter.lua` (`FI.Looter`, `db.looter[charKey]` session, settings `looter*`) + `UI/Looter.lua`
   (`FI.LooterUI`, overlay at `settings.looterPos`, Sell Greys on MerchantFrame, 12 per click; vendor only, no
@@ -915,6 +915,9 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.24.5: the Salvager's aura is "Boosted Disenchanting" (standing near one); `D:AtSalvager()` matches it (and
+  "salvag"). `SALVAGER_EXTRA` back to 0.5: players' ~1000-disenchant logs say it raises the top of each dust and
+  essence range by 1 (1-2 -> 1-3, even), +0.5 on average; shards/Nexus unchanged. Used only with the option on.
 - 3.24.4 (2026-12-21 audit from a player's real disenchants and two other Forever DE addons' logs):
   - Green WEAPONS of item level 26-30 give Greater MAGIC Essence on Forever, not Greater Astral (24 of 24
     disenchants; ~1/11 the price). `FOREVER_SWAP[24]` swaps it in the classic table; Forever greens of required
