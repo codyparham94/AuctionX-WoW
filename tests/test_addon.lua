@@ -3399,6 +3399,22 @@ do
   T.db.deYields, T.settings.deSalvager, T.db.deLearned = savedYields, savedSalv, savedLearned
   DE:ForgetCache()
 end
+-- Salvager aura (3.24.4): any aura with "salvag" in its name, any case
+do
+  local DE = AX.Terminal.Disenchant
+  local saved, savedBuff, until_ = C_UnitAuras, UnitBuff, AX.Terminal.db.salvagerUntil
+  AX.Terminal.db.salvagerUntil = nil
+  local names = { "Well Fed", "Arcane Salvaging" }
+  C_UnitAuras = {
+    GetAuraDataByIndex = function(_, i)
+      return names[i] and { name = names[i] } or nil
+    end,
+  }
+  eq(DE:AtSalvager(), true, "Arcane Salvaging counts")
+  names = { "Well Fed" }
+  eq(DE:AtSalvager(), false, "no Salvager aura")
+  C_UnitAuras, UnitBuff, AX.Terminal.db.salvagerUntil = saved, savedBuff, until_
+end
 -- Browse page (2026-12-18): the default page; categories, favorites, search, sort
 do
   local T = AX.Terminal
