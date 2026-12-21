@@ -3389,15 +3389,36 @@ do
   eq(r[1][3], 3, "low epic: 3 shards")
   T.settings.deSalvager = true
   r = DE:ComputeResults(300001)
-  eq(r[1][3], 4, "Salvager: dust +0.5")
-  eq(r[2][3], 2, "Salvager: essence +0.5")
+  eq(r[1][3], 3.5, "Salvager: nothing assumed before it's measured (3.24.4)")
   eq(r[3][3], 1, "Salvager: shard unchanged")
   T.settings.deSalvager = false
-  r = DE:ComputeResults(300001)
-  eq(r[1][3], 3.5, "no Salvager: table amount")
+  -- green weapons of required level 21-25 (item level 26-30): Greater Magic Essence
+  T.GetItemInfoInstant = function(id)
+    return id, nil, nil, "INVTYPE_RANGED", nil, 2
+  end
+  T.GetItemInfo = function()
+    return "Bow", nil, 2, 27, 22
+  end
+  r = DE:ComputeResults(300003)
+  eq(r[2][1], 10939, "Forever weapon 21-25: Greater Magic Essence")
+  r = DE:ComputeResults(8183)
+  local ess
+  for _, x in ipairs(r) do
+    if x[2] >= 0.7 then
+      ess = x[1]
+    end
+  end
+  eq(ess, 10939, "classic weapon ilvl 27: Greater Magic Essence, not Greater Astral")
   T.GetItemInfoInstant, T.GetItemInfo = savedInstant, savedInfo
   T.db.deYields, T.settings.deSalvager, T.db.deLearned = savedYields, savedSalv, savedLearned
   DE:ForgetCache()
+end
+-- Disenchant fallback (3.24.4): the gear that left the bags names the disenchanted item
+do
+  local DE = AX.Terminal.Disenchant
+  eq(DE.Gone({ [1] = 2, [2] = 1 }, { [1] = 1, [2] = 1 }), 1, "one bow fewer: that's it")
+  eq(DE.Gone({ [1] = 1, [2] = 1 }, { [1] = 1, [2] = 1 }), nil, "nothing left: unknown")
+  eq(DE.Gone({ [1] = 1, [2] = 1 }, {}), nil, "two gone: unknown")
 end
 -- Salvager aura (3.24.4): any aura with "salvag" in its name, any case
 do

@@ -418,8 +418,10 @@ costs, from your latest scan, with the most expected profit first.
   required level and whether it's armor or a weapon (the WoW Forever disenchanting table). Classic items
   use the game's own disenchant tables instead, which go by item level. Only weapons use the weapon odds
   (mostly essence); shields and off-hand items disenchant like armor (mostly dust). Epics at level 50 and under
-  give 2-4 shards. With **Arcane Salvager** on in Options, each disenchant counts half a dust or essence more until
-  your own disenchants there measure it. Each result's chance x
+  give 2-4 shards. Where WoW Forever differs from classic, AuctionX follows Forever (green weapons of item level
+  26-30 give Greater Magic Essence). Your own disenchants take over from the table after about 6 of a kind.
+  **Arcane Salvager** in Options adds nothing until 20 of your own disenchants there measure its boost. Hover a
+  row to also see what a vendor pays. Each result's chance x
   average amount x what that material sells for (your own scans first, TSM's price only for a material you have
   no recent price for) gives the **DE Value**, shown after the auction house's cut on the materials. Your own
   disenchants refine the odds over time. Random-suffix gear ("... of the Bear") disenchants the same whatever
