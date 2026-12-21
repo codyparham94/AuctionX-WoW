@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.5**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.6**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -915,6 +915,11 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.24.6: damaged gear (`C_Container.GetContainerItemDurability` cur < max) is refused by `IsSellItemValid`, and the
+  Sell pane said "none in bags". `AX.BagItems` now returns a second value, `{ [itemID] = count }` of those, kept in
+  `AX.Post.damaged`; the Sell pane shows "damaged" / "Repair it to sell it.", Post from bags' message line
+  `PostTab.DamagedText` ("Repair to sell: names") when `P.msg` is empty. Chart.lua
+  `bagEntry` rebuilds on `not P.built or P.stale` (an empty list made the open Sell pane rebuild itself forever).
 - 3.24.5: the Salvager's aura is "Boosted Disenchanting" (standing near one); `D:AtSalvager()` matches it (and
   "salvag"). `SALVAGER_EXTRA` back to 0.5: players' ~1000-disenchant logs say it raises the top of each dust and
   essence range by 1 (1-2 -> 1-3, even), +0.5 on average; shards/Nexus unchanged. Used only with the option on.
