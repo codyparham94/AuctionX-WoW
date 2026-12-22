@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.24.6**.
+covers every feature of version **3.24.7**.
 
 Contents
 
@@ -594,7 +594,7 @@ again after each auction house visit. It has a sidebar of pages:
   again). **Sell** in the pane: quantity, price each (or click a Market Depth price
   to sell just under it), duration, then **Post**, the same as right-clicking the item in your bags. Buying never waits for a reload: the first
   click asks the game for its price, and a box in the middle of the screen shows it with **Buy** and
-  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Each is a plain number when it comes from real sales and a grey number when it is estimated (from your scans, when there is no sales data). Below those, a **buys and listings bar** covers whatever range
+  **Cancel**. Nothing is bought until you click that Buy; if the price moved since the ladder, the box says so. Items that don't stack (recipes, gear, cards) are sold one listing at a time: the first click looks up the listings, and each **Buy** in the box buys the cheapest one, so buying 2 takes two Buy clicks (when several sit at the same price, the box looks them up again between clicks). Gear with a random suffix ("... of the Whale") shows the listings of every suffix together, and the box names the one the click buys. An item that stacks but is only listed in bigger stacks than you asked for is offered as a whole stack, and the box says so. Under the chart, **Sold Today** shows how many sold on the whole Auction House since midnight, and **Sold Yesterday** how many sold yesterday. Neither changes with the chart's range (High and Low do). Each is a plain number when it comes from real sales and a grey number when it is estimated (from your scans, when there is no sales data). Below those, a **buys and listings bar** covers whatever range
   the chart shows: **Volume** (gold bought plus gold newly listed), **Buys** in green (units bought and their
   gold, each at the price before it sold, the same as Est. sold), **Listings** in red (units newly listed and
   their gold) with a bar split by the two, and the **Change**. A listing that expires at the same scan hides a

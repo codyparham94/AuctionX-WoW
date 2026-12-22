@@ -684,6 +684,8 @@ function T:DrawOrder()
     -- an item (recipe, gear...) is sold one listing at a time: one Buy click each; an item
     -- that stacks, offered only as a bigger stack, is bought whole
     local first = o.item and o.list and o.list[1]
+    -- (gear: the listing this click buys, by its full name: its suffix decides its stats)
+    name = first and FI.Suffix.SuffixOf(first.link) and first.link or name
     local each = first and first.whole
         and ("\n|cffffb34dOnly sold as a stack of %d: Buy buys all of it.|r"):format(first.q)
       or o.item and o.qty and o.qty > 1

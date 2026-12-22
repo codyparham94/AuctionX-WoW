@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-07, 2026-12-18, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: the price ladder. The Chart tab's Market Depth, made tradable
 -- while the Auction House is open:
 --   live listings: every price level of the item, with yours marked, refreshed as you go
@@ -180,6 +180,21 @@ local function searchReady()
   return true
 end
 
+-- Send a new search for the item. A plain search matches one item key exactly, and the key
+-- made from an item id has no random suffix: gear listed as "... of the Whale" isn't in it.
+-- For gear that can have one, the by-item search (the game's own Sell tab uses it) lists
+-- every suffix and item level; its key must have both cleared.
+local function sendSearch(id, sorts, separateOwner)
+  local ca = CA()
+  local ok, key = pcall(ca.MakeItemKey, id)
+  if not (ok and key) then return false end
+  if ca.SendSellSearchQuery and FI.Suffix.CanHave(id) and not L.IsCommodity(id) then
+    key.itemLevel, key.itemSuffix = 0, 0
+    return (pcall(ca.SendSellSearchQuery, key, sorts, separateOwner))
+  end
+  return (pcall(ca.SendSearchQuery, key, sorts, separateOwner))
+end
+
 -- Ask the AH for this item's listings (they arrive as COMMODITY_SEARCH_RESULTS_UPDATED).
 -- auto: only if they haven't been asked for in the last AUTO_EVERY seconds.
 -- Returns true when a request is on its way, or false and "busy" while the AH throttles.
@@ -199,8 +214,7 @@ function L:Load(id, auto)
     sent = pcall(ca.RefreshCommoditySearchResults, id)
   end
   if not sent and ca.SendSearchQuery and ca.MakeItemKey then
-    local ok, key = pcall(ca.MakeItemKey, id)
-    sent = ok and key ~= nil and pcall(ca.SendSearchQuery, key, {}, false) or false
+    sent = sendSearch(id, {}, false)
   end
   if sent then
     self.asked[id], self.sent[id] = now, now
@@ -300,7 +314,7 @@ end)
 
 -- Non-commodity results (recipes, gear...): one row per auction. buyoutAmount is per
 -- unit on this client (see Scan.lua). Returns levels, listed, rows and the auctions that
--- can be bought (not yours), cheapest first: { auctionID, unit, q }.
+-- can be bought (not yours), cheapest first: { auctionID, unit, q, link }.
 function L:ReadItems(key)
   local ca = CA()
   if not (ca and ca.GetNumItemSearchResults and ca.GetItemSearchResultInfo) then return nil end
@@ -313,7 +327,7 @@ function L:ReadItems(key)
       local q = math.max(1, r.quantity or 1)
       rows[#rows + 1] = { unitPrice = r.buyoutAmount, quantity = q, numOwnerItems = r.containsOwnerItem and q or 0 }
       if r.auctionID and not r.containsOwnerItem then
-        auctions[#auctions + 1] = { auctionID = r.auctionID, unit = r.buyoutAmount, q = q }
+        auctions[#auctions + 1] = { auctionID = r.auctionID, unit = r.buyoutAmount, q = q, link = r.itemLink }
       end
     end
   end
@@ -438,12 +452,10 @@ end
 -- planned into listings to buy (planItem), and each Buy click buys one of them.
 -- n: how many to buy, or upTo: everything up to that price. qty, cost: the ladder's plan.
 function L:BuyItem(id, n, upTo, qty, cost)
-  local ca = CA()
   if not searchReady() then return false, "The Auction House is busy: click again in a moment." end
-  local ok, key = pcall(ca.MakeItemKey, id)
   local E = _G.Enum and _G.Enum.AuctionHouseSortOrder
   local sorts = { { sortOrder = E and E.Price or 0, reverseSort = false } }
-  if not (ok and key and pcall(ca.SendSearchQuery, key, sorts, true)) then
+  if not sendSearch(id, sorts, true) then
     return false, "The Auction House wouldn't search that item. Try again."
   end
   local now = GetTime()
@@ -491,7 +503,7 @@ function planItem(o, auctions, key)
     if o.upTo and a.unit > o.upTo then break end
     if singles and a.q > 1 then
       local k = o.want and math.min(a.q, o.want - qty) or a.q
-      pick[#pick + 1] = { auctionID = a.auctionID, unit = a.unit, q = k, each = true }
+      pick[#pick + 1] = { auctionID = a.auctionID, unit = a.unit, q = k, each = true, link = a.link }
       qty = qty + k
     elseif not o.want or qty + a.q <= o.want then
       pick[#pick + 1] = a
@@ -501,7 +513,7 @@ function planItem(o, auctions, key)
     end
   end
   if #pick == 0 and bigger then
-    pick[1] = { auctionID = bigger.auctionID, unit = bigger.unit, q = bigger.q, whole = true }
+    pick[1] = { auctionID = bigger.auctionID, unit = bigger.unit, q = bigger.q, whole = true, link = bigger.link }
   end
   if #pick == 0 then
     -- more results may still come (ITEM_SEARCH_RESULTS_ADDED); else they're gone
@@ -603,7 +615,7 @@ FI:On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(_, auctionID)
   if not (o and o.item and o.state == "buying" and o.buying == auctionID) then return end
   local a = o.list[1]
   local q = o.buyingQ or a.q
-  FI:Print("Bought %s x%s for %s.", FI:ItemLink(o.id) or FI:ItemName(o.id), FI.Number(q), FI.Money(a.unit * q))
+  FI:Print("Bought %s x%s for %s.", a.link or FI:ItemLink(o.id) or FI:ItemName(o.id), FI.Number(q), FI.Money(a.unit * q))
   o.buying, o.buyingQ = nil, nil
   if o.want then o.want = o.want - q end
   a.q = a.q - q
