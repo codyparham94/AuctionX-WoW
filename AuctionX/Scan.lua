@@ -237,8 +237,21 @@ end
 local watch -- running watch scan: { queue, i, rec, waitingFor, token }
 local browse -- the record of passively seen results, one per hour
 
-local function Record(itemId, tiers, own)
+-- none: the search was complete, so no tiers means nobody lists the item
+local function Record(itemId, tiers, own, none)
   if not next(tiers) then
+    if none then
+      AX.SoldOut(itemId)
+      if AX.PricesChanged then
+        AX.PricesChanged()
+      end
+      if AX.Refresh then
+        AX.Refresh()
+      end
+      if watch and watch.waitingFor == itemId then
+        AX.WatchNext()
+      end
+    end
     return
   end
   local s = AX.Encode(tiers, own)
@@ -255,6 +268,10 @@ local function Record(itemId, tiers, own)
   end
   rec.items[itemId] = s
   AX.latest[itemId] = { t = time(), s = s }
+  local house = AX.House()
+  if house.gone then
+    house.gone[itemId] = nil
+  end
   if AX.PricesChanged then
     AX.PricesChanged()
   end
@@ -284,14 +301,38 @@ AX.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemId)
       end
     end
   end
-  Record(itemId, tiers, own)
+  Record(itemId, tiers, own, n == 0 and C_AuctionHouse.HasFullCommoditySearchResults(itemId))
 end)
+
+local searched = {} -- [itemID] = GetTime() of our last search for every suffix of it (AX.SearchItem)
+local SEARCH_WAIT = 30 -- seconds its answer may take
+
+-- Every listing of the item came back: the results aren't one page of more, and for gear the
+-- search was ours for every suffix (the game's own pages search one suffix at a time).
+local function Whole(itemKey)
+  local ca, T, id = C_AuctionHouse, AX.Terminal, itemKey.itemID
+  if ca.HasFullItemSearchResults then
+    local ok, full = pcall(ca.HasFullItemSearchResults, itemKey)
+    if ok and full == false then
+      return false
+    end
+  end
+  if T and T.Suffix and T.Suffix.CanHave(id) then
+    return (itemKey.itemSuffix or 0) == 0 and searched[id] ~= nil and GetTime() - searched[id] < SEARCH_WAIT
+  end
+  return true
+end
+
+-- Gear with random suffixes, per suffix: [itemID] = { t, by = { [suffix] = lowest price each
+-- by someone else } } from the last whole search (AX.SuffixLow).
+AX.suffixLive = {}
 
 AX.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
   if not itemKey or not itemKey.itemID then
     return
   end
-  local tiers, own = {}, {}
+  local tiers, own, by = {}, {}, {}
+  local suffixOf = AX.Terminal and AX.Terminal.Suffix and AX.Terminal.Suffix.SuffixOf
   for i = 1, C_AuctionHouse.GetNumItemSearchResults(itemKey) or 0 do
     local r = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
     local qty = r and math.max(r.quantity or 1, 1)
@@ -304,9 +345,17 @@ AX.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
       if r.containsOwnerItem then
         own[unit] = (own[unit] or 0) + qty
       end
+      local suffix = suffixOf and not r.containsOwnerItem and suffixOf(r.itemLink)
+      if suffix then
+        by[suffix] = math.min(by[suffix] or unit, unit)
+      end
     end
   end
-  Record(itemKey.itemID, tiers, own)
+  local whole = Whole(itemKey)
+  if whole then
+    AX.suffixLive[itemKey.itemID] = { t = time(), by = by }
+  end
+  Record(itemKey.itemID, tiers, own, whole)
 end)
 
 ---------------------------------------------------------------------------
@@ -358,6 +407,7 @@ function AX.SearchItem(id, sorts, separateOwner)
   end
   if ca.SendSellSearchQuery and T and T.Suffix and T.Suffix.CanHave(id) and not T.Ladder.IsCommodity(id) then
     key.itemLevel, key.itemSuffix = 0, 0
+    searched[id] = GetTime()
     return (pcall(ca.SendSellSearchQuery, key, sorts, separateOwner))
   end
   return (pcall(ca.SendSearchQuery, key, sorts, separateOwner))
@@ -462,6 +512,7 @@ end
 
 AX.On("AUCTION_HOUSE_CLOSED", function()
   ahOpen = false
+  wipe(searched)
   if watch then
     AX.StopScans()
   end

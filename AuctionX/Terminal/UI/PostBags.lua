@@ -53,7 +53,7 @@ local function makeRow(parent)
   local function toggle()
     local e = r.entry
     if e and e.unit then
-      AX.Post.ticked[e.id] = not AX.Post.ticked[e.id] or nil
+      AX.Post.ticked[e.key] = not AX.Post.ticked[e.key] or nil
       T:Refresh()
     end
   end
@@ -81,8 +81,8 @@ local function makeRow(parent)
   r:SetScript("OnEnter", function(self)
     if not self.entry then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR_RIGHT")
-    GameTooltip:SetItemByID(self.entry.id)
-    local bait, usual = FI.Sell.Bait(self.entry.id, self.entry.unit)
+    if self.entry.link then GameTooltip:SetHyperlink(self.entry.link) else GameTooltip:SetItemByID(self.entry.id) end
+    local bait, usual = T.Bait(self.entry)
     if bait then
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine(("Possible bait: the lowest listing is well under its usual price (%s) and the market just dropped there."):format(FI.Money(usual)), 1, 0.6, 0.2, true)
@@ -104,7 +104,7 @@ local function updateRow(r, i)
   r.name:SetTextColor(FI:ItemQualityColor(e.id))
   -- a possible bait price (FI.Sell.Bait): flagged, hover for why
   if row.bait then r.name:SetText("|cffff9933(bait?)|r " .. row.name) end
-  r.check:SetChecked(AX.Post.ticked[e.id] and true or false)
+  r.check:SetChecked(AX.Post.ticked[e.key] and true or false)
   r.check:SetEnabled(e.unit ~= nil)
   r.sell:SetEnabled(e.unit ~= nil and FI.ahOpen and true or false)
   r.cut:SetEnabled(e.unit ~= nil and FI.ahOpen and true or false)
@@ -121,6 +121,12 @@ local function updateRow(r, i)
   r.cells.total:SetMoney(row.total)
 end
 
+-- a possible bait price (FI.Sell.Bait); suffixed gear against its own suffix's usual price
+function T.Bait(e)
+  if not e.suffix then return FI.Sell.Bait(e.id, e.unit) end
+  return e.unit and e.usual and e.unit < e.usual * FI.Sell.BAIT_RATIO or false, e.usual
+end
+
 -- a row's Sell / Undercut price: the lowest listing, or 1c under it
 function T.RowPrice(e, undercut)
   if not (e and e.unit) then return nil end
@@ -131,7 +137,7 @@ end
 function T:SellRow(e, undercut)
   local unit = T.RowPrice(e, undercut)
   if not unit then return end
-  return AX.PostCustom(e.id, e.count, unit, AX.Post.Duration())
+  return AX.PostCustom(e.key, e.count, unit, AX.Post.Duration())
 end
 
 function T:Build(parent)
@@ -160,7 +166,7 @@ function T:Build(parent)
   all:SetScript("OnClick", function()
     -- (rows flagged as a possible bait price stay unticked: tick them yourself)
     for _, e in ipairs(AX.Post.items) do
-      if e.unit and not FI.Sell.Bait(e.id, e.unit) then AX.Post.ticked[e.id] = true end
+      if e.unit and not T.Bait(e) then AX.Post.ticked[e.key] = true end
     end
     T:Refresh()
   end)
@@ -230,16 +236,17 @@ function T:Refresh()
   local rows, n, sum, deps = {}, 0, 0, 0
   local dur = P.Duration()
   for _, e in ipairs(P.items) do
-    local usual = AX.Usual and AX.Usual(e.id)
+    local usual = e.usual
+    if not e.suffix then usual = AX.Usual and AX.Usual(e.id) end
     local row = {
-      e = e, name = AX.ItemName(e.id), q = e.count, each = e.unit,
+      e = e, name = P.Name(e), q = e.count, each = e.unit,
       vs = (e.unit and usual and usual > 0) and (e.unit / usual - 1) or nil,
       total = e.unit and e.unit * e.count or nil,
       dep = AX.PostDeposit(e, dur),
-      bait = FI.Sell.Bait(e.id, e.unit),
+      bait = T.Bait(e),
     }
     rows[#rows + 1] = row
-    if P.ticked[e.id] and e.unit then n, sum, deps = n + 1, sum + row.total, deps + (row.dep or 0) end
+    if P.ticked[e.key] and e.unit then n, sum, deps = n + 1, sum + row.total, deps + (row.dep or 0) end
   end
   W.SortRows(rows, self.sort.sort, self.sort.dir)
   self.rows = rows
@@ -256,6 +263,6 @@ function T:Refresh()
   local nxt = P.Next()
   local left = P.Left()
   self.post:SetLabel(P.batch and "Stop" or P.Confirming() and "Confirm post"
-    or nxt and (P.ClickOnly() and ("Post %s (%d left)"):format(AX.ItemName(nxt.id), left) or ("Post all (%d)"):format(left)) or "Post")
+    or nxt and (P.ClickOnly() and ("Post %s (%d left)"):format(P.Name(nxt), left) or ("Post all (%d)"):format(left)) or "Post")
   self.msg:SetText(P.msg and P.msg ~= "" and P.msg or T.DamagedText(P.damaged))
 end

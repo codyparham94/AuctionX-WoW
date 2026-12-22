@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: prices from TradeSkillMaster, when it's installed.
 -- TSM keeps one current value per item (its market value, minimum buyout, region
 -- average...), downloaded by the TSM desktop app. AuctionX reads it through TSM's
@@ -87,7 +87,7 @@ function T:Command(rest)
     return FI:Print("AuctionX now uses TSM's %s.", arg)
   end
   if not api() then
-    return FI:Print("TradeSkillMaster isn't loaded. With it installed, AuctionX shows its prices on tooltips and uses them in crafting when it has no recent price of its own.")
+    return FI:Print("TradeSkillMaster isn't loaded. With it installed, AuctionX uses its prices in crafting when it has no recent price of its own.")
   end
   FI:Print("TradeSkillMaster prices: %s, using %s.", FI.settings.tsm == false and "off" or "on", self:Source())
   FI:Print("  /axt tsm on|off  ·  /axt tsm DBMinBuyout (or any TSM price source)  ·  /axt tsm default")

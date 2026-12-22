@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.8**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.9**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -166,7 +166,8 @@ terminal = the terminal's saved data (Terminal/Core.lua `FI.db`: settings, realm
            ledger...); moved in from the old `AuctionXTerminalDB` once at ADDON_LOADED (3.0.0), which is then
            set to nil. `AuctionXTerminalDB` stays in the toc's SavedVariables only for that move.
 houses[houseKey] = { scans = { {t, kind="full"|"watch"|"browse", items={[id]=ladder}, n?, by?, summary?}, ... },
-                     cart = { [id] = {q, got, why?} } }
+                     cart = { [id] = {q, got, why?} },
+                     gone? = { [id] = time a search found none listed (2 h) } }
 chars[name] = { house, class, level, gold, t, skills={[prof]={r,m,h?}}, bags={[id]=n}, bank, bankAt,
                 mail, mailAt, auctions={{id,q,b,u,left,sold?}}, auctionsAt, recipes={[prof]={[key]={name,out,n,r,d}}},
                 stats={[statName]=string}, statsAt }
@@ -183,7 +184,7 @@ settings = { watchRecipes, crafts={qty,tracked,hidden,fav}, back, postDuration (
 - **House key** = `UnitFactionGroup .. "-" .. C_GameRules.GetCurrentGameModeRecordID()` (fallback realm
   name). Same key AuctionMaster uses. Characters key by **name only** (`AX.CharKey`, realm came back empty
   at times); `AX.MergeChars` folds old `Name-Realm` entries. Assumes one realm per game mode.
-- `AX.latest[id] = {t, s, tiers?}`: newest ladder per item for the current house (rebuilt at login).
+- `AX.latest[id] = {t, s, tiers?, gone?}`: newest ladder per item for the current house (rebuilt at login).
 - **Pruning** (`AX.Prune`, at login/logout/AH close/each StoreScan): keep 30 days; < 24 h everything;
   24 h - 3 d one full scan per 6 h bucket (watch/browse merge per bucket); > 3 d one record per kind per
   day, summarized; at most 40 detailed full scans per house. The parser keeps everything in SQLite.
@@ -921,6 +922,19 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
   armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
   names the listing's suffix. The Watch scan and Cart follow in 3.24.8.
+- 3.24.9: sold-out items and prices per suffix (the audit's open points).
+  - `AX.latest[id]` can be `{ t, s = "", gone = true }`: none listed. Set by a complete empty search (`Record(..., none)`
+    -> `AX.SoldOut`; commodities: `HasFullCommoditySearchResults`; items: `Whole(itemKey)`, for gear only our own
+    `AX.SearchItem` within 30 s) and by a full scan without the item (`GoneSince`, skipped when the scan has under half
+    of the previous one's items). Searches are saved in `house.gone[id] = time` (2 h) because scans keep the old ladder;
+    any new listing clears it. While fresh (2 h) `AX.Current` returns `{}`, `AX.LowestOther` nil (TSM's older price
+    doesn't stand in): crafts show the reagent as missing, Post from bags uses the usual price. The terminal's history
+    is not touched by an empty search (only by full scans, `H.RecordGone`).
+  - Suffixed gear in `AX.Post.items` is one entry per suffix: `key` "id:suffix" (else the id), `suffix`, `link`, `name`,
+    `usual`. `P.ticked`, `inflight[].item` and `AX.PostCustom` go by `key`. `AX.SuffixPrice(id, suffix)`: lowest by someone
+    else in the last whole search (`AX.suffixLive`) or the last full scan (`realm.sfx`), whichever is newer, within 2 h;
+    else the suffix's usual (`Suffix:Value`, else its last `mkt`); else `BagPostPrice(id)`. The Chart's Sell pane shows
+    one suffix at a time (`st.key`).
 - 3.24.8 (full code audit), what was wrong:
   - Cart and Watch scan missed random-suffix gear like the Chart did. All three now use `AX.SearchItem` (Scan.lua).
     Cart plans carry `link`; `PlanName` names a suffixed listing in the steps and in the Buy all prompt.

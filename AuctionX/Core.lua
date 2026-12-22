@@ -435,8 +435,50 @@ function AX.ItemName(id)
   return name or ("item " .. id)
 end
 
--- Latest ladder per item for the current house: id -> { t, s }.
+-- Latest ladder per item for the current house: id -> { t, s }. gone = true (s "") when the
+-- newest look found none listed: a complete search, or a full scan without the item.
 AX.latest = {}
+local GONE_KEEP = 2 * 3600 -- a search's "none listed" is saved this long (house.gone)
+-- a full scan with under this share of the last one's items was cut off: nothing is "gone"
+local WHOLE_SCAN = 0.5
+
+local function Gone(id, t)
+  local l = AX.latest[id]
+  if not l or l.t <= t then
+    AX.latest[id] = { t = t, s = "", gone = true }
+  end
+end
+
+local function Count(items)
+  local n = 0
+  for _ in pairs(items) do
+    n = n + 1
+  end
+  return n
+end
+
+-- items not in the newest full scan aren't listed any more. before: how many the full scan
+-- before it had
+local function GoneSince(scan, before)
+  if before and Count(scan.items) < before * WHOLE_SCAN then
+    return
+  end
+  for id, l in pairs(AX.latest) do
+    if not scan.items[id] and l.t < scan.t then
+      Gone(id, scan.t)
+    end
+  end
+end
+
+-- A complete search found nobody listing id. The scans keep what was seen before; this is
+-- saved beside them so a /reload doesn't bring the old listings back.
+function AX.SoldOut(id, now)
+  now = now or time()
+  Gone(id, now)
+  local house = AX.House()
+  house.gone = house.gone or {}
+  house.gone[id] = now
+end
 -- Page data cache: a page's rows are worked out again only when prices or bags changed
 -- (AX.DataChanged: a scan stored, latest rebuilt, bags updated) or CACHE_TTL seconds
 -- passed, so switching pages and the window's redraws don't redo the sums.
@@ -468,9 +510,24 @@ function AX.RebuildLatest()
   table.sort(house.scans, function(a, b)
     return a.t < b.t
   end)
+  local full, before
   for _, scan in ipairs(house.scans) do
     for id, s in pairs(scan.items) do
       AX.latest[id] = { t = scan.t, s = s }
+    end
+    if scan.kind == "full" then
+      full, before = scan, full
+    end
+  end
+  if full then
+    GoneSince(full, before and Count(before.items))
+  end
+  local now = time()
+  for id, t in pairs(house.gone or {}) do
+    if now - t > GONE_KEEP then
+      house.gone[id] = nil
+    else
+      Gone(id, t)
     end
   end
 end
@@ -479,9 +536,21 @@ end
 function AX.StoreScan(rec)
   AX.DataChanged()
   local house = AX.House()
+  local before
+  for _, scan in ipairs(house.scans) do
+    if scan.kind == "full" and scan.t < rec.t and (not before or scan.t > before.t) then
+      before = scan
+    end
+  end
   table.insert(house.scans, rec)
   for id, s in pairs(rec.items) do
     AX.latest[id] = { t = rec.t, s = s }
+    if house.gone then
+      house.gone[id] = nil
+    end
+  end
+  if rec.kind == "full" then
+    GoneSince(rec, before and Count(before.items))
   end
   AX.Prune()
   if AX.PricesChanged then
