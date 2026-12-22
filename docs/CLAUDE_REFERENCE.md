@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.6**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.7**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -31,7 +31,7 @@ docs/                this file, USER_GUIDE.md
    the user clicked (watch scan), and Buy all's price check after its first press (searches only, paced
    0.5 s and throttle-checked, gap doubling on drops, stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
    AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`), re-sent every
-   20 s while unanswered (3.24.3); the header Reload button asks regardless of the 15 min timer (user, 2026-12-21).
+   20 s while unanswered (3.24.3).
    Second exception by the user's choice (2026-12-07): the Buy & Sell > Auctions page asks for your own
    auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
    at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
@@ -646,8 +646,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   server drops a request without an answer) and a terminal request sets `AX.db.lastReplicate`; `S:Start` waits
   (state "starting", 1 s retries, up to 30 s) while `C_AuctionHouse.IsThrottledMessageSystemReady()` is false
   (a request right after the AH opens went unanswered), 3.20.25. 3.24.3: auto start `OPEN_DELAY` 4 s after AH open;
-  no answer -> re-sent every `RESEND_EVERY` 20 s up to `GIVE_UP` 180 s (Reload/`S.force`: `FORCE_GIVE_UP`, ignores
-  `CooldownLeft`). SCAN lines in `/axt log`: REQUEST(_WAIT/_BUSY), RESEND, RELOAD,
+  no answer -> re-sent every `RESEND_EVERY` 20 s up to `GIVE_UP` 180 s. SCAN lines in `/axt log`: REQUEST(_WAIT/_BUSY), RESEND,
   LIST (not while processing), READING, DONE, STOP, NO_ANSWER, STATE.
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
@@ -679,7 +678,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   left-click on a ladder row buys the same way; a right-click (post) still needs live listings and loads them.
   Non-commodities (3.16.1; `L.IsCommodity`: `GetItemCommodityStatus`, else stack size > 1): the game never
   quotes them (`COMMODITY_PRICE_UNAVAILABLE` every time, which looped "those listings are gone"), so `L:Buy`
-  calls `L:BuyItem`: one `SendSearchQuery` from the click, `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `L:ReadItems`
+  calls `L:BuyItem`: one search (`sendSearch`) from the click, `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `L:ReadItems`
   (also makes item listings live on the ladder) -> `planItem` picks others' auctions cheapest first (up to the
   level's price or n) into `o.list`; each Confirm click `PlaceBid`s one auction (`unit * q`), the next waits
   for another click (`AUCTION_HOUSE_PURCHASE_COMPLETED`); `AUCTION_HOUSE_SHOW_ERROR` clears and reloads.
@@ -694,7 +693,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
 - `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last
   commodity results; `ITEM_SEARCH_RESULTS_UPDATED` clears it) and no request is outstanding; otherwise
-  `SendSearchQuery`. A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
+  `sendSearch` (`SendSearchQuery`, or `SendSellSearchQuery` for gear). A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
   Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
   sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
   when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
@@ -915,6 +914,11 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.24.7: random-suffix gear ("... of the Whale") showed "Nothing listed right now." on the Chart: `SendSearchQuery`
+  with `MakeItemKey(id)` matches only the key without a suffix. Ladder.lua `sendSearch` (used by `L:Load` and
+  `L:BuyItem`) now sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
+  armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
+  names the listing's suffix. The Watch scan and Cart still use the plain search.
 - 3.24.6: damaged gear (`C_Container.GetContainerItemDurability` cur < max) is refused by `IsSellItemValid`, and the
   Sell pane said "none in bags". `AX.BagItems` now returns a second value, `{ [itemID] = count }` of those, kept in
   `AX.Post.damaged`; the Sell pane shows "damaged" / "Repair it to sell it.", Post from bags' message line
@@ -933,6 +937,8 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   - `D:AtSalvager()` matches any aura with "salvag" (any case). `SALVAGER_EXTRA` 0.5 -> 0: 23 essence drops at a
     Salvager averaged the normal 1.5; nothing is assumed until your own Salvager disenchants measure it.
   - Row `vendor` (sell price); tooltip "A vendor pays" (green when it's at least the DE value).
+- 3.24.7: the header Reload button (3.24.3) is removed, with `S:Reload`, `S.force` and `FORCE_GIVE_UP`: the user
+  found it useless (the server sends nothing new inside its 15 minutes anyway). Don't bring it back unless asked.
 - 3.24.3: the first full scan after the AH opened went unanswered (the static Home page opens instantly, so the
   1 s auto start sent it before the AH took requests) and still started the 15 min timer, so prices stayed old.
   Now the auto start waits `S.OPEN_DELAY` (4) s and an unanswered replicate request is re-sent every
