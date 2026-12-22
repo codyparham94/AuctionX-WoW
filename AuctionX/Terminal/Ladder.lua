@@ -11,7 +11,8 @@
 -- Other items (recipes, gear...) are listed one auction each: the first click searches
 -- the item, and each Buy click on the result buys one listing, cheapest first.
 ---@type string, AuctionXTerminal
-local FI = select(2, ...).Terminal
+local AX = select(2, ...)
+local FI = AX.Terminal
 ---@class AXT.Ladder
 local L = {}
 FI.Ladder = L
@@ -180,21 +181,6 @@ local function searchReady()
   return true
 end
 
--- Send a new search for the item. A plain search matches one item key exactly, and the key
--- made from an item id has no random suffix: gear listed as "... of the Whale" isn't in it.
--- For gear that can have one, the by-item search (the game's own Sell tab uses it) lists
--- every suffix and item level; its key must have both cleared.
-local function sendSearch(id, sorts, separateOwner)
-  local ca = CA()
-  local ok, key = pcall(ca.MakeItemKey, id)
-  if not (ok and key) then return false end
-  if ca.SendSellSearchQuery and FI.Suffix.CanHave(id) and not L.IsCommodity(id) then
-    key.itemLevel, key.itemSuffix = 0, 0
-    return (pcall(ca.SendSellSearchQuery, key, sorts, separateOwner))
-  end
-  return (pcall(ca.SendSearchQuery, key, sorts, separateOwner))
-end
-
 -- Ask the AH for this item's listings (they arrive as COMMODITY_SEARCH_RESULTS_UPDATED).
 -- auto: only if they haven't been asked for in the last AUTO_EVERY seconds.
 -- Returns true when a request is on its way, or false and "busy" while the AH throttles.
@@ -214,7 +200,7 @@ function L:Load(id, auto)
     sent = pcall(ca.RefreshCommoditySearchResults, id)
   end
   if not sent and ca.SendSearchQuery and ca.MakeItemKey then
-    sent = sendSearch(id, {}, false)
+    sent = AX.SearchItem(id, {}, false)
   end
   if sent then
     self.asked[id], self.sent[id] = now, now
@@ -225,7 +211,7 @@ end
 
 -- AuctionX 3.23.0: the Chart page keeps its item's listings live while it shows at the
 -- AH (the user's choice, 2026-12-18; off with /axt chartlive off): one load every
--- AUTO_EVERY s at most, only when the AH isn't throttling, no full scan is running, no
+-- AUTO_EVERY s at most, only when the AH isn't throttling, no scan is running, no
 -- purchase is being priced or confirmed and the last request was answered.
 function L.AutoOn()
   return FI.ahOpen and not (FI.settings and FI.settings.chartLive == false) and true or false
@@ -234,6 +220,10 @@ function L:AutoLoad(id)
   if not (id and self.AutoOn()) or self.order then return false end
   local S = FI.Scanner
   if S and S.state and S.state ~= "idle" then return false end
+  -- a watch scan or another purchase (Cart, Quick Buy) needs the AH's one request at a time
+  if AX.IsWatchRunning and AX.IsWatchRunning() then return false end
+  if AX.CartBusy and AX.CartBusy() then return false end
+  if FI.QuickBuy and FI.QuickBuy:Busy() then return false end
   return self:Load(id, true)
 end
 
@@ -455,7 +445,7 @@ function L:BuyItem(id, n, upTo, qty, cost)
   if not searchReady() then return false, "The Auction House is busy: click again in a moment." end
   local E = _G.Enum and _G.Enum.AuctionHouseSortOrder
   local sorts = { { sortOrder = E and E.Price or 0, reverseSort = false } }
-  if not sendSearch(id, sorts, true) then
+  if not AX.SearchItem(id, sorts, true) then
     return false, "The Auction House wouldn't search that item. Try again."
   end
   local now = GetTime()

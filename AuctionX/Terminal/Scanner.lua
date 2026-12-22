@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18, 2026-12-21 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18, 2026-12-21, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: full Auction House scans
 -- Uses C_AuctionHouse.ReplicateItems (modern AH: one full dump, Blizzard allows one
 -- every 15 minutes per account). Falls back to the classic "getAll" query if the
@@ -474,15 +474,18 @@ end)
 -- AuctionX: automatic full scans, by the user's choice (2026-12-02): one when the AH
 -- opens and again each time Blizzard's 15-minute limit allows while it stays open.
 -- /axt autoscan off goes back to clicking "Full scan ready".
-FI:On("FI_AH_OPEN", function()
+local auto = FI:OnlyAtAH(CreateFrame("Frame"))
+S.auto = auto
+auto.acc = 0
+function S:Opened()
+  auto.acc = 0 -- left over from the last visit, it could ask before OPEN_DELAY
   if FI.settings.autoScan then
     -- Give the AH a moment to finish opening
     C_Timer.After(S.OPEN_DELAY, function() S:Start(false) end)
   end
-end)
+end
+FI:On("FI_AH_OPEN", function() S:Opened() end)
 
-local auto = FI:OnlyAtAH(CreateFrame("Frame"))
-auto.acc = 0
 auto:SetScript("OnUpdate", function(self, e)
   self.acc = self.acc + e
   if self.acc < 5 then return end
@@ -492,8 +495,9 @@ auto:SetScript("OnUpdate", function(self, e)
   end
 end)
 
-FI:On("FI_AH_CLOSED", function()
-  if S.state == "waiting" then setState("idle") end
+function S:Closed()
+  if S.state == "waiting" or S.state == "starting" then setState("idle") end
+  S.readyWait = nil
   -- Data already received is processed even if the AH closes, except the
   -- legacy API, which drops results on close (once read, it's saved regardless).
   if S.state == "processing" and S.mode == "legacy" and S.acc then
@@ -502,4 +506,5 @@ FI:On("FI_AH_CLOSED", function()
     setState("idle")
     FI:Print("Scan stopped because the Auction House closed.")
   end
-end)
+end
+FI:On("FI_AH_CLOSED", function() S:Closed() end)

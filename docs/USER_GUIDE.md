@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.24.7**.
+covers every feature of version **3.24.8**.
 
 Contents
 
@@ -483,7 +483,9 @@ click. So AuctionX checks everything first, asks you once, and then makes every 
      the wheel until it says "Buy all done". A stackable good takes two presses (price, then buy); a listing of
      anything else takes one.
   It never pays more than the price it checked: if a price went up since, that purchase is skipped and shown in
-  Status. Press Buy all again later to check what is left.
+  Status. Press Buy all again later to check what is left. Take an item out of the cart, or lower its quantity,
+  while Buy all runs and that purchase is dropped. Gear with a random suffix ("... of the Whale") is found whatever
+  its suffix, and the prompt names the ones it would buy.
 - **Buy next**: by hand, one item at a time: a click looks the item up (a stackable good the game knows is
   priced straight away), the next asks its price if needed, the next buys it.
 
@@ -511,7 +513,8 @@ Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h 
 click **Post**. All of a stackable item goes up in one post; other items one stack per post.
 
 Each click on **Post** posts the next ticked item in full: every unit of a stackable good, or every copy of
-gear that doesn't stack (five identical greens go up as five auctions from one click). Only an item split over
+gear that doesn't stack (five identical greens go up as five auctions from one click; copies with another random
+suffix take a click of their own). Only an item split over
 several partial stacks takes one click per stack. Clicks never wait for the last post to land, and the button
 shows what's next and how many are left ("Post Fish Oil (2 left)"). The mouse wheel over the Post button (one
 post per notch) and a key bound to **AuctionX: Post from bags: post next** in the game's Key Bindings work as
@@ -580,7 +583,7 @@ again after each auction house visit. It has a sidebar of pages:
   manipulation included; the price axis still fits the normal range, so one wild price can't flatten the
   chart. Market Depth sits at the top right, and under it the **Buy / Sell** pane, always there, with a
   **Buy | Sell** switch at its top. At the AH the page keeps the item's listings live by itself: it asks for them again every
-  5 seconds while the Chart page is open (`/axt chartlive off` stops that; clicking **Market Depth** or **Refresh**
+  5 seconds while the Chart page is open, pausing during a scan or a purchase elsewhere (`/axt chartlive off` stops that; clicking **Market Depth** or **Refresh**
   at the top right still loads them at once). While they are current, the big price at the top is the cheapest
   listing right now, with a green **Live** next to it, and **Listed Now** counts what is listed right now. Market
   Depth lists every price level, not just the first ten: scroll it with the mouse wheel or its bar. The chart takes

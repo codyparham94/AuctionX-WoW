@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: your own auctions, and the mail they turn into.
 -- At the Auction House we read your auctions (the game's "owner" list) and keep a
 -- copy per character and auction house, so the Auctions tab shows them anywhere.
@@ -623,6 +623,15 @@ if hooksecurefunc and CA and CA.PostCommodity then
     A:AddPosted(id, quantity, unitPrice * quantity, 0, dep, 1, nil, duration)
   end)
 end
+-- One PostItem call. Several of an item that doesn't stack go up as that many auctions of
+-- one (the game's multisell), each at the buyout given; anything else is one auction.
+function A:AddItemPost(id, quantity, buy, bid, dep, name, dur)
+  if quantity > 1 and select(8, FI.GetItemInfo(id)) == 1 then
+    self:AddPosted(id, 1, buy, bid, dep and math.floor(dep / quantity), quantity, name, dur)
+  else
+    self:AddPosted(id, quantity, buy, bid, dep, 1, name, dur)
+  end
+end
 if hooksecurefunc and CA and CA.PostItem then
   hooksecurefunc(CA, "PostItem", function(loc, duration, quantity, bid, buyout)
     local id = locItem(loc)
@@ -637,7 +646,7 @@ if hooksecurefunc and CA and CA.PostItem then
       local ok, l = pcall(C_Item.GetItemLink, loc)
       link = ok and type(l) == "string" and l or nil
     end
-    A:AddPosted(id, quantity or 1, buyout or 0, bid or 0, dep, 1, link and link:match("%[(.-)%]"), duration)
+    A:AddItemPost(id, quantity or 1, buyout or 0, bid or 0, dep, link and link:match("%[(.-)%]"), duration)
   end)
 end
 local tries, retry = 0, nil
