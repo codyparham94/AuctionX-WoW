@@ -2156,7 +2156,7 @@ do
     T.ahOpen = wasOpen
   end
   -- 3.24.3: a full-scan request the server doesn't answer is sent again (one sent as the
-  -- AH opens is dropped), and Reload asks even inside the 15 minutes, until it's answered
+  -- AH opens is dropped)
   do
     local S = T.Scanner
     local wasOpen = T.ahOpen
@@ -2187,17 +2187,7 @@ do
     eq(S.state, "idle", "an automatic scan gives up after GIVE_UP")
     S:Start(false)
     eq(calls.replicate, 2, "inside the 15 minutes: no automatic request")
-    S:Reload()
-    eq(S.state, "waiting", "Reload asks anyway")
-    eq(calls.replicate, 3, "Reload sent a request")
-    t = resendTimer()
-    advance(S.GIVE_UP + 1)
-    t[2]()
-    eq(S.state, "waiting", "Reload keeps waiting past GIVE_UP")
-    eq(calls.replicate, 4, "and keeps asking")
-    S:Reload()
-    eq(calls.replicate, 5, "pressed again while waiting: asks at once")
-    S.state, S.force = "idle", nil
+    S.state = "idle"
     wipe(timers)
     T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate = was[1], was[2], was[3]
     T.ahOpen = wasOpen

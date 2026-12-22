@@ -14,11 +14,9 @@ S.COOLDOWN = 15 * 60
 -- (3.24.3) A full-scan request sent too soon after the AH opens is dropped by the server
 -- without an answer, and the 15 minutes don't start. While no answer has come, the request
 -- is sent again every RESEND_EVERY seconds: a repeat inside a window the server did start
--- is dropped the same way, so it costs nothing. Automatic and Scan AH requests stop after
--- GIVE_UP seconds; Reload keeps asking until the server answers (FORCE_GIVE_UP).
+-- is dropped the same way, so it costs nothing. It stops after GIVE_UP seconds.
 S.RESEND_EVERY = 20
 S.GIVE_UP = 180
-S.FORCE_GIVE_UP = 16 * 60
 -- seconds after the AH opens before the automatic scan asks (was 1: with the static Home
 -- page the window opens at once and the request went out before the AH could take it)
 S.OPEN_DELAY = 4
@@ -68,14 +66,13 @@ local function sendReplicate()
 end
 
 -- While a request waits for its answer: send it again every RESEND_EVERY s, give up
--- after GIVE_UP (Reload: FORCE_GIVE_UP). The answer is read whenever it arrives.
+-- after GIVE_UP. The answer is read whenever it arrives.
 local function watchAnswer(token, sends)
   C_Timer.After(S.RESEND_EVERY, function()
     if S.state ~= "waiting" or S.requested ~= token then return end
     local waited = GetTime() - token
-    if waited >= (S.force and S.FORCE_GIVE_UP or S.GIVE_UP) then
+    if waited >= S.GIVE_UP then
       log("NO_ANSWER after %d s, %d requests", waited, sends)
-      S.force = nil
       setState("idle")
       FI:Print("The Auction House hasn't sent the scan yet. If it arrives while the AH is open it will still be read.")
       return
@@ -92,11 +89,9 @@ local function watchAnswer(token, sends)
   end)
 end
 
----Starts a full scan. manual: say why when it can't start. force (Reload): ask even
----inside the 15 minutes, and keep asking until the server answers.
+---Starts a full scan. manual: say why when it can't start.
 ---@param manual boolean?
----@param force boolean?
-function S:Start(manual, force)
+function S:Start(manual)
   if self.state ~= "idle" then
     if manual then FI:Print("A scan is already running.") end
     return
@@ -109,7 +104,7 @@ function S:Start(manual, force)
   if not mode then
     return FI:Print("This client has no Auction House scan API AuctionX knows about.")
   end
-  local left = force and 0 or self:CooldownLeft()
+  local left = self:CooldownLeft()
   if left > 0 then
     if manual then
       FI:Print("Next full scan in %s. Blizzard allows one every 15 minutes.", FI.Duration(left))
@@ -128,7 +123,7 @@ function S:Start(manual, force)
       C_Timer.After(1, function()
         if S.state == "starting" then
           S.state = "idle"
-          S:Start(manual, force)
+          S:Start(manual)
         end
       end)
       return
@@ -138,7 +133,6 @@ function S:Start(manual, force)
   self.readyWait = nil
 
   self.mode = mode
-  self.force = force or nil
   self.requested = GetTime()
   -- the auction house asked: the answer is only read as that market's (see below)
   self.requestMarket = FI.ahMarket or FI.market or "home"
@@ -149,7 +143,7 @@ function S:Start(manual, force)
   else
     ok, err = pcall(QueryAuctionItems, "", nil, nil, 0, nil, nil, true, false, nil)
   end
-  log("REQUEST mode=%s market=%s ok=%s force=%s", mode, tostring(self.requestMarket), tostring(ok), tostring(force == true))
+  log("REQUEST mode=%s market=%s ok=%s", mode, tostring(self.requestMarket), tostring(ok))
   if not ok then
     self.requestMarket = nil
     setState("idle")
@@ -168,24 +162,6 @@ function S:Start(manual, force)
       end
     end)
   end
-end
-
----The Reload button: asks the AH for every price now, whatever the 15-minute timer says,
----and keeps asking until it answers. Pressed while a request waits, it asks again at once.
-function S:Reload()
-  if not FI.ahOpen then return FI:Print("Open the Auction House to reload prices.") end
-  if self.state == "processing" then return FI:Print("A scan is being read now.") end
-  log("RELOAD state=%s", self.state)
-  if self.state == "waiting" then
-    self.force = true
-    if self.mode == "replicate" then sendReplicate() end
-    FI:Print("Asked the Auction House again for every price.")
-    return
-  end
-  if self.state == "starting" then self.state = "idle" end
-  self.readyWait = nil
-  FI:Print("Reloading every price from the Auction House.")
-  self:Start(true, true)
 end
 
 -- Reads one auction: count, buyout (total), itemID
@@ -442,7 +418,6 @@ local function begin(total, market)
   S.sacc, S.snames = {}, {}
   S.snapshotTime = time() -- the listing snapshot arrived before the sliced reads and writes
   S.market = market -- which auction house this scan belongs to
-  S.force = nil
   log("READING total=%d market=%s", S.total, tostring(market))
   setState("processing")
   if S.total == 0 then
