@@ -2311,6 +2311,62 @@ do
     eq(bids[1][2], 500, "bought whole")
     L.order = nil
     L.StackSize = realStack
+    -- gear: a plain search only matches the item without a random suffix, so "Gauntlets of
+    -- the Whale" was missing; the by-item search lists every suffix
+    do
+      local realInstant, realSell, realReady = T.GetItemInfoInstant, CA.SendSellSearchQuery, CA.IsThrottledMessageSystemReady
+      T.GetItemInfoInstant = function(id)
+        return id, nil, nil, nil, nil, id == 990010 and 4 or 9
+      end
+      CA.IsThrottledMessageSystemReady = nil
+      CA.GetItemCommodityStatus = function()
+        return 1
+      end
+      local realKey = CA.MakeItemKey
+      CA.MakeItemKey = function(id)
+        return { itemID = id, itemLevel = 40, itemSuffix = 7, battlePetSpeciesID = 0 }
+      end
+      local sold
+      CA.SendSellSearchQuery = function(key)
+        sold = key
+      end
+      local whale = "|cff1eff00|Hitem:990010:0:0:0:0:0:1000:0|h[Gauntlets of the Whale]|h|r"
+      searched = nil
+      eq(L:Load(990010), true, "gear loads")
+      eq(searched, nil, "not with the plain search")
+      eq(sold and sold.itemID, 990010, "with the by-item search")
+      eq(sold.itemLevel == 0 and sold.itemSuffix, 0, "item level and suffix cleared")
+      results = { { auctionID = 41, buyoutAmount = 120000, quantity = 1, containsOwnerItem = true, itemLink = whale } }
+      fire("ITEM_SEARCH_RESULTS_UPDATED", sold)
+      eq(L:Live(990010).listed, 1, "your suffixed listing shows")
+      eq(L:Live(990010).levels[1].own, 1, "as yours")
+      results = { { auctionID = 42, buyoutAmount = 90000, quantity = 1, itemLink = whale } }
+      sold = nil
+      wipe(L.live)
+      eq(L:Buy(990010, nil, 1), true, "Buy starts")
+      eq(sold and sold.itemID, 990010, "Buy searches every suffix too")
+      fire("ITEM_SEARCH_RESULTS_UPDATED", sold)
+      eq(L.order.list[1].link, whale, "the order knows which suffix it buys")
+      L:Cancel()
+      L.StackSize = function()
+        return 1
+      end
+      results = { { auctionID = 43, buyoutAmount = 90000, quantity = 3, itemLink = whale } }
+      L:Buy(990010, nil, 1)
+      fire("ITEM_SEARCH_RESULTS_UPDATED", sold)
+      eq(L.order.list[1].link, whale, "also out of a grouped row")
+      L:Cancel()
+      L.StackSize = realStack
+      searched, sold = nil, nil
+      L:Load(13517)
+      eq(searched, 13517, "a recipe keeps the plain search")
+      eq(sold, nil, "only")
+      T.GetItemInfoInstant, CA.SendSellSearchQuery, CA.IsThrottledMessageSystemReady = realInstant, realSell, realReady
+      CA.MakeItemKey = realKey
+      CA.GetItemCommodityStatus = function(id)
+        return id == 13517 and 1 or 2
+      end
+    end
     -- commodities still go through the game's quote
     eq(L:Buy(8831, nil, 5), true, "commodity starts")
     eq(started and started[2], 5, "commodity quote asked")
