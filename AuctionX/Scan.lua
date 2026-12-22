@@ -345,6 +345,24 @@ end
 
 local SORTS = { { sortOrder = Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0, reverseSort = false } }
 
+-- Sends a search for the item's listings (Chart, Cart and Watch scan). A plain search matches
+-- one item key exactly, and the key made from an item id has no random suffix: gear listed as
+-- "... of the Whale" isn't in it. For gear that can have one, the by-item search (the game's
+-- own Sell tab uses it) lists every suffix and item level; its key must have both cleared.
+-- True when the search went out.
+function AX.SearchItem(id, sorts, separateOwner)
+  local ca, T = C_AuctionHouse, AX.Terminal
+  local ok, key = pcall(ca.MakeItemKey, id)
+  if not (ok and key) then
+    return false
+  end
+  if ca.SendSellSearchQuery and T and T.Suffix and T.Suffix.CanHave(id) and not T.Ladder.IsCommodity(id) then
+    key.itemLevel, key.itemSuffix = 0, 0
+    return (pcall(ca.SendSellSearchQuery, key, sorts, separateOwner))
+  end
+  return (pcall(ca.SendSearchQuery, key, sorts, separateOwner))
+end
+
 function AX.WatchNext(retry)
   if not watch then
     return
@@ -378,7 +396,7 @@ function AX.WatchNext(retry)
       return C_Timer.After(math.max(0.5, watch.gap - since), send)
     end
     watch.lastSend = GetTime()
-    C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(itemId), SORTS, true)
+    AX.SearchItem(itemId, SORTS, true)
     C_Timer.After(WATCH_ITEM_TIMEOUT, function()
       -- nothing listed (or no answer): move on
       if watch and watch.token == token then

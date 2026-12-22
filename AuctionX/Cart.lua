@@ -221,7 +221,7 @@ function AX.CartPlanItem(key, max, left, money)
         if q > left then
           bigger = math.min(bigger or q, q)
         elseif unit * q <= money and (not best or unit < best.unit) then
-          best = { auctionID = r.auctionID, q = q, unit = unit, total = unit * q }
+          best = { auctionID = r.auctionID, q = q, unit = unit, total = unit * q, link = r.itemLink }
         end
       end
     end
@@ -272,7 +272,7 @@ function AX.CartPlanItems(key, max, left, money)
         if n + q > left then
           bigger = math.min(bigger or q, q)
         elseif total + unit * q <= money then
-          list[#list + 1] = { auctionID = r.auctionID, q = q, unit = unit, total = unit * q }
+          list[#list + 1] = { auctionID = r.auctionID, q = q, unit = unit, total = unit * q, link = r.itemLink }
           n, total = n + q, total + unit * q
         end
       end
@@ -291,6 +291,16 @@ function AX.CartPlanItems(key, max, left, money)
     return nil, "not enough gold"
   end
   return nil, lowest and ("lowest is " .. AX.Money(lowest) .. ", over market") or "none listed", lowest
+end
+
+-- What a planned purchase is called: a listing with a random suffix by its full name (its
+-- suffix decides its stats), anything else by the item's. Second value: true for a suffix.
+local function PlanName(id, p)
+  local T = AX.Terminal
+  if p and p.link and T and T.Suffix and T.Suffix.SuffixOf(p.link) then
+    return p.link, true
+  end
+  return AX.ItemName(id), false
 end
 
 local function Skip(id, why)
@@ -344,7 +354,7 @@ function Search(id, now)
   buy.phase, buy.id, buy.at, buy.lastSearch = "search", id, now, now
   buy.token = (buy.token or 0) + 1
   local token = buy.token
-  C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(id), SORTS, true)
+  AX.SearchItem(id, SORTS, true)
   Say(("Searching %s..."):format(AX.ItemName(id)))
   C_Timer.After(WAIT_SEARCH, function()
     if buy.phase == "search" and buy.token == token then
@@ -417,7 +427,7 @@ local function OnResults(id, commodity, key)
   if c then
     c.why = nil
   end
-  Say(("Ready: %d x %s for %s%s. Press to buy."):format(plan.q, AX.ItemName(id), AX.Money(plan.total), Over(plan)))
+  Say(("Ready: %d x %s for %s%s. Press to buy."):format(plan.q, PlanName(id, plan), AX.Money(plan.total), Over(plan)))
 end
 
 ---------------------------------------------------------------------------
@@ -461,6 +471,8 @@ local function RunStatus(id)
         state = state or e.state or "ready"
       elseif e.state == "failed" then
         why = e.why
+      elseif e.state == "dropped" then
+        q, total = q - e.q, total - (e.quote or e.total)
       end
     end
   end
@@ -517,6 +529,15 @@ local function Ask()
   run.mode, run.askAt, run.total = "ask", GetTime(), total
   local overText = over > 0 and (" (%d over market)"):format(over) or ""
   Say(("Checked: %d purchase%s for %s%s. Press Yes (or Buy all) to buy."):format(n, n == 1 and "" or "s", AX.Money(total), overText))
+  local suffixed = {} -- gear with a random suffix, named so you know what Yes buys
+  for _, e in ipairs(run.list) do
+    local name, suffix = PlanName(e.id, e)
+    if suffix then
+      suffixed[#suffixed + 1] = name
+    end
+  end
+  local names = #suffixed > 0 and ("\n" .. table.concat(suffixed, ", ", 1, math.min(#suffixed, 5)) .. (#suffixed > 5 and ", ..." or ""))
+    or ""
   if StaticPopup_Show and StaticPopupDialogs then
     StaticPopupDialogs.AUCTIONX_CART_BUY = {
       text = "%s",
@@ -536,11 +557,12 @@ local function Ask()
     }
     StaticPopup_Show(
       "AUCTIONX_CART_BUY",
-      ("Buy the cart for %s?\n%d purchase%s%s, at the prices just checked.\n\nYes buys the first; then each press of Buy all (or its key, or a mouse wheel notch over it) buys the next."):format(
+      ("Buy the cart for %s?\n%d purchase%s%s, at the prices just checked.%s\n\nYes buys the first; then each press of Buy all (or its key, or a mouse wheel notch over it) buys the next."):format(
         AX.Money(total),
         n,
         n == 1 and "" or "s",
-        overText
+        overText,
+        names
       )
     )
   end
@@ -571,7 +593,7 @@ function CheckNext()
   run.lastSearch, run.searching = now, id
   run.token = (run.token or 0) + 1
   local token = run.token
-  C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(id), SORTS, true)
+  AX.SearchItem(id, SORTS, true)
   Say(("Checking prices: %s (%d of %d)..."):format(AX.ItemName(id), run.n - #run.todo + 1, run.n))
   C_Timer.After(WAIT_SEARCH, function()
     if run.mode == "check" and run.token == token then
@@ -664,7 +686,7 @@ local function Progress()
   for _, e in ipairs(run.list) do
     if e.state == "done" then
       bought, spent = bought + 1, spent + (e.quote or e.total)
-    else
+    elseif e.state ~= "dropped" then
       failed = failed + 1
     end
   end
@@ -707,7 +729,34 @@ local function Bid(e, now)
     Fail(e, "the game refused the purchase")
     return Progress()
   end
-  Say(("Buying %d x %s for %s%s..."):format(e.q, AX.ItemName(e.id), AX.Money(e.total), Over(e)))
+  Say(("Buying %d x %s for %s%s..."):format(e.q, PlanName(e.id, e), AX.Money(e.total), Over(e)))
+end
+
+-- The cart no longer wants all of e (taken out, quantity lowered, bought another way since
+-- the check): units of the item already on their way count as bought.
+local function Unwanted(e)
+  local left = Left(e.id)
+  for _, x in ipairs(run.list) do
+    if x ~= e and x.id == e.id and x.state == "buying" then
+      left = left - x.q
+    end
+  end
+  return left < e.q
+end
+
+-- A purchase is being checked, priced or made: the Chart's automatic loads wait for it.
+-- (A step nobody pressed on for WAIT_MAX s no longer counts.)
+function AX.CartBusy()
+  local now = GetTime()
+  if run.mode == "check" or (buy.phase and now - (buy.at or 0) <= WAIT_MAX) then
+    return true
+  end
+  for _, e in ipairs(run.mode == "buy" and run.list or {}) do
+    if (e.state == "price" or e.state == "confirm" or e.state == "buying") and now - e.at <= WAIT_MAX then
+      return true
+    end
+  end
+  return false
 end
 
 -- One press while Buy all runs: the next step, straight away.
@@ -724,7 +773,10 @@ local function Fire()
   end
   local cur = run.cur
   if cur and cur.state == "confirm" then
-    if now - cur.at > WAIT_MAX then
+    if Unwanted(cur) then
+      pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+      cur.state, run.cur = "dropped", nil
+    elseif now - cur.at > WAIT_MAX then
       -- the quote is old: ask again (this press)
       pcall(C_AuctionHouse.CancelCommoditiesPurchase)
       cur.state = nil
@@ -745,21 +797,17 @@ local function Fire()
   local busy = run.cur ~= nil -- a commodity's price or purchase is on its way
   for _, e in ipairs(run.list) do
     if not e.state then
-      if not e.commodity then
+      if Unwanted(e) then
+        e.state = "dropped"
+      elseif not e.commodity then
         return Bid(e, now)
-      end
-      if not busy then
-        if Left(e.id) < e.q then
-          e.state = "done" -- bought another way meanwhile
-          e.quote = 0
-        else
-          e.state, e.at, run.cur = "price", now, e
-          if not pcall(C_AuctionHouse.StartCommoditiesPurchase, e.id, e.q) then
-            Fail(e, "the game refused the price ask")
-            return Progress()
-          end
-          return Say(("Asking the price of %d x %s..."):format(e.q, AX.ItemName(e.id)))
+      elseif not busy then
+        e.state, e.at, run.cur = "price", now, e
+        if not pcall(C_AuctionHouse.StartCommoditiesPurchase, e.id, e.q) then
+          Fail(e, "the game refused the price ask")
+          return Progress()
         end
+        return Say(("Asking the price of %d x %s..."):format(e.q, AX.ItemName(e.id)))
       end
     end
   end
@@ -972,7 +1020,7 @@ function AX.CartStep()
     end
     buy.phase, buy.at = "buying", now
     C_AuctionHouse.PlaceBid(p.auctionID, p.total)
-    return Say(("Buying %d x %s for %s..."):format(p.q, AX.ItemName(id), AX.Money(p.total)))
+    return Say(("Buying %d x %s for %s..."):format(p.q, PlanName(id, p), AX.Money(p.total)))
   end
   -- idle: search the next item
   id = NextItem()

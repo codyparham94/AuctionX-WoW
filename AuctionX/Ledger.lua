@@ -5,6 +5,7 @@ local _, AX = ...
 local DAY = 86400
 local KEEP = 90 * DAY
 local MAIL_DAYS = 30 -- auction house mail lasts 30 days
+local SLOT_EDGE = 30 -- seconds a mail's worked-out arrival may move between reads (ReadMail)
 
 -- Characters of the current auction house (alts included).
 function AX.HouseChars()
@@ -92,7 +93,18 @@ local function ReadMail()
     end
     if kind and name then
       name = name:gsub(" %(%d+%)$", "") -- "Tin Ore (20)" in some subjects
-      local key = table.concat({ kind, name, qty, amount, math.floor(arrived / 600) }, "|")
+      -- the arrival time is worked out from the days left and moves by some seconds between
+      -- reads: next to the edge of a 10-minute slot, the mail may be stored under the one beside it
+      local head, slot = table.concat({ kind, name, qty, amount }, "|") .. "|", math.floor(arrived / 600)
+      local key = head .. slot
+      if not (l.seen[key] or counts[key]) then
+        local into = arrived - slot * 600
+        local beside = into < SLOT_EDGE and slot - 1 or into > 600 - SLOT_EDGE and slot + 1
+        local other = beside and head .. beside
+        if other and (l.seen[other] or counts[other]) then
+          key = other
+        end
+      end
       counts[key] = (counts[key] or 0) + 1
       found[key] = { t = math.floor(arrived), k = kind, name = name, id = id or AX.IdByName(name), q = qty, g = amount, ch = me }
     end

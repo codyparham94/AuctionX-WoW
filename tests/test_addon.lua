@@ -763,6 +763,28 @@ fire("MAIL_INBOX_UPDATE")
 runTimers()
 eq(#AuctionXDB.ledger.list, 4, "reading the inbox again adds nothing")
 eq(AX.Char().mail[3576], 3, "mail inventory")
+do -- the arrival time moves by seconds between reads: over a slot's edge it's the same mail
+  local l = AuctionXDB.ledger
+  local realInbox, realSeen, realList = inbox, l.seen, l.list
+  local function read(arrived)
+    inbox = { { subject = "Auction expired: Tin Widget", days = 30 - (now - arrived) / 86400, items = { { "Tin Widget", 500, 4 } } } }
+    fire("MAIL_INBOX_UPDATE")
+    runTimers()
+  end
+  local edge = math.floor(now / 600) * 600 - 6000
+  for _, first in ipairs({ edge - 3, edge + 3 }) do
+    l.seen, l.list = {}, {}
+    read(first)
+    eq(#l.list, 1, "recorded")
+    read(2 * edge - first)
+    eq(#l.list, 1, "not recorded twice across the edge")
+    read(edge + 300)
+    eq(#l.list, first < edge and 2 or 1, "a mail well inside another slot is its own")
+  end
+  inbox, l.seen, l.list = realInbox, realSeen, realList
+  fire("MAIL_INBOX_UPDATE")
+  runTimers()
+end
 local lrows, lt = AX.LedgerSummary(7)
 eq(lt.revenue, 2 * 1900, "revenue after the cut")
 eq(lt.sold, 40, "units sold")
@@ -1353,6 +1375,46 @@ do
   eq(AX.cartRun.mode, nil, "a price over the checked total is not bought; nothing left: done")
   assert(AX.cartBuy.msg:find("didn't go through", 1, true), AX.cartBuy.msg)
   eq(AX.CartItems()[2771].got, 0, "not bought")
+  -- taken out of the cart, or the quantity lowered, after Yes: not bought, not counted
+  do
+    local realItem, cancelled = AX.CartItems()[2771], 0
+    local realCancel = C_AuctionHouse.CancelCommoditiesPurchase
+    C_AuctionHouse.CancelCommoditiesPurchase = function()
+      cancelled = cancelled + 1
+    end
+    wipe(AX.CartItems())
+    AX.CartAdd(9, 6)
+    AX.CartAdd(2771, 4)
+    advance(20)
+    eq(AX.CartBusy(), false, "nothing going on")
+    AX.CartBuyAll()
+    eq(AX.CartBusy(), true, "busy while it checks")
+    fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 9 })
+    runTimers()
+    fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2771)
+    advance(1)
+    bids = {}
+    StaticPopupDialogs.AUCTIONX_CART_BUY.OnAccept()
+    eq(#bids, 1, "first listing bought")
+    AX.CartItems()[9].q = 1
+    started, confirmed = nil, nil
+    AX.CartWheel()
+    eq(#bids, 1, "the second listing isn't wanted any more")
+    eq(started and started[1], 2771, "the press goes on to the next item")
+    fire("COMMODITY_PRICE_UPDATED", 110, 440)
+    eq(AX.CartBusy(), true, "busy while a price waits")
+    AX.CartItems()[2771] = nil
+    AX.CartWheel()
+    eq(confirmed, nil, "taken out of the cart: not confirmed")
+    eq(cancelled > 0, true, "its price ask is let go")
+    fire("AUCTION_HOUSE_PURCHASE_COMPLETED", bids[1][1])
+    eq(AX.cartRun.mode, nil, "run over")
+    assert(AX.cartBuy.msg:find("done: 1 purchase for", 1, true), AX.cartBuy.msg)
+    eq(AX.cartBuy.msg:find("go through", 1, true), nil, "dropped ones aren't failures")
+    C_AuctionHouse.CancelCommoditiesPurchase = realCancel
+    wipe(AX.CartItems())
+    AX.CartItems()[2771] = realItem
+  end
   -- No on the prompt ends it
   advance(5)
   AX.CartBuyAll()
@@ -1610,6 +1672,82 @@ do
   eq(P.inflight[1] and P.inflight[1].id, 7, "the commodity is still on its way")
   fire("AUCTION_HOUSE_AUCTION_CREATED")
   eq(#P.inflight, 0, "and then it lands")
+  -- the same item with two suffixes: one call only takes copies of the one in the slot
+  do
+    local available = 2
+    C_AuctionHouse.GetAvailablePostCount = function()
+      return available
+    end
+    local function three()
+      return {
+        {
+          id = 6,
+          count = 3,
+          unit = 50,
+          commodity = false,
+          locs = { { bag = 1, slot = 1, count = 1 }, { bag = 1, slot = 2, count = 1 }, { bag = 1, slot = 3, count = 1 } },
+        },
+      }
+    end
+    P.items, P.ticked[6] = three(), true
+    AX.PostClick()
+    eq(margs[1], 2, "only as many as the game can take")
+    fire("AUCTION_MULTISELL_UPDATE", 2, 2)
+    eq(P.ticked[6], true, "still ticked: one is left")
+    P.items[1].locs = { { bag = 1, slot = 3, count = 1 } }
+    AX.PostClick()
+    eq(margs[1], 1, "then the last one")
+    fire("AUCTION_HOUSE_AUCTION_CREATED")
+    eq(P.ticked[6], nil, "all up")
+    P.items = three()
+    eq(AX.PostCustom(6, 3, 100, 1), 2, "Custom sell too")
+    wipe(P.inflight)
+    -- Post all waits for the first part, then posts the rest
+    P.blocked, AX.db.settings.postClickOnly = false, nil
+    P.items, P.ticked[6], available = three(), true, 2
+    wipe(timers)
+    advance(10)
+    AX.PostClick()
+    eq(P.batch, true, "post all")
+    fire("AUCTION_HOUSE_AUCTION_CREATED")
+    local t = table.remove(timers)
+    advance(t[1])
+    t[2]()
+    eq(P.batch, true, "still running while the first part goes up")
+    fire("AUCTION_HOUSE_AUCTION_CREATED")
+    P.items[1].locs, margs = { { bag = 1, slot = 3, count = 1 } }, nil
+    lands = true
+    t = table.remove(timers)
+    advance(t[1])
+    t[2]()
+    eq(margs and margs[1], 1, "the rest follows")
+    fire("AUCTION_HOUSE_AUCTION_CREATED")
+    runTimers()
+    eq(P.batch, false, "post all ends")
+    C_AuctionHouse.GetAvailablePostCount = nil
+    -- Stop, then Post all again at once: the stopped run's timer posts nothing
+    lands = false
+    fill()
+    advance(10)
+    AX.PostClick()
+    AX.PostClick()
+    eq(P.batch, false, "stopped")
+    wipe(P.inflight)
+    fill()
+    P.items[3] = { id = 8, count = 1, unit = 10, commodity = true, locs = { { bag = 0, slot = 9, count = 1 } } }
+    P.ticked[8] = true
+    AX.PostClick()
+    eq(#timers, 2, "the old timer and the new one")
+    local at = posts
+    timers[1][2]()
+    eq(posts, at, "the old one does nothing")
+    timers[2][2]()
+    eq(posts, at + 1, "the new one posts")
+    P.batch = false
+    wipe(timers)
+    wipe(P.inflight)
+    wipe(P.ticked)
+  end
   -- Custom sell: your quantity and price; commodities in one post, items one stack per press
   local cargs
   C_AuctionHouse.PostCommodity = function(_, dur, qty, unit)
@@ -2121,6 +2259,19 @@ do
       T.settings.chartLive = false
       eq(L:AutoLoad(8831), false, "off with /axt chartlive off")
       T.settings.chartLive = nil
+      do -- not while the Watch scan, the Cart or Quick Buy needs the AH
+        local watching, cart, quick = AX.IsWatchRunning, AX.CartBusy, T.QuickBuy.Busy
+        local yes = function()
+          return true
+        end
+        AX.IsWatchRunning = yes
+        eq(L:AutoLoad(8831), false, "not during a Watch scan")
+        AX.IsWatchRunning, AX.CartBusy = watching, yes
+        eq(L:AutoLoad(8831), false, "not during a Cart purchase")
+        AX.CartBusy, T.QuickBuy.Busy = cart, yes
+        eq(L:AutoLoad(8831), false, "not during a Quick Buy purchase")
+        T.QuickBuy.Busy = quick
+      end
       eq(L:AutoLoad(8831), true, "on by default")
       -- a partial page: the rest is asked for (same load), and the full set is recorded
       local more, full = 0, false
@@ -2187,6 +2338,13 @@ do
     eq(S.state, "idle", "an automatic scan gives up after GIVE_UP")
     S:Start(false)
     eq(calls.replicate, 2, "inside the 15 minutes: no automatic request")
+    -- time counted on the last visit doesn't bring the first request forward
+    S.auto.acc = 4.9
+    S:Opened()
+    eq(S.auto.acc, 0, "counted anew when the AH opens")
+    S.state, S.readyWait = "starting", now
+    S:Closed()
+    eq(S.state == "idle" and S.readyWait == nil, true, "a scan waiting to start ends with the AH")
     S.state = "idle"
     wipe(timers)
     T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate = was[1], was[2], was[3]
@@ -2357,6 +2515,33 @@ do
       eq(L.order.list[1].link, whale, "also out of a grouped row")
       L:Cancel()
       L.StackSize = realStack
+      -- the Cart searches the same way, and says which suffix it buys
+      do
+        local realMax, realShown, realNum, realInfo = AX.CartMax, AuctionHouseFrame, CA.GetNumItemSearchResults, CA.GetItemSearchResultInfo
+        AuctionHouseFrame, MOCK_SHOWN = AuctionHouseFrame or CreateFrame(), true
+        AX.CartMax = function()
+          return 100000
+        end
+        results = { { auctionID = 44, buyoutAmount = 90000, quantity = 1, itemLink = whale } }
+        wipe(AX.CartItems())
+        AX.CartAdd(990010, 1)
+        CA.IsThrottledMessageSystemReady = function()
+          return true
+        end
+        searched, sold = nil, nil
+        AX.CartStep()
+        eq(searched, nil, "Cart: not the plain search")
+        eq(sold and sold.itemID, 990010, "Cart: every suffix")
+        fire("ITEM_SEARCH_RESULTS_UPDATED", sold)
+        eq(AX.cartBuy.phase, "ready", "Cart: found")
+        assert(AX.cartBuy.msg:find("Gauntlets of the Whale", 1, true), AX.cartBuy.msg)
+        wipe(AX.CartItems())
+        AX.CartStep()
+        eq(AX.cartBuy.phase, nil, "Cart: idle again")
+        AX.CartMax, AuctionHouseFrame, MOCK_SHOWN = realMax, realShown, false
+        CA.GetNumItemSearchResults, CA.GetItemSearchResultInfo = realNum, realInfo
+        CA.IsThrottledMessageSystemReady = nil
+      end
       searched, sold = nil, nil
       L:Load(13517)
       eq(searched, 13517, "a recipe keeps the plain search")
@@ -3523,6 +3708,37 @@ do
   local T = AX.Terminal
   local B = T.BrowseTab
   eq(T.UI.current ~= nil, true, "window has a current page")
+  do -- one PostItem call for several of an item that doesn't stack: that many auctions of one
+    local A, realInfo, added = T.Auctions, T.GetItemInfo, nil
+    local realAdd = A.AddPosted
+    A.AddPosted = function(_, ...)
+      added = { ... }
+    end
+    T.GetItemInfo = function(id)
+      return "Tester item", nil, 2, 1, 1, "", "", id == 990201 and 1 or 20
+    end
+    A:AddItemPost(990201, 3, 500, 0, 31, "Tester item", 2)
+    eq(added[2] == 1 and added[3] == 500 and added[5] == 10 and added[6] == 3, true, "3 auctions of 1 at 500, a third of the deposit each")
+    A:AddItemPost(990204, 3, 1500, 0, 30, "Tester item", 2)
+    eq(added[2] == 3 and added[3] == 1500 and added[5] == 30 and added[6] == 1, true, "a stack of 3 is one auction")
+    A.AddPosted, T.GetItemInfo = realAdd, realInfo
+  end
+  do -- the chart's wheel: closer never zooms out (15 min and 1 h presets are under the 3 h limit)
+    local V = { PW = 100, span = 3600, endT = now }
+    V.Item, V.Cursor, V.MaxSpan, V.Draw =
+      function()
+        return {}
+      end, function()
+        return 50
+      end, function()
+        return 86400
+      end, function() end
+    T.ChartView.Zoom(V, 1)
+    eq(V.customSpan, 3600, "1 h stays 1 h")
+    V.span = 86400 / 2
+    T.ChartView.Zoom(V, 1)
+    eq(V.customSpan, 86400 / 2 * 0.85, "a longer range zooms in")
+  end
   local home = T:Realm()
   local savedInstant, savedInfo = T.GetItemInfoInstant, T.GetItemInfo
   local kinds = {

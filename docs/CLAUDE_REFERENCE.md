@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.7**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.8**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -38,7 +38,7 @@ docs/                this file, USER_GUIDE.md
    Third exception by the user's choice (2026-12-18, "as live as we can get it"): the Chart page reloads its
    item's listings (one `L:Load(id, true)`, a commodity refresh or one item search) every `Ladder.AUTO_EVERY` (5) s
    while it is shown at the AH (`L:AutoLoad` from the depth column's OnUpdate; not while `L.order` is set, a full
-   scan runs (`FI.Scanner.state ~= "idle"`), a request is unanswered or the AH throttles; `chartLive`,
+   scan runs (`FI.Scanner.state ~= "idle"`), a Watch scan runs, `AX.CartBusy()` or `FI.QuickBuy:Busy()` (3.24.8), a request is unanswered or the AH throttles; `chartLive`,
    `/axt chartlive off`), plus up to `MORE_PAGES` (20) "more results" requests per load so every listing shows.
 2. **One hardware event = one purchase/post step.** `C_AuctionHouse.StartCommoditiesPurchase` /
    `ConfirmCommoditiesPurchase` / `PlaceBid` / `PostCommodity` / `PostItem` / `ConfirmPost*` are only
@@ -332,7 +332,8 @@ Sort: undercut desc, then live before ended, then name, character.
 ### Ledger (Ledger.lua)
 `MAIL_SHOW`/`MAIL_INBOX_UPDATE` -> `ReadMail` (never takes/deletes mail): invoices seller/buyer
 (`bid - consignment` for sales), subjects matched against `AUCTION_EXPIRED_MAIL_SUBJECT` /
-`AUCTION_REMOVED_MAIL_SUBJECT`. Dedupe key `kind|name|qty|amount|arrival/600` with a count, so identical
+`AUCTION_REMOVED_MAIL_SUBJECT`. Dedupe key `kind|name|qty|amount|arrival/600` (within `SLOT_EDGE` 30 s of a slot's edge the
+neighbouring slot's key is reused if it is known) with a count, so identical
 mails each count once.
 `AX.LedgerSummary`: sold and expired count **units** (`e.q`), cancelled counts mails, `sales` = sale mails;
 `expirePct = expired / (sold + expired)` in units (2.7.x; before it mixed auctions and units). Same in app.js.
@@ -382,7 +383,7 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
   all-character holdings, no vendor goods).
 - **Buy next** (`AX.CartStep`) phases: idle -> commodity the client knows (`GetItemCommodityStatus`): `AskPrice`
   = `price` straight away (StartCommoditiesPurchase for everything left, `plan.direct`, no search); else
-  `search` (SendSearchQuery, 8 s no-answer skip) -> plan from results (`PlanFrom`) -> `ready` -> press ->
+  `search` (`AX.SearchItem`, 8 s no-answer skip) -> plan from results (`PlanFrom`) -> `ready` -> press ->
   commodity: `price` (StartCommoditiesPurchase; since 3.20.6 never without a press) -> `COMMODITY_PRICE_UPDATED` -> `confirm` -> press -> `buying` (ConfirmCommoditiesPurchase) ->
   `COMMODITY_PURCHASE_SUCCEEDED`; items: `ready` -> press -> `buying` (PlaceBid(auctionID, buyout*qty)) ->
   `AUCTION_HOUSE_PURCHASE_COMPLETED`. Price check: direct asks fall back to a search (once per item,
@@ -395,7 +396,7 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
   with cap = lowest x `OVER_CAP` (1.5) and `plan.over` = how far over; `Over(p)` adds "(N% over market)" to
   the step's message; the press that buys it is the go-ahead.
 - **Buy all** (3.20.6, state `AX.cartRun`, `run.mode`): press 1 (`AX.CartBuyAll`, idle) -> `check`
-  (`StartCheck`: every cart item with something left, sorted by id, one `SendSearchQuery` each via `CheckNext`,
+  (`StartCheck`: every cart item with something left, sorted by id, one `AX.SearchItem` each via `CheckNext`,
   `CHECK_GAP` / throttle / drops as in section 2; 8 s no-answer = skipped). Each item's results are planned
   with `PlanFrom(..., run.money, true)` against the gold not yet planned: commodity = one entry
   {q, total, cap, over}; other items = `AX.CartPlanItems` (every listing <= max that fits what is left,
@@ -407,8 +408,8 @@ Scan and Add to cart. Gold tab boxes compare with the newest `goldLog` day on or
   the first entry not started: item -> PlaceBid(auctionID, unit*q) (doesn't wait for earlier bids to land);
   commodity -> StartCommoditiesPurchase, only when no other commodity is on its way (`run.cur`). A press with
   nothing to send says "Waiting for the server...". Quote check: total > the checked total or unit > cap ->
-  cancel, entry failed "price went up". Entries: state nil -> price -> confirm -> buying -> done / failed
-  (`why` shows in Status, `RunStatus`). Answers older than `WAIT_MAX` fail; a quote older than that is asked
+  cancel, entry failed "price went up". Entries: state nil -> price -> confirm -> buying -> done / failed, or
+  dropped (3.24.8, `Unwanted(e)`: the cart no longer needs all of it; neither bought nor failed) (`why` shows in Status, `RunStatus`). Answers older than `WAIT_MAX` fail; a quote older than that is asked
   again by the press. Done when nothing is pending (`Progress` prints bought / didn't go through / still to
   buy). A press `RUN_IDLE` (120 s) after the last one checks again. Ends: AH closed, Clear cart, No. Mouse
   wheel over Buy all = `AX.CartWheel` (only in `buy`). Buy next refuses while a run is on.
@@ -447,7 +448,8 @@ marks it not posted (stays ticked) and stops Post all. `BAG_UPDATE_DELAYED` only
 button open that page. Durations index 1/2/3 labelled from `AUCTION_DURATION_*` (fallback 2h/8h/24h), saved
 `postDuration`. `PostStep`: commodity -> `PostCommodity(loc, dur, allUnits, unit)`; non-stacking items in
 several slots (`Singles(e)`: not commodity, 2+ locs, every count 1) -> one **multisell** `PostItem(loc, dur,
-n, nil, unit)` (buyout per auction; the game creates n auctions; 3.10.0); else `PostItem(loc, dur, oneStack,
+n, nil, unit)` (buyout per auction; the game creates n auctions; 3.10.0; n = `MultiCount`, at most
+`GetAvailablePostCount(loc)`: copies with another suffix go in the next post, `f.part`, 3.24.8); else `PostItem(loc, dur, oneStack,
 nil, unit*qty)`. A multisell flight entry has `left` (auctions still to come): `Created` counts it down until
 the first `AUCTION_MULTISELL_UPDATE(created, total)`, which then sets it absolutely (`ms`); `Finish()` pops at
 0. `AUCTION_MULTISELL_FAILURE` -> `Refused`. `Prune` gives a multisell 2 s per auction left. Installed AH
@@ -678,7 +680,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   left-click on a ladder row buys the same way; a right-click (post) still needs live listings and loads them.
   Non-commodities (3.16.1; `L.IsCommodity`: `GetItemCommodityStatus`, else stack size > 1): the game never
   quotes them (`COMMODITY_PRICE_UNAVAILABLE` every time, which looped "those listings are gone"), so `L:Buy`
-  calls `L:BuyItem`: one search (`sendSearch`) from the click, `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `L:ReadItems`
+  calls `L:BuyItem`: one search (`AX.SearchItem`, Scan.lua) from the click, `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `L:ReadItems`
   (also makes item listings live on the ladder) -> `planItem` picks others' auctions cheapest first (up to the
   level's price or n) into `o.list`; each Confirm click `PlaceBid`s one auction (`unit * q`), the next waits
   for another click (`AUCTION_HOUSE_PURCHASE_COMPLETED`); `AUCTION_HOUSE_SHOW_ERROR` clears and reloads.
@@ -693,7 +695,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
 - `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last
   commodity results; `ITEM_SEARCH_RESULTS_UPDATED` clears it) and no request is outstanding; otherwise
-  `sendSearch` (`SendSearchQuery`, or `SendSellSearchQuery` for gear). A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
+  `AX.SearchItem` (`SendSearchQuery`, or `SendSellSearchQuery` for gear). A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
   Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
   sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
   when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
@@ -915,10 +917,25 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
 - 3.24.7: random-suffix gear ("... of the Whale") showed "Nothing listed right now." on the Chart: `SendSearchQuery`
-  with `MakeItemKey(id)` matches only the key without a suffix. Ladder.lua `sendSearch` (used by `L:Load` and
-  `L:BuyItem`) now sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
+  with `MakeItemKey(id)` matches only the key without a suffix. Ladder.lua `sendSearch` (now `AX.SearchItem`)
+  sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
   armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
-  names the listing's suffix. The Watch scan and Cart still use the plain search.
+  names the listing's suffix. The Watch scan and Cart follow in 3.24.8.
+- 3.24.8 (full code audit), what was wrong:
+  - Cart and Watch scan missed random-suffix gear like the Chart did. All three now use `AX.SearchItem` (Scan.lua).
+    Cart plans carry `link`; `PlanName` names a suffixed listing in the steps and in the Buy all prompt.
+  - Buy all still bought items taken out of the cart, or lowered, after Yes (`Unwanted`, state "dropped").
+  - Post: one multisell asked for every copy of an item id even with different suffixes (`MultiCount`); Stop then
+    Post all inside `POST_GAP` ran two timer chains (`P.run`, `BatchIn`).
+  - Ledger: a mail whose arrival sat on a 10-minute edge could be recorded twice (`SLOT_EDGE`).
+  - Auctions: a multisell was noted as one auction of n at one auction's price (`A:AddItemPost`).
+  - Scanner: `auto.acc` kept its value between AH visits, so the automatic scan could ask before `OPEN_DELAY`; state
+    "starting" outlived a closed AH (`S:Opened`, `S:Closed`).
+  - Browse's star button couldn't turn favorites-only off; the Chart's wheel jumped a 15 min / 1 h range out to 3 h;
+    Craft Deals set sort fields the table doesn't have.
+  - axparse.py `sold_lua`: the first gap of the window could be written as hour -1, which the addon read as +1, moving
+    that item's later hours by two. `run(keep_going)`: an unreadable SavedVariables file no longer stops the server;
+    it is read again up to `MAX_READS` times, 5 s apart.
 - 3.24.6: damaged gear (`C_Container.GetContainerItemDurability` cur < max) is refused by `IsSellItemValid`, and the
   Sell pane said "none in bags". `AX.BagItems` now returns a second value, `{ [itemID] = count }` of those, kept in
   `AX.Post.damaged`; the Sell pane shows "damaged" / "Repair it to sell it.", Post from bags' message line

@@ -752,7 +752,8 @@ def sold_lua(db, now, houses=None):
                     cover[h] = "1" if exact else "2"
             # the sales of a gap go to the hour of its middle, not to the hour it ended in: a
             # snapshot at 8:04 PM holds what sold from 7:04, which is mostly 7 PM's
-            hour = (t - dt // 2) // 3600
+            # (never before the first hour sent: a negative gap would be read as a positive one)
+            hour = max(start, (t - dt // 2) // 3600)
             for item_id, n in unpack(blob).items():
                 by = items.setdefault(item_id, {})
                 by[hour] = by.get(hour, 0) + int(n)
@@ -1486,13 +1487,24 @@ def log(msg):
 _IMPORT_SEEN = {}  # other addon's SavedVariables path -> mtime last imported (once per change)
 
 
-def run(sv_paths, db_path, json_path, inbox=None, history=()):
+def run(sv_paths, db_path, json_path, inbox=None, history=(), keep_going=False):
     """Ingests local SavedVariables files and every upload waiting in `inbox`, then rewrites
-    latest.json and the AuctionX_History addon in each folder of `history`."""
+    latest.json and the AuctionX_History addon in each folder of `history`. Returns the local
+    files that couldn't be read: with keep_going (watching or serving) the rest still runs,
+    otherwise the first one raises."""
     db = connect(db_path)
+    failed = []
     try:
         for path in sv_paths:
-            ingest(db, load_sv(path), PC)
+            try:
+                ingest(db, load_sv(path), PC)
+            except Exception as e:  # half-written or damaged
+                if not keep_going:
+                    raise
+                db.rollback()
+                failed.append(path)
+                log(f"could not read {path}: {e}")
+                continue
             log(f"ingested {path}")
             for hp in history_files(os.path.dirname(path)):
                 if _IMPORT_SEEN.get(hp) != os.path.getmtime(hp):
@@ -1503,6 +1515,7 @@ def run(sv_paths, db_path, json_path, inbox=None, history=()):
             try:
                 ingest(db, load_sv(path), pc)
             except Exception as e:  # keep it for a look; never block the queue
+                db.rollback()  # nothing of a half-read file
                 os.replace(path, path + ".bad")
                 log(f"could not read upload {path}: {e}")
                 continue
@@ -1517,6 +1530,7 @@ def run(sv_paths, db_path, json_path, inbox=None, history=()):
         size = write_history(db, history) if history else 0
         mb = os.path.getsize(db_path) / 1e6
         log(f"{n} items -> {json_path}; database {mb:.1f} MB" + (f"; history {size / 1e6:.1f} MB" if history else ""))
+        return failed
     finally:
         db.close()
 
@@ -1529,6 +1543,7 @@ def run(sv_paths, db_path, json_path, inbox=None, history=()):
 PC = os.environ.get("COMPUTERNAME") or "local"
 PORT = 8765
 MAX_UPLOAD = 64 * 1024 * 1024
+MAX_READS = 4  # tries at a SavedVariables file that can't be read, before waiting for its next change
 
 
 def serve(port, inbox, share, wake):
@@ -1659,7 +1674,7 @@ def main():
 
     first = [p for p in (sv, sv and sv + ".bak") if p and os.path.exists(p)]  # .bak: ladders not yet thinned
     api_tick()
-    run(first, a.db, a.json, inbox if a.serve else None, history)
+    failed = run(first, a.db, a.json, inbox if a.serve else None, history, keep_going=a.watch or a.serve)
     if not (a.watch or a.serve):
         return
     import threading
@@ -1670,12 +1685,15 @@ def main():
         return os.path.getmtime(path) if path and os.path.exists(path) else None
 
     last, last_tsm = mtime(sv), mtime(TSM_APPDATA)
+    tries = 1 if sv in failed else 0  # reads of the current file that failed: up to MAX_READS, 5 s apart
+    if tries:
+        last = None
     while True:
         wake.wait(5)
         wake.clear()
         changed = []
-        m = mtime(sv) or last
-        if m != last:
+        m = mtime(sv)
+        if m and m != last:
             time.sleep(1)  # let WoW finish writing
             last = m
             changed = [sv]
@@ -1687,9 +1705,16 @@ def main():
         api_new = api_tick()
         if changed or tsm_new or api_new or (a.serve and glob.glob(os.path.join(inbox, "*.lua"))):
             try:
-                run(changed, a.db, a.json, inbox if a.serve else None, history)
-            except Exception as e:  # a half-written file: try again on the next change
+                failed = run(changed, a.db, a.json, inbox if a.serve else None, history, keep_going=True)
+            except Exception as e:  # try again on the next change
                 log(f"parse failed: {e}")
+                continue
+            if changed:
+                tries = tries + 1 if failed else 0
+                if 0 < tries < MAX_READS:
+                    last = None  # maybe half-written: read it again on the next poll
+                else:
+                    tries = 0
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-07 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-07, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: interactive price chart (TradingView-style)
 --   Crosshair with live legend (O/H/L/C, est. sold, change) and axis tags
 --   Mouse wheel zooms the time range around the cursor; drag pans back in time
@@ -689,7 +689,7 @@ function V:Zoom(delta)
   local span = self.span or self:Span(it, now)
   local startT = (self.endT or now) - span
   local anchor = startT + x / self.PW * span
-  local newSpan = math.max(MIN_SPAN, math.min(self:MaxSpan(it, now) * 1.1, span * (delta > 0 and 0.85 or 1 / 0.85)))
+  local newSpan = math.max(math.min(MIN_SPAN, span), math.min(self:MaxSpan(it, now) * 1.1, span * (delta > 0 and 0.85 or 1 / 0.85)))
   local newEnd = anchor + (1 - x / self.PW) * newSpan
   self.customSpan = newSpan
   self.offset = math.max(0, now - newEnd)
