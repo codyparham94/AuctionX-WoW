@@ -93,9 +93,13 @@ local function AddTooltip(tt, id)
   local l, e = AX.latest[id], AX.PlanFor(id)
   if l then
     local mn, qty = AX.Stats(l.s)
-    tt:AddLine(("AuctionX: low %s, %d listed (%s)"):format(AX.Money(mn), qty or 0, AX.Ago(l.t)), 0.4, 0.8, 1)
+    if l.gone then
+      tt:AddLine(("AuctionX: none listed (%s)"):format(AX.Ago(l.t)), 0.4, 0.8, 1)
+    else
+      tt:AddLine(("AuctionX: low %s, %d listed (%s)"):format(AX.Money(mn), qty or 0, AX.Ago(l.t)), 0.4, 0.8, 1)
+    end
     if AX.Owned(id) then
-      tt:AddLine("  post at " .. AX.Money(e and e.a == "S" and e.p or AX.PostPrice(l.s)), 0.4, 0.8, 1)
+      tt:AddLine("  post at " .. AX.Money(e and e.a == "S" and e.p or AX.PostPrice(l.s) or AX.PostAt(id)), 0.4, 0.8, 1)
     end
   end
   if e then

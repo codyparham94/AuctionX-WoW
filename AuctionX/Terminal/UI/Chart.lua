@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-06, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-06, 2026-12-07, 2026-12-18, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: chart tab (watchlist, candlestick chart, market depth, Buy/Sell pane)
 -- AuctionX: AX is the addon's namespace (the Custom sell box calls AX.Post). It must be
 -- a local here: there is no global AX, and a missing one stopped the whole window building.
@@ -860,13 +860,20 @@ local function money(c)
   return table.concat(t, " ")
 end
 
-local function bagEntry(id)
+-- the bag entry of an item; gear with several suffixes has one each: the one with this key
+-- while it is there, else the first
+local function bagEntry(id, key)
   local P = AX.Post
   -- (not "while the list is empty": Rebuild redraws this pane, which looped with nothing to sell)
   if not P.built or P.stale then P.Rebuild() end
+  local first
   for _, o in ipairs(P.items) do
-    if o.id == id then return o end
+    if o.id == id then
+      if key == nil or o.key == key then return o end
+      first = first or o
+    end
   end
+  return first
 end
 
 -- an edit box's text ("" when empty)
@@ -1008,7 +1015,9 @@ function T:BuildPane(side)
   local cutB = W.Button(box, "Undercut", half, 22)
   cutB:SetPoint("LEFT", lowS, "RIGHT", 6, 0)
   cutB:SetScript("OnClick", function()
-    local price = T.UndercutPrice(T.ladder, pane.st.e and pane.st.e.unit)
+    -- (a suffix: under its own lowest; the ladder mixes every suffix)
+    local e = pane.st.e
+    local price = T.UndercutPrice(not (e and e.suffix) and T.ladder or nil, e and e.unit)
     if price then
       pane.price:SetText(money(price))
       T:SellUpdate()
@@ -1141,6 +1150,7 @@ function T:PaneItem(id)
   if not pane then return end
   local e = id and bagEntry(id)
   pane.st.id, pane.st.e, pane.st.left, pane.st.dur = id, e, nil, pane.st.dur or AX.Post.Duration()
+  pane.st.key = e and e.key
   pane.qty:SetText(e and tostring(e.count) or "")
   pane.price:SetText(e and e.unit and money(e.unit) or "")
   pane.buyF.qty:SetText("")
@@ -1264,7 +1274,9 @@ function T:SellUpdate()
   local box = self.sell
   if not (box and box.st.mode == "Sell") then return end
   if box.st.id ~= self.itemID then return self:PaneItem(self.itemID) end
-  local e = bagEntry(box.st.id)
+  local e = bagEntry(box.st.id, box.st.key)
+  -- the suffix shown is gone from the bags: the next one starts with its own count and price
+  if e and e.key ~= box.st.key then return self:PaneItem(box.st.id) end
   box.st.e = e
   for i, b in pairs(box.durs) do b:SetSelected(i == box.st.dur) end
   if not e then
@@ -1275,7 +1287,9 @@ function T:SellUpdate()
     box.post:SetEnabled(false)
     return
   end
-  box.have:SetText(("%s in bags"):format(FI.Number(e.count)))
+  -- (gear with a random suffix: the pane sells one suffix at a time, named here)
+  local suffix = e.suffix and FI.Suffix:Label(e.id, { n = e.name })
+  box.have:SetText(("%s%s in bags"):format(suffix and suffix .. ": " or "", FI.Number(e.count)))
   if box.st.left then box.st.left = math.min(box.st.left, e.count) end
   local q, unit = sellValues(box)
   if box.st.left then q = box.st.left end
@@ -1294,7 +1308,8 @@ function T:SellUpdate()
     local dep = AX.PostDeposit(e, box.st.dur, whole and q or math.min(q, e.locs[1] and e.locs[1].count or q))
     rows[1] = { "Total (" .. FI.Number(q) .. ")", FI.Coins(unit * q) }
     if dep then rows[2] = { whole and "Deposit" or "Deposit per stack", FI.Coins(dep) } end
-    local usual = AX.Usual and AX.Usual(e.id)
+    local usual = e.usual
+    if not e.suffix then usual = AX.Usual and AX.Usual(e.id) end
     if usual and usual > 0 then
       rows[#rows + 1] = { "vs usual (" .. FI.Coins(usual) .. ")", FI.ColoredPercent(unit / usual - 1) }
     end
@@ -1317,12 +1332,12 @@ function T:SellPost()
   local q, unit = sellValues(box)
   if not (q and unit) then return end
   local want = box.st.left or q
-  local sent = AX.PostCustom(e.id, want, unit, box.st.dur)
+  local sent = AX.PostCustom(e.key, want, unit, box.st.dur)
   if sent > 0 then
     local left = want - sent
     box.st.left = left > 0 and left or nil
     if not box.st.left then
-      FI:Print("Posting %s x%s at %s each.", FI:ItemLink(e.id) or FI:ItemName(e.id), FI.Number(sent), FI.Money(unit))
+      FI:Print("Posting %s x%s at %s each.", e.link or FI:ItemLink(e.id) or FI:ItemName(e.id), FI.Number(sent), FI.Money(unit))
     end
     C_Timer.After(1.5, function()
       if FI.ahOpen and T.itemID == e.id then FI.Ladder:Load(e.id) end

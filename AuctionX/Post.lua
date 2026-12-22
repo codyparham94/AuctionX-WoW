@@ -41,6 +41,9 @@ local FRESH = 2 * 3600 -- a search is "now" for 2 hours
 function AX.LowestOther(id, now)
   local l = AX.latest[id]
   if l and (now or time()) - l.t < FRESH then
+    if l.gone then
+      return nil -- just looked: none listed
+    end
     for _, t in ipairs(AX.Decode(l.s)) do
       if t[2] - (t[3] or 0) > 0 then
         return t[1], "scan"
@@ -67,6 +70,39 @@ function AX.BagPostPrice(id)
     return AX.PostAt(id)
   end
   return math.max(1, math.floor(p + 0.5))
+end
+
+-- Gear with a random suffix is priced by its own suffix: the lowest someone else asks for
+-- that suffix (a search or full scan of the last 2 hours), else what the suffix usually goes
+-- for (its daily median, else its last scan price). An item id's price mixes every suffix,
+-- so it's only used for a suffix never seen before.
+-- Returns the price each and the suffix's usual price (nil when not known).
+function AX.SuffixPrice(id, suffix, now)
+  now = now or time()
+  local T = AX.Terminal
+  local realm = T and T.db and T.Suffix and T:Market(T.ahMarket or "home")
+  local variants = realm and T.Suffix:Variants(realm, id)
+  local v = variants and variants[suffix]
+  local usual = v and (T.Suffix:Value(v, now) or v.mkt)
+  local live, low = AX.suffixLive[id], nil
+  if live and now - live.t < FRESH and live.t >= (v and v.seen or 0) then
+    low = live.by[suffix]
+  elseif v and (v.qty or 0) > 0 and now - (v.seen or 0) < FRESH then
+    low = v.min
+  end
+  local unit = low or usual
+  if not unit then
+    return AX.BagPostPrice(id), nil
+  end
+  return math.max(1, math.floor(unit + 0.5)), usual
+end
+
+-- What a bag entry is ticked and posted by: its item id, or "id:suffix" for suffixed gear.
+local function EntryKey(e)
+  return e.key or e.id
+end
+function P.Name(e)
+  return e.name or AX.ItemName(e.id)
 end
 
 local function Loc(bag, slot)
@@ -140,15 +176,24 @@ function AX.BagItems()
           damaged[id] = (damaged[id] or 0) + (info.stackCount or 1)
         end
         if not ok or valid then
-          local e = byId[id]
+          local T = AX.Terminal
+          local suffix = T and T.Suffix and T.Suffix.SuffixOf(info.hyperlink)
+          local key = suffix and (id .. ":" .. suffix) or id
+          local e = byId[key]
           if not e then
-            if info.hyperlink then
-              AX.NoteItem(id, info.hyperlink:match("%[(.-)%]"))
+            local name = info.hyperlink and info.hyperlink:match("%[(.-)%]")
+            if name and not suffix then
+              AX.NoteItem(id, name)
             end
             local stack = select(8, ((C_Item and C_Item.GetItemInfo) or GetItemInfo or function() end)(id))
             e =
               { id = id, count = 0, locs = {}, unit = AX.BagPostPrice(id), commodity = loc and IsCommodity(loc, stack) or (stack or 1) > 1 }
-            byId[id] = e
+            e.key = key
+            if suffix then
+              e.suffix, e.link, e.name = suffix, info.hyperlink, name
+              e.unit, e.usual = AX.SuffixPrice(id, suffix)
+            end
+            byId[key] = e
             list[#list + 1] = e
           end
           e.count = e.count + (info.stackCount or 1)
@@ -162,7 +207,7 @@ function AX.BagItems()
     if va ~= vb then
       return va > vb
     end
-    return AX.ItemName(a.id) < AX.ItemName(b.id)
+    return P.Name(a) < P.Name(b)
   end)
   return list, damaged
 end
@@ -242,7 +287,8 @@ function AX.PostDeposit(e, dur, qty)
   return ok and type(dep) == "number" and dep or nil
 end
 
--- Posts sent and not yet answered, oldest first: { id, key, qty, unit, dur, at, untick }.
+-- Posts sent and not yet answered, oldest first: { id, item = EntryKey, name, key = bag slot,
+-- qty, unit, dur, at, untick }.
 -- Each click posts the next ticked stack that isn't already on its way, so clicks never
 -- wait for the server (2.x waited up to POST_WAIT between clicks).
 local inflight = {}
@@ -266,7 +312,7 @@ end
 
 local function Sent(id, key)
   for _, f in ipairs(inflight) do
-    if f.id == id and (key == nil or f.key == nil or f.key == key) then
+    if f.item == id and (key == nil or f.key == nil or f.key == key) then
       return true
     end
   end
@@ -278,14 +324,14 @@ end
 function P.Next()
   Prune()
   for _, e in ipairs(P.items) do
-    if P.ticked[e.id] and e.unit then
+    if P.ticked[EntryKey(e)] and e.unit then
       if e.commodity or Singles(e) then
-        if not Sent(e.id) and e.locs[1] then
+        if not Sent(EntryKey(e)) and e.locs[1] then
           return e, e.locs[1], not e.commodity
         end
       else
         for _, l in ipairs(e.locs) do
-          if not Sent(e.id, Key(l)) then
+          if not Sent(EntryKey(e), Key(l)) then
             return e, l
           end
         end
@@ -298,9 +344,9 @@ end
 function P.Left()
   local n = 0
   for _, e in ipairs(P.items) do
-    if P.ticked[e.id] and e.unit then
+    if P.ticked[EntryKey(e)] and e.unit then
       for _, l in ipairs(e.locs) do
-        if not Sent(e.id, not e.commodity and Key(l) or nil) then
+        if not Sent(EntryKey(e), not e.commodity and Key(l) or nil) then
           n = n + 1
           break
         end
@@ -325,7 +371,7 @@ function P.Rebuild()
   P.items, P.damaged = AX.BagItems()
   local have = {}
   for _, e in ipairs(P.items) do
-    have[e.id] = true
+    have[EntryKey(e)] = true
   end
   for id in pairs(P.ticked) do
     if not have[id] then
@@ -435,9 +481,7 @@ local function Send(e, l, qty, unit, dur, timed, custom, multi)
   local dep = AX.PostDeposit(e, dur, qty)
   if dep and dep > GetMoney() then
     P.batch = false
-    Say(
-      ("|cffff6666Not enough gold for the deposit on %s: %s, you have %s.|r"):format(AX.ItemName(e.id), AX.Money(dep), AX.Money(GetMoney()))
-    )
+    Say(("|cffff6666Not enough gold for the deposit on %s: %s, you have %s.|r"):format(P.Name(e), AX.Money(dep), AX.Money(GetMoney())))
     return false
   end
   local ok, res
@@ -455,7 +499,8 @@ local function Send(e, l, qty, unit, dur, timed, custom, multi)
     Say("|cffff6666Post failed: " .. tostring(res) .. "|r")
     return false
   end
-  local f = { id = e.id, key = not (e.commodity or multi) and Key(l) or nil, at = GetTime(), qty = qty, unit = unit, dur = dur }
+  local f = { id = e.id, item = EntryKey(e), name = P.Name(e), at = GetTime(), qty = qty, unit = unit, dur = dur }
+  f.key = not (e.commodity or multi) and Key(l) or nil
   if multi and qty > 1 then
     f.left = qty -- auctions still to be created by this one call
   end
@@ -465,7 +510,7 @@ local function Send(e, l, qty, unit, dur, timed, custom, multi)
   if not custom and not f.untick and not f.part then
     f.untick = true
     for _, o in ipairs(e.locs) do
-      if o ~= l and not Sent(e.id, Key(o)) then
+      if o ~= l and not Sent(EntryKey(e), Key(o)) then
         f.untick = false
       end
     end
@@ -483,7 +528,7 @@ local function Send(e, l, qty, unit, dur, timed, custom, multi)
       end
       P.confirm = f
       P.batch = false
-      Say(("The auction house asks to confirm %d x %s at %s. Click again to confirm."):format(qty, AX.ItemName(e.id), AX.Money(unit)))
+      Say(("The auction house asks to confirm %d x %s at %s. Click again to confirm."):format(qty, P.Name(e), AX.Money(unit)))
       return true
     end
   end
@@ -492,7 +537,7 @@ local function Send(e, l, qty, unit, dur, timed, custom, multi)
   if timed then
     P.pending = f.at
   end
-  Say(("Posting %d x %s..."):format(qty, AX.ItemName(e.id)))
+  Say(("Posting %d x %s..."):format(qty, P.Name(e)))
   if P.batch then
     BatchIn(POST_GAP)
   end
@@ -524,7 +569,8 @@ function AX.PostStep(timed)
   Send(e, l, e.commodity and e.count or multi and MultiCount(e, l) or l.count, e.unit, dur, timed, false, multi)
 end
 
--- Custom sell (a row's Sell button on Post from bags): post qty of item id at unit each
+-- Custom sell (a row's Sell button on Post from bags): post qty of an entry (its e.key: the
+-- item id, or "id:suffix") at unit each
 -- for dur. Commodities go up in one post; other items one stack per press (a stack
 -- bigger than what is left posts only what is left). Returns how many went out (0 if
 -- none); a pending confirm is confirmed instead.
@@ -542,7 +588,7 @@ function AX.PostCustom(id, qty, unit, dur)
   qty = math.floor(qty or 0)
   local e
   for _, o in ipairs(P.items) do
-    if o.id == id then
+    if EntryKey(o) == id then
       e = o
     end
   end
@@ -552,7 +598,7 @@ function AX.PostCustom(id, qty, unit, dur)
   end
   dur = dur or Settings().postDuration
   if e.commodity then
-    if Sent(e.id) then
+    if Sent(EntryKey(e)) then
       Say("Still waiting for the last post of this item...")
       return 0
     end
@@ -560,7 +606,7 @@ function AX.PostCustom(id, qty, unit, dur)
     return Send(e, e.locs[1], qty, unit, dur, false, true) and qty or 0
   end
   if Singles(e) then
-    if Sent(e.id) then
+    if Sent(EntryKey(e)) then
       Say("Still waiting for the last post of this item...")
       return 0
     end
@@ -568,7 +614,7 @@ function AX.PostCustom(id, qty, unit, dur)
     return Send(e, e.locs[1], qty, unit, dur, false, true, qty > 1) and qty or 0
   end
   for _, l in ipairs(e.locs) do
-    if not Sent(e.id, Key(l)) then
+    if not Sent(EntryKey(e), Key(l)) then
       local q = math.min(qty, l.count)
       return Send(e, l, q, unit, dur, false, true) and q or 0
     end
@@ -594,14 +640,14 @@ local function Finish()
   local p = table.remove(inflight, 1)
   if p then
     if p.untick then
-      P.ticked[p.id] = nil
+      P.ticked[p.item or p.id] = nil
     end
-    AX.Print(("posted %d x %s at %s each (%s)."):format(p.qty or 0, AX.ItemName(p.id), AX.Money(p.unit or 0), P.DurationLabel(p.dur or 1)))
+    AX.Print(("posted %d x %s at %s each (%s)."):format(p.qty or 0, P.Name(p), AX.Money(p.unit or 0), P.DurationLabel(p.dur or 1)))
     local left = P.Left()
     Say(
       ("Posted %d x %s.%s"):format(
         p.qty or 0,
-        AX.ItemName(p.id),
+        P.Name(p),
         P.batch and (" Next in %ds..."):format(POST_GAP) or left > 0 and (" %d left: click Post."):format(left) or " All done."
       )
     )
@@ -643,7 +689,7 @@ local function Refused(_, msg)
   if p and GetTime() - p.at < POST_WAIT then
     table.remove(inflight, 1)
     P.pending, P.batch = nil, false
-    Say(("|cffff6666Not posted: %s (%s).|r"):format(AX.ItemName(p.id), tostring(msg or "the auction house said no")))
+    Say(("|cffff6666Not posted: %s (%s).|r"):format(P.Name(p), tostring(msg or "the auction house said no")))
   end
 end
 AX.On("UI_ERROR_MESSAGE", Refused)

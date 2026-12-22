@@ -354,6 +354,9 @@ end
 -- the latest entry (a new ladder is a new entry); callers must not change them.
 function AX.Current(id)
   local l = AX.latest[id]
+  if l and l.gone and time() - l.t < FRESH then
+    return {}, nil, l.t -- just looked: none listed (TSM's price would be older)
+  end
   local tiers = l and l.tiers
   if l and not tiers then
     tiers = AX.Decode(l.s)
@@ -984,7 +987,11 @@ local function SourceLines(r)
     lines[#lines + 1] = "Recipe item: "
       .. AX.ItemName(item)
       .. ". "
-      .. (l and ("On the auction house from " .. Money(AX.Stats(l.s)) .. " (" .. AX.Ago(l.t) .. ").") or "Not in your AH scans.")
+      .. (
+        l and l.gone and ("Not on the auction house (" .. AX.Ago(l.t) .. ").")
+        or l and ("On the auction house from " .. Money(AX.Stats(l.s)) .. " (" .. AX.Ago(l.t) .. ").")
+        or "Not in your AH scans."
+      )
   elseif not how then
     lines[#lines + 1] = "Source unknown: not on Wowhead WoW Forever, and no recipe item in your scans."
   end

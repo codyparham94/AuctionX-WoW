@@ -1482,6 +1482,65 @@ do
   eq(calls, 3, "and after 15 s")
 end
 
+-- sold out: a complete search without listings, or a full scan without the item, ends the
+-- old listings; TSM's older price doesn't stand in for them
+do
+  local realTSM, realUsual = AX.TSM, AX.Usual
+  AX.TSM = function(key, id)
+    return key == "dbminbuyout" and id == 880001 and 70 or nil
+  end
+  AX.Usual = function(id)
+    return id == 880001 and 90 or nil
+  end
+  local house = AX.House()
+  local realScans, realGone, realLatest = house.scans, house.gone, AX.latest
+  house.scans, house.gone, AX.latest = {}, nil, {}
+  commodity[880001] = { { unitPrice = 50, quantity = 5 } }
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 880001)
+  eq(AX.Current(880001)[1][1], 50, "listed")
+  local realFull = C_AuctionHouse.HasFullCommoditySearchResults
+  commodity[880001] = {}
+  C_AuctionHouse.HasFullCommoditySearchResults = function()
+    return false
+  end
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 880001)
+  eq(#AX.Current(880001), 1, "an unfinished answer changes nothing")
+  C_AuctionHouse.HasFullCommoditySearchResults = realFull
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 880001)
+  eq(#AX.Current(880001), 0, "sold out")
+  eq(AX.LowestOther(880001), nil, "no lowest listing, not TSM's either")
+  eq(AX.BagPostPrice(880001), 90, "posts at the usual price")
+  AX.RebuildLatest()
+  eq(#AX.Current(880001), 0, "still sold out after a /reload")
+  advance(2 * 3600 + 1)
+  eq(select(2, AX.Current(880001)), "TSM", "2 hours later TSM's price counts again")
+  commodity[880001] = { { unitPrice = 60, quantity = 5 } }
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 880001)
+  AX.RebuildLatest()
+  eq(AX.Current(880001)[1][1], 60, "listed again")
+  commodity[880001] = nil
+  -- full scans
+  house.scans, house.gone, AX.latest = {}, nil, {}
+  local function full(t, ids)
+    local items = {}
+    for _, id in ipairs(ids) do
+      items[id] = "50:5"
+    end
+    AX.StoreScan({ t = t, kind = "full", items = items })
+  end
+  full(now - 1000, { 880001, 880002, 880003 })
+  full(now - 500, { 880002, 880003 })
+  eq(AX.latest[880001].gone, true, "not in the newest full scan: gone")
+  eq(AX.latest[880002].gone, nil, "still listed")
+  full(now - 100, {})
+  eq(AX.latest[880002].gone, nil, "a cut-off scan says nothing")
+  AX.RebuildLatest()
+  eq(AX.latest[880002].gone, nil, "nor after a /reload")
+  house.scans, house.gone, AX.latest = realScans, realGone, realLatest
+  AX.TSM, AX.Usual = realTSM, realUsual
+  AX.DataChanged()
+end
+
 -- post: market price in whole copper
 do
   local realTSM, realUsual = AX.TSM, AX.Usual
@@ -1745,6 +1804,37 @@ do
     eq(posts, at + 1, "the new one posts")
     P.batch = false
     wipe(timers)
+    wipe(P.inflight)
+    wipe(P.ticked)
+  end
+  -- the same item with two suffixes is two entries, ticked and posted apart
+  do
+    local function entry(suffix, slot, unit)
+      return {
+        id = 6,
+        key = "6:" .. suffix,
+        suffix = suffix,
+        name = "Gloves " .. suffix,
+        count = 1,
+        unit = unit,
+        commodity = false,
+        locs = { { bag = 1, slot = slot, count = 1 } },
+      }
+    end
+    wipe(P.inflight)
+    P.items = { entry(1, 1, 50), entry(2, 2, 90) }
+    P.ticked["6:1"], P.ticked["6:2"] = true, true
+    AX.PostStep()
+    eq(margs[2], 50, "the first at its price")
+    AX.PostStep()
+    eq(margs[2], 90, "the second at its own, without waiting")
+    fire("AUCTION_HOUSE_AUCTION_CREATED")
+    eq(P.ticked["6:1"], nil, "the first is up")
+    eq(P.ticked["6:2"], true, "the second still on its way")
+    fire("AUCTION_HOUSE_AUCTION_CREATED")
+    eq(P.ticked["6:2"], nil, "and up")
+    eq(AX.PostCustom("6:2", 1, 70, 1), 1, "Sell posts the row clicked")
+    eq(P.inflight[1].name, "Gloves 2", "by its full name")
     wipe(P.inflight)
     wipe(P.ticked)
   end
@@ -2393,6 +2483,7 @@ do
     CA.PlaceBid = function(id, amount)
       bids[#bids + 1] = { id, amount }
     end
+    T.GetItemInfoInstant = T.GetItemInfoInstant or function() end
     eq(L.IsCommodity(13517), false, "a recipe is not a commodity")
     eq(L:Buy(13517, nil, 2), true, "Buy 2 of a recipe starts")
     eq(started, nil, "no commodity quote asked (it would always be unavailable)")
@@ -2541,6 +2632,52 @@ do
         AX.CartMax, AuctionHouseFrame, MOCK_SHOWN = realMax, realShown, false
         CA.GetNumItemSearchResults, CA.GetItemSearchResultInfo = realNum, realInfo
         CA.IsThrottledMessageSystemReady = nil
+      end
+      -- per suffix: the lowest by someone else, out of a whole search
+      do
+        local owl = "|cff1eff00|Hitem:990010:0:0:0:0:0:2000:0|h[Gauntlets of the Owl]|h|r"
+        results = {
+          { auctionID = 51, buyoutAmount = 70000, quantity = 1, itemLink = whale, containsOwnerItem = true },
+          { auctionID = 52, buyoutAmount = 80000, quantity = 1, itemLink = whale },
+          { auctionID = 53, buyoutAmount = 30000, quantity = 1, itemLink = owl },
+        }
+        AX.SearchItem(990010, {}, true)
+        fire("ITEM_SEARCH_RESULTS_UPDATED", sold)
+        eq(AX.SuffixPrice(990010, 1000), 80000, "its own suffix's lowest, not yours, not the Owl's")
+        eq(AX.SuffixPrice(990010, 2000), 30000, "the Owl's")
+        local realm = T:Market(T.ahMarket or "home")
+        realm.sfx = realm.sfx or {}
+        realm.sfx[990010] = { [3000] = { n = "Gauntlets of the Bear", mkt = 55000, min = 20000, qty = 1, seen = now - 60 } }
+        eq(AX.SuffixPrice(990010, 3000), 55000, "not listed in the newer search: what it last went for")
+        realm.sfx[990010][3000].seen = now + 1
+        eq(AX.SuffixPrice(990010, 3000), 20000, "a newer full scan has it: its lowest")
+        realm.sfx[990010] = nil
+        -- one row per suffix in the bags, each at its own price
+        local realBag, realSlots, realStatus = C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots, AX.LastBag
+        local bag = { whale, owl, whale }
+        AX.LastBag = function()
+          return 0
+        end
+        C_Container.GetContainerNumSlots = function()
+          return 3
+        end
+        C_Container.GetContainerItemInfo = function(_, slot)
+          return { itemID = 990010, stackCount = 1, quality = 2, hyperlink = bag[slot] }
+        end
+        local list = AX.BagItems()
+        eq(#list, 2, "two suffixes, two rows")
+        eq(list[1].key == "990010:1000" and list[1].count == 2 and list[1].unit == 80000, true, "the Whale: two at 80000")
+        eq(list[2].key == "990010:2000" and list[2].count == 1 and list[2].unit == 30000, true, "the Owl: one at 30000")
+        eq(list[1].name, "Gauntlets of the Whale", "by its full name")
+        C_Container.GetContainerItemInfo, C_Container.GetContainerNumSlots, AX.LastBag = realBag, realSlots, realStatus
+        -- none listed: only our own search for every suffix can say so
+        results = {}
+        advance(60)
+        fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 990010, itemSuffix = 0 })
+        eq(AX.latest[990010].gone, nil, "someone's search of one suffix says nothing about the rest")
+        AX.SearchItem(990010, {}, true)
+        fire("ITEM_SEARCH_RESULTS_UPDATED", sold)
+        eq(AX.latest[990010].gone, true, "sold out")
       end
       searched, sold = nil, nil
       L:Load(13517)
