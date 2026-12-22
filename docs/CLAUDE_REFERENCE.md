@@ -679,7 +679,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   left-click on a ladder row buys the same way; a right-click (post) still needs live listings and loads them.
   Non-commodities (3.16.1; `L.IsCommodity`: `GetItemCommodityStatus`, else stack size > 1): the game never
   quotes them (`COMMODITY_PRICE_UNAVAILABLE` every time, which looped "those listings are gone"), so `L:Buy`
-  calls `L:BuyItem`: one `SendSearchQuery` from the click, `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `L:ReadItems`
+  calls `L:BuyItem`: one search (`sendSearch`) from the click, `ITEM_SEARCH_RESULTS_UPDATED/ADDED` -> `L:ReadItems`
   (also makes item listings live on the ladder) -> `planItem` picks others' auctions cheapest first (up to the
   level's price or n) into `o.list`; each Confirm click `PlaceBid`s one auction (`unit * q`), the next waits
   for another click (`AUCTION_HOUSE_PURCHASE_COMPLETED`); `AUCTION_HOUSE_SHOW_ERROR` clears and reloads.
@@ -694,7 +694,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   screen, alpha 1); hiding the chart tab hides it and cancels an unconfirmed order.
 - `L:Load(id)` (Ladder.lua): `RefreshCommoditySearchResults` only when `L.current == id` (the AH's last
   commodity results; `ITEM_SEARCH_RESULTS_UPDATED` clears it) and no request is outstanding; otherwise
-  `SendSearchQuery`. A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
+  `sendSearch` (`SendSearchQuery`, or `SendSellSearchQuery` for gear). A refresh after another search (scan, cart, quick buy) gets no answer, which left 3.7.0's
   Buy on "Loading live listings" for good. `L.sent[id]`: unanswered request; a load inside `ANSWER` (3 s)
   sends nothing, after it a new search. Returns `false, "busy"` while the AH throttles. `DrawDepth` redraws
   when live listings expire (`FI:Debounce("ladderLive")`) so the "Live" tag never outlasts them.
@@ -915,6 +915,11 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
+- 3.24.6: random-suffix gear ("... of the Whale") showed "Nothing listed right now." on the Chart: `SendSearchQuery`
+  with `MakeItemKey(id)` matches only the key without a suffix. Ladder.lua `sendSearch` (used by `L:Load` and
+  `L:BuyItem`) now sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
+  armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
+  names the listing's suffix. The Watch scan and Cart still use the plain search.
 - 3.24.6: damaged gear (`C_Container.GetContainerItemDurability` cur < max) is refused by `IsSellItemValid`, and the
   Sell pane said "none in bags". `AX.BagItems` now returns a second value, `{ [itemID] = count }` of those, kept in
   `AX.Post.damaged`; the Sell pane shows "damaged" / "Repair it to sell it.", Post from bags' message line
