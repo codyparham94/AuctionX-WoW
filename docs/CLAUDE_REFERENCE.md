@@ -31,7 +31,7 @@ docs/                this file, USER_GUIDE.md
    the user clicked (watch scan), and Buy all's price check after its first press (searches only, paced
    0.5 s and throttle-checked, gap doubling on drops, stops on its own). Exception by the user's choice (2026-12-02): the terminal's automatic full scan on
    AH open and every 15 min while it is open (Terminal/Scanner.lua, `autoScan`, `/axt autoscan off`), re-sent every
-   20 s while unanswered (3.24.3); the header Reload button asks regardless of the 15 min timer (user, 2026-12-21).
+   20 s while unanswered (3.24.3).
    Second exception by the user's choice (2026-12-07): the Buy & Sell > Auctions page asks for your own
    auctions (`FI.Auctions:Query()`, one owned-list query) when it shows and every 15 s while it stays visible
    at the AH (UI/Auctions.lua `T:AutoRefresh`, `autoRefreshAuctions`, `/axt autorefresh off`).
@@ -646,8 +646,7 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   server drops a request without an answer) and a terminal request sets `AX.db.lastReplicate`; `S:Start` waits
   (state "starting", 1 s retries, up to 30 s) while `C_AuctionHouse.IsThrottledMessageSystemReady()` is false
   (a request right after the AH opens went unanswered), 3.20.25. 3.24.3: auto start `OPEN_DELAY` 4 s after AH open;
-  no answer -> re-sent every `RESEND_EVERY` 20 s up to `GIVE_UP` 180 s (Reload/`S.force`: `FORCE_GIVE_UP`, ignores
-  `CooldownLeft`). SCAN lines in `/axt log`: REQUEST(_WAIT/_BUSY), RESEND, RELOAD,
+  no answer -> re-sent every `RESEND_EVERY` 20 s up to `GIVE_UP` 180 s. SCAN lines in `/axt log`: REQUEST(_WAIT/_BUSY), RESEND,
   LIST (not while processing), READING, DONE, STOP, NO_ANSWER, STATE.
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
@@ -938,6 +937,8 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   - `D:AtSalvager()` matches any aura with "salvag" (any case). `SALVAGER_EXTRA` 0.5 -> 0: 23 essence drops at a
     Salvager averaged the normal 1.5; nothing is assumed until your own Salvager disenchants measure it.
   - Row `vendor` (sell price); tooltip "A vendor pays" (green when it's at least the DE value).
+- 3.24.7: the header Reload button (3.24.3) is removed, with `S:Reload`, `S.force` and `FORCE_GIVE_UP`: the user
+  found it useless (the server sends nothing new inside its 15 minutes anyway). Don't bring it back unless asked.
 - 3.24.3: the first full scan after the AH opened went unanswered (the static Home page opens instantly, so the
   1 s auto start sent it before the AH took requests) and still started the 15 min timer, so prices stayed old.
   Now the auto start waits `S.OPEN_DELAY` (4) s and an unanswered replicate request is re-sent every
