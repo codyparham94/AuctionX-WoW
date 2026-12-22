@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.6**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.24.7**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -915,7 +915,7 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
 - 3.22.2: Skill Up planned only with recipes whose product had a price and whose reagents were listed, so
   low Enchanting showed an empty plan. Now enchants (`SKILL_SPELLS`) count and crafted reagents are priced as
   their craft (see the Skill Up bullet in the pricing section).
-- 3.24.6: random-suffix gear ("... of the Whale") showed "Nothing listed right now." on the Chart: `SendSearchQuery`
+- 3.24.7: random-suffix gear ("... of the Whale") showed "Nothing listed right now." on the Chart: `SendSearchQuery`
   with `MakeItemKey(id)` matches only the key without a suffix. Ladder.lua `sendSearch` (used by `L:Load` and
   `L:BuyItem`) now sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
   armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
