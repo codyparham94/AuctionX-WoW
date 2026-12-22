@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.24.8**.
+covers every feature of version **3.24.9**.
 
 Contents
 
@@ -511,10 +511,15 @@ that can be auctioned, priced at the lowest listing someone else has up now (fro
 lowest buyout; market value if nobody lists it), with how that compares to its usual price and the total.
 Click a column to sort. Tick items (or **All** / **None**), pick a duration (2h / 8h / 24h, remembered), and
 click **Post**. All of a stackable item goes up in one post; other items one stack per post.
+Gear with a random suffix ("... of the Whale") has a row for each suffix, priced by that suffix: its lowest listing,
+or what it usually goes for when nobody lists it.
+
+An item that has sold out stops showing its old listings as soon as a search or full scan finds none. It is then
+priced at its usual price, and crafts that need it show it as missing.
 
 Each click on **Post** posts the next ticked item in full: every unit of a stackable good, or every copy of
-gear that doesn't stack (five identical greens go up as five auctions from one click; copies with another random
-suffix take a click of their own). Only an item split over
+gear that doesn't stack (five identical greens go up as five auctions from one click; each random
+suffix is posted on its own). Only an item split over
 several partial stacks takes one click per stack. Clicks never wait for the last post to land, and the button
 shows what's next and how many are left ("Post Fish Oil (2 left)"). The mouse wheel over the Post button (one
 post per notch) and a key bound to **AuctionX: Post from bags: post next** in the game's Key Bindings work as

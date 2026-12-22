@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: P&L tab with a shareable card (goblin included)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -197,7 +197,7 @@ local function buildCard(tab)
     "Things you bought on the AH and sold again (or crafted / disenchanted first).",
     "Profit = what you got after the AH cut, minus what those exact units cost you. Units are matched oldest purchase first.",
     "Things you bought and haven't sold yet aren't a loss: they show as \"holding\".",
-    "\"Crafted\" and \"Deals tab\" are what those sales made: write-offs and lost deposits count only in the total.",
+    "\"Crafted\" is what those sales made: write-offs and lost deposits count only in the total.",
   })
   explain(card.farm, "Farming", {
     "AH sales of things you didn't buy on the AH: farmed, looted or gathered. Things another of your characters bought and mailed here carry what they cost, so they're flips.",
@@ -292,7 +292,7 @@ local function buildSide(tab)
     for _, l in ipairs({
       { "Flip", "a sale of what you bought on the AH first" }, { "Flip+", "a sale, only part of it bought first" },
       { "Crafted", "a sale of what you crafted" }, { "Farmed", "a sale of what you didn't buy" },
-      { "Vendor", "sold to a vendor" }, { "Bought", "a buy on the AH" }, { "Deal", "a buy from the Deals tab" },
+      { "Vendor", "sold to a vendor" }, { "Bought", "a buy on the AH" },
       { "Made", "a craft" }, { "Used", "used it yourself" }, { "DE'd", "disenchanted" },
       { "Sent", "mailed to another of your characters" }, { "Got", "mailed to you by another of your characters" },
       { "Deposit", "the listing deposit lost when you cancelled an auction or it ran out" },
