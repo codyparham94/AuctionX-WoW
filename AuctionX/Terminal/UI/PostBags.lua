@@ -215,6 +215,15 @@ function T:Build(parent)
   return f
 end
 
+-- the damaged items left out of the list, by name ("" for none)
+function T.DamagedText(damaged)
+  local names = {}
+  for id in pairs(damaged) do names[#names + 1] = AX.ItemName(id) end
+  if #names == 0 then return "" end
+  table.sort(names)
+  return "|cffff6666Repair to sell:|r " .. table.concat(names, ", ")
+end
+
 function T:Refresh()
   if not self.frame then return end
   local P = AX.Post
@@ -248,5 +257,5 @@ function T:Refresh()
   local left = P.Left()
   self.post:SetLabel(P.batch and "Stop" or P.Confirming() and "Confirm post"
     or nxt and (P.ClickOnly() and ("Post %s (%d left)"):format(AX.ItemName(nxt.id), left) or ("Post all (%d)"):format(left)) or "Post")
-  self.msg:SetText(P.msg or "")
+  self.msg:SetText(P.msg and P.msg ~= "" and P.msg or T.DamagedText(P.damaged))
 end
