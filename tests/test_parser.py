@@ -231,6 +231,7 @@ def main():
     for path in __import__("glob").glob(os.path.join(real, "*", "SavedVariables", "AuctionMaster.lua"))[:1]:
         assert "AuctionMasterDB" in ax.load_sv(path)
     sales()
+    unreadable_file()
     print("all parser tests passed")
 
 
@@ -287,6 +288,11 @@ def sales():
         # each gap's sales sit in the hour of its middle (1h30 -> h1, 3h30 -> h1 + 2)
         assert '[2771]="%s,5;%s,8",' % (ax.b36(h1 - start), ax.b36(2)) in lua, lua
         assert "sold = {" in ax.history_lua(db, now)
+        # a snapshot just inside the first hour sent: its sales stay in that hour, not at "-1"
+        db.execute("INSERT INTO sales (house, t, dt, exact, data) VALUES (?,?,?,1,?)",
+                   ("H-2", start * 3600 + 240, 3600, ax.pack({2771: "6"})))
+        assert '[2771]="0,6",' in "\n".join(ax.sold_lua(db, now, {"H-2"}))
+        db.execute("DELETE FROM sales WHERE house='H-2'")
         # a database from before the cheapest-first rule: its sales rows go once, to be re-estimated
         db.execute("PRAGMA user_version = 0")
         db.commit()
@@ -295,6 +301,23 @@ def sales():
         assert db.execute("SELECT COUNT(*) FROM sales").fetchone()[0] == 0
         assert ax.backfill_sales(db, now) == 3  # every pair, the id-counted one too, as estimates
         db.close()
+
+
+def unreadable_file():
+    """A damaged SavedVariables file stops a one-off run, but not the server."""
+    with tempfile.TemporaryDirectory() as d:
+        bad, out = os.path.join(d, "AuctionX.lua"), os.path.join(d, "latest.json")
+        with open(bad, "w") as fh:
+            fh.write('AuctionXDB = { ["items"] = { [1] = ')
+        dbp = os.path.join(d, "r.db")
+        assert ax.run([bad], dbp, out, keep_going=True) == [bad]
+        assert os.path.exists(out)  # the rest still ran
+        try:
+            ax.run([bad], dbp, out)
+        except Exception:
+            pass
+        else:
+            raise AssertionError("a one-off run must fail")
 
 
 if __name__ == "__main__":

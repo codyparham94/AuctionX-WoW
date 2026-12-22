@@ -1607,7 +1607,7 @@ local function CreateDeals(parent, top)
   local n = U.Fit(22, ROW)
   p.tbl = Table(p, top - 26, DEALS, n)
   p.tbl.pick = "deals"
-  p.tbl.s.sort, p.tbl.s.dir = "off", -1
+  p.tbl.s.key, p.tbl.s.desc = "off", true
   Scrolls(p, p.tbl)
   Foot(
     p,

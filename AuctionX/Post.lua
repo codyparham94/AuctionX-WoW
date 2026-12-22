@@ -211,6 +211,19 @@ local function Singles(e)
   return true
 end
 
+-- How many of e's single items one call from slot l can post: the bags can hold the same
+-- item with different suffixes, and one call only takes copies of the one in the slot.
+local function MultiCount(e, l)
+  local n, loc = #e.locs, Loc(l.bag, l.slot)
+  if loc and C_AuctionHouse.GetAvailablePostCount then
+    local ok, have = pcall(C_AuctionHouse.GetAvailablePostCount, loc)
+    if ok and type(have) == "number" and have >= 1 then
+      n = math.min(n, have)
+    end
+  end
+  return n
+end
+
 -- The deposit for posting e (what one post of it puts up, or qty of it) for dur: the
 -- game's own figure, or nil when the client can't say.
 function AX.PostDeposit(e, dur, qty)
@@ -342,8 +355,18 @@ local function ClickOnly(why, sure)
   StopBatch(why)
 end
 
--- the next post of a running Post all, once the last one has landed
-local function BatchNext()
+-- the next post of a running Post all, once the last one has landed. Each Post all has its
+-- own number, so a timer left from one that was stopped does nothing in the next.
+local BatchNext
+local function BatchIn(delay)
+  local run = P.run
+  C_Timer.After(delay, function()
+    if P.run == run then
+      BatchNext()
+    end
+  end)
+end
+function BatchNext()
   if not P.batch then
     return
   end
@@ -352,12 +375,18 @@ local function BatchNext()
   end
   if P.pending then
     if GetTime() - P.pending < POST_WAIT then
-      return C_Timer.After(0.5, BatchNext)
+      return BatchIn(0.5)
     end
     -- nothing posted from the timer: this client wants a click for each post
     return ClickOnly("The game only posts inside a click here: each click on Post posts the next item.")
   end
   if not P.Next() then
+    -- part of an item is going up (see MultiCount): the rest follows once it has landed
+    for _, f in ipairs(inflight) do
+      if f.part then
+        return BatchIn(0.5)
+      end
+    end
     return StopBatch("Post all done.")
   end
   AX.PostStep(true)
@@ -371,6 +400,7 @@ function AX.PostClick()
   end
   if not P.ClickOnly() and P.Next() and not P.Confirming() then
     P.batch = true
+    P.run = (P.run or 0) + 1
   end
   AX.PostStep()
 end
@@ -430,8 +460,9 @@ local function Send(e, l, qty, unit, dur, timed, custom, multi)
     f.left = qty -- auctions still to be created by this one call
   end
   -- the item comes off the list once its last stack is on its way
-  f.untick = not custom and (e.commodity or multi)
-  if not custom and not f.untick then
+  f.part = not custom and multi and qty < #e.locs
+  f.untick = not custom and (e.commodity or multi and not f.part)
+  if not custom and not f.untick and not f.part then
     f.untick = true
     for _, o in ipairs(e.locs) do
       if o ~= l and not Sent(e.id, Key(o)) then
@@ -463,7 +494,7 @@ local function Send(e, l, qty, unit, dur, timed, custom, multi)
   end
   Say(("Posting %d x %s..."):format(qty, AX.ItemName(e.id)))
   if P.batch then
-    C_Timer.After(POST_GAP, BatchNext)
+    BatchIn(POST_GAP)
   end
   return true
 end
@@ -490,7 +521,7 @@ function AX.PostStep(timed)
     return Say(#inflight > 0 and "All ticked items sent, waiting for the auction house..." or "Nothing ticked to post.")
   end
   local dur = Settings().postDuration
-  Send(e, l, e.commodity and e.count or multi and #e.locs or l.count, e.unit, dur, timed, false, multi)
+  Send(e, l, e.commodity and e.count or multi and MultiCount(e, l) or l.count, e.unit, dur, timed, false, multi)
 end
 
 -- Custom sell (a row's Sell button on Post from bags): post qty of item id at unit each
@@ -533,7 +564,7 @@ function AX.PostCustom(id, qty, unit, dur)
       Say("Still waiting for the last post of this item...")
       return 0
     end
-    qty = math.min(qty, #e.locs)
+    qty = math.min(qty, MultiCount(e, e.locs[1]))
     return Send(e, e.locs[1], qty, unit, dur, false, true, qty > 1) and qty or 0
   end
   for _, l in ipairs(e.locs) do
