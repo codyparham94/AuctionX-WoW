@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.24.9**.
+covers every feature of version **3.25.0**.
 
 Contents
 
@@ -415,20 +415,21 @@ Sidebar: **Buy & Sell > Disenchanting**. Cheap gear on the auction house that sh
 costs, from your latest scan, with the most expected profit first.
 
 - **How the value is worked out**: each piece of gear has a chance at dust, essence or a shard depending on its
-  required level and whether it's armor or a weapon (the WoW Forever disenchanting table). Classic items
-  use the game's own disenchant tables instead, which go by item level. Only weapons use the weapon odds
-  (mostly essence); shields and off-hand items disenchant like armor (mostly dust). Epics at level 50 and under
-  give 2-4 shards. Where WoW Forever differs from classic, AuctionX follows Forever (green weapons of item level
-  26-30 give Greater Magic Essence). Your own disenchants take over from the table after about 6 of a kind.
+  item level and whether it's a weapon (the game's disenchant tables, the same for classic and WoW Forever items).
+  Only weapons use the weapon odds (mostly essence); shields and off-hand items disenchant like armor (mostly
+  dust). Epics at level 50 and under give 2-4 shards. Where WoW Forever differs from classic, AuctionX follows
+  Forever (green weapons of item level 26-30 give Greater Magic Essence; greens of item level 61+ give 2-3
+  Greater Eternal Essence). Your own disenchants refine the odds slowly, so a few lucky or unlucky ones don't
+  swing them; if yours plainly disagree with the table (8 or more without its main result), yours win.
   Disenchant next to an **Arcane Salvager** (the "Boosted Disenchanting" buff) and turn on **Arcane Salvager** in
-  Options: values then count half a dust or essence more per disenchant (shards don't change) until 20 of your
-  own disenchants there measure it. Hover a
+  Options: values then count half a dust or essence more per disenchant (shards don't change), adjusted by what
+  your own disenchants there actually give. Disenchants at a Salvager never change the normal amounts. Hover a
   row to also see what a vendor pays. Each result's chance x
   average amount x what that material sells for (your own scans first, TSM's price only for a material you have
   no recent price for) gives the **DE Value**, shown after the auction house's cut on the materials. Your own
   disenchants refine the odds over time. Random-suffix gear ("... of the Bear") disenchants the same whatever
   the suffix, so every suffix counts.
-- **Columns**: **Lvl** (the required level the table goes by), **Buy at** (cheapest listing), **DE Value**,
+- **Columns**: **Lvl** (the item's required level), **Buy at** (cheapest listing), **DE Value**,
   **Profit Each** (average), **Win** (how often ONE disenchant brings more than you paid: disenchanting is luck,
   so a high profit with a low Win needs many items to even out), **Margin**, **Units** (listed under the value and
   still at your Min margin; orange when that's more than the materials' market buys in two days), **Total Profit**
