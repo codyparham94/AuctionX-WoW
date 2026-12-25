@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.24.9**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.25.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -889,11 +889,13 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   turn-ins 0/1, repeatable ones any count); UI dropdown "Tickets" (`D.tickets` turnins|prizes).
 - Disenchant: `Disenchant/Tables.lua` (`FI.DisenchantData`: `loot`, `rules[quality][w|a]`, `items`,
   `maxClassicID` 25818; generated from the cMaNGOS classic-db, GPL). `D:ClassicTable` picks the table by item
-  level for classic IDs, `w` only for item class 2 (weapons): shields and held-in-off-hand items use `a` (3.24.2;
-  they were `w`, priced at 75% essence, and bought at a loss). Band key `"t<table>"`. WoW Forever items keep
-  `GREEN`/`SHARD_BY_LEVEL` bands; Forever epics at level 50 and under give 3 shards (classic's 2-4). With
-  `settings.deSalvager` on and fewer than `SALVAGER_MIN` own Salvager disenchants, dust/essence amounts get
-  `+D.SALVAGER_EXTRA` (0.5); shards and Nexus don't. `FOREVER_SWAP` corrects classic rows Forever changed.
+  level for every item (WoW Forever's own too since 3.25.0; `items[id]` first), `w` only for item class 2 (weapons):
+  shields and held-in-off-hand items use `a` (3.24.2; they were `w`, priced at 75% essence, and bought at a loss).
+  Band key `"t<table>"`. `GREEN`/`SHARD_BY_LEVEL` (by required level) only when an item has no item level.
+  `FOREVER_SWAP` (table 24 weapons: Greater Magic, not Greater Astral) and `FOREVER_QTY` (tables 11/31: 2-3
+  Greater Eternal) correct classic rows Forever changed. With `settings.deSalvager` on, dust/essence amounts get
+  `+D:SalvagerExtra()` (players' 0.5 counted as `SALVAGER_PRIOR` 20 of your own, blended with
+  `db.deSalvagerExtra`); shards and Nexus don't.
   `D.IsMaterial(id)`; `FI_DISENCHANTED` fires with the item id (or nil).
 - Looter: `Looter.lua` (`FI.Looter`, `db.looter[charKey]` session, settings `looter*`) + `UI/Looter.lua`
   (`FI.LooterUI`, overlay at `settings.looterPos`, Sell Greys on MerchantFrame, 12 per click; vendor only, no
@@ -922,6 +924,21 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
   armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
   names the listing's suffix. The Watch scan and Cart follow in 3.24.8.
+- 3.25.0 (second disenchant audit, 2026-12-25; the user: "still very inaccurate"):
+  - Salvager disenchants were counted twice: before 3.24.5 the buff wasn't recognised, so disenchants at a Salvager
+    went into the normal rows with their boosted amounts, and the option then added `SALVAGER_EXTRA` on top. Now
+    `D:Record(key, got, base)` counts which material came for every disenchant (`h`, `q`) but amounts only away from
+    a Salvager (`qh`, `qq`); blend reads amounts from `qh`/`qq` only, so old records keep the table's amounts. At a
+    Salvager (`base` = a normal disenchant's amounts from `startRecord`), each dust/essence's amount over `base`
+    goes to `db.deSalvagerExtra {n, x}`. `|S` rows, `row.e`, `SALVAGER_MIN` and `D:SalvagerBoost` are gone (the
+    measured boost multiplied every amount, shards too).
+  - `PRIOR, QTY_PRIOR` 6/5 -> 30/20: three dusts in a row from a weapon used to drop its essence chance to 50%.
+    `DE_CONTRADICT` (8): when the table's main result (50%+) never came in 8+ of your own, the table counts 0 for
+    that row (how Forever's Greater Magic from ilvl 26-30 weapons showed up; that swap stays fixed in `FOREVER_SWAP`).
+  - Forever's own items (IDs past `maxClassicID`) use the classic rules by item level, like the server; required
+    level only as a fallback. Their learned rows move from `2-<lvl>-w/a` keys to `t<table>`.
+  - Green gear of item level 61+: Greater Eternal Essence 2-3 (`FOREVER_QTY`), was 2 (Forever tables listed as observed).
+  - `/axt salvager` and the Options toggle's tooltip show `D:SalvagerExtra()` and how many of yours are in it.
 - 3.24.9: sold-out items and prices per suffix (the audit's open points).
   - `AX.latest[id]` can be `{ t, s = "", gone = true }`: none listed. Set by a complete empty search (`Record(..., none)`
     -> `AX.SoldOut`; commodities: `HasFullCommoditySearchResults`; items: `Whole(itemKey)`, for gear only our own
@@ -1236,7 +1253,7 @@ and open a single PR to integration (faster with strict protection).
 | Cart max price / buy rules | Cart.lua `CartMax`, `CartPlanCommodity`, `CartPlanItem` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
-| Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant.lua `GREEN`, `SHARD_BY_LEVEL` (WoW Forever items), Terminal/Disenchant/Tables.lua (classic items) |
+| Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant/Tables.lua (every item, by item level), Terminal/Disenchant.lua `FOREVER_SWAP`/`FOREVER_QTY` (Forever's changes), `PRIOR`/`QTY_PRIOR`/`DE_CONTRADICT` (own disenchants), `SALVAGER_EXTRA`/`SALVAGER_PRIOR`; `GREEN`/`SHARD_BY_LEVEL` only without an item level |
 | Window colors | Crafts.lua "palette" block (terminal colors) |
 
 ## 13. Known gaps / quirks

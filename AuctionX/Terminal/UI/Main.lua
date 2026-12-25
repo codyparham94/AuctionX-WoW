@@ -198,9 +198,9 @@ local function buildOptions(f, level)
   width = math.max(width, row(W.Heading(panel, "Disenchanting")))
   y = y - 22
   toggle("I disenchant at an Arcane Salvager", function()
-      local boost, n = FI.Disenchant:SalvagerBoost()
-      return boost and ("Disenchant values count the Salvager's boost: %+d%% materials, measured on %d of your disenchants there."):format(math.floor((boost - 1) * 100 + 0.5), n)
-        or ("The Salvager's boost isn't known yet: %d of %d disenchants there measured. Disenchant at one and AuctionX works it out; values stay normal until then."):format(n, FI.Disenchant.SALVAGER_MIN)
+      local extra, n = FI.Disenchant:SalvagerExtra()
+      return ("Disenchant values count +%.2f dust or essence a disenchant%s."):format(extra,
+        n > 0 and (", refined by %d of your disenchants there"):format(n) or "")
     end,
     function() return FI.settings.deSalvager and true or false end,
     function(on) FI.settings.deSalvager = on; FI.Disenchant:ForgetCache() end)

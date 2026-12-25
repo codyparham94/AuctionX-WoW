@@ -3775,7 +3775,8 @@ do
   eq(DE:ClassicTable(15932, 2, 2, "INVTYPE_WEAPON", 56), 30, "weapon: weapon table")
   local savedInstant, savedInfo = T.GetItemInfoInstant, T.GetItemInfo
   local savedYields, savedSalv, savedLearned = T.db.deYields, T.settings.deSalvager, T.db.deLearned
-  T.db.deYields, T.db.deLearned = nil, nil
+  local savedExtra = T.db.deSalvagerExtra
+  T.db.deYields, T.db.deLearned, T.db.deSalvagerExtra = nil, nil, nil
   T.GetItemInfoInstant = function(id)
     return id, nil, nil, "INVTYPE_CHEST", nil, 4
   end
@@ -3801,18 +3802,70 @@ do
   T.GetItemInfo = function()
     return "Bow", nil, 2, 27, 22
   end
-  r = DE:ComputeResults(300003)
-  eq(r[2][1], 10939, "Forever weapon 21-25: Greater Magic Essence")
-  r = DE:ComputeResults(8183)
-  local ess
-  for _, x in ipairs(r) do
-    if x[2] >= 0.7 then
-      ess = x[1]
+  local function main(res)
+    for _, x in ipairs(res) do
+      if x[2] >= 0.7 then
+        return x[1], x[2], x[3]
+      end
     end
   end
-  eq(ess, 10939, "classic weapon ilvl 27: Greater Magic Essence, not Greater Astral")
+  r = DE:ComputeResults(300003)
+  eq(main(r), 10939, "Forever weapon ilvl 27: Greater Magic Essence (by item level now)")
+  r = DE:ComputeResults(8183)
+  eq(main(r), 10939, "classic weapon ilvl 27: Greater Magic Essence, not Greater Astral")
+  -- (3.25.0) green weapons of item level 61+: 2-3 Greater Eternal Essence
+  T.GetItemInfo = function()
+    return "Blade", nil, 2, 63, 58
+  end
+  DE:ForgetCache()
+  local id, _, q = main(DE:ComputeResults(300004))
+  eq(id, 16203, "ilvl 63 weapon: Greater Eternal Essence")
+  eq(q, 2.5, "ilvl 63 weapon: 2-3 of it")
+  -- (3.25.0) your own disenchants: a few can't swing a row
+  T.GetItemInfo = function()
+    return "Blade", nil, 2, 58, 53
+  end
+  DE:ForgetCache()
+  local key = DE:Band(300005).key
+  eq(key, "t30", "ilvl 58 weapon: table 30")
+  T.db.deYields = { t30 = { n = 3, out = { [16204] = { h = 3, q = 4, qh = 3, qq = 4 } } } }
+  DE:ForgetCache()
+  local chance
+  for _, x in ipairs(DE:ComputeResults(300005)) do
+    if x[1] == 16203 then
+      chance = x[2]
+    end
+  end
+  eq(chance and chance > 0.65, true, "three dusts in a row: essence still about 70%")
+  -- plainly contradicted (8+ of yours, never the table's main result): yours alone
+  T.db.deYields = { t30 = { n = 10, out = { [16204] = { h = 10, q = 15, qh = 10, qq = 15 } } } }
+  DE:ForgetCache()
+  r = DE:ComputeResults(300005)
+  eq(#r, 1, "contradicted: only what you got")
+  eq(r[1][1], 16204, "contradicted: dust")
+  eq(r[1][2], 1, "contradicted: every time")
+  -- amounts: only disenchants away from a Salvager count (old records have no qh)
+  T.db.deYields = { t30 = { n = 2, out = { [16203] = { h = 2, q = 6 } } } }
+  DE:ForgetCache()
+  _, _, q = main(DE:ComputeResults(300005))
+  eq(q, 1.5, "old records: the table's amount")
+  -- a disenchant at a Salvager: which material counts, its amount goes to the Salvager's extra
+  T.db.deYields, T.db.deSalvagerExtra = nil, nil
+  DE:Record("t30", { [16203] = 3 }, { [16203] = 1.5, [16204] = 1.5, [14344] = 1 })
+  DE:Record("t30", { [14344] = 1 }, { [16203] = 1.5, [16204] = 1.5, [14344] = 1 })
+  eq(T.db.deYields.t30.n, 2, "Salvager disenchants count for the odds")
+  eq(T.db.deYields.t30.out[16203].qh, nil, "...not for the amounts")
+  eq(T.db.deSalvagerExtra.n, 1, "the essence measured the extra; the shard didn't")
+  eq(T.db.deSalvagerExtra.x, 1.5, "1.5 over a normal one")
+  local extra, n = DE:SalvagerExtra()
+  eq(n, 1, "one measured")
+  eq(math.abs(extra - (0.5 * DE.SALVAGER_PRIOR + 1.5) / (DE.SALVAGER_PRIOR + 1)) < 1e-9, true, "blended with players' +0.5")
+  DE:Record("t30", { [16203] = 2 })
+  eq(T.db.deYields.t30.out[16203].qh, 1, "a normal disenchant sets amounts")
+  T.db.deSalvagerExtra = nil
   T.GetItemInfoInstant, T.GetItemInfo = savedInstant, savedInfo
   T.db.deYields, T.settings.deSalvager, T.db.deLearned = savedYields, savedSalv, savedLearned
+  T.db.deSalvagerExtra = savedExtra
   DE:ForgetCache()
 end
 -- Disenchant fallback (3.24.4): the gear that left the bags names the disenchanted item

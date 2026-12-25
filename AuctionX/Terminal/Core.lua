@@ -512,7 +512,8 @@ end
 ---@field minimap {x: integer, y: integer}?
 ---@field vendor table<integer, integer>?    what an NPC charges for one, in copper
 ---@field deLearned table<integer, boolean>? found out in game: true = can be disenchanted, false = can't
----@field deYields table<string, {n: integer, out: table<integer, {h: integer, q: integer}>}>?  your disenchants by table row (AXT.DEBand.key): n done, and per material how often it came (h) and how many in all (q)
+---@field deYields table<string, {n: integer, out: table<integer, {h: integer, q: integer, qh: integer?, qq: integer?}>}>?  your disenchants by table row (AXT.DEBand.key): n done, and per material how often it came (h) and how many in all (q); qh/qq the same for disenchants away from a Salvager (only those set amounts, 3.25.0)
+---@field deSalvagerExtra {n: integer, x: number}?  dust/essence drops at a Salvager (n) and what they gave over a normal disenchant in all (x)
 ---@field loot table?                        Loot.lua
 ---@field gold table<string, AXT.GoldChar>?   Gold.lua: each character's gold, by "Name - Realm"
 ---@field lastScanRequest integer?
@@ -528,7 +529,7 @@ end
 ---@field flash boolean
 ---@field buyMinQty number   the smallest listing the quick-buy key takes (/axt quant); 1 takes any
 ---@field guildSync boolean?
----@field deSalvager boolean?  Disenchant.lua: values count the Arcane Salvager's measured boost
+---@field deSalvager boolean?  Disenchant.lua: values count the Arcane Salvager's extra dust/essence (D:SalvagerExtra)
 ---@field tsm boolean?   TSM.lua: false turns TradeSkillMaster prices off
 ---@field tsmSource string?   TSM.lua: the TSM price used (default DBMarket)
 ---@field pack boolean?         daily Blizzard prices (nil = on)
@@ -968,19 +969,16 @@ SlashCmdList.AXTERMINAL = function(msg)
     if arg == "on" or arg == "off" then
       FI.settings.deSalvager = arg == "on"
       D:ForgetCache()
-      FI:Print("Disenchant values %s.", arg == "on" and "now count the Arcane Salvager's boost (once measured)" or "are for normal disenchanting")
+      FI:Print("Disenchant values %s.", arg == "on" and "now count the Arcane Salvager's boost" or "are for normal disenchanting")
     elseif arg == "here" then
       FI.db.salvagerUntil = time() + 15 * 60
       FI:Print("Counting your disenchants in the next 15 minutes as at an Arcane Salvager.")
     end
-    local boost, n = D:SalvagerBoost()
-    if boost then
-      FI:Print("Arcane Salvager: %+d%% materials, from %d of your disenchants there. Used for values: %s.",
-        math.floor((boost - 1) * 100 + 0.5), n, FI.settings.deSalvager and "yes" or "no (/axt salvager on)")
-    else
-      FI:Print("Arcane Salvager: %d of %d disenchants there measured so far. Disenchant at one and AuctionX works out its boost.%s",
-        n, D.SALVAGER_MIN, D:AtSalvager() and "" or " (Not at one now; if it isn't noticed, /axt salvager here.)")
-    end
+    local extra, n = D:SalvagerExtra()
+    FI:Print("Arcane Salvager: +%.2f dust or essence a disenchant (%s). Used for values: %s.",
+      extra, n > 0 and ("%d of your disenchants there in it"):format(n) or "players' measure; yours refine it",
+      FI.settings.deSalvager and "yes" or "no (/axt salvager on)")
+    if not D:AtSalvager() then FI:Print("Not at one now. If it isn't noticed: /axt salvager here.") end
   elseif cmd == "scan" then
     FI.Scanner:Start(true)
   elseif cmd == "watch" or cmd == "unwatch" then

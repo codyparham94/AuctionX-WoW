@@ -52,7 +52,7 @@ local GREEN = {
   { 45, DUST.dream, 1.5, ESS.gnether, 1.5, SHARD.lrad },
   { 50, DUST.dream, 3.5, ESS.leternal, 1.5, SHARD.sbril },
   { 55, DUST.illusion, 1.5, ESS.geternal, 1.5, SHARD.lbril },
-  { 999, DUST.illusion, 3.5, ESS.geternal, 2, SHARD.lbril },
+  { 999, DUST.illusion, 3.5, ESS.geternal, 2.5, SHARD.lbril },
 }
 -- Rare (blue) and low-level epic gear: the band's shard
 local SHARD_BY_LEVEL = {
@@ -71,6 +71,10 @@ local MAIN, SIDE, SHARD_CHANCE = 0.75, 0.20, 0.04
 -- about 11 times as much, so these weapons looked like profit and lost it.
 -- FOREVER_SWAP[classic table] = { [table's material] = what Forever gives }
 local FOREVER_SWAP = { [24] = { [ESS.gastral] = ESS.gmagic } }
+-- Amounts WoW Forever gives where they differ from the classic table: green gear of item
+-- level 61+ gives 2-3 Greater Eternal Essence, not always 2 (two Forever disenchant tables
+-- that list their source as observed in game agree). FOREVER_QTY[table][material] = {min, max}
+local FOREVER_QTY = { [11] = { [ESS.geternal] = { 2, 3 } }, [31] = { [ESS.geternal] = { 2, 3 } } }
 local NEXUS_FROM_BLUE = 0.005 -- "extremely rarely (about 0.5%)", level 51+
 
 -- Each lesser essence can be combined 3 -> 1 greater (and split back), so an
@@ -118,9 +122,12 @@ end
 ---@return integer?
 function D:ClassicTable(itemID, quality, classID, equipLoc, ilvl)
   local data = FI.DisenchantData
-  if not data or not itemID or itemID > (data.maxClassicID or 0) then return nil end
+  if not data or not itemID then return nil end
   local listed = data.items and data.items[itemID]
   if listed then return listed end
+  -- (3.25.0: WoW Forever's own items too. The server picks the table by item level for
+  -- every item; they went by required level before, which is off for the few whose item
+  -- level isn't 5 above it.)
   local byKind = data.rules and data.rules[quality]
   if not byKind or not ilvl or ilvl <= 0 then return nil end
   local ranges = byKind[classID == 2 and "w" or "a"]
@@ -198,27 +205,46 @@ function D:Results(itemID)
 end
 
 -- Your own disenchants, blended into the table's numbers. The table counts as PRIOR
--- disenchants: after 6 of your own from that row it's half yours, after 30 mostly yours.
--- Amounts work the same way, with the table counting as QTY_PRIOR results.
--- (3.24.4: it was 20 and 10. A player's ilvl 26-30 weapons all gave a cheaper essence
--- than the table, and 3 recorded disenchants barely moved the estimate, so the page
--- kept recommending them at a loss.)
-local PRIOR, QTY_PRIOR = 6, 5
+-- disenchants for the chances and QTY_PRIOR for the amounts, so a handful of your own
+-- can't swing a row: three dusts in a row from a weapon (75% essence) happen one time in
+-- 64 and used to drop its essence to 50% (3.25.0: PRIOR was 6, QTY_PRIOR 5 since 3.24.4).
+-- When your disenchants plainly contradict the table (its main result, 50%+, never came
+-- in DE_CONTRADICT or more), the table is wrong for that row and yours are used alone:
+-- that is how WoW Forever's Greater Magic Essence from item level 26-30 weapons showed.
+local PRIOR, QTY_PRIOR, DE_CONTRADICT = 30, 20, 8
+D.PRIOR, D.QTY_PRIOR = PRIOR, QTY_PRIOR
 ---@param results AXT.DEResult[]
----@param seen {n: integer, out: table<integer, {h: integer, q: integer}>}?
+---@param seen {n: integer, out: table<integer, {h: integer, q: integer, qh: integer?, qq: integer?}>}?
 ---@return AXT.DEResult[]
 local function blend(results, seen)
   if not seen or (seen.n or 0) == 0 then return results end
+  local prior = PRIOR
+  if seen.n >= DE_CONTRADICT then
+    for _, r in ipairs(results) do
+      local s = seen.out[r[1]]
+      if r[2] >= 0.5 and not (s and s.h > 0) then prior = 0 end
+    end
+  end
   local out, done = {}, {}
   for _, r in ipairs(results) do
     local s = seen.out[r[1]]
-    local hits, qty = s and s.h or 0, s and s.q or 0
-    out[#out + 1] = { r[1], (r[2] * PRIOR + hits) / (PRIOR + seen.n), (r[3] * QTY_PRIOR + qty) / (QTY_PRIOR + hits) }
+    local hits = s and s.h or 0
+    -- amounts: only disenchants away from a Salvager (qh, qq; 3.25.0). Before, every
+    -- disenchant's amount counted, Salvager ones too, and the Salvager's extra was then
+    -- added on top a second time.
+    local qh, qq = s and s.qh or 0, s and s.qq or 0
+    local chance = (r[2] * prior + hits) / (prior + seen.n)
+    if chance > 0 then
+      out[#out + 1] = { r[1], chance, (r[3] * QTY_PRIOR + qq) / (QTY_PRIOR + qh) }
+    end
     done[r[1]] = true
   end
   -- something you got that the table doesn't list for this row
   for id, s in pairs(seen.out) do
-    if not done[id] and s.h > 0 then out[#out + 1] = { id, s.h / (PRIOR + seen.n), s.q / s.h } end
+    if not done[id] and s.h > 0 then
+      local qty = (s.qh or 0) > 0 and s.qq / s.qh or s.q / s.h
+      out[#out + 1] = { id, s.h / (prior + seen.n), qty }
+    end
   end
   return out
 end
@@ -234,9 +260,13 @@ function D:ComputeResults(itemID)
   local loot = b.table and FI.DisenchantData and FI.DisenchantData.loot[b.table]
   if loot then
     -- the classic table: chance, and the average of its min-max amount
-    local swap = FOREVER_SWAP[b.table]
+    local swap, qty = FOREVER_SWAP[b.table], FOREVER_QTY[b.table]
     r = {}
-    for i, x in ipairs(loot) do r[i] = { swap and swap[x[1]] or x[1], x[2], (x[3] + x[4]) / 2 } end
+    for i, x in ipairs(loot) do
+      local range = qty and qty[x[1]]
+      local lo, hi = range and range[1] or x[3], range and range[2] or x[4]
+      r[i] = { swap and swap[x[1]] or x[1], x[2], (lo + hi) / 2 }
+    end
   elseif b.quality == 2 then
     local row = band(GREEN, level)
     local dust, ess = b.weapon and SIDE or MAIN, b.weapon and MAIN or SIDE
@@ -266,42 +296,47 @@ function D:ComputeResults(itemID)
   end
   local yields = FI.db and FI.db.deYields
   r = blend(r, yields and yields[b.key])
-  -- at an Arcane Salvager (Options): more materials, by the boost measured on your own
-  -- disenchants there, then refined by that kind of gear's own Salvager disenchants
-  -- Before SALVAGER_MIN of your own there, WoW Forever players' shared sample (7000+
-  -- Salvager disenchants) puts it at half a dust or essence more each time; shards don't
-  -- change (3.24.2).
+  -- at an Arcane Salvager (Options): the "Boosted Disenchanting" buff adds one to the top of
+  -- each dust and essence range, half the time on average; shards and Nexus Crystals don't
+  -- change. Your own disenchants there refine that half (D:SalvagerExtra).
   if FI.settings and FI.settings.deSalvager then
-    local boost = self:SalvagerBoost()
+    local extra = self:SalvagerExtra()
     local scaled = {}
     for i, x in ipairs(r) do
       local q = x[3]
-      if boost then
-        q = q * boost
-      elseif not IS_SHARD[x[1]] and x[1] ~= NEXUS then
-        q = q + D.SALVAGER_EXTRA
-      end
+      if not IS_SHARD[x[1]] and x[1] ~= NEXUS then q = q + extra end
       scaled[i] = { x[1], x[2], q }
     end
-    r = blend(scaled, yields and yields[b.key .. "|S"])
+    r = scaled
   end
   return r, true
 end
 
 -- ---------------------------------------------------------------------------
--- Arcane Salvager (WoW Forever): a campsite station for "more efficient disenchanting".
--- Nobody has published how much more, so AuctionX measures it: disenchants done at one
--- are kept apart (row key .. "|S"), each with what a normal one of that item gives on
--- average; the boost is what they got over that. Recorded always; only used for
+-- Arcane Salvager (WoW Forever): a campsite station; standing near one gives the buff
+-- "Boosted Disenchanting". Disenchants done with it are recorded with what a normal one
+-- of that item gives, and the extra they brought refines D:SalvagerExtra. Only used for
 -- disenchant values when you turn it on in Options (you disenchant there).
 -- ---------------------------------------------------------------------------
-D.SALVAGER_MIN = 20 -- disenchants at a Salvager before its boost is shown and used
--- until then: dust and essences per disenchant over a normal one. Players who logged
--- about 1000 disenchants under "Boosted Disenchanting" report it raises the top of each
--- dust and essence range by 1 (1-2 becomes 1-3, evenly): +0.5 on average; shards and
--- Nexus Crystals don't change. (3.24.4 had set it to 0 on one player's 20; 3.24.5 back to
--- 0.5. Only used when the Arcane Salvager option is on.)
+-- Dust or essence per disenchant over a normal one, before your own disenchants there say
+-- otherwise. Players who logged about 1000 disenchants under "Boosted Disenchanting"
+-- report it raises the top of each dust and essence range by 1 (1-2 becomes 1-3, evenly):
+-- +0.5 on average; shards and Nexus Crystals don't change. It counts as SALVAGER_PRIOR of
+-- your own disenchants: after that many of yours there it's half yours. (3.25.0: a
+-- measured boost used to multiply every amount, shards too; the extra is now measured
+-- per dust or essence disenchant, the way the buff works.)
 D.SALVAGER_EXTRA = 0.5
+D.SALVAGER_PRIOR = 20
+
+---The extra dust or essence a disenchant at a Salvager gives (blended with your own), and
+---how many of your Salvager disenchants measured it.
+---@return number extra
+---@return integer n
+function D:SalvagerExtra()
+  local s = FI.db and FI.db.deSalvagerExtra
+  local n, sum = s and s.n or 0, s and s.x or 0
+  return (D.SALVAGER_EXTRA * D.SALVAGER_PRIOR + sum) / (D.SALVAGER_PRIOR + n), n
+end
 
 -- At a Salvager now? Its aura: "Boosted Disenchanting" (what standing near one gives,
 -- 3.24.5), or any with "salvag" in its name, any case; or /axt salvager here. (It
@@ -321,21 +356,6 @@ function D:AtSalvager()
     if low:find("salvag", 1, true) or low:find("boosted disenchant", 1, true) then return true end
   end
   return false
-end
-
----The boost measured at a Salvager (1.3 = 30% more materials), or nil before SALVAGER_MIN
----@return number? boost
----@return integer n   disenchants at a Salvager
-function D:SalvagerBoost()
-  local got, expected, n = 0, 0, 0
-  for key, row in pairs(FI.db and FI.db.deYields or {}) do
-    if key:sub(-2) == "|S" and row.e then
-      n, expected = n + row.n, expected + row.e
-      for _, s in pairs(row.out) do got = got + s.q end
-    end
-  end
-  if n < self.SALVAGER_MIN or expected <= 0 then return nil, n end
-  return got / expected, n
 end
 
 -- How many of your own disenchants back an item's numbers (0 = the table alone)
@@ -655,47 +675,56 @@ function D:Learn(itemID, can)
 end
 
 -- One disenchant's materials, added to its table row in FI.db.deYields
--- (account-wide: disenchanting works the same on every realm)
+-- (account-wide: disenchanting works the same on every realm). Which material came counts
+-- always (the Salvager doesn't change it); how many only away from a Salvager (qh, qq).
+-- At a Salvager (base = what a normal disenchant of it gives, material -> amount), each
+-- dust or essence's amount over that goes to FI.db.deSalvagerExtra instead.
 ---@param key string  AXT.DEBand.key
 ---@param got table<integer, integer>  material itemID -> quantity
-function D:Record(key, got, expected)
+---@param base table<integer, number>?  at a Salvager: a normal disenchant's amounts
+function D:Record(key, got, base)
   if not FI.db or not next(got) then return end
   FI.db.deYields = FI.db.deYields or {}
   local row = FI.db.deYields[key] or { n = 0, out = {} }
   FI.db.deYields[key] = row
   row.n = row.n + 1
-  -- (Salvager rows: materials a normal disenchant of these items gives, on average)
-  if expected then row.e = (row.e or 0) + expected end
   for id, q in pairs(got) do
     local s = row.out[id] or { h = 0, q = 0 }
     row.out[id] = s
     s.h = s.h + 1
     s.q = s.q + q
+    if not base then
+      s.qh, s.qq = (s.qh or 0) + 1, (s.qq or 0) + q
+    elseif base[id] and not IS_SHARD[id] and id ~= NEXUS then
+      local x = FI.db.deSalvagerExtra or { n = 0, x = 0 }
+      FI.db.deSalvagerExtra = x
+      x.n, x.x = x.n + 1, x.x + (q - base[id])
+    end
   end
   self:ForgetCache()
 end
 
 local current -- the disenchant whose materials are arriving: { key, got, t }
 local function finishCurrent()
-  if current and current.key then D:Record(current.key, current.got, current.expected) end
+  if current and current.key then D:Record(current.key, current.got, current.base) end
   current = nil
 end
 
--- A disenchant's row (its band key, "|S" at a Salvager with what a normal one gives)
+-- A disenchant's row (its band key) and, at a Salvager, what a normal disenchant of it
+-- gives (material -> average amount)
 local function startRecord(itemID)
   local b = D:Band(itemID)
   if not b then return nil end
-  local key, expected = b.key, nil
+  local base
   if D:AtSalvager() then
     local was = FI.settings.deSalvager
     FI.settings.deSalvager = false
-    local base = D:ComputeResults(itemID)
+    local normal = D:ComputeResults(itemID)
     FI.settings.deSalvager = was
-    local e = 0
-    for _, x in ipairs(base or {}) do e = e + x[2] * x[3] end
-    key, expected = b.key .. "|S", e
+    base = {}
+    for _, x in ipairs(normal or {}) do base[x[1]] = x[3] end
   end
-  return key, expected
+  return b.key, base
 end
 
 FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
@@ -707,9 +736,9 @@ FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   FI:Fire("FI_DISENCHANTED", known and target.id or nil)
   if known then
     D:Learn(target.id, true)
-    local key, expected = startRecord(target.id)
+    local key, base = startRecord(target.id)
     if key then
-      local mine = { key = key, expected = expected, got = {}, t = GetTime() }
+      local mine = { key = key, base = base, got = {}, t = GetTime() }
       current = mine
       C_Timer.After(LOOT_WINDOW, function() if current == mine then finishCurrent() end end)
     end
@@ -723,7 +752,7 @@ FI:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
       local id = ok and D.Gone(before, after) or nil
       if id and current == mine then
         D:Learn(id, true)
-        mine.key, mine.expected = startRecord(id)
+        mine.key, mine.base = startRecord(id)
       end
     end)
     C_Timer.After(LOOT_WINDOW, function() if current == mine then finishCurrent() end end)
