@@ -131,36 +131,31 @@ def line(tag,ev):
         top=sorted((z["pnl"] for z in e),reverse=True)[:3]
         o.append("n%d items%d cost%.0fg pnl%+.1fg(cash%+.1f) roi%+.0f%% win%.0f%% sold%.0f%% med_roi%+.0f%% ex-top3%+.1fg"%(len(e),len({z["i"] for z in e}),c/1e4,sum(z["pnl"] for z in e)/1e4,sum(z["cash"] for z in e)/1e4,100*sum(z["pnl"] for z in e)/c,100*sum(z["pnl"]>0 for z in e)/len(e),100*sum(z["sold"] for z in e)/len(e),100*st.median(z["pnl"]/z["c"] for z in e),(sum(z["pnl"] for z in e)-sum(top))/1e4))
     print("%-34s A: %s\n%34s B: %s"%(tag,o[0],"",o[1]))
-print("\n== threshold (cap 1 day of sales, 20g/item, hold 3d, relist at usual)")
+
+def depr(z): return 3*DEP*info.get(z["i"],("",0))[1]/z["U"]
+nosell=sum(1 for i in items if not info.get(i,("",0))[1]); print("items without a vendor price",nosell,"of",len(items))
+base=lambda z:z["tr"]>=.9 and z["vol"]>=20
+RULES={"deposit ok only":lambda z:depr(z)<=.1,
+"deposit ok+not falling+vol20":lambda z:depr(z)<=.1 and base(z),
+"  +stock ok (RULE)":lambda z:depr(z)<=.1 and base(z) and z["gl"]<=1.2,
+"  RULE but falling":lambda z:depr(z)<=.1 and z["tr"]<.9 and z["vol"]>=20 and z["gl"]<=1.2,
+"  RULE but glut":lambda z:depr(z)<=.1 and base(z) and z["gl"]>1.2,
+"  RULE but deposit high":lambda z:depr(z)>.1 and base(z) and z["gl"]<=1.2,
+"  RULE+vol100":lambda z:depr(z)<=.1 and base(z) and z["gl"]<=1.2 and z["vol"]>=100,
+"  RULE+bounced":lambda z:depr(z)<=.1 and base(z) and z["gl"]<=1.2 and z["b"]>0}
+print("\n== rules by threshold (cap 1 day, 20g/item, 3d)")
 E={}
-for th in (.9,.8,.7,.6,.5): E[th]=run(th,1,3); line("buy<=%.0f%%"%(th*100),E[th])
-print("\n== quantity (buy<=80%, 3d)")
-for cd in (.25,.5,1,2,0): line("cap %s days sales"%(cd or "none: ALL under target, x"),run(.8,cd,3))
-print("\n== hold time / relist price (buy<=80%, cap1)")
-for h in (1,3,5): line("hold %dd"%h,run(.8,1,h))
-for r in (.9,.95,1.05): line("relist %.2f"%r,run(.8,1,3,rel=r))
-line("bought 1 snapshot later",run(.8,1,3,lag=1)); line("look every hour",run(.8,1,3,step=1))
-print("\n== filters")
-FL={"all":lambda z:1,"falling(<.9)":lambda z:z["tr"]<.9,"not falling":lambda z:z["tr"]>=.9,"rising(>1.05)":lambda z:z["tr"]>1.05,"bounced before":lambda z:z["b"]>0,"never bounced":lambda z:z["b"]==0,"fresh dip<=12h":lambda z:z["age"]<=12,"old dip>24h":lambda z:z["age"]>24,"glut>1.5x":lambda z:z["gl"]>1.5,"stock normal":lambda z:z["gl"]<=1.2,"vol5-20":lambda z:z["vol"]<20,"vol20-100":lambda z:20<=z["vol"]<100,"vol100+":lambda z:z["vol"]>=100,"nf+vol20":lambda z:z["tr"]>=.9 and z["vol"]>=20,"nf+vol20+bounced":lambda z:z["tr"]>=.9 and z["vol"]>=20 and z["b"]>0,"nf+vol20+stock ok":lambda z:z["tr"]>=.9 and z["vol"]>=20 and z["gl"]<=1.2,"nf+vol20+fresh":lambda z:z["tr"]>=.9 and z["vol"]>=20 and z["age"]<=12}
+for th in (.9,.8,.7,.6):
+    E[th]=run(th,1,3)
+    for n,g in RULES.items(): line("<=%.0f%% %s"%(th*100,n),[z for z in E[th] if g(z)])
+R=RULES["  +stock ok (RULE)"]
+print("\n== RULE: quantity")
 for th in (.8,.7):
-    for n,g in FL.items(): line("<=%.0f%% %s"%(th*100,n),[z for z in E[th] if g(z)])
-print("\n== recovery: market avg <= x of usual -> back to >=95% within 1/3/5 days")
-for lo,hi in ((.85,.95),(.75,.85),(.6,.75),(0,.6)):
-    for nm,g in (("falling",lambda t:t<.9),("steady",lambda t:t>=.9)):
-        n=0;c=[0,0,0]
-        for i,x in items.items():
-            busy=0
-            for k in range(0,N,6):
-                if T[k]<busy or not x.m[k] or T[k]+5*DAY>T[-1]: continue
-                ft=F_(i,k)
-                if not ft or ft[3]<20 or not lo<x.m[k]/ft[0]<=hi or not g(ft[1]): continue
-                n+=1;busy=T[k]+3*DAY
-                for j,d in enumerate((1,3,5)):
-                    e=bisect.bisect_right(T,T[k]+d*DAY)
-                    c[j]+=any(m and m>=.95*ft[0] for m in x.m[k+1:e])
-        if n: print("%.2f-%.2f %-8s n%d  %s"%(lo,hi,nm,n," ".join("%.0f%%"%(100*v/n) for v in c)))
-print("\n== averaging down (5d hold, same max gold): lump vs 3 parts (next part 10%+ under last buy, 12h+ later)")
-def dca(z,parts):
+    for cd in (.25,.5,1,2,0): line("<=%.0f%% cap %s"%(th*100,cd or "none, ALL under target"),[z for z in run(th,cd,3) if R(z)])
+    for h in (1,5): line("<=%.0f%% hold %dd"%(th*100,h),[z for z in run(th,1,h) if R(z)])
+    line("<=%.0f%% relist .95"%(th*100),[z for z in run(th,1,3,rel=.95) if R(z)])
+    line("<=%.0f%% bought 1h later"%(th*100),[z for z in run(th,1,3,lag=1) if R(z)])
+def dca(z,parts,first=.8):
     i=z["i"];x=items[i];k0=T.index(z["t"]);U=z["U"];dep=info.get(i,("",0))[1]*DEP;end=z["t"]+5*DAY
     C=z["c"]/parts;inv=0;cost=rev=lost=0;lp=None;lt=0;nb=0
     for k in range(k0,N):
@@ -168,39 +163,52 @@ def dca(z,parts):
         if k>k0 and inv>0:
             g=min(inv,x.s*sum(q for p,q in x.tr[k] if p>=int(U)));inv-=g;rev+=g*int(U)*(1-CUT);lost+=inv*dep*(T[k]-T[k-1])/DAY
         if nb<parts and k in x.ld and (nb==0 or (inv>0 and T[k]-lt>=12*3600)):
-            n,c=take(x.ld[k],.8*U if nb==0 else .9*lp,1e12 if parts==1 else max(1,z["n"]),C+ (0 if parts==1 else 0))
+            n,c=take(x.ld[k],first*U if nb==0 else .9*lp,1e12 if parts==1 else max(1,z["n"]),C+ (0 if parts==1 else 0))
             if n: inv+=n;cost+=c;lp=c/n;lt=T[k];nb+=1
     val=inv*min(at(x,end),U)*.95*(1-CUT)
     return cost,rev+val-lost-cost,nb
-E5=run(.8,1,5)
-for nm,g in (("all",lambda z:1),("not falling",lambda z:z["tr"]>=.9),("falling",lambda z:z["tr"]<.9)):
-    e=[z for z in E5 if g(z)]
-    for parts in (1,3):
-        r=[dca(z,parts) for z in e]; c=sum(a for a,_,_ in r)
-        if c: print("%-12s parts%d n%d cost%.0fg pnl%+.1fg roi%+.1f%% win%.0f%% worst%+.1fg used2+%d; events where a 2nd part was bought: "%(nm,parts,len(r),c/1e4,sum(b for _,b,_ in r)/1e4,100*sum(b for _,b,_ in r)/c,100*sum(b>0 for _,b,_ in r)/len(r),min(b for _,b,_ in r)/1e4,sum(n>1 for _,_,n in r)),end="")
-        if c:
-            two=[z for z in e if dca(z,3)[2]>1]; r2=[dca(z,parts) for z in two]; c2=sum(a for a,_,_ in r2)
-            print("n%d pnl%+.1fg roi%+.1f%%"%(len(two),sum(b for _,b,_ in r2)/1e4,100*sum(b for _,b,_ in r2)/max(1,c2)))
-ev=E[.8]; print("\n== pnl by entry day (<=80%)")
-d=defaultdict(float)
-for z in ev: d[f(z["t"])[:5]]+=z["pnl"]/1e4
-print(" ".join("%s:%+.1f"%kv for kv in sorted(d.items())))
-by=defaultdict(float)
-for z in ev: by[z["i"]]+=z["pnl"]/1e4
-s=sorted(by.items(),key=lambda kv:-kv[1])
-print("best",[(info.get(i,("?",))[0],round(v,1)) for i,v in s[:15]]); print("worst",[(info.get(i,("?",))[0],round(v,1)) for i,v in s[-15:]])
-print("\n== now: under 85% of usual, vol>=20 (name|usual|floor|units<=80%|cost|next price|sold/day|trend|bounces|stock x|dip h)")
-k=N-1; rows=[]
+
+print("\n== RULE: averaging down, 5d (lump = 1 part)")
+for th in (.8,.7):
+    for nm,g in (("RULE",R),("deposit ok",RULES["deposit ok only"]),("RULE but falling",RULES["  RULE but falling"])):
+        e=[z for z in run(th,1,5) if g(z)]
+        for half in (0,1):
+            h=[z for z in e if (z["t"]>=SPLIT)==bool(half)]
+            two=[z for z in h if dca(z,3,th)[2]>1]
+            for lab,q in (("all",h),("fell further",two)):
+                for parts in (1,3):
+                    r=[dca(z,parts,th) for z in q]; c=sum(a for a,_,_ in r)
+                    if c: print("<=%.0f%% %-16s %s %-12s parts%d n%d cost%.0fg pnl%+.1fg roi%+.1f%% win%.0f%% worst%+.1fg"%(th*100,nm,"AB"[half],lab,parts,len(r),c/1e4,sum(b for _,b,_ in r)/1e4,100*sum(b for _,b,_ in r)/c,100*sum(b>0 for _,b,_ in r)/len(r),min(b for _,b,_ in r)/1e4))
+print("\n== bankroll: gold tied up until sold or 3d, max share per item, best discount first")
+for th in (.8,.7):
+    for gold in (50,200,1000):
+        for share in (.1,.25):
+            for step in (6,24):
+                ev=sorted([z for z in run(th,1,3,step=step,maxc=int(gold*1e4*share)) if R(z)],key=lambda z:(z["t"],z["r"]))
+                cash=gold*1e4;open_=[];pn=0;n=0
+                for z in ev:
+                    for o in [o for o in open_ if o[0]<=z["t"]]: cash+=o[1];open_.remove(o)
+                    if z["c"]<=cash and not any(o[2]==z["i"] for o in open_):
+                        cash-=z["c"];pn+=z["pnl"];n+=1
+                        open_.append((z["t"]+(z["hrs"]*3600 if z["sold"]>=1 else 3*DAY),z["c"]+min(z["pnl"],0),z["i"]))
+                days=(T[-1]-3*DAY-T[0]-6*DAY)/DAY
+                print("<=%.0f%% %dg max%.0f%%/item look every %dh: %d buys, %+.1fg total, %+.2fg/day"%(th*100,gold,share*100,step,n,pn/1e4,pn/1e4/days))
+for th in (.8,.7):
+    ev=[z for z in E[th] if R(z)];by=defaultdict(float);d=defaultdict(float)
+    for z in ev: by[z["i"]]+=z["pnl"]/1e4; d[f(z["t"])[:5]]+=z["pnl"]/1e4
+    s=sorted(by.items(),key=lambda kv:-kv[1]); nm=lambda q:[(info.get(i,("?",))[0],round(v,1)) for i,v in q]
+    print("<=%.0f%% days"%(th*100)," ".join("%s:%+.1f"%kv for kv in sorted(d.items()))); print("best",nm(s[:12])); print("worst",nm(s[-12:]))
+    print("how often: per look %.1f buys, median cost %.1fg, median pnl %.2fg, median hours to sell out %.0f"%(len(ev)/max(1,len({z["t"] for z in ev})),st.median(z["c"] for z in ev)/1e4,st.median(z["pnl"] for z in ev)/1e4,st.median([z["hrs"] for z in ev if z["sold"]>=1] or [0])))
+print("\n== now, RULE at 80% (id name|usual|floor|units<=80%|cost of them|next price|sold/day|trend|bounces|stock x|dep3d share)")
+k=N-1;rows=[]
 for i,x in items.items():
     if not x.m[k]: continue
     ft=feat(x,k)
-    if not ft or ft[3]<20: continue
-    U,tr,b,vol,gl,age=ft; l=x.ld[k]; n,c=take(l,.8*U,1e12,1e12)
+    if not ft: continue
+    U,tr,b,vol,gl,age=ft; z=dict(i=i,U=U,tr=tr,vol=vol,gl=gl)
+    if not R(z): continue
+    l=x.ld[k];n,c=take(l,.8*U,1e12,1e12)
     if n and n*U*.95-c>=1000:
-        nx=next((p for p,_ in l if p>.8*U),0); m=min(n,vol)
-        rows.append((m*U*.95-c/n*m,"%d %s|%d|%d|%d|%d|%d|%.0f|%.2f|%d|%.2f|%.0f"%(i,info.get(i,("?",))[0],U,l[0][0],n,c,nx,vol,tr,b,gl,age)))
-print(len(rows)); print("\n".join(r for _,r in sorted(rows,reverse=True)[:25]))
-os.makedirs(OUT,exist_ok=True)
-with open(os.path.join(OUT,"events80.csv"),"w",newline="",encoding="utf-8") as fh:
-    w=csv.DictWriter(fh,list(ev[0])+["name"] if ev else ["i"]); w.writeheader()
-    for z in ev: w.writerow(dict(z,name=info.get(z["i"],("?",))[0]))
+        nx=next((p for p,_ in l if p>.8*U),0);m=min(n,vol)
+        rows.append((m*U*.95-c/n*m,"%d %s|%d|%d|%d|%d|%d|%.0f|%.2f|%d|%.2f|%.2f"%(i,info.get(i,("?",))[0],U,l[0][0],n,c,nx,vol,tr,b,gl,depr(z))))
+print(len(rows));print("\n".join(r for _,r in sorted(rows,reverse=True)[:30]))
