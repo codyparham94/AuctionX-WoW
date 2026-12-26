@@ -332,6 +332,15 @@ AuctionMasterDB = { global = { scan = { data = { lastScan = now - 60 } } } }
 AX.StartFullScan()
 eq(calls.replicate, 1, "throttled by AuctionMaster's stamp")
 AuctionMasterDB = nil
+-- 3.25.1: closed before the answer: not a scan, and no countdown
+AX.StartFullScan()
+eq(calls.replicate, 2, "asked")
+fire("AUCTION_HOUSE_CLOSED")
+eq(AX.FullScanWait(), 0, "closed before the answer: no countdown")
+eq(#house.scans, 1, "and no scan stored")
+fire("AUCTION_HOUSE_SHOW")
+runTimers(true)
+eq(AX.FullScanWait(), 0, "the closed visit's timeout changes nothing")
 -- another addon's scan is captured for free
 fire("REPLICATE_ITEM_LIST_UPDATE")
 runTimers()
@@ -2437,6 +2446,78 @@ do
     eq(S.state == "idle" and S.readyWait == nil, true, "a scan waiting to start ends with the AH")
     S.state = "idle"
     wipe(timers)
+    T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate = was[1], was[2], was[3]
+    T.ahOpen = wasOpen
+  end
+  -- 3.25.1: closing the AH before the full scan arrives doesn't count as a scan
+  do
+    local S = T.Scanner
+    local wasOpen, wasList = T.ahOpen, replicate
+    local realm = T:Market("home")
+    local was = { T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate, realm.lastScan, realm.scans }
+    local function timer(s)
+      for i = #timers, 1, -1 do
+        if timers[i][1] == s then
+          return table.remove(timers, i)[2]
+        end
+      end
+    end
+    local function open()
+      T.ahOpen = true
+      S:Opened()
+    end
+    local function close()
+      T.ahOpen = false
+      S:Closed()
+    end
+    local old = now - 3600
+    wipe(timers)
+    replicate = {}
+    S.state = "idle"
+    T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate = old, old, old
+    calls.replicate = 0
+    open()
+    timer(S.OPEN_DELAY)()
+    eq(calls.replicate, 1, "asked on open")
+    local first = now
+    advance(1)
+    close()
+    eq(S.state, "idle", "not waiting after the close")
+    eq(S:CooldownLeft(), 0, "an unanswered request starts no countdown")
+    eq(AX.FullScanWait(), 0, "nor in the Crafts window")
+    eq(realm.lastScan, was[4], "no scan recorded")
+    -- the next visit asks again, on its own timer only
+    wipe(timers)
+    open()
+    local stale = timer(S.OPEN_DELAY)
+    close()
+    open()
+    stale()
+    eq(calls.replicate, 1, "the first visit's timer doesn't ask in the second")
+    timer(S.OPEN_DELAY)()
+    eq(calls.replicate, 2, "the next visit asks again")
+    -- unanswered to the end: the countdown runs from the first request
+    advance(S.GIVE_UP)
+    timer(S.RESEND_EVERY)()
+    eq(S.state, "idle", "gave up")
+    eq(S:CooldownLeft(), first + S.COOLDOWN - now, "15 minutes from the first request")
+    eq(AX.db.replicateUnanswered, nil, "forgotten once given up")
+    -- answered, then closed with the list gone before it is read: not a scan either
+    T.db.lastScanRequest, AX.db.lastReplicate = old, old
+    S:Start(false)
+    replicate = { { id = 2771, name = "Tin Ore", count = 20, buyout = 2380 } }
+    fire("REPLICATE_ITEM_LIST_UPDATE")
+    eq(S.state, "processing", "the answer is read")
+    replicate = {}
+    close()
+    S.worker.scripts.OnUpdate(S.worker)
+    eq(S.state, "idle", "reading stopped")
+    eq(realm.lastScan, was[4], "an empty list isn't saved as a scan")
+    eq(realm.scans, was[5], "or counted")
+    eq(S:CooldownLeft(), S.COOLDOWN, "the answered request did use the 15 minutes")
+    AX.db.replicateUnanswered = nil
+    wipe(timers)
+    replicate = wasList
     T.db.lastScanRequest, T.db.lastFullScan, AX.db.lastReplicate = was[1], was[2], was[3]
     T.ahOpen = wasOpen
   end
