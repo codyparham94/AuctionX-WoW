@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18, 2026-12-26 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: price history, statistics and the AuctionX Index level
 ---@type string, AuctionXTerminal
 local ADDON = ...
@@ -1366,6 +1366,25 @@ function H.RecentValue(it, now, days)
   for i, e in ipairs(list) do v[i] = e.value end
   table.sort(v)
   return v[math.floor((#v + 1) / 2)], #v -- (and how many days it's from)
+end
+
+-- AuctionX: the last `days` days (7 by default) at a glance: the average and the median of
+-- the daily prices, the median of the newest 3 days and of the days before them, and how
+-- many days there are. nil without any. (The latest scan isn't in it: see dailyValues.)
+---@return { avg: number, median: number, recent: number, before: number?, days: integer }?
+function H.Week(it, now, days)
+  if not it or not it.h then return nil end
+  local list = dailyValues(it, now, days or 7)
+  local n = #list
+  if n == 0 then return nil end
+  local sum, all, recent, before = 0, {}, {}, {}
+  for i, e in ipairs(list) do
+    sum = sum + e.value
+    all[i] = e.value
+    local part = i > n - 3 and recent or before
+    part[#part + 1] = e.value
+  end
+  return { avg = sum / n, median = median(all), recent = median(recent), before = median(before), days = n }
 end
 
 function H.FairValue(it, now)
