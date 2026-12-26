@@ -35,6 +35,44 @@ function AX.LastReplicate()
   return t, by
 end
 
+-- (3.25.1) A request counts as a full scan only once the auction house answers. Closing
+-- the window first gives back the stamps from before it, so the next visit asks again
+-- instead of counting down 15 minutes for a scan that never came. The server may still
+-- have started its own 15 minutes at that request: db.replicateUnanswered keeps when it
+-- was sent, and a next request that isn't answered either waits from there.
+local pending -- the request waiting for its answer: { before = lastReplicate, at = first sent }
+
+function AX.ReplicateSent()
+  pending = pending or { before = AX.db.lastReplicate or 0, at = time() }
+  AX.db.lastReplicate = time()
+end
+
+function AX.ReplicateAnswered()
+  pending, AX.db.replicateUnanswered = nil, nil
+end
+
+-- The auction house closed with the request unanswered.
+function AX.ReplicateClosed()
+  if not pending then
+    return
+  end
+  local first = AX.db.replicateUnanswered
+  if not first or time() - first >= THROTTLE then
+    AX.db.replicateUnanswered = pending.at
+  end
+  AX.db.lastReplicate = pending.before
+  pending = nil
+end
+
+-- No answer with the auction house open the whole time.
+function AX.ReplicateGaveUp()
+  local first = AX.db.replicateUnanswered
+  if first and time() - first < THROTTLE then
+    AX.db.lastReplicate = first
+  end
+  pending, AX.db.replicateUnanswered = nil, nil
+end
+
 function AX.FullScanWait()
   return math.max(0, THROTTLE - (time() - AX.LastReplicate()))
 end
@@ -174,14 +212,15 @@ end)
 -- Fires for our call and for any other addon's; the event repeats while the
 -- client caches items, so one capture per throttle window.
 AX.On("REPLICATE_ITEM_LIST_UPDATE", function()
-  if reading or (capturedAt and time() - capturedAt < THROTTLE - 60) then
+  if reading or (C_AuctionHouse.GetNumReplicateItems() or 0) == 0 then
     return
   end
-  if (C_AuctionHouse.GetNumReplicateItems() or 0) == 0 then
+  AX.ReplicateAnswered()
+  if capturedAt and time() - capturedAt < THROTTLE - 60 then
     return
   end
   capturedAt = time()
-  local byUs = requested
+  local byUs = requested ~= false
   requested = false
   if not byUs and (AX.db.lastReplicate or 0) < capturedAt - 60 then
     AX.db.lastReplicate = capturedAt -- someone spent the window; remember it
@@ -215,14 +254,15 @@ function AX.StartFullScan()
       waited = waited + 1
       return C_Timer.After(1, send)
     end
-    AX.db.lastReplicate = time()
-    requested = true
+    AX.ReplicateSent()
+    local token = {}
+    requested = token
     capturedAt = nil
     C_AuctionHouse.ReplicateItems()
-    local myId = readId
     C_Timer.After(30, function()
-      if requested and readId == myId then
+      if requested == token then
         requested = false
+        AX.ReplicateGaveUp()
         Status("Full scan: no answer from the server. The 15-minute window is still used up.")
       end
     end)
@@ -515,6 +555,11 @@ AX.On("AUCTION_HOUSE_CLOSED", function()
   wipe(searched)
   if watch then
     AX.StopScans()
+  end
+  AX.ReplicateClosed()
+  if requested then
+    requested = false
+    Status("Full scan: the auction house closed before it arrived.")
   end
   if reading then
     readId = readId + 1

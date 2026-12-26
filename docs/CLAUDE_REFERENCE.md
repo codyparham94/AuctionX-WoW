@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.25.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.25.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -650,7 +650,12 @@ Chart tab's price ladder (Ladder.lua), quick buy (QuickBuy.lua, macro
   (state "starting", 1 s retries, up to 30 s) while `C_AuctionHouse.IsThrottledMessageSystemReady()` is false
   (a request right after the AH opens went unanswered), 3.20.25. 3.24.3: auto start `OPEN_DELAY` 4 s after AH open;
   no answer -> re-sent every `RESEND_EVERY` 20 s up to `GIVE_UP` 180 s. SCAN lines in `/axt log`: REQUEST(_WAIT/_BUSY), RESEND,
-  LIST (not while processing), READING, DONE, STOP, NO_ANSWER, STATE.
+  LIST (not while processing), EMPTY, READING, DONE, STOP, LOST, NO_ANSWER, CLOSED, STATE.
+  3.25.1: a request counts only once answered. Both scanners stamp through `AX.ReplicateSent()` (Scan.lua); the AH
+  closing first calls `AX.ReplicateClosed()`, which puts `lastReplicate` (and `S:Closed` `lastScanRequest`) back and
+  keeps the send time in `AX.db.replicateUnanswered`, so the next visit asks again. If that goes unanswered too
+  (the server's own 15 min may run since the first request), `AX.ReplicateGaveUp()` counts the wait from that
+  first request. An answer (`REPLICATE_ITEM_LIST_UPDATE` with items) clears both.
   `/axt autoscan off` goes back to clicking. The header button scans on click too, `/axt scan` too. A
   scan started by AuctionX (cards, /ax scan) is read by the terminal and vice versa (both listen to
   `REPLICATE_ITEM_LIST_UPDATE`). No owned-auctions query on AH open, after a cancel or after a sale
@@ -924,6 +929,10 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
   armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
   names the listing's suffix. The Watch scan and Cart follow in 3.24.8.
+- 3.25.1: closing the AH before the full scan arrived still started the 15 min countdown, so the next visits didn't
+  scan (seen in a player's log: request, closed 1 s later, four visits without a scan). See the Full scans bullet.
+  Also: the open timer (`OPEN_DELAY`) of a visit already closed no longer asks in the next one (`S.visit`), and a
+  list that disappears as the AH closes mid-read (`lostList`) isn't saved as a finished scan.
 - 3.25.0 (second disenchant audit, 2026-12-25; the user: "still very inaccurate"):
   - Salvager disenchants were counted twice: before 3.24.5 the buff wasn't recognised, so disenchants at a Salvager
     went into the normal rows with their boosted amounts, and the option then added `SALVAGER_EXTRA` on top. Now

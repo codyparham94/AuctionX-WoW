@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18, 2026-12-21, 2026-12-22 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-04, 2026-12-06, 2026-12-07, 2026-12-18, 2026-12-21, 2026-12-22, 2026-12-26 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: full Auction House scans
 -- Uses C_AuctionHouse.ReplicateItems (modern AH: one full dump, Blizzard allows one
 -- every 15 minutes per account). Falls back to the classic "getAll" query if the
@@ -60,7 +60,7 @@ local function sendReplicate()
   local ok, err = pcall(C_AuctionHouse.ReplicateItems)
   if ok then
     FI.db.lastScanRequest = time() -- (a refused request doesn't start the 15 minutes)
-    if AX.db then AX.db.lastReplicate = time() end
+    if AX.db then AX.ReplicateSent() end
   end
   return ok, err
 end
@@ -73,6 +73,11 @@ local function watchAnswer(token, sends)
     local waited = GetTime() - token
     if waited >= S.GIVE_UP then
       log("NO_ANSWER after %d s, %d requests", waited, sends)
+      -- (3.25.1) the 15 minutes may run since a request an earlier visit left unanswered
+      if AX.db then
+        AX.ReplicateGaveUp()
+        FI.db.lastScanRequest = AX.db.lastReplicate
+      end
       setState("idle")
       FI:Print("The Auction House hasn't sent the scan yet. If it arrives while the AH is open it will still be read.")
       return
@@ -136,6 +141,7 @@ function S:Start(manual)
   self.requested = GetTime()
   -- the auction house asked: the answer is only read as that market's (see below)
   self.requestMarket = FI.ahMarket or FI.market or "home"
+  self.requestBefore = FI.db.lastScanRequest or 0 -- given back if the AH closes unanswered
   setState("waiting")
   local ok, err
   if mode == "replicate" then
@@ -189,6 +195,7 @@ local function linkReplicate(i) return C_AuctionHouse.GetReplicateItemLink and C
 local function linkLegacy(i) return GetAuctionItemLink and GetAuctionItemLink("list", i) end
 
 local worker = CreateFrame("Frame")
+S.worker = worker
 worker:Hide()
 
 local function stop(why)
@@ -359,7 +366,20 @@ local function finishStep()
   FI:Fire("FI_SCAN_DONE", now, nil, job.market)
 end
 
+-- (3.25.1) The AH closed and took the list with it before it was all read: what's left
+-- reads as nothing, and used to be saved as a finished scan with few or no items.
+local function lostList()
+  worker:Hide()
+  S.acc, S.soon, S.sacc, S.snames = nil, nil, nil, nil
+  log("LOST the AH closed at %d of %d", S.done or 0, S.total or 0)
+  setState("idle")
+  FI:Print("Scan stopped because the Auction House closed.")
+end
+
 local function step()
+  if S.mode == "replicate" and not FI.ahOpen and (C_AuctionHouse.GetNumReplicateItems() or 0) < S.total then
+    return lostList()
+  end
   local read = S.mode == "replicate" and readReplicate or readLegacy
   local linkOf = S.mode == "replicate" and linkReplicate or linkLegacy
   local leftOf = S.mode == "replicate" and leftReplicate or leftLegacy
@@ -375,6 +395,7 @@ local function step()
     n = n + 1
     -- one auction the client can't read is skipped, not the whole scan
     local ok, count, buyout, itemID = pcall(read, n + offset)
+    if not FI.ahOpen and S.mode == "replicate" and not (ok and itemID) then return lostList() end
     if ok and type(itemID) == "number" and count and count > 0 and buyout and buyout > 0 then
       local e = acc[itemID]
       if not e then e = {}; acc[itemID] = e end
@@ -431,7 +452,13 @@ FI:On("REPLICATE_ITEM_LIST_UPDATE", function()
   local total = C_AuctionHouse.GetNumReplicateItems() or 0
   -- an empty list is the AH still getting ready (a real AH always has auctions):
   -- keep waiting for the next update instead of recording "everything sold out"
-  if total == 0 then return end
+  if total == 0 then
+    if S.state == "waiting" and S.emptyFor ~= S.requested then
+      S.emptyFor = S.requested -- (one line per request)
+      log("EMPTY list while waiting")
+    end
+    return
+  end
   -- The answer says nothing of which AH it's from. It's read only at the auction house
   -- it was asked at: walked from Orgrimmar's to Booty Bay's (or closed it) while it came,
   -- it's not saved as the wrong market's prices.
@@ -479,9 +506,14 @@ S.auto = auto
 auto.acc = 0
 function S:Opened()
   auto.acc = 0 -- left over from the last visit, it could ask before OPEN_DELAY
+  local visit = {}
+  S.visit = visit
   if FI.settings.autoScan then
     -- Give the AH a moment to finish opening
-    C_Timer.After(S.OPEN_DELAY, function() S:Start(false) end)
+    -- (3.25.1: only this visit's; closed and reopened, the first visit's timer asked too soon)
+    C_Timer.After(S.OPEN_DELAY, function()
+      if S.visit == visit then S:Start(false) end
+    end)
   end
 end
 FI:On("FI_AH_OPEN", function() S:Opened() end)
@@ -496,6 +528,14 @@ auto:SetScript("OnUpdate", function(self, e)
 end)
 
 function S:Closed()
+  S.visit = nil
+  -- (3.25.1) closed before the answer: nothing was scanned, so the 15 minutes aren't
+  -- counted and the next visit asks again (AX.ReplicateClosed)
+  if S.state == "waiting" and S.mode == "replicate" then
+    log("CLOSED before the answer, asking again next visit")
+    FI.db.lastScanRequest = S.requestBefore or 0
+    if AX.db then AX.ReplicateClosed() end
+  end
   if S.state == "waiting" or S.state == "starting" then setState("idle") end
   S.readyWait = nil
   -- Data already received is processed even if the AH closes, except the
