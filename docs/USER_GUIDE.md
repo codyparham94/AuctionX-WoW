@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.25.1**.
+covers every feature of version **3.26.0**.
 
 Contents
 
@@ -196,7 +196,7 @@ window (which also selects that profession), or `/ax cart` (opens straight on th
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
 page. It has four groups, by what you're doing, with the most used page of each on top:
 - **Market** (finding deals): Home, Browse, Overview, Chart, Loot, Darkmoon.
-- **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Disenchanting.
+- **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Disenchanting, Gear Flips.
 - **Crafting**: Crafts, Craft Deals, Craft profit, Favorites, Skill Up, Writs, Crates.
 - **Money** (what you own and what you made): Net Worth, Gains, Gold, Bank, Inventory, P&L, Ledger, Income.
 
@@ -447,6 +447,23 @@ costs, from your latest scan, with the most expected profit first.
   price. Away from the AH it just re-reads your latest scan.
 - **The list holds still** while your cursor is over it: a scan finishing or items loading updates it once you
   move off the list. Changing a filter, sort or search updates it right away.
+
+### 7.10c Gear Flips
+
+Sidebar: **Buy & Sell > Gear Flips**. Weapons and armor with 3 or fewer listed, at or under their 7-day average
+price: buy, then relist as the cheapest one up. From your latest scan, best expected profit first.
+
+- **Show**: **Best** (the default) lists only gear at 65% of its usual price or less, with 10 or more sold in the
+  last 7 days and a price that isn't falling. **All** lists everything near or under its average that leaves at
+  least 10s of profit. Being the only one listed doesn't raise what gear sells for, so the discount is the profit.
+- **Listed**: **1** or **Up to 3** (the default). **Cost**: **I can afford** (the default) or **Any**. All remembered.
+- **Columns**: **Listed**, **Buy** (how many of the cheapest to buy), **Cost** (for all of those), **7d Avg**,
+  **vs Avg** (cheapest listing against the average; red when the price is falling), **Relist at** (each; the usual
+  price, or just under the cheapest one you leave), **Profit** (after the auction house's cut), **Sold 7d**
+  (estimated from your scans) and **Sells** (rough chance one sells within 3 days, from how many sell a week).
+- Random-suffix gear ("... of the Bear") shares one price history across its versions, so it's only under **All**.
+- **Click** a row for its chart and live listings (buy there), **right-click** to find it on the auction house,
+  **shift-click** to link it. Hover for the deposit and return.
 
 ## 8. Ticks, the Cart and buying
 

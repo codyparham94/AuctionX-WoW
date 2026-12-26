@@ -1,4 +1,4 @@
--- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07, 2026-12-18, 2026-12-20, 2026-12-21 (GPL-2.0, see LICENSE in the AuctionX folder).
+-- Modified for AuctionX on 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-07, 2026-12-18, 2026-12-20, 2026-12-21, 2026-12-26 (GPL-2.0, see LICENSE in the AuctionX folder).
 -- AuctionX: main window (header, sidebar, scan button, docking beside the AH)
 ---@type string, AuctionXTerminal
 local FI = select(2, ...).Terminal
@@ -23,7 +23,7 @@ UI.TOP = 60   -- title bar and header row: the sidebar and body start below this
 UI.GROUPS = {
   { "Market", { { "home", "Home" }, { "browse", "Browse" }, { "overview", "Overview" }, { "chart", "Chart" }, { "loot", "Loot" }, { "darkmoon", "Darkmoon" } } },
   { "Buy & Sell", { { "post", "Post from bags" }, { "auctions", "Auctions" }, { "ax:cart", "Cart" }, { "ax:raid", "Raid Items" },
-    { "disenchanting", "Disenchanting" } } },
+    { "disenchanting", "Disenchanting" }, { "flips", "Gear Flips" } } },
   { "Crafting", { { "ax:crafts", "Crafts" }, { "ax:deals", "Craft Deals" }, { "craft", "Craft profit" }, { "ax:favorites", "Favorites" },
     { "ax:skillup", "Skill Up" }, { "ax:writs", "Writs" }, { "ax:crates", "Crates" } } },
   { "Money", { { "worth", "Net Worth" }, { "gains", "Gains" }, { "ax:gold", "Gold" }, { "bank", "Bank" }, { "ax:inventory", "Inventory" },
@@ -544,6 +544,7 @@ function UI:Build()
   page("gains", FI.GainsTab)
   page("bank", FI.BankTab)
   page("disenchanting", FI.DisenchantingTab)
+  page("flips", FI.GearFlipsTab)
   page("ledger", FI.LedgerTab)
   page("darkmoon", FI.DarkmoonTab)
   page("income", FI.IncomeTab)
@@ -963,7 +964,7 @@ local CHECKS = {
   { "craft", "Overview", function(v) FI.CraftTab.view = v end }, { "craft", "Recipes", function(v) FI.CraftTab.view = v end },
   { "pnl", "Summary", function(v) FI.PnLTab.view = v end }, { "pnl", "Positions", function(v) FI.PnLTab.view = v end },
   { "ledger", "Trades", function(v) FI.LedgerTab.view = v end }, { "ledger", "By item", function(v) FI.LedgerTab.view = v end },
-  { "auctions" }, { "disenchanting" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
+  { "auctions" }, { "disenchanting" }, { "flips" }, { "worth", "Characters", function(v) FI.PortfolioTab.view = v end }, { "worth", "Holdings", function(v) FI.PortfolioTab.view = v end },
   { "gains" }, { "bank" },
   { "income", "Income", function(v) FI.IncomeTab.view = v end }, { "income", "Trades", function(v) FI.IncomeTab.view = v end },
   { "income", "Players", function(v) FI.IncomeTab.view = v end }, { "income", "Week", function(v) FI.IncomeTab.view = v end },
