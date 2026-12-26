@@ -66,7 +66,7 @@ button on a profession window, which also selects that profession) opens it on t
   the latest of those sales was. The small **back**/**front** button by the close button sends the window
   behind other windows or brings it forward. **refresh** next to it rereads your bags, gold and skills and recomputes every tab.
 - Pages, in four sidebar groups (click a heading to fold it; the list scrolls): **Home** (Market, the page the
-  window opens on: logo and quick buttons, loads nothing), **Browse** (Market); **Cart**, **Raid Items**, **Disenchanting** (Buy & Sell); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting);
+  window opens on: logo and quick buttons, loads nothing), **Browse** (Market); **Cart**, **Raid Items**, **Disenchanting**, **Gear Flips** (Buy & Sell); **Crafts**, **Favorites**, **Skill Up**, **Writs**, **Crates** (Crafting);
   **Gold**, **Inventory**, plus the terminal's **Net Worth**, **Gains** and **Bank** (Money).
 - **Browse**: like the game's Browse Auctions window: categories, search, favorites (star), every item in the
   latest scan with level, available, market and lowest price; sortable; click an item for its chart.
@@ -119,6 +119,8 @@ button on a profession window, which also selects that profession) opens it on t
     with gold, items, auctions and net worth.
   - **Disenchanting**: gear on the AH listed under its expected disenchant value (greens by default), ranked by
     expected profit, with the chance one disenchant beats the price and how fast the materials sell.
+  - **Gear Flips**: gear with 1-3 listed, well under its usual price: how many to buy, what to relist them at,
+    the profit after the cut and the chance to sell.
   - **Crates**: Waylaid Crates listed on the AH, with the cheapest way to fill each one (buying vs crafting
     each part), ranked by gold per Merchant's Favor.
   - **Skill Up**: the cheapest way from your current skill to a target (75/150/225/300, default your cap),

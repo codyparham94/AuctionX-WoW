@@ -2889,6 +2889,7 @@ do
     "ax",
     "post",
     "disenchanting",
+    "flips",
     "ledger",
   }) do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
@@ -4110,6 +4111,132 @@ do
 end
 print("all addon tests passed")
 
+-- Gear Flips (Terminal/GearFlips.lua + Terminal/UI/GearFlips.lua)
+do
+  local T = AX.Terminal
+  local S, F, H = T.GearFlips, T.GearFlipsTab, T.History
+  local DAY = 86400
+  local now = 1000 * DAY + 43200
+
+  -- the plan: relist at the usual price, or just under what's left
+  local n, cost, at, profit = S.Plan({ 1000, 1 }, 10000, 0.05)
+  eq(n .. "/" .. cost .. "/" .. at .. "/" .. profit, "1/1000/10000/8500", "one listed: relist at the usual price")
+  n, cost, at, profit = S.Plan({ 1000, 1, 1200, 1, 50000, 1 }, 10000, 0.05)
+  eq(n .. "/" .. cost .. "/" .. at .. "/" .. profit, "2/2200/10000/16800", "buys both cheap ones, not the dear one")
+  n, cost, at = S.Plan({ 1000, 1, 9000, 1 }, 10000, 0.05)
+  eq(n .. "/" .. cost .. "/" .. at, "1/1000/8999", "undercuts the one it leaves")
+  eq(S.Plan({ 9800, 1 }, 10000, 0.05), nil, "the cut eats a small gap")
+
+  eq(S.Chance(0), 0.17, "chance: nothing sold")
+  eq(math.abs(S.Chance(12.5) - 0.30) < 1e-9, true, "chance between two points")
+  eq(S.Chance(500), 0.7, "chance is capped")
+  eq(math.abs(S.Score(0.5, 1000, 1, 100) - 350) < 1e-9, true, "score: half the profit less half of 3 deposits")
+  eq(S.Score(0.5, 2000, 2, 0), 750, "score: the second one sells after the first")
+
+  -- a history: one scan a day at noon for 7 days, `sold` a day, then the latest scan
+  local function item(days, last, qty, sold, depth)
+    local h = {}
+    for d = 1, #days do
+      for _, v in ipairs({ now - (#days + 1 - d) * DAY, days[d], 5, sold }) do
+        h[#h + 1] = v
+      end
+    end
+    for _, v in ipairs({ now, last, qty, 0 }) do
+      h[#h + 1] = v
+    end
+    return { h = h, mkt = last, min = last, qty = qty, cnt = qty, seen = now, dt = now, d = depth or { last, qty } }
+  end
+  local flat = { 10000, 10000, 10000, 10000, 10000, 10000 }
+  local w = H.Week(item({ 10000, 10000, 10000, 8000, 7000, 6000 }, 1, 1, 0), now)
+  eq(w.days .. "/" .. w.avg .. "/" .. w.median .. "/" .. w.recent .. "/" .. w.before, "6/8500/9000/7000/10000", "the week at a glance")
+
+  local realm = {
+    lastScan = now,
+    items = {
+      [201] = item(flat, 5000, 1, 3), -- a flip
+      [202] = item(flat, 9000, 1, 3), -- near its average: no real discount
+      [203] = item(flat, 5000, 1, 0), -- nobody buys it
+      [204] = item({ 10000, 10000, 10000, 8000, 8000, 8000 }, 4000, 1, 3), -- falling
+      [205] = item(flat, 5000, 4, 3), -- too many listed
+      [206] = item(flat, 11000, 1, 3), -- over its average
+      [207] = item({ 10000, 10000 }, 5000, 1, 3), -- too few days
+      [208] = item(flat, 5000, 1, 3), -- not gear
+      [209] = item(flat, 5000, 1, 3), -- random suffix
+      [210] = item(flat, 5000, 3, 3, { 5000, 1, 5500, 1, 9000, 1 }), -- three listed, two worth buying
+    },
+  }
+  realm.items[211] = item(flat, 5000, 1, 3) -- not in the latest scan
+  realm.items[211].seen = now - 2 * DAY
+  local saved =
+    { Realm = T.Realm, Instant = T.GetItemInfoInstant, Info = T.GetItemInfo, Name = T.ItemName, Sell = AX.SellPrice, Item = C_Item }
+  T.Realm = function()
+    return realm
+  end
+  T.GetItemInfoInstant = function(id)
+    return id, nil, nil, "INVTYPE_CHEST", nil, id == 208 and 7 or 4
+  end
+  T.GetItemInfo = function(id)
+    return "Item " .. id, "item:" .. id, 2
+  end
+  T.ItemName = function(_, id)
+    return "Item " .. id
+  end
+  AX.SellPrice = function()
+    return 0
+  end
+  C_Item = {
+    GetItemStats = function(link)
+      return link == "item:209" and { RESISTANCE0_NAME = 30 } or { RESISTANCE0_NAME = 30, ITEM_MOD_STAMINA_SHORT = 5 }
+    end,
+  }
+  local by = {}
+  for _, r in ipairs(S:Find(now)) do
+    by[r.id] = r
+  end
+  eq(by[201].best, true, "cheap, sells, steady: a best flip")
+  eq(by[201].relist .. "/" .. by[201].profit .. "/" .. by[201].sold, "10000/4500/18", "its plan and sales")
+  eq(by[202] == nil, true, "near its average: 5s left is under the least profit worth it")
+  eq(by[203].best, false, "no sales: only under All")
+  eq(by[204].falling, true, "a falling price is seen")
+  eq(by[204].best, false, "and isn't a best flip")
+  for _, id in ipairs({ 205, 206, 207, 208, 211 }) do
+    eq(by[id], nil, "not a flip: " .. id)
+  end
+  eq(by[209].suffix, true, "a green with only armor has a random suffix")
+  eq(by[209].best, false, "random-suffix gear isn't a best flip")
+  eq(by[210].buy .. "/" .. by[210].cost .. "/" .. by[210].relist, "2/10500/8999", "buys the two cheap ones of three")
+
+  -- sliced: the same rows
+  local got
+  S:FindAsync(function(rows)
+    got = rows
+  end)
+  S.job.ctx.now = now
+  for _ = 1, 100 do
+    if got then
+      break
+    end
+    S:Step()
+  end
+  eq(got and #got, #S:Find(now), "sliced search finds the same rows")
+
+  -- the filters
+  local all = S:Find(now)
+  F.view, F.listed, F.cost, F.search = "Best", "1", "Any", ""
+  eq(#F:Filter(all, 0), 1, "Best with 1 listed")
+  F.listed = "Up to 3"
+  eq(#F:Filter(all, 0), 2, "Best with up to 3")
+  F.cost = "I can afford"
+  eq(#F:Filter(all, 6000), 1, "only what your gold buys")
+  F.view = "All"
+  eq(#F:Filter(all, 1e9), #all, "All shows every row")
+  F.search = "item 203"
+  eq(#F:Filter(all, 1e9), 1, "search")
+  F.view, F.search = "Best", ""
+  T.Realm, T.GetItemInfoInstant, T.GetItemInfo, T.ItemName, AX.SellPrice, C_Item =
+    saved.Realm, saved.Instant, saved.Info, saved.Name, saved.Sell, saved.Item
+end
+
 -- Sidebar grouped by task (2026-12-07): Market, Buy & Sell, Crafting, Money; no page lost
 do
   local UI = AX.Terminal.UI
@@ -4122,7 +4249,7 @@ do
     end
   end
   eq(table.concat(heads, ","), "Market,Buy & Sell,Crafting,Money", "sidebar groups")
-  eq(n, 26, "all 26 pages still listed")
+  eq(n, 27, "all 27 pages still listed")
   eq(UI.GROUPS[1][2][2][1], "browse", "Browse follows Home in Market")
   eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
   eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")

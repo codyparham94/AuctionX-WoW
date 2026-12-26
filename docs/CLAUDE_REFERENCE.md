@@ -1,7 +1,7 @@
 # AuctionX: reference for Claude
 
 Dense map of the codebase for an AI agent. Human-facing guide: `docs/USER_GUIDE.md`.
-State as of **3.25.1**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
+State as of **3.26.0**. Keep this file and the user guide in step with the code (see `CLAUDE.md`).
 
 ## 1. What it is
 
@@ -582,10 +582,10 @@ since 3.20.9 (2026-12-07, user's ask; the old groups were Market / Crafting / Sh
 Four groups:
 Market = Home (`home`, the default page since 3.24.0), Browse (`browse`), Overview, Chart, Loot, Darkmoon;
 Buy & Sell = Post from bags (`post`), Auctions, Cart (`ax:cart`), Raid Items (`ax:raid`),
-Disenchanting (terminal page `disenchanting`);
+Disenchanting (terminal page `disenchanting`), Gear Flips (`flips`);
 Crafting = Crafts, Craft Deals (`ax:deals`), Craft profit (terminal `craft`), Favorites, Skill Up, Writs, Crates;
 Money = Net Worth (terminal page `worth`, `FI.PortfolioTab`), Gains (`gains`, `FI.GainsTab`), Gold (`ax:gold`), Bank (`bank`,
-`FI.BankTab`), Inventory (`ax:inventory`), P&L, Ledger, Income. A test pins the headings, the count (25) and folding. Removed in 3.23.0 (user's ask 2026-12-18): Deals (+ its Resets view, the post-scan deals search and the deal/rare-find pop-ups: Terminal/Deals.lua, Resets.lua, UI/Deals.lua, UI/Resets.lua; `/axt deals`, `/axt rare`; Core.lua clears their settings and `realm.resets`), Timed Trades (Timed.lua), Lab page (UI/Lab.lua; Lab.lua stays for the item Profile's weekday block; `/axt lab` gone), Gear Upgrades (Upgrades.lua, UI/Upgrades.lua), Vendor (Panels.lua `ax:finds`, `AX.VendorFlips`), Arbitrage. `FI:FindOnAH(id, price)` (UI/FindOnAH.lua) replaces `FI.DealsTab:FindOnAH` for Disenchanting, Darkmoon, Loot and the Looter. `UI:Show(tab)`: "ax:<key>"
+`FI.BankTab`), Inventory (`ax:inventory`), P&L, Ledger, Income. A test pins the headings, the count (27) and folding. Removed in 3.23.0 (user's ask 2026-12-18): Deals (+ its Resets view, the post-scan deals search and the deal/rare-find pop-ups: Terminal/Deals.lua, Resets.lua, UI/Deals.lua, UI/Resets.lua; `/axt deals`, `/axt rare`; Core.lua clears their settings and `realm.resets`), Timed Trades (Timed.lua), Lab page (UI/Lab.lua; Lab.lua stays for the item Profile's weekday block; `/axt lab` gone), Gear Upgrades (Upgrades.lua, UI/Upgrades.lua), Vendor (Panels.lua `ax:finds`, `AX.VendorFlips`), Arbitrage. `FI:FindOnAH(id, price)` (UI/FindOnAH.lua) replaces `FI.DealsTab:FindOnAH` for Disenchanting, Darkmoon, Loot and the Looter. `UI:Show(tab)`: "ax:<key>"
 shows page `UI.tabs.ax` (docks the /ax window, then `AX.SelectTab(key)`) and sets `UI.lastAX`; `UI:Page(tab)`
 maps a tab to its page frame; `UI:ToggleAX()` = `/ax`. The Auction House / AuctionX top tabs were removed in
 3.0.1. The /ax window's own Auctions and Ledger are left out (the terminal's pages cover them). Title bar: Options;
@@ -929,6 +929,7 @@ Base = upstream v0.69.1, new = v0.70.1, same renames (and "AuctionXLooter" -> "A
   sends `SendSellSearchQuery` (key with itemLevel and itemSuffix 0: every suffix) for weapons and
   armor (`FI.Suffix.CanHave`) that aren't commodities. Auctions in a buy plan carry `link`, and the confirm box
   names the listing's suffix. The Watch scan and Cart follow in 3.24.8.
+- 3.26.0: Gear Flips page (`flips`). See its section.
 - 3.25.1: closing the AH before the full scan arrived still started the 15 min countdown, so the next visits didn't
   scan (seen in a player's log: request, closed 1 s later, four visits without a scan). See the Full scans bullet.
   Also: the open timer (`OPEN_DELAY`) of a visit already closed no longer asks in the next one (`S.visit`), and a
@@ -1073,6 +1074,25 @@ AuctionX's own code. Sidebar Money > Bank, after Gold. Every character's bank, g
   Market, 7 days, Sold/day, Days to sell (green <= 7, red > 30), Total. Item click = Chart, shift = link; tooltip has
   lowest listing, listed, 24 h / 7 d change and who else banks it. Redraws on `FI_BANK_CHANGED`, `FI_ITEM_LOADED`,
   `FI_SCAN_DONE`, `FI_DATA_MERGED`, `FI_MARKET_CHANGED` while shown. Nothing is computed while the page is hidden.
+
+### Gear Flips (Terminal/GearFlips.lua + Terminal/UI/GearFlips.lua, page `flips`, 3.26.0)
+AuctionX's own code. Thinly listed gear under its usual price, to buy and relist.
+- `FI.GearFlips:Row(id, ctx)`: class 2/4, `1 <= qty <= MAX_LISTED` (3), in the latest scan, `H.Week(it, now, 7)` with
+  `>= MIN_DAYS` (4) days, `min <= avg x NEAR` (1.05). `usual` = min(avg, median). More than 1 listed needs the scan's
+  depth (`it.dt == it.seen`). `S.Plan(levels, usual, cut)` picks how many of the cheapest to buy: relist at `usual` or
+  1c under the next one left; a dearer level only when it adds `MORE` (35%) of its cost. Profit under `MIN_PROFIT` (10s) = no row.
+- `sold` = `H.SoldListed(it, now, 7)` (drops to none listed don't count: a cancel looks the same). `S.Chance(sold)`
+  interpolates `S.CHANCE`; `S.Score` = expected profit less `POSTS` (3) deposits for unsold ones, the ranking (`score`).
+- `S.IsBest`: score > 0, cost each `<= usual x BEST_PRICE` (0.65), `sold >= BEST_SOLD` (10), not `falling` (last 3 days'
+  median under `FALLING` 0.85 of the days before), not `suffix` (`S.RandomSuffix`: known variants, a noted name longer than
+  the base name, or a green whose `GetItemStats` has only armor/DPS).
+- Why these numbers (8 days of one realm's scans + counted sales, 2026-12): price with 1 listed = price with 3+ (median
+  ratio 1.00); another listing within 24 h in 77%; near the 7-day average with 1 listed 22% sold in 3 days at a loss after
+  cut and deposits; the Best rule 61% (57 cases, tuned on the same data: recheck with more).
+- Page (`FI.GearFlipsTab`): Show Best/All, Listed 1/Up to 3, Cost I can afford/Any (`settings.flip_view`, `flip_listed`,
+  `flip_cost`). `T:Data()` caches per (lastScan, market); `S:FindAsync(done)` works it out in 6 ms slices (first look
+  after login unpacks ~2,000 histories). No AH requests. Click = Chart, right-click = `FI:FindOnAH`, shift = link.
+- `H.Week(it, now, days)` (History.lua): `{ avg, median, recent, before, days }` of the daily values.
 
 ### Disenchanting (Terminal/DEShop.lua + Terminal/UI/Disenchanting.lua, page `disenchanting`, 3.16.0)
 AuctionX's own code. Sidebar Buy & Sell > Disenchanting (24th sidebar entry). Gear in the latest scan listed under
@@ -1262,6 +1282,7 @@ and open a single PR to integration (faster with strict protection).
 | Cart max price / buy rules | Cart.lua `CartMax`, `CartPlanCommodity`, `CartPlanItem` |
 | History retention | Core.lua `KEEP`, `RECENT`, `DETAIL`, `BUCKET`, `MAX_DETAILED_FULL`; Ledger.lua `KEEP` |
 | Saved settings | `AX.db.settings.<key>`; document new keys in section 4 |
+| Gear Flips rules / columns | Terminal/GearFlips.lua (constants at the top, `S.CHANCE`, `S.IsBest`), Terminal/UI/GearFlips.lua (`COLS`, `VIEWS`) |
 | Disenchanting page filters / columns / win chance | Terminal/DEShop.lua (`MAT_AGE`, `SCAN_SLACK`, `MIN_PROFIT`, `WinChance`), Terminal/UI/Disenchanting.lua (`COLS`, `QUALITIES`, `MARGINS`); DE odds in Terminal/Disenchant/Tables.lua (every item, by item level), Terminal/Disenchant.lua `FOREVER_SWAP`/`FOREVER_QTY` (Forever's changes), `PRIOR`/`QTY_PRIOR`/`DE_CONTRADICT` (own disenchants), `SALVAGER_EXTRA`/`SALVAGER_PRIOR`; `GREEN`/`SHARD_BY_LEVEL` only without an item level |
 | Window colors | Crafts.lua "palette" block (terminal colors) |
 
