@@ -2890,6 +2890,7 @@ do
     "post",
     "disenchanting",
     "flips",
+    "itemflips",
     "ledger",
   }) do
     eq(type(UI.tabs[key]), "table", "page built: " .. key)
@@ -4249,7 +4250,7 @@ do
     end
   end
   eq(table.concat(heads, ","), "Market,Buy & Sell,Crafting,Money", "sidebar groups")
-  eq(n, 27, "all 27 pages still listed")
+  eq(n, 28, "all 28 pages still listed")
   eq(UI.GROUPS[1][2][2][1], "browse", "Browse follows Home in Market")
   eq(UI.GROUPS[2][2][1][1], "post", "Post from bags heads Buy & Sell")
   eq(UI.GROUPS[4][2][1][1], "worth", "Net Worth heads Money")
@@ -4403,4 +4404,208 @@ do
     eq(back[i], h[i], "plain unpack " .. i)
   end
   eq(#H.Unpack("zz,1,2,3"), 4, "one point")
+end
+
+-- Item Flips (Terminal/ItemFlips.lua + Terminal/UI/ItemFlips.lua)
+do
+  local T = AX.Terminal
+  local S, F = T.ItemFlips, T.ItemFlipsTab
+  local DAY = 86400
+  local now = 1000 * DAY + 43200
+
+  local n, cost = S.Take({ 100, 5, 120, 10, 200, 50 }, 150, 100, 1e6)
+  eq(n .. "/" .. cost, "15/1700", "takes everything under the limit")
+  n, cost = S.Take({ 100, 5, 120, 10 }, 150, 8, 1e6)
+  eq(n .. "/" .. cost, "8/860", "no more than asked for")
+  n, cost = S.Take({ 100, 5, 120, 10 }, 150, 100, 800)
+  eq(n .. "/" .. cost, "7/740", "no more than the gold allows")
+  eq((S.Take({ 200, 5 }, 150, 100, 1e6)), 0, "nothing under the limit")
+
+  -- 7 daily scans, then the latest one
+  local function item(days, depth, qty, listed)
+    local h = {}
+    for d = 1, #days do
+      for _, v in ipairs({ now - (#days + 1 - d) * DAY, days[d], listed or 100, 0 }) do
+        h[#h + 1] = v
+      end
+    end
+    for _, v in ipairs({ now, depth[1], qty or 100, 0 }) do
+      h[#h + 1] = v
+    end
+    return { h = h, mkt = depth[1], min = depth[1], qty = qty or 100, seen = now, dt = now, d = depth }
+  end
+  local flat = { 1000, 1000, 1000, 1000, 1000, 1000 }
+  local realm = {
+    lastScan = now,
+    items = {
+      [301] = item(flat, { 600, 20, 690, 10, 900, 70 }), -- a flip
+      [302] = item(flat, { 800, 60, 1000, 40 }), -- a small discount
+      [303] = item(flat, { 950, 100 }), -- near its price
+      [304] = item(flat, { 600, 100 }), -- hardly sells
+      [305] = item({ 1000, 1000, 1000, 800, 800, 800 }, { 500, 100 }), -- falling
+      [306] = item(flat, { 600, 500 }, 500), -- a pile of stock
+      [307] = item(flat, { 600, 100 }), -- high deposit
+      [308] = item(flat, { 600, 100 }), -- gear
+      [309] = item(flat, { 600, 100 }), -- not a commodity
+      [310] = item(flat, { 600, 100 }), -- vendor price not known yet
+      [311] = item({ 1000, 1000 }, { 600, 100 }), -- too few days
+    },
+  }
+  local entries, lots = {}, {}
+  local saved = {
+    Realm = T.Realm,
+    Instant = T.GetItemInfoInstant,
+    Name = T.ItemName,
+    Sell = AX.SellPrice,
+    Sold = AX.Sold,
+    Commodity = T.Ladder.IsCommodity,
+    Data = T.Ledger.Data,
+    Summary = T.Ledger.Summary,
+  }
+  T.Realm = function()
+    return realm
+  end
+  T.GetItemInfoInstant = function(id)
+    return id, nil, nil, nil, nil, id == 308 and 4 or 0
+  end
+  T.ItemName = function(_, id)
+    return "Item " .. id
+  end
+  AX.SellPrice = function(id)
+    if id == 310 then
+      return nil
+    end
+    return id == 307 and 100 or 10
+  end
+  AX.Sold = function(id)
+    return { perDay = id == 304 and 2 or 40 }
+  end
+  T.Ladder.IsCommodity = function(id)
+    return id ~= 309
+  end
+  T.Ledger.Data = function()
+    return { entries = entries }
+  end
+  T.Ledger.Summary = function()
+    return { lots = lots }
+  end
+
+  local ctx = S:Context(100000, 3, now)
+  local by = {}
+  for _, r in ipairs(S:Find(ctx)) do
+    by[r.id] = r
+  end
+  eq(by[301].best, true, "cheap, sells, steady, normal stock: a best flip")
+  eq(by[301].buy .. "/" .. by[301].cost .. "/" .. by[301].upTo .. "/" .. by[301].profit, "30/18900/700/9600", "one part's plan")
+  eq(by[302].best, false, "a small discount is only under All")
+  for _, id in ipairs({ 303, 304, 308, 309, 311 }) do
+    eq(by[id], nil, "not an item flip: " .. id)
+  end
+  for _, id in ipairs({ 305, 306, 307, 310 }) do
+    eq(by[id] ~= nil and by[id].best, false, "only under All: " .. id)
+  end
+  eq(by[310].loading, true, "no vendor price yet: looked at again")
+  eq(S:Row(301, S:Context(30000, 3, now)).buy, 16, "a part is a third of the most per item")
+  eq(S:Row(301, S:Context(30000, 1, now)).buy, 30, "one part: all of it")
+
+  local got
+  S:FindAsync(ctx, function(rows)
+    got = rows
+  end)
+  for _ = 1, 100 do
+    if got then
+      break
+    end
+    S:Step()
+  end
+  eq(got and #got, #S:Find(ctx), "sliced search finds the same rows")
+
+  -- holding: only what was bought after the page showed it
+  S:Note(S:Find(ctx), ctx)
+  eq(realm.itemFlips[301].u, 1000, "a best flip is remembered with its usual price")
+  eq(realm.itemFlips[302], nil, "others aren't")
+  entries[1] = { k = "buy", i = "Item 301", q = 50, g = 45000, t = now - 5 * DAY }
+  lots["Item 301"] = { { 50, 900 } }
+  eq(#S:Holding(ctx), 0, "bought before the page showed it: not a flip")
+  entries[2] = { k = "buy", i = "Item 301", q = 50, g = 30000, t = now + 600 }
+  lots["Item 301"][2] = { 50, 600 }
+  local h = S:Holding(ctx)[1]
+  eq(h.held .. "/" .. h.avg .. "/" .. h.parts, "50/600/1", "the newest units at their own cost")
+  eq(h.action, "Hold", "the price hasn't moved")
+  eq(math.floor(h.even + 0.5), 632, "break-even covers the cut")
+
+  -- the price falls: buy more, but not right away
+  local function at(t, depth)
+    realm.items[301] = item(flat, depth)
+    realm.items[301].seen, realm.items[301].dt, realm.lastScan = t, t, t
+    return S:Holding(S:Context(100000, 3, t))[1]
+  end
+  eq(at(now + 3600, { 500, 100 }).action, "Hold", "too soon for the next part")
+  h = at(now + DAY, { 500, 20, 540, 10, 580, 70 })
+  eq(h.action .. "/" .. h.more .. "/" .. h.moreAt, "Buy more/30/540", "the next part, 10% under the last")
+  eq(at(now + DAY, { 560, 100 }).action, "Hold", "not 10% lower")
+  h = at(now + DAY, { 960, 100 })
+  eq(h.action .. "/" .. h.sellAt, "Sell/960", "the price is back")
+  eq(h.profit, 50 * (960 * 0.95 - 600), "what selling now makes")
+  eq(at(now + 6 * DAY, { 580, 100 }).action, "Sell", "held long enough")
+  entries[3] = { k = "buy", i = "Item 301", q = 130, g = 70000, t = now + 700 }
+  lots["Item 301"][3] = { 130, 7000 / 13 }
+  eq(at(now + DAY, { 400, 100 }).action, "Hold", "all three parts bought")
+
+  -- a held flip keeps its usual price; a sold one is forgotten
+  local later = S:Context(100000, 3, now + DAY)
+  S:Note({ { id = 301, best = true, usual = 700 } }, later)
+  eq(realm.itemFlips[301].u, 1000, "held: the usual price stays")
+  lots["Item 301"] = {}
+  S:Note({}, later)
+  eq(realm.itemFlips[301], nil, "sold out: forgotten")
+  realm.itemFlips[302] = { t = now, last = now, u = 1 }
+  S:Note({}, S:Context(100000, 3, now + 8 * DAY))
+  eq(realm.itemFlips[302], nil, "never bought: forgotten after a week")
+
+  -- the filters
+  F.view, F.search = "Best", ""
+  local all = { { id = 1, best = true, name = "A" }, { id = 2, best = false, name = "B" }, { id = 3, best = true, name = "C" } }
+  eq(#F:Filter(all, {}), 2, "Best")
+  eq(#F:Filter(all, { { id = 1 } }), 1, "what you hold isn't in the Buy list")
+  F.view = "All"
+  eq(#F:Filter(all, {}), 3, "All")
+  F.search = "b"
+  eq(#F:Filter(all, {}), 1, "search")
+  F.view, F.search = "Best", ""
+
+  -- the page puts what you hold in its own list, out of the Buy list
+  entries, lots = { { k = "buy", i = "Item 301", q = 5, g = 3000, t = now + 600 } }, { ["Item 301"] = { { 5, 600 } } }
+  realm.lastScan = now
+  realm.items[301] = item(flat, { 600, 100 })
+  realm.items[312] = item(flat, { 600, 100 })
+  realm.itemFlips[301] = { t = now, last = now, u = 1000 }
+  local realTime, filled = time, {}
+  time = function()
+    return now
+  end
+  for _, l in ipairs({ "list", "holdList" }) do
+    F[l].SetCount = function(_, count)
+      filled[l] = count
+    end
+    F[l].IsMouseOver = function()
+      return false
+    end
+  end
+  F.frame.IsShown = function()
+    return true
+  end
+  F.cache, F.finding = nil, nil
+  F:Refresh(true)
+  for _ = 1, 100 do
+    if F.cache then
+      break
+    end
+    S:Step()
+  end
+  time = realTime
+  eq(filled.list .. "/" .. filled.holdList, "1/1", "one to buy, one held")
+  eq(F.rows[1].id .. "/" .. F.held[1].id, "312/301", "the right ones")
+  T.Realm, T.GetItemInfoInstant, T.ItemName, AX.SellPrice, AX.Sold, T.Ladder.IsCommodity, T.Ledger.Data, T.Ledger.Summary =
+    saved.Realm, saved.Instant, saved.Name, saved.Sell, saved.Sold, saved.Commodity, saved.Data, saved.Summary
 end

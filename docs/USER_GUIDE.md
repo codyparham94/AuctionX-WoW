@@ -2,7 +2,7 @@
 
 AuctionX is an auction house addon for **WoW: Forever**. It tells you which crafts make money, what to buy
 and when, and helps you buy and post at market price without spamming the auction house. This guide
-covers every feature of version **3.26.0**.
+covers every feature of version **3.27.0**.
 
 Contents
 
@@ -196,7 +196,7 @@ window (which also selects that profession), or `/ax cart` (opens straight on th
 the terminal's window, in its look: the game's red buttons and dark panels. The terminal's sidebar picks the
 page. It has four groups, by what you're doing, with the most used page of each on top:
 - **Market** (finding deals): Home, Browse, Overview, Chart, Loot, Darkmoon.
-- **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Disenchanting, Gear Flips.
+- **Buy & Sell**: Post from bags, Auctions, Cart, Raid Items, Disenchanting, Gear Flips, Item Flips.
 - **Crafting**: Crafts, Craft Deals, Craft profit, Favorites, Skill Up, Writs, Crates.
 - **Money** (what you own and what you made): Net Worth, Gains, Gold, Bank, Inventory, P&L, Ledger, Income.
 
@@ -464,6 +464,29 @@ price: buy, then relist as the cheapest one up. From your latest scan, best expe
 - Random-suffix gear ("... of the Bear") shares one price history across its versions, so it's only under **All**.
 - **Click** a row for its chart and live listings (buy there), **right-click** to find it on the auction house,
   **shift-click** to link it. Hover for the deposit and return.
+
+### 7.10d Item Flips
+
+Sidebar: **Buy & Sell > Item Flips**. Materials, potions and other stackable items well under their usual price: buy some,
+sell when the price is back. From your latest scan, most profit first.
+
+- **Show**: **Best** (the default) lists items at 70% of their usual price or less that sell 20 or more a day, aren't falling in
+  price, don't have a pile of extra stock listed and cost little to post. **All** lists anything at 85% or less.
+- **Max per item**: the most gold to put in one item (10 gold by default). **Buy in**: **3 parts** (the default) spends a third of
+  it now and keeps the rest in case the price drops further; **1 part** spends it all at once. All remembered.
+- **Columns**: **Buy** (how many now: never more than sell in a day), **Cost**, **Each**, **7d Avg** (the usual price: the lower of
+  the 7-day average and median), **vs Avg** (red when the price is falling), **Buy up to** (don't pay more than this each),
+  **Sell at**, **Profit** (after the auction house's cut, if all of them sell) and **Sold/day**.
+- **Holding** (below, once you bought something this page showed): how many you have, parts bought, your **Avg cost**, the
+  **Break-even** price after the cut, the price now, and what to do:
+  - **Sell**: the price is back to about the usual one, or you've held it for 5 days.
+  - **Buy more**: it's at least 10% under your last buy, 12 hours or more later, and you have parts left. Hover for how many.
+  - **Hold**: wait.
+- Purchases show up under Holding after you take them from the mailbox, for the character you're playing.
+- **Click** a row for its chart and live listings (buy there), **right-click** to find it on the auction house,
+  **shift-click** to link it.
+
+A flip can lose gold: prices don't always come back. Keep the gold per item small.
 
 ## 8. Ticks, the Cart and buying
 
